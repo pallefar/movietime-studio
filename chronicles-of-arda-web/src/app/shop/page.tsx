@@ -44,6 +44,63 @@ export default function ShopPage() {
           </a>
         ))}
       </div>
+
+      {/* High-Margin Digital Products (Instant Delivery) */}
+      <div className="mt-16 border-t border-[#252836] pt-14">
+        <div className="text-xs font-bold tracking-widest text-[#C8A253]">INSTANT DIGITAL DOWNLOADS · WORLDWIDE</div>
+        <h2 className="font-serif-display mt-2 text-3xl font-bold">Fine Art Printable Posters &amp; 4K Collector&apos;s Vault</h2>
+        <p className="mt-2 max-w-2xl text-sm text-[#A6A298]">
+          Zero shipping wait — download museum-grade 300 DPI printable art posters and 4K desktop wallpapers immediately.
+        </p>
+        <div className="mt-7 grid gap-6 md:grid-cols-2">
+          <div className="rounded-2xl border border-[#C8A253]/40 bg-[#12141B] p-6">
+            <div className="text-[11px] font-bold uppercase tracking-wider text-[#E8C97A]">300 DPI PRINTABLE BUNDLE · 7 POSTERS</div>
+            <h3 className="font-serif-display mt-1.5 text-2xl font-bold">Printable First Age Fine Art Poster Pack</h3>
+            <p className="mt-2 text-xs leading-relaxed text-[#CFCAC0]">
+              6 full-resolution character art posters (Melkor, Fëanor, Galadriel, Fingolfin, Lúthien, Manwë) plus our panoramic Two Trees print — sized for A2 / 24&times;36&quot; framing at home or any local print shop.
+            </p>
+            <div className="mt-5 flex items-center justify-between">
+              <span className="text-lg font-bold text-[#F4EFE6]">$15 / 59 zł</span>
+              <a href={SITE.shopifyStore} target="_blank" rel="noreferrer" className="rounded-xl bg-[#C8A253] px-4 py-2 text-xs font-bold text-[#0B0C10] hover:bg-[#E8C97A]">
+                Get Instant Download →
+              </a>
+            </div>
+          </div>
+          <div className="rounded-2xl border border-[#252836] bg-[#12141B] p-6">
+            <div className="text-[11px] font-bold uppercase tracking-wider text-[#C8A253]">4K WALLPAPERS + ILLUSTRATED PDF</div>
+            <h3 className="font-serif-display mt-1.5 text-2xl font-bold">Ultimate Chronicles of Arda 4K Art Vault</h3>
+            <p className="mt-2 text-xs leading-relaxed text-[#CFCAC0]">
+              Every cinema still, luxury collector render, and the complete Illustrated First Age Compendium PDF in one instant archive.
+            </p>
+            <div className="mt-5 flex items-center justify-between">
+              <span className="text-lg font-bold text-[#F4EFE6]">$9 / 39 zł</span>
+              <a href="/free-guide" className="rounded-xl border border-[#C8A253]/60 px-4 py-2 text-xs font-bold text-[#E8C97A] hover:bg-[#C8A253] hover:text-[#0B0C10]">
+                Preview Free Sample →
+              </a>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Recommended Tolkien Reading Shelf (Affiliate Ready) */}
+      <div className="mt-16 rounded-2xl border border-[#252836] bg-[#101219] p-7">
+        <div className="text-xs font-bold tracking-widest text-[#C8A253]">ESSENTIAL FIRST AGE READING</div>
+        <h2 className="font-serif-display mt-1.5 text-2xl font-bold">Follow Along With the Original Illustrated Hardcovers</h2>
+        <div className="mt-5 grid gap-4 md:grid-cols-3 text-xs">
+          <a href="https://www.amazon.com/s?k=The+Silmarillion+Illustrated+by+J.R.R.+Tolkien" target="_blank" rel="noreferrer" className="rounded-xl border border-[#252836] bg-[#12141B] p-4 hover:border-[#C8A253]">
+            <div className="font-serif-display text-base font-bold text-[#F4EFE6]">The Silmarillion (Author-Illustrated)</div>
+            <div className="mt-1 text-[#A6A298]">The foundational First Age chronicle — read alongside Parts I–IX →</div>
+          </a>
+          <a href="https://www.amazon.com/s?k=The+Children+of+Hurin+Illustrated+Alan+Lee" target="_blank" rel="noreferrer" className="rounded-xl border border-[#252836] bg-[#12141B] p-4 hover:border-[#C8A253]">
+            <div className="font-serif-display text-base font-bold text-[#F4EFE6]">The Children of Húrin</div>
+            <div className="mt-1 text-[#A6A298]">The full tragic tale of Túrin Turambar (featured in Part VI) →</div>
+          </a>
+          <a href="https://www.amazon.com/s?k=Beren+and+Luthien+Tolkien+Alan+Lee" target="_blank" rel="noreferrer" className="rounded-xl border border-[#252836] bg-[#12141B] p-4 hover:border-[#C8A253]">
+            <div className="font-serif-display text-base font-bold text-[#F4EFE6]">Beren and Lúthien</div>
+            <div className="mt-1 text-[#A6A298]">The greatest love story of the Elder Days (featured in Part V) →</div>
+          </a>
+        </div>
+      </div>
     </div>
   );
 }
