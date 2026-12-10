@@ -1,0 +1,63 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { SITE } from "@/lib/content";
+import { LettersExplorer } from "@/components/LettersExplorer";
+import { ViralShareBar } from "@/components/ViralShareBar";
+import { LeadMagnetStrip } from "@/components/LeadMagnetStrip";
+
+export const metadata: Metadata = {
+  title: "The Letters of J.R.R. Tolkien (1981 & 2023 Expanded) Interactive Guide",
+  description:
+    "Explore J.R.R. Tolkien's most essential letters — including Letter #131, #153, #156 (Gandalf), #183 (Sauron vs Morgoth), #211 (Balrogs), and #246 (What if Gandalf took the Ring?) — updated for the 2023 Revised & Expanded Edition.",
+  alternates: { canonical: `${SITE.url}/letters` },
+  openGraph: {
+    title: "The Letters of J.R.R. Tolkien — Interactive Lore & Commentary Guide",
+    description: "Tolkien answering the deepest questions about Middle-earth in his own voice.",
+    images: ["/api/og?title=Tolkien%E2%80%99s%20Letters%20Explorer&subtitle=1981%20%2B%202023%20Revised%20%26%20Expanded%20Insights"],
+  },
+};
+
+export default function LettersPage() {
+  return (
+    <div className="mx-auto max-w-6xl px-5 py-14">
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div className="max-w-3xl">
+          <div className="text-xs font-bold uppercase tracking-widest text-[#C8A253]">
+            Primary Source Commentary · 1981 &amp; 2023 Expanded Edition
+          </div>
+          <h1 className="font-serif-display mt-2 text-4xl font-bold leading-tight text-[#F4EFE6] md:text-5xl">
+            The Letters of J.R.R. Tolkien — Interactive Lore Archive
+          </h1>
+          <p className="mt-4 text-base leading-relaxed text-[#CFCAC0]">
+            Original analytical summaries and key takeaways from Tolkien&apos;s landmark letters — where the author
+            directly settles debates on Gandalf&apos;s resurrection, Balrogs, Tom Bombadil, Sauron vs. Morgoth, and what
+            would happen if Gandalf claimed the One Ring.
+          </p>
+        </div>
+
+        <Link
+          href="/canon"
+          className="rounded-xl border border-[#C8A253]/60 bg-[#181B26] px-4 py-2.5 text-xs font-bold text-[#E8C97A] transition hover:bg-[#23283A]"
+        >
+          ← Back to All 26 Tolkien Books
+        </Link>
+      </div>
+
+      <div className="mt-6">
+        <ViralShareBar
+          title="The Letters of J.R.R. Tolkien — Interactive Lore Guide"
+          text="Explore Tolkien's own answers on Gandalf, Morgoth vs. Sauron, Balrogs, and Letter #131 (2023 Expanded):"
+          path="/letters"
+        />
+      </div>
+
+      <div className="mt-10">
+        <LettersExplorer />
+      </div>
+
+      <div className="mt-14">
+        <LeadMagnetStrip source="letters-archive" />
+      </div>
+    </div>
+  );
+}

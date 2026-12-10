@@ -3,18 +3,24 @@ import { LORE_ARTICLES, SITE } from "@/lib/content";
 
 export default function sitemap(): MetadataRoute.Sitemap {
   const base = SITE.url.replace(/\/$/, "");
+  const now = new Date();
   return [
-    { url: `${base}/`, lastModified: new Date(), changeFrequency: "weekly", priority: 1.0 },
-    { url: `${base}/library`, lastModified: new Date(), changeFrequency: "weekly", priority: 0.95 },
-    { url: `${base}/timeline`, lastModified: new Date(), changeFrequency: "weekly", priority: 0.9 },
-    { url: `${base}/free-guide`, lastModified: new Date(), changeFrequency: "monthly", priority: 0.9 },
-    { url: `${base}/membership`, lastModified: new Date(), changeFrequency: "monthly", priority: 0.9 },
-    { url: `${base}/shop`, lastModified: new Date(), changeFrequency: "weekly", priority: 0.8 },
+    { url: `${base}/`, lastModified: now, changeFrequency: "weekly", priority: 1.0 },
+    { url: `${base}/universe`, lastModified: now, changeFrequency: "weekly", priority: 0.98 },
+    { url: `${base}/canon`, lastModified: now, changeFrequency: "weekly", priority: 0.96 },
+    { url: `${base}/letters`, lastModified: now, changeFrequency: "weekly", priority: 0.95 },
+    { url: `${base}/games`, lastModified: now, changeFrequency: "daily", priority: 0.95 },
+    { url: `${base}/lore`, lastModified: now, changeFrequency: "weekly", priority: 0.94 },
+    { url: `${base}/library`, lastModified: now, changeFrequency: "weekly", priority: 0.9 },
+    { url: `${base}/timeline`, lastModified: now, changeFrequency: "weekly", priority: 0.9 },
+    { url: `${base}/free-guide`, lastModified: now, changeFrequency: "monthly", priority: 0.9 },
+    { url: `${base}/membership`, lastModified: now, changeFrequency: "monthly", priority: 0.88 },
+    { url: `${base}/shop`, lastModified: now, changeFrequency: "weekly", priority: 0.85 },
     ...LORE_ARTICLES.map((a) => ({
       url: `${base}/lore/${a.slug}`,
-      lastModified: new Date(),
+      lastModified: now,
       changeFrequency: "monthly" as const,
-      priority: 0.85,
+      priority: 0.86,
     })),
   ];
 }

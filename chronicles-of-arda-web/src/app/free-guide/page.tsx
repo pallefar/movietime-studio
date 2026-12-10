@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import { SITE } from "@/lib/content";
 
 export default function FreeGuidePage() {
   const [name, setName] = useState("");
@@ -34,18 +35,36 @@ export default function FreeGuidePage() {
     <div className="mx-auto max-w-4xl px-5 py-16">
       <div className="grid items-center gap-10 md:grid-cols-2">
         <div>
-          <div className="text-xs font-bold tracking-widest text-[#C8A253]">FREE COLLECTOR&apos;S PACK</div>
+          <div className="text-xs font-bold uppercase tracking-widest text-[#C8A253]">FREE COLLECTOR&apos;S ART BOOK</div>
           <h1 className="font-serif-display mt-2 text-3xl font-bold leading-tight md:text-4xl">
-            The Illustrated First Age Compendium + 10 HD Wallpapers
+            17-Page Illustrated First Age Art Book + 10 HD Wallpapers
           </h1>
           <p className="mt-4 text-sm leading-relaxed text-[#CFCAC0]">
-            Everything you need to follow J.R.R. Tolkien&apos;s First Age effortlessly: illustrated character profiles (Melkor, Fëanor, Galadriel, Fingolfin, Lúthien, Manwë), chronological watch guide, and 10 high-resolution desktop wallpapers.
+            Our flagship widescreen collector&apos;s PDF built straight from Parts 1–3 of{" "}
+            <em>The Silmarillion Illustrated</em>: full-bleed paintings, character dossiers (Morgoth, Fëanor,
+            Galadriel, Fingolfin, Lúthien, Manwë), chronological watch order, and 10 crisp 4K/1080p wallpapers.
           </p>
           <ul className="mt-5 space-y-2 text-xs text-[#D6D1C6]">
-            <li>✦ 8-page illustrated PDF field guide (instant download)</li>
-            <li>✦ 10 crisp 1080p/4K widescreen wallpapers (.zip)</li>
-            <li>✦ Early episode release alerts &amp; VIP merch drops</li>
+            <li>✦ 17-page widescreen illustrated Collector&apos;s Art Book PDF (instant download)</li>
+            <li>✦ 10 high-resolution desktop wallpapers (.zip)</li>
+            <li>✦ Early premiere alerts for Part IV &amp; VIP merch drops</li>
           </ul>
+          <div className="mt-6 flex flex-wrap gap-3 text-xs">
+            <a
+              href={SITE.youtubeSubscribe}
+              target="_blank"
+              rel="noreferrer"
+              className="rounded-lg border border-red-500/40 bg-red-500/10 px-3 py-1.5 font-semibold text-red-200 hover:bg-red-500/20"
+            >
+              ▶ Subscribe on YouTube
+            </a>
+            <Link
+              href="/games"
+              className="rounded-lg border border-[#2C3042] bg-[#141722] px-3 py-1.5 font-semibold text-[#E8C97A] hover:border-[#C8A253]"
+            >
+              Play Daily Arda-dle →
+            </Link>
+          </div>
         </div>
 
         <div className="rounded-2xl border border-[#C8A253]/40 bg-[#12141B] p-7 shadow-xl">
@@ -77,7 +96,7 @@ export default function FreeGuidePage() {
                 disabled={busy}
                 className="w-full rounded-xl bg-[#C8A253] py-3 text-sm font-bold text-[#0B0C10] hover:bg-[#E8C97A] disabled:opacity-50"
               >
-                {busy ? "Unlocking..." : "Send & Unlock Free Pack →"}
+                {busy ? "Unlocking..." : "Send & Unlock 17-Page Art Book →"}
               </button>
               <p className="text-center text-[11px] text-[#7E7B73]">Zero spam. Unsubscribe in 1 click anytime.</p>
             </form>
@@ -90,7 +109,7 @@ export default function FreeGuidePage() {
                 download
                 className="block rounded-xl bg-[#C8A253] py-3 text-center text-sm font-bold text-[#0B0C10] hover:bg-[#E8C97A]"
               >
-                Download Illustrated Compendium (PDF)
+                Download 17-Page Collector&apos;s Art Book (PDF)
               </a>
               <a
                 href={unlocked.wallpapersUrl}
@@ -100,7 +119,7 @@ export default function FreeGuidePage() {
                 Download 10 HD Wallpapers (.zip)
               </a>
               <div className="border-t border-[#252836] pt-4 text-xs text-[#A6A298]">
-                Want 48-hour early access to Part III &amp; exclusive 30-min lore explainers?{" "}
+                Want 48-hour early access to Part IV &amp; exclusive 30-min lore explainers?{" "}
                 <Link href="/membership" className="font-semibold text-[#E8C97A] underline">
                   Explore Inner Circle Membership →
                 </Link>

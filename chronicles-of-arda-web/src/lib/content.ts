@@ -1,6 +1,6 @@
 export const SITE = {
   name: "Chronicles of Arda",
-  tagline: "The Silmarillion Illustrated — Cinema Lore Series, Wiki & Inner Circle",
+  tagline: "Tolkien's Complete Universe — Illustrated Cinema, All 26 Books, Letters, Interactive Atlas & Mini-Games",
   url: process.env.NEXT_PUBLIC_SITE_URL || "https://chroniclesofarda.com",
   youtubeChannel: "https://www.youtube.com/@ChroniclesOfArdaTV",
   youtubeSubscribe: "https://www.youtube.com/@ChroniclesOfArdaTV?sub_confirmation=1",
@@ -69,7 +69,79 @@ export const EPISODES: Episode[] = [
     summary:
       "Melkor walks free in Valinor, Fëanor forges the three imperishable Silmarils, and Ungoliant devours the light of the world.",
   },
+  {
+    id: "part-3a",
+    part: "PART 3A",
+    title: "The Flight of the Noldor",
+    subtitle: "The Oath of Fëanor, Alqualondë & Crossing the Helcaraxë",
+    duration: "42:18",
+    youtubeId: "J90DeyDUs5Q",
+    thumb: "/images/part3a.jpg",
+    languages: 15,
+    summary:
+      "Fëanor swears his unbreakable Oath, blood stains the swan-ships of Alqualondë, Mandos pronounces his Doom, and Fingolfin braves the Grinding Ice.",
+  },
+  {
+    id: "part-3b",
+    part: "PART 3B",
+    title: "The Sindar, Sun, Moon & Awakening of Men",
+    subtitle: "Doriath, The Last Fruit of Laurelin & The First Sunrise",
+    duration: "44:02",
+    youtubeId: "QU69sfNdflQ",
+    thumb: "/images/part3b.jpg",
+    languages: 15,
+    summary:
+      "King Thingol and Melian guard Doriath while Yavanna raises the Sun and Moon from the dying Trees — awakening mortal Men in the East.",
+  },
+  {
+    id: "part-3c",
+    part: "PART 3C",
+    title: "The Return of the Noldor to Beleriand",
+    subtitle: "Fëanor's Fall, Maedhros on Thangorodrim & The Siege of Angband",
+    duration: "37:44",
+    youtubeId: "ofrKNpKxs6M",
+    thumb: "/images/part3c.jpg",
+    languages: 15,
+    summary:
+      "Balrogs ambush Fëanor before Angband's gates, Fingon rescues Maedhros from Thangorodrim, and the Exiles forge the Great Kingdoms of Beleriand.",
+  },
 ];
+
+export const FEATURED_SPECIALS = [
+  {
+    tag: "LOTR BRIDGE",
+    title: "Where Did Gandalf Actually Come From?",
+    subtitle: "Olórin of Valinor & The Angelic Order of the Istari",
+    youtubeId: "miHy96FETiU",
+    thumb: "/images/gandalf_bridge.jpg",
+  },
+  {
+    tag: "LORE ESSAY",
+    title: "Before Sauron: Meet His Terrifying Master Morgoth",
+    subtitle: "How Melkor shattered the Lamps, Trees, and Arda itself",
+    youtubeId: "yaSCRJJ5kic",
+    thumb: "/images/essay_morgoth.jpg",
+  },
+  {
+    tag: "VERSUS DEBATE",
+    title: "Fëanor vs. Fingolfin — Who Was Truly Right?",
+    subtitle: "Genius vs. Steadfast Honor across the Grinding Ice",
+    youtubeId: "KUWRHGP4NUo",
+    thumb: "/images/vs_feanor_fingolfin.jpg",
+  },
+  {
+    tag: "TOP 5 LORE",
+    title: "5 Beings Older & Stronger Than Sauron",
+    subtitle: "From Ungoliant and Gothmog to Tom Bombadil & Morgoth",
+    youtubeId: "pK2nTgXEpBA",
+    thumb: "/images/top5_older_sauron.jpg",
+  },
+];
+
+export interface LoreFaq {
+  q: string;
+  a: string;
+}
 
 export interface LoreArticle {
   slug: string;
@@ -81,6 +153,7 @@ export interface LoreArticle {
   youtubeId: string;
   image: string;
   sections: Array<{ heading: string; body: string }>;
+  faqs?: LoreFaq[];
 }
 
 export const LORE_ARTICLES: LoreArticle[] = [
@@ -92,8 +165,8 @@ export const LORE_ARTICLES: LoreArticle[] = [
       "Sauron was only a lieutenant. Discover the complete illustrated history of Melkor (Morgoth), the First Dark Lord of Tolkien's legendarium.",
     category: "Dark Lords",
     readTime: "6 min read",
-    youtubeId: "tN6g2emuL1U",
-    image: "/images/merch_melkor.jpg",
+    youtubeId: "yaSCRJJ5kic",
+    image: "/images/essay_morgoth.jpg",
     sections: [
       {
         heading: "The Mightiest of the Ainur",
@@ -104,9 +177,13 @@ export const LORE_ARTICLES: LoreArticle[] = [
         body: "When Ilúvatar revealed the Great Music, Melkor wove loud, repetitive discord into the harmony. Twice Ilúvatar raised a new theme to answer him — and in the Third Theme, quiet and sorrowful, the Children of Ilúvatar were conceived, turning even Melkor's rebellion into deeper beauty.",
       },
       {
-        heading: "From Melkor to Morgoth",
-        body: "After toppling the Two Lamps and later devouring the Two Trees of Valinor with Ungoliant, Melkor stole the three Silmarils and fled to Angband. Fëanor named him Morgoth — the Black Foe of the World — and Sauron served merely as his chief captain.",
+        heading: "From Melkor to Morgoth — And Why Arda Was 'Morgoth's Ring'",
+        body: "After toppling the Two Lamps and later devouring the Two Trees of Valinor with Ungoliant, Melkor stole the three Silmarils and fled to Angband. In History of Middle-earth Vol. 10 (Morgoth's Ring), Tolkien explains that just as Sauron poured his essence into the One Ring, Morgoth dispersed his colossal power into the very physical matter of Arda itself.",
       },
+    ],
+    faqs: [
+      { q: "Was Morgoth stronger than Sauron?", a: "Immeasurably so. Morgoth was the mightiest of the Valar (archangels), whereas Sauron was a lesser Maia spirit who served as Morgoth's chief lieutenant." },
+      { q: "What happened to Morgoth at the end of the First Age?", a: "After the War of Wrath, the Valar hewed Morgoth's feet from beneath him, bound him with the chain Angainor, and thrust him through the Door of Night into the Timeless Void." },
     ],
   },
   {
@@ -118,7 +195,7 @@ export const LORE_ARTICLES: LoreArticle[] = [
     category: "Relics & Craft",
     readTime: "7 min read",
     youtubeId: "NFRji8Hzvq4",
-    image: "/images/merch_feanor.jpg",
+    image: "/images/part2b.jpg",
     sections: [
       {
         heading: "Light Captured Before the Sun and Moon",
@@ -128,6 +205,14 @@ export const LORE_ARTICLES: LoreArticle[] = [
         heading: "The Oath That Doomed the Noldor",
         body: "When Morgoth murdered High King Finwë at Formenos and fled with the jewels, Fëanor and his seven sons swore an unbreakable Oath calling upon Ilúvatar himself — binding them to pursue anyone, friend or foe, who withheld a Silmaril.",
       },
+      {
+        heading: "The Final Resting Places of All Three Jewels",
+        body: "Prophecy dictated that the fate of Arda was bound up with the Silmarils: one sails eternally through the heavens upon Eärendil's brow as the Morning Star, one sank into the fiery chasms of the Earth with Maedhros, and one rests forever in the depths of the Great Sea cast by Maglor.",
+      },
+    ],
+    faqs: [
+      { q: "How many Silmarils were created?", a: "Exactly three — forged by Fëanor out of silima crystal infused with the blended light of Telperion and Laurelin." },
+      { q: "Could Fëanor ever make more Silmarils?", a: "No. Even Fëanor himself declared that some works can only be accomplished once, and his heart would break if they were destroyed." },
     ],
   },
   {
@@ -139,7 +224,7 @@ export const LORE_ARTICLES: LoreArticle[] = [
     category: "Elder Days",
     readTime: "5 min read",
     youtubeId: "H4-16R375VQ",
-    image: "/images/merch_deskmat.jpg",
+    image: "/images/part1b.jpg",
     sections: [
       {
         heading: "Yavanna's Greatest Song",
@@ -149,6 +234,13 @@ export const LORE_ARTICLES: LoreArticle[] = [
         heading: "The Mingling of the Lights",
         body: "Each Tree waxed and waned over a twelve-hour cycle, and twice each day their silver and gold light mingled in shimmering twilight — the very light Fëanor preserved inside the Silmarils before Ungoliant poisoned their roots.",
       },
+      {
+        heading: "Legacy in Gondor & the Sky",
+        body: "Even after their death, Telperion's last silver flower became the Moon and Laurelin's last golden fruit became the Sun. A silver-leafed seedling modeled after Telperion — Galathilion — passed down through Númenor to become the White Tree of Gondor!",
+      },
+    ],
+    faqs: [
+      { q: "Is the White Tree of Gondor related to the Two Trees?", a: "Yes! It descends via Nimloth of Númenor and Celeborn of Tol Eressëa from Galathilion, a tree Yavanna made in Tirion in the image of silver Telperion." },
     ],
   },
   {
@@ -171,6 +263,9 @@ export const LORE_ARTICLES: LoreArticle[] = [
         body: "Showing the Ainur a vision of the World woven from their song, Ilúvatar spoke a single word — Eä! — sending the Flame Imperishable into the heart of the Void so that the World truly existed, inviting the Valar and Maiar to descend and shape it.",
       },
     ],
+    faqs: [
+      { q: "What does 'Ainulindalë' mean in Quenya?", a: "It means 'The Music of the Ainur' — the creation symphony sung before time began." },
+    ],
   },
   {
     slug: "first-age-timeline",
@@ -179,18 +274,304 @@ export const LORE_ARTICLES: LoreArticle[] = [
     description:
       "Follow every major turning point of the Elder Days from the Music of the Ainur to the War of Wrath in exact chronological watch order.",
     category: "Timeline",
-    readTime: "5 min read",
+    readTime: "6 min read",
     youtubeId: "-5O4ggfSyQU",
     image: "/images/part2a.jpg",
     sections: [
       {
-        heading: "Years of the Lamps & Years of the Trees",
+        heading: "Years of the Lamps & Years of the Trees (Parts 1A–2B)",
         body: "Covered in Parts 1A, 1B, 2A, and 2B: the Music of Creation, the Two Lamps, the Two Trees of Valinor, the Awakening of the Elves at Cuiviénen, the Great Journey, the forging of the Silmarils, and the Darkening of Valinor.",
       },
       {
-        heading: "Years of the Sun (Parts III–VII)",
-        body: "Beginning in Part III: the Flight of the Noldor, the Crossing of the Helcaraxë, the Rising of the Sun and Moon, the Realms of Beleriand, Beren & Lúthien, Túrin Turambar, the Fall of Gondolin, and the Voyage of Eärendil.",
+        heading: "The Flight of the Noldor & Return to Beleriand (Parts 3A–3C)",
+        body: "Now live in Parts 3A, 3B, and 3C: the Oath of Fëanor, the First Kinslaying at Alqualondë, the Crossing of the Helcaraxë, the Rising of the Sun and Moon, the Awakening of Men, and the rescue of Maedhros from Thangorodrim.",
       },
+      {
+        heading: "The Fall of Fingolfin & Three Great Tales (Parts IV–IX)",
+        body: "Coming next: the Realms of Beleriand and Fingolfin's duel with Morgoth (Part IV, rendering now!), Beren & Lúthien, Túrin Turambar, the Fall of Gondolin, the War of Wrath, and the Downfall of Númenor.",
+      },
+    ],
+  },
+  {
+    slug: "gandalf-true-origin-olorin",
+    title: "Where Did Gandalf Actually Come From? Olórin of Valinor Explained",
+    seoTitle: "Gandalf's True Origin (Olórin & The Istari) Explained | Chronicles of Arda",
+    description:
+      "Gandalf was never a mortal human wizard. Discover his ancient angelic origin as Olórin in Valinor, his mentor Nienna, and why Eru sent him back as Gandalf the White.",
+    category: "Characters & Origins",
+    readTime: "6 min read",
+    youtubeId: "miHy96FETiU",
+    image: "/images/gandalf_bridge.jpg",
+    sections: [
+      {
+        heading: "Wisest of the Maiar in the Gardens of Lórien",
+        body: "Long before the Shire or the One Ring existed, Gandalf existed before the creation of the world as Olórin — a Maia spirit of the same angelic order as Sauron and the Balrogs. In Valinor he walked unseen among the Elves, inspiring fair visions and quiet courage.",
+      },
+      {
+        heading: "Student of Nienna, Lady of Pity",
+        body: "Unlike Saruman (who studied craft under Aulë and grew obsessed with power), Olórin learned pity and endurance from Nienna — the very mercy that later moved him to spare Gollum and trust Hobbits to carry the Ring.",
+      },
+      {
+        heading: "Why Gandalf Returned as the White (Letter #156)",
+        body: "In Letter #156, J.R.R. Tolkien explicitly clarifies that after Gandalf died slaying Durin's Bane atop Zirakzigil, the Valar could not send him back — Eru Ilúvatar himself intervened, returning Olórin with greater authority and wisdom to finish the War of the Ring.",
+      },
+    ],
+    faqs: [
+      { q: "Was Gandalf an angel?", a: "Yes — in Tolkien's letters, he describes the Maiar (including Gandalf, Saruman, Radagast, the Blue Wizards, Sauron, and Balrogs) as angelic spirits clothed in mortal bodies." },
+      { q: "Why did Gandalf fear going to Middle-earth?", a: "Unfinished Tales reveals Olórin initially protested that he was too weak and feared Sauron — which Manwë declared was the exact reason he should go." },
+    ],
+  },
+  {
+    slug: "galadriel-8000-year-history",
+    title: "Galadriel's 8,000-Year History: From the Two Trees to Lothlórien",
+    seoTitle: "Galadriel Full Lore & History (Valinor to Third Age) | Chronicles of Arda",
+    description:
+      "Older than the Sun and Moon itself: trace Galadriel's complete canonical journey across Valinor, Fëanor's rivalry, Doriath, Eregion, and Lothlórien.",
+    category: "Characters & Origins",
+    readTime: "7 min read",
+    youtubeId: "-5O4ggfSyQU",
+    image: "/images/part2a.jpg",
+    sections: [
+      {
+        heading: "Born Beneath Telperion & Laurelin",
+        body: "Galadriel (originally Artanis / Nerwen) was born in Valinor during the Years of the Trees — making her older than the Sun, the Moon, and the entire race of Men. Her golden-silver hair seemed to trap the mingled light of the Two Trees, inspiring Fëanor to create the Silmarils.",
+      },
+      {
+        heading: "The Three Strands Denied to Fëanor — And Gifted to Gimli",
+        body: "Perceiving darkness in Fëanor's heart, Galadriel refused his plea for a single strand of her hair three separate times. More than seven thousand years later in Lothlórien, she freely gifted three strands to Gimli the Dwarf — healing millennia of Elf-Dwarf distrust.",
+      },
+      {
+        heading: "Passing the Test of the One Ring",
+        body: "Galadriel left Valinor longing to rule a realm of her own. Yet when Frodo offered her the One Ring in the Third Age, she finally passed the ultimate test — choosing to 'diminish, and go into the West' rather than become a dark Queen.",
+      },
+    ],
+    faqs: [
+      { q: "How old was Galadriel in The Lord of the Rings?", a: "Over 8,300 solar years old — born around YT 1362 in Valinor, long before the First Sunrise." },
+    ],
+  },
+  {
+    slug: "balrogs-fallen-angels-explained",
+    title: "Balrogs Explained: Fallen Angels of Fire & Shadow",
+    seoTitle: "Balrogs Explained: Origin, Gothmog & Wings Debate | Chronicles of Arda",
+    description:
+      "What exactly was Durin's Bane? Uncover the First Age origin of the Balrogs (Valaraukar), their Lord Gothmog, and Tolkien's Letter #211 on their shadow wings.",
+    category: "Dark Lords",
+    readTime: "6 min read",
+    youtubeId: "ofrKNpKxs6M",
+    image: "/images/part3c.jpg",
+    sections: [
+      {
+        heading: "Corrupted Maiar of Flame",
+        body: "Balrogs ('Demons of Might' — Valaraukar in Quenya) were not monsters bred in pits like Orcs or Trolls. They were angelic Maiar spirits of fire whom Melkor seduced into his service before the world was even shaped.",
+      },
+      {
+        heading: "How Many Balrogs Ever Existed?",
+        body: "In his earliest 1917 drafts of The Fall of Gondolin, Tolkien imagined hundreds of Balrogs. In his mature later writings (Morgoth's Ring), he drastically elevated their terrifying power — noting there were never more than three, or at most seven, in all of history!",
+      },
+      {
+        heading: "Gothmog & The Final Survivor in Moria",
+        body: "Led by Gothmog, Lord of Balrogs, they ambushed Fëanor in Part 3C and slew both Fingon and Ecthelion during the Fall of Gondolin. Nearly all perished in the War of Wrath — save one that fled deep beneath the roots of Khazad-dûm, becoming Durin's Bane.",
+      },
+    ],
+    faqs: [
+      { q: "Did Balrogs really have physical wings?", a: "In Fellowship of the Ring, Tolkien writes first of shadow 'like two vast wings' (a simile) and later 'its wings were spread from wall to wall' — sparking Tolkien fandom's most famous ongoing debate." },
+    ],
+  },
+  {
+    slug: "ungoliant-void-spider-explained",
+    title: "What Was Ungoliant? The Void Spirit That Terrified Morgoth",
+    seoTitle: "Ungoliant Explained: Origin, Two Trees & Shelob | Chronicles of Arda",
+    description:
+      "Not even the Valar knew where Ungoliant came from. Explore the primordial weaver of Unlight who drank the Two Trees dry and nearly devoured Morgoth himself.",
+    category: "Dark Lords",
+    readTime: "5 min read",
+    youtubeId: "NFRji8Hzvq4",
+    image: "/images/part2b.jpg",
+    sections: [
+      {
+        heading: "An Enigma Out of the Outer Darkness",
+        body: "In the dark ravines of Avathar south of Valinor dwelt Ungoliant — a monstrous spirit in spider-form who spun webs of 'Unlight', an active darkness that swallowed sight itself. The Eldar knew not whence she came, guessing she descended from the darkness around Arda before Melkor's rebellion.",
+      },
+      {
+        heading: "The Poisoning of Telperion & Laurelin",
+        body: "Allied with Melkor by a promise of endless feast, Ungoliant drained the glowing sap of the Two Trees and drank dry the Wells of Varda, swelling to a size so hideous that even Melkor grew afraid.",
+      },
+      {
+        heading: "The Cry of Morgoth & Shelob's Lineage",
+        body: "At Lammoth, Ungoliant bound Morgoth in black webs demanding the Silmarils — forcing the First Dark Lord to emit an agonized shriek that summoned his Balrogs from Angband. Fleeing south, Ungoliant spawned the terrible spiders of Nan Dungortheb — including Shelob of Cirith Ungol.",
+      },
+    ],
+  },
+  {
+    slug: "beren-and-luthien-explained",
+    title: "Beren and Lúthien: The Heart of Tolkien's Entire Mythology",
+    seoTitle: "Beren and Lúthien Summary & Lore Guide | Chronicles of Arda",
+    description:
+      "Inscribed on J.R.R. Tolkien and Edith Tolkien's own gravestone: discover the epic First Age quest to steal a Silmaril from Morgoth's Iron Crown.",
+    category: "Three Great Tales",
+    readTime: "6 min read",
+    youtubeId: "QU69sfNdflQ",
+    image: "/images/part3b.jpg",
+    sections: [
+      {
+        heading: "The Mortal Ranger & The Immortal Daughter of a Maia",
+        body: "Beren, last outlaw of the House of Bëor, wandered through the enchanted Girdle of Melian into Doriath and beheld Lúthien Tinúviel dancing among hemlock blossoms. King Thingol demanded an impossible bride-price: a Silmaril pried directly from Morgoth's Iron Crown.",
+      },
+      {
+        heading: "Songs of Power Against Sauron & Morgoth",
+        body: "With Finrod Felagund and Huan the Hound of Valinor, Beren and Lúthien overcame Sauron at Tol-in-Gaurhoth — and Lúthien herself sang Morgoth and his entire court into enchanted sleep in the deepest throne room of Angband, winning one Silmaril back into the light.",
+      },
+      {
+        heading: "The Direct Ancestors of Elrond, Arwen & Aragorn",
+        body: "Through their son Dior and granddaughter Elwing, the union of Beren and Lúthien flowed directly into Eärendil, Elrond, Elros, Arwen, and Aragorn — echoing thousands of years later when Aragorn sang their tale on Weathertop.",
+      },
+    ],
+  },
+  {
+    slug: "fall-of-gondolin-explained",
+    title: "The Fall of Gondolin: Secret White City of King Turgon",
+    seoTitle: "The Fall of Gondolin Explained | Chronicles of Arda",
+    description:
+      "Hidden behind seven gates in the Encircling Mountains for nearly 400 years — explore Tuor's coming, Maeglin's betrayal, and Glorfindel's heroic sacrifice.",
+    category: "Three Great Tales",
+    readTime: "6 min read",
+    youtubeId: "ofrKNpKxs6M",
+    image: "/images/part3a.jpg",
+    sections: [
+      {
+        heading: "Ulmo's Secret Counsel",
+        body: "Guided in a dream by Ulmo, Lord of Waters, King Turgon built Gondolin in the hidden valley of Tumladen in the image of Tirion upon Túna. Guarded by the Eagles of Thorondor, it outlasted every other Noldorin realm in Beleriand.",
+      },
+      {
+        heading: "Maeglin's Betrayal & The Balrog Assault",
+        body: "Captured by Morgoth's spies and consumed by jealous longing for Idril, Maeglin revealed Gondolin's secret location. Morgoth unleashed hosts of Orcs, fire-drakes, and Balrogs during the Midsummer Feast of the Gates of Summer.",
+      },
+      {
+        heading: "Ecthelion, Glorfindel & The Escape of Eärendil",
+        body: "In the burning squares, Ecthelion slew Gothmog at the Fountain of the King, while Glorfindel sacrificed himself battling a Balrog on the mountain pass so Tuor, Idril, and young Eärendil could escape — earning Glorfindel resurrection and return to Middle-earth in the Second Age!",
+      },
+    ],
+  },
+  {
+    slug: "downfall-of-numenor-akallabeth",
+    title: "The Downfall of Númenor (Akallabêth): Tolkien's Atlantis",
+    seoTitle: "The Fall of Númenor (Akallabêth) Explained | Chronicles of Arda",
+    description:
+      "How the greatest kingdom of Men was gifted a star-shaped island by the Valar, corrupted from within by Sauron, and swallowed by the reshaping of the world.",
+    category: "Second Age",
+    readTime: "7 min read",
+    youtubeId: "yaSCRJJ5kic",
+    image: "/images/top5_older_sauron.jpg",
+    sections: [
+      {
+        heading: "The Gift of the Star-Shaped Isle",
+        body: "As reward for the Edain who stood beside the Elves in the War of Wrath, the Valar raised the five-pointed island of Númenor in the Great Sea. Elros Tar-Minyatur — twin brother of Elrond — ruled as its first King, granting his people centuries of wisdom and vitality.",
+      },
+      {
+        heading: "Sauron's Captive Deception",
+        body: "Over three thousand years, pride and fear of death corroded Númenor's kings. When proud King Ar-Pharazôn sailed in unmatched might and forced Sauron to surrender as a 'prisoner', Sauron quietly corrupted the King's court into building a dark temple to Melkor and burning the White Tree Nimloth.",
+      },
+      {
+        heading: "The Bending of the Seas & Escape of the Faithful",
+        body: "When Ar-Pharazôn's Great Armament broke the Ban of the Valar and set foot on Aman, Eru Ilúvatar himself reshaped the world from flat to round — swallowing Númenor beneath the waves and removing Valinor onto the Straight Road. Only Elendil and his sons Isildur and Anárion escaped in nine ships to found Arnor and Gondor.",
+      },
+    ],
+    faqs: [
+      { q: "Who founded Gondor and Arnor?", a: "Elendil and his sons Isildur and Anárion — leaders of the Faithful Númenóreans who escaped the Drowning of Númenor carrying a seedling of the White Tree and the seven Palantíri." },
+    ],
+  },
+  {
+    slug: "tom-bombadil-mystery-explained",
+    title: "Who Is Tom Bombadil? Every Canon Clue & Tolkien's Letters",
+    seoTitle: "Who Is Tom Bombadil? Every Clue & Letter #144 Explained | Chronicles of Arda",
+    description:
+      "Older than the river and the trees, and untouched by the One Ring: explore what J.R.R. Tolkien actually wrote about Tom Bombadil in Letter #144 and Letter #153.",
+    category: "Mysteries",
+    readTime: "6 min read",
+    youtubeId: "pK2nTgXEpBA",
+    image: "/images/top5_older_sauron.jpg",
+    sections: [
+      {
+        heading: "Eldest and Fatherless",
+        body: "Tom Bombadil tells Frodo he remembers the first raindrop and the first acorn before the Dark Lord came from Outside. When he slips the One Ring onto his finger, he neither vanishes nor feels its pull — he laughs and makes the Ring itself disappear.",
+      },
+      {
+        heading: "Tolkien's Deliberate Enigma (Letter #144)",
+        body: "Fans have guessed Bombadil is Eru Ilúvatar, a Vala like Aulë, or an embodiment of the Music of the Ainur. Yet in Letter #144 and #153, Tolkien explicitly ruled out Tom being Eru — explaining that every true mythology needs an intentional unsolved mystery representing pure, non-possessive delight in creation.",
+      },
+    ],
+    faqs: [
+      { q: "Why didn't the Council of Elrond give the One Ring to Tom Bombadil?", a: "Gandalf warns that Tom would simply forget about the Ring or misplace it — and if Sauron conquered all else, even Tom would fall last, as he was first." },
+    ],
+  },
+  {
+    slug: "turin-turambar-children-of-hurin",
+    title: "Túrin Turambar & The Curse of Morgoth (The Children of Húrin)",
+    seoTitle: "Túrin Turambar & The Children of Húrin Explained | Chronicles of Arda",
+    description:
+      "Tolkien's darkest First Age tragedy: Morgoth's curse upon Húrin's house, the Black Sword Gurthang, the fall of Nargothrond, and the slaying of Glaurung.",
+    category: "Three Great Tales",
+    readTime: "7 min read",
+    youtubeId: "ofrKNpKxs6M",
+    image: "/images/vs_feanor_fingolfin.jpg",
+    sections: [
+      {
+        heading: "Morgoth's Seat Upon Thangorodrim",
+        body: "After Húrin defied Morgoth to his face following the Battle of Unnumbered Tears, Morgoth chained him to a stone chair atop Thangorodrim and cursed him to watch every grief that befell his son Túrin and daughter Niënor.",
+      },
+      {
+        heading: "Gurthang, Nargothrond & Glaurung the Dragon",
+        body: "Wielding the meteoric black sword Gurthang, Túrin became Beleriand's mightiest mortal warrior — yet pride and Morgoth's malice turned every triumph to ash until his final ambush slaying Glaurung, Father of Dragons, at Cabed-en-Aras.",
+      },
+    ],
+  },
+  {
+    slug: "blue-wizards-alatar-pallando",
+    title: "What Happened to the Two Blue Wizards (Alatar & Pallando)?",
+    seoTitle: "The Two Blue Wizards (Alatar & Pallando) Explained | Chronicles of Arda",
+    description:
+      "Gandalf, Saruman, and Radagast stayed in the West — discover what Tolkien wrote in Unfinished Tales, Letter #268, and Peoples of Middle-earth about the two missing Blue Wizards.",
+    category: "Mysteries",
+    readTime: "5 min read",
+    youtubeId: "miHy96FETiU",
+    image: "/images/gandalf_bridge.jpg",
+    sections: [
+      {
+        heading: "Chosen by Oromë for the Far East",
+        body: "Alatar and Pallando were Maiar of Oromë the Hunter who accompanied Saruman into the vast eastern lands of Rhûn. Saruman eventually returned west alone — while the Blue Wizards vanished from Gondorian chronicles.",
+      },
+      {
+        heading: "Tolkien's Late Revision: Darkness-Slayer & East-Helper",
+        body: "In Letter #211 Tolkien once worried they founded secret magical cults, yet in his late writings (HoME Vol. 12) he renamed them Morinehtar ('Darkness-Slayer') and Rómestámo ('East-Helper'), crediting them with rallying eastern rebellions so Sauron's armies could never overwhelm the West!",
+      },
+    ],
+  },
+  {
+    slug: "war-of-wrath-sinking-of-beleriand",
+    title: "The War of Wrath: Ancalagon the Black & The Sinking of Beleriand",
+    seoTitle: "The War of Wrath Explained: Eärendil, Ancalagon & Morgoth's Defeat | Chronicles of Arda",
+    description:
+      "The greatest battle in Tolkien's history: the Host of Valinor marches east, winged dragons darken the sky, Eärendil slays Ancalagon, and an entire continent sinks beneath the sea.",
+    category: "Elder Days",
+    readTime: "7 min read",
+    youtubeId: "yaSCRJJ5kic",
+    image: "/images/essay_morgoth.jpg",
+    sections: [
+      {
+        heading: "Eärendil's Voyage & The Host of Valinor",
+        body: "Bearing a Silmaril upon his brow, Eärendil pierced the Shadowy Seas to Valinor and pleaded for mercy on behalf of Elves and Men. Moved to pity, the Valar unleashed the Host of the West — Vanyar, loyal Noldor, and Maiar led by Eönwë.",
+      },
+      {
+        heading: "Ancalagon the Black & The Breaking of Thangorodrim",
+        body: "As Morgoth's desperate last stroke, winged fire-drakes poured from Angband led by colossal Ancalagon the Black. For a full day and night, Eärendil aboard flying Vingilot fought alongside Thorondor and the Great Eagles until Ancalagon crashed upon Thangorodrim, shattering the volcanic peaks.",
+      },
+      {
+        heading: "The Cataclysm That Reshaped Middle-earth",
+        body: "So colossal was the clash of divine powers that nearly all of Beleriand cracked and sank beneath the Great Sea — leaving only Lindon and the Blue Mountains as the western coastline seen in The Lord of the Rings.",
+      },
+    ],
+    faqs: [
+      { q: "Why isn't Beleriand on The Lord of the Rings map?", a: "Because Beleriand broke apart and sank beneath the Belegaer Sea at the end of the First Age during the War of Wrath!" },
     ],
   },
 ];
@@ -204,9 +585,9 @@ export const MEMBERSHIP_TIERS = [
     badge: "Early Access",
     stripeUrl: process.env.NEXT_PUBLIC_STRIPE_LOREKEEPER_URL || "",
     perks: [
-      "48-hour early access to every new Silmarillion Part",
+      "48-hour early access to every new Silmarillion Part (Part IV next!)",
       "Ad-free 4K downloads + full 15-language audio packs",
-      "Instant access to the First Age Compendium & 4K Wallpaper Vault",
+      "Instant access to the 17-Page Collector's Art Book & 4K Wallpaper Vault",
       "Syncs with YouTube Channel Memberships when unlocked",
     ],
   },
@@ -234,7 +615,7 @@ export const MEMBERSHIP_TIERS = [
     stripeUrl: process.env.NEXT_PUBLIC_STRIPE_PATRON_URL || "",
     perks: [
       "Everything in Chronicler",
-      "Executive Producer credit on Parts III–IX & Phase 3 Feature Film",
+      "Executive Producer credit on Parts IV–IX & Phase 3 Feature Film",
       "Early screening access to our Phase 3 Cinema Feature Film cuts",
       "Permanent 20% VIP discount on Chronicles of Arda merch & jewelry",
     ],
@@ -316,12 +697,15 @@ export const CHARACTERS: CharacterProfile[] = [
 ];
 
 export const TIMELINE_EVENTS = [
-  { age: "Before Time", title: "The Music of the Ainur (Ainulindalë)", part: "Part 1A", youtubeId: "tN6g2emuL1U", summary: "Eru Ilúvatar unveils the Three Themes; Melkor introduces the First Discord; Eä is spoken into being." },
-  { age: "Years of the Lamps", title: "Illuin, Ormal & The Spring of Arda", part: "Part 1B", youtubeId: "H4-16R375VQ", summary: "The Valar raise the Two Lamps on Middle-earth until Melkor casts them down and the Valar retreat west to Valinor." },
-  { age: "Years of the Trees", title: "Telperion, Laurelin & The Secret of the Dwarves", part: "Part 1B", youtubeId: "H4-16R375VQ", summary: "Yavanna sings the Two Trees into bloom; Aulë crafts the Seven Fathers of the Dwarves in secret." },
-  { age: "Years of the Trees", title: "The Awakening of the Elves at Cuiviénen", part: "Part 2A", youtubeId: "-5O4ggfSyQU", summary: "The Firstborn awaken beneath Varda's new stars; the Valar besiege Utumno and chain Melkor for three ages." },
-  { age: "Years of the Trees", title: "The Forging of the Silmarils & Darkening of Valinor", part: "Part 2B", youtubeId: "NFRji8Hzvq4", summary: "Fëanor crafts the Three Jewels; Melkor and Ungoliant poison the Two Trees and flee across the sea." },
-  { age: "First Age (Upcoming)", title: "The Flight of the Noldor & Rising of Sun and Moon", part: "Part 3 (In Production)", youtubeId: "", summary: "The Oath of Fëanor, the Kinslaying at Alqualondë, the Crossing of the Helcaraxë, and the dawn of the First Age." },
+  { age: "Before Time", title: "The Music of the Ainur (Ainulindalë)", part: "Part 1A (Live)", youtubeId: "tN6g2emuL1U", summary: "Eru Ilúvatar unveils the Three Themes; Melkor introduces the First Discord; Eä is spoken into being." },
+  { age: "Years of the Lamps", title: "Illuin, Ormal & The Spring of Arda", part: "Part 1B (Live)", youtubeId: "H4-16R375VQ", summary: "The Valar raise the Two Lamps on Middle-earth until Melkor casts them down and the Valar retreat west to Valinor." },
+  { age: "Years of the Trees", title: "Telperion, Laurelin & The Secret of the Dwarves", part: "Part 1B (Live)", youtubeId: "H4-16R375VQ", summary: "Yavanna sings the Two Trees into bloom; Aulë crafts the Seven Fathers of the Dwarves in secret." },
+  { age: "Years of the Trees", title: "The Awakening of the Elves at Cuiviénen", part: "Part 2A (Live)", youtubeId: "-5O4ggfSyQU", summary: "The Firstborn awaken beneath Varda's new stars; the Valar besiege Utumno and chain Melkor for three ages." },
+  { age: "Years of the Trees", title: "The Forging of the Silmarils & Darkening of Valinor", part: "Part 2B (Live)", youtubeId: "NFRji8Hzvq4", summary: "Fëanor crafts the Three Jewels; Melkor and Ungoliant poison the Two Trees and flee across the sea." },
+  { age: "First Age · Dawn", title: "The Flight of the Noldor & Crossing of the Helcaraxë", part: "Part 3A (Live)", youtubeId: "J90DeyDUs5Q", summary: "The Oath of Fëanor, the First Kinslaying at Alqualondë, the Doom of Mandos, and Fingolfin's march across the Grinding Ice." },
+  { age: "First Age · Years of the Sun", title: "The Rising of Sun & Moon and Awakening of Men", part: "Part 3B (Live)", youtubeId: "QU69sfNdflQ", summary: "The last flower of Telperion and golden fruit of Laurelin sail the skies; mortal Men awaken in Hildórien." },
+  { age: "First Age · Siege of Angband", title: "Return of the Noldor & Rescue of Maedhros", part: "Part 3C (Live)", youtubeId: "ofrKNpKxs6M", summary: "Fëanor falls against the Balrogs, Fingon rescues Maedhros from Thangorodrim, and the Siege of Angband begins." },
+  { age: "First Age · High Drama", title: "The Realms of Beleriand & Fall of Fingolfin", part: "Part IV (Rendering Now)", youtubeId: "", summary: "Nargothrond, Gondolin, Dagor Bragollach, and High King Fingolfin's legendary duel with Morgoth." },
 ];
 
 export const SLEEP_MARATHON = {
@@ -329,23 +713,23 @@ export const SLEEP_MARATHON = {
   subtitle: "Parts 1 & 2 Complete · Soft Rain Ambience & British Chronicler Narration",
   duration: "2:55:19",
   youtubeId: "LuJ-OlYzOlI",
-  thumb: "/images/part1a.jpg",
+  thumb: "/images/sleep_marathon.jpg",
 };
 
 export const BOOKS_AND_THEMES = {
   books: [
     { id: "book-1", label: "Book I · Ainulindalë & Valaquenta", parts: "Part 1A", status: "Live", youtubeId: "tN6g2emuL1U", desc: "The Music of the Ainur, the First Discord of Melkor, and the Lords of the Valar." },
     { id: "book-2", label: "Book II · Years of the Trees & The Silmarils", parts: "Parts 1B, 2A, 2B", status: "Live", youtubeId: "NFRji8Hzvq4", desc: "The Two Lamps, Two Trees of Valinor, Awakening of the Elves, Fëanor, and Ungoliant." },
-    { id: "book-3", label: "Book III · Flight of the Noldor & Beleriand", parts: "Parts 3 & 4", status: "In Production", youtubeId: "", desc: "The Oath of Fëanor, the Grinding Ice, Rising of Sun & Moon, and the Realms of Beleriand." },
+    { id: "book-3", label: "Book III · Flight of the Noldor & Beleriand", parts: "Parts 3A–3C (Live) & Part 4", status: "Live", youtubeId: "J90DeyDUs5Q", desc: "The Oath of Fëanor, the Grinding Ice, Rising of Sun & Moon, and the Realms of Beleriand." },
     { id: "book-4", label: "Book IV · The Three Great Tales", parts: "Parts 5, 6 & 7", status: "Upcoming", youtubeId: "", desc: "Beren & Lúthien, Túrin Turambar, the Fall of Gondolin, and the War of Wrath." },
     { id: "book-5", label: "Book V · Akallabêth & Rings of Power", parts: "Parts 8 & 9", status: "Upcoming", youtubeId: "", desc: "The Downfall of Númenor, Sauron's Deception, and the Forging of the Rings." },
   ],
   themes: [
-    { id: "dark-lords", name: "Dark Lords & Cosmic Evil", query: "Morgoth, Sauron, Ungoliant & Balrogs", videoId: "tN6g2emuL1U", tag: "Top Search Hook" },
+    { id: "dark-lords", name: "Dark Lords & Cosmic Evil", query: "Morgoth, Sauron, Ungoliant & Balrogs", videoId: "yaSCRJJ5kic", tag: "Top Search Hook" },
     { id: "relics", name: "Great Relics & Artifacts", query: "The Silmarils, Two Trees, Lamps & Rings", videoId: "NFRji8Hzvq4", tag: "High Retention" },
-    { id: "heroes", name: "Elven Princes & Great Houses", query: "Fëanor, Fingolfin, Galadriel, Thingol & Melian", videoId: "-5O4ggfSyQU", tag: "Fan Favorite" },
+    { id: "heroes", name: "Elven Princes & Great Houses", query: "Fëanor, Fingolfin, Galadriel, Thingol & Melian", videoId: "KUWRHGP4NUo", tag: "Fan Favorite" },
     { id: "sleep-study", name: "Sleep & Study Lore Marathons", query: "3-Hour Soft Rain & British Narrator Editions", videoId: "LuJ-OlYzOlI", tag: "4,000h Watch Time" },
-    { id: "explainers", name: "20–30 Min Deep-Dive Explainers", query: "Single-topic lore documentaries & character studies", videoId: "H4-16R375VQ", tag: "Evergreen SEO" },
+    { id: "explainers", name: "LOTR Bridge & Deep-Dive Explainers", query: "Gandalf's Origin, Older Than Sauron & Character Studies", videoId: "miHy96FETiU", tag: "Evergreen SEO" },
   ],
   courses: [
     {

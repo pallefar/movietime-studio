@@ -1,0 +1,178 @@
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
+import { TOLKIEN_BOOKS, TOLKIEN_LETTERS } from "@/lib/canon-data";
+import { EPISODES, LORE_ARTICLES } from "@/lib/content";
+import { ATLAS_REALMS } from "@/lib/universe-data";
+import { Search, X, ArrowRight } from "lucide-react";
+
+interface SearchItem {
+  id: string;
+  kind: "Lore Guide" | "Tolkien Book" | "Letter" | "Atlas Realm" | "Episode" | "Tool / Game";
+  title: string;
+  subtitle: string;
+  href: string;
+  external?: boolean;
+}
+
+export function GlobalSearchModal() {
+  const router = useRouter();
+  const [open, setOpen] = useState(false);
+  const [q, setQ] = useState("");
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setOpen((v) => !v);
+      } else if (e.key === "Escape") {
+        setOpen(false);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  const index = useMemo<SearchItem[]>(() => {
+    const items: SearchItem[] = [
+      { id: "tool-universe", kind: "Tool / Game", title: "Interactive Atlas of Arda, Ages & Bloodlines", subtitle: "Start-to-finish visual universe studio", href: "/universe" },
+      { id: "tool-games", kind: "Tool / Game", title: "Arda-dle, Which Great House? & Loremaster Trial", subtitle: "4 interactive Middle-earth mini-games", href: "/games" },
+      { id: "tool-guide", kind: "Tool / Game", title: "Free 17-Page Collector's First Age Art Book", subtitle: "Instant PDF + 10 HD desktop wallpapers", href: "/free-guide" },
+      ...LORE_ARTICLES.map((a) => ({
+        id: `lore-${a.slug}`,
+        kind: "Lore Guide" as const,
+        title: a.title,
+        subtitle: `${a.category} · ${a.readTime}`,
+        href: `/lore/${a.slug}`,
+      })),
+      ...TOLKIEN_BOOKS.map((b) => ({
+        id: `book-${b.id}`,
+        kind: "Tolkien Book" as const,
+        title: `${b.title} (${b.year})`,
+        subtitle: `${b.category} · ${b.age}`,
+        href: "/canon",
+      })),
+      ...TOLKIEN_LETTERS.map((l) => ({
+        id: `letter-${l.number}`,
+        kind: "Letter" as const,
+        title: `${l.number}: ${l.title}`,
+        subtitle: `${l.year} · To ${l.recipient}`,
+        href: "/letters",
+      })),
+      ...ATLAS_REALMS.map((r) => ({
+        id: `realm-${r.id}`,
+        kind: "Atlas Realm" as const,
+        title: r.name,
+        subtitle: `${r.region} · ${r.era}`,
+        href: "/universe",
+      })),
+      ...EPISODES.map((ep) => ({
+        id: `ep-${ep.id}`,
+        kind: "Episode" as const,
+        title: `${ep.part}: ${ep.title}`,
+        subtitle: `${ep.duration} · Watch Free on YouTube`,
+        href: `https://youtu.be/${ep.youtubeId}`,
+        external: true,
+      })),
+    ];
+    return items;
+  }, []);
+
+  const results = useMemo(() => {
+    const term = q.trim().toLowerCase();
+    if (!term) return index.slice(0, 8);
+    return index
+      .filter((item) => `${item.title} ${item.subtitle} ${item.kind}`.toLowerCase().includes(term))
+      .slice(0, 12);
+  }, [index, q]);
+
+  const navigate = (item: SearchItem) => {
+    setOpen(false);
+    setQ("");
+    if (item.external) {
+      window.open(item.href, "_blank", "noopener,noreferrer");
+    } else {
+      router.push(item.href);
+    }
+  };
+
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        aria-label="Search Tolkien Universe"
+        className="inline-flex items-center gap-1.5 rounded-lg border border-[#2C3042] bg-[#131620] px-2.5 py-1.5 text-xs text-[#BEB9AF] transition hover:border-[#C8A253] hover:text-[#E8C97A]"
+      >
+        <Search className="h-3.5 w-3.5" />
+        <span className="hidden xl:inline">Search Lore</span>
+        <kbd className="hidden rounded bg-[#1E2230] px-1.5 py-0.5 text-[10px] font-bold text-[#8F8B82] xl:inline">
+          ⌘K
+        </kbd>
+      </button>
+
+      {open && (
+        <div
+          className="fixed inset-0 z-50 flex items-start justify-center bg-black/75 px-4 pt-20 backdrop-blur-sm"
+          onClick={() => setOpen(false)}
+        >
+          <div
+            className="w-full max-w-2xl overflow-hidden rounded-2xl border border-[#C8A253]/50 bg-[#12141B] shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center gap-3 border-b border-[#252836] px-4 py-3.5">
+              <Search className="h-4 w-4 text-[#C8A253]" />
+              <input
+                autoFocus
+                type="text"
+                value={q}
+                onChange={(e) => setQ(e.target.value)}
+                placeholder="Search 26 books, Tolkien's Letters, Silmarils, Gandalf, Balrogs, realms..."
+                className="w-full bg-transparent text-sm text-[#F4EFE6] placeholder:text-[#7A766D] focus:outline-none"
+              />
+              <button
+                type="button"
+                onClick={() => setOpen(false)}
+                className="rounded-md p-1 text-[#8F8B82] hover:bg-[#1E2230] hover:text-[#F4EFE6]"
+                aria-label="Close search"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="max-h-[60vh] divide-y divide-[#1C202E] overflow-y-auto p-2">
+              {results.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => navigate(item)}
+                  className="flex w-full items-center justify-between gap-3 rounded-xl px-3 py-2.5 text-left transition hover:bg-[#1A1E2B]"
+                >
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2">
+                      <span className="rounded bg-[#C8A253]/15 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#E8C97A]">
+                        {item.kind}
+                      </span>
+                      <span className="truncate font-serif-display text-sm font-bold text-[#F4EFE6]">
+                        {item.title}
+                      </span>
+                    </div>
+                    <div className="mt-0.5 truncate text-xs text-[#9E9A90]">{item.subtitle}</div>
+                  </div>
+                  <ArrowRight className="h-4 w-4 shrink-0 text-[#C8A253]" />
+                </button>
+              ))}
+              {results.length === 0 && (
+                <div className="py-10 text-center text-xs text-[#8F8B82]">
+                  No entries matched &ldquo;{q}&rdquo;. Try searching &ldquo;Gandalf&rdquo;, &ldquo;Letter #131&rdquo;,
+                  &ldquo;Númenor&rdquo;, or &ldquo;Fëanor&rdquo;.
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+    </>
+  );
+}

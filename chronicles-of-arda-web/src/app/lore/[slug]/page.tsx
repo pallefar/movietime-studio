@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { LORE_ARTICLES, SITE } from "@/lib/content";
+import { ViralShareBar } from "@/components/ViralShareBar";
+import { LeadMagnetStrip } from "@/components/LeadMagnetStrip";
 
 export function generateStaticParams() {
   return LORE_ARTICLES.map((a) => ({ slug: a.slug }));
@@ -11,14 +13,22 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   const { slug } = await params;
   const article = LORE_ARTICLES.find((a) => a.slug === slug);
   if (!article) return {};
+  const ogUrl = `/api/og?title=${encodeURIComponent(article.title)}&subtitle=${encodeURIComponent(article.category + " · " + article.readTime)}`;
   return {
     title: article.seoTitle,
     description: article.description,
+    alternates: { canonical: `${SITE.url}/lore/${article.slug}` },
     openGraph: {
       title: article.seoTitle,
       description: article.description,
-      images: [article.image],
+      images: [ogUrl, article.image],
       type: "article",
+    },
+    twitter: {
+      card: "summary_large_image",
+      title: article.seoTitle,
+      description: article.description,
+      images: [ogUrl],
     },
   };
 }
@@ -28,7 +38,7 @@ export default async function LoreArticlePage({ params }: { params: Promise<{ sl
   const article = LORE_ARTICLES.find((a) => a.slug === slug);
   if (!article) notFound();
 
-  const jsonLd = {
+  const articleLd = {
     "@context": "https://schema.org",
     "@type": "Article",
     headline: article.title,
@@ -36,18 +46,63 @@ export default async function LoreArticlePage({ params }: { params: Promise<{ sl
     image: `${SITE.url}${article.image}`,
     author: { "@type": "Organization", name: SITE.name },
     publisher: { "@type": "Organization", name: SITE.name },
+    mainEntityOfPage: `${SITE.url}/lore/${article.slug}`,
   };
 
+  const breadcrumbLd = {
+    "@context": "https://schema.org",
+    "@type": "BreadcrumbList",
+    itemListElement: [
+      { "@type": "ListItem", position: 1, name: "Home", item: SITE.url },
+      { "@type": "ListItem", position: 2, name: "Interactive Universe", item: `${SITE.url}/universe` },
+      { "@type": "ListItem", position: 3, name: article.title, item: `${SITE.url}/lore/${article.slug}` },
+    ],
+  };
+
+  const faqLd =
+    article.faqs && article.faqs.length > 0
+      ? {
+          "@context": "https://schema.org",
+          "@type": "FAQPage",
+          mainEntity: article.faqs.map((f) => ({
+            "@type": "Question",
+            name: f.q,
+            acceptedAnswer: { "@type": "Answer", text: f.a },
+          })),
+        }
+      : null;
+
   return (
-    <article className="mx-auto max-w-4xl px-5 py-14">
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
-      <div className="text-xs font-bold uppercase tracking-widest text-[#C8A253]">
+    <article className="mx-auto max-w-4xl px-5 py-12">
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(articleLd) }} />
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbLd) }} />
+      {faqLd && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(faqLd) }} />}
+
+      {/* Breadcrumbs */}
+      <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-2 text-xs text-[#8F8B82]">
+        <Link href="/" className="hover:text-[#E8C97A]">Home</Link>
+        <span>/</span>
+        <Link href="/lore" className="hover:text-[#E8C97A]">Lore Wiki</Link>
+        <span>/</span>
+        <span className="text-[#C8A253]">{article.category}</span>
+      </nav>
+
+      <div className="mt-4 text-xs font-bold uppercase tracking-widest text-[#C8A253]">
         {article.category} · {article.readTime}
       </div>
-      <h1 className="font-serif-display mt-3 text-3xl font-bold leading-tight md:text-5xl">{article.title}</h1>
-      <p className="mt-4 text-base text-[#CFCAC0]">{article.description}</p>
+      <h1 className="font-serif-display mt-2 text-3xl font-bold leading-tight md:text-5xl">{article.title}</h1>
+      <p className="mt-4 text-base leading-relaxed text-[#CFCAC0]">{article.description}</p>
 
-      <div className="mt-8 overflow-hidden rounded-2xl border border-[#252836] bg-black">
+      <div className="mt-5">
+        <ViralShareBar
+          title={article.title}
+          text={`Deep Tolkien lore guide: ${article.title}`}
+          path={`/lore/${article.slug}`}
+        />
+      </div>
+
+      {/* Embedded Illustrated Episode */}
+      <div className="mt-8 overflow-hidden rounded-2xl border border-[#252836] bg-black shadow-2xl">
         <div className="aspect-video">
           <iframe
             className="h-full w-full"
@@ -58,44 +113,85 @@ export default async function LoreArticlePage({ params }: { params: Promise<{ sl
         </div>
       </div>
 
-      <div className="mt-10 space-y-8">
-        {article.sections.map((s) => (
-          <section key={s.heading}>
+      {/* Quick Jump Pills */}
+      <div className="mt-6 flex flex-wrap gap-2">
+        {article.sections.map((s, i) => (
+          <a
+            key={s.heading}
+            href={`#sec-${i}`}
+            className="rounded-lg border border-[#252836] bg-[#12141B] px-3 py-1.5 text-xs text-[#D6D1C6] hover:border-[#C8A253] hover:text-[#E8C97A]"
+          >
+            {i + 1}. {s.heading}
+          </a>
+        ))}
+      </div>
+
+      {/* Article Body */}
+      <div className="mt-10 space-y-9">
+        {article.sections.map((s, i) => (
+          <section key={s.heading} id={`sec-${i}`} className="scroll-mt-24">
             <h2 className="font-serif-display text-2xl font-bold text-[#E8C97A]">{s.heading}</h2>
             <p className="mt-3 text-base leading-relaxed text-[#D8D3C8]">{s.body}</p>
           </section>
         ))}
       </div>
 
-      <div className="mt-12 rounded-2xl border border-[#C8A253]/40 bg-[#14161F] p-6">
-        <div className="text-xs font-bold tracking-widest text-[#E8C97A]">FREE DOWNLOAD</div>
-        <h3 className="font-serif-display mt-1 text-xl font-bold">
-          Download the Illustrated First Age Compendium PDF + 10 HD Wallpapers
-        </h3>
-        <p className="mt-2 text-sm text-[#A6A298]">
-          Get our illustrated character dossiers, chronological watch order, and 4K desktop art delivered instantly.
-        </p>
-        <Link
-          href="/free-guide"
-          className="mt-4 inline-block rounded-xl bg-[#C8A253] px-5 py-2.5 text-xs font-bold text-[#0B0C10] hover:bg-[#E8C97A]"
-        >
-          Get the Free Compendium →
+      {/* FAQ Rich Snippet Section */}
+      {article.faqs && article.faqs.length > 0 && (
+        <section className="mt-12 rounded-2xl border border-[#252836] bg-[#12141B] p-6">
+          <div className="text-xs font-bold uppercase tracking-widest text-[#C8A253]">Frequently Asked Tolkien Questions</div>
+          <div className="mt-4 space-y-4">
+            {article.faqs.map((f) => (
+              <div key={f.q} className="border-b border-[#1E2230] pb-4 last:border-b-0 last:pb-0">
+                <h3 className="font-serif-display text-base font-bold text-[#F4EFE6]">{f.q}</h3>
+                <p className="mt-1.5 text-sm leading-relaxed text-[#BEB9AF]">{f.a}</p>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {/* Inline Art Book Lead Magnet + Subscribe + Merch */}
+      <div className="mt-12">
+        <LeadMagnetStrip source={`lore-${article.slug}`} />
+      </div>
+
+      {/* Interactive Cross-Links */}
+      <div className="mt-10 grid gap-4 sm:grid-cols-3">
+        <Link href="/universe" className="rounded-xl border border-[#252836] bg-[#12141B] p-4 transition hover:border-[#C8A253]">
+          <div className="text-[11px] font-bold uppercase text-[#C8A253]">Interactive Atlas</div>
+          <div className="font-serif-display mt-1 text-base font-bold">Explore Arda Map &amp; Bloodlines →</div>
+        </Link>
+        <Link href="/canon" className="rounded-xl border border-[#252836] bg-[#12141B] p-4 transition hover:border-[#C8A253]">
+          <div className="text-[11px] font-bold uppercase text-[#C8A253]">All 26 Books &amp; Letters</div>
+          <div className="font-serif-display mt-1 text-base font-bold">Complete Tolkien Reading Order →</div>
+        </Link>
+        <Link href="/games" className="rounded-xl border border-[#252836] bg-[#12141B] p-4 transition hover:border-[#C8A253]">
+          <div className="text-[11px] font-bold uppercase text-[#C8A253]">Mini-Games Arcade</div>
+          <div className="font-serif-display mt-1 text-base font-bold">Play Daily Arda-dle &amp; House Quiz →</div>
         </Link>
       </div>
 
+      {/* More Lore Guides */}
       <div className="mt-12 border-t border-[#252836] pt-8">
-        <div className="text-xs font-bold tracking-widest text-[#C8A253]">MORE FIRST AGE GUIDES</div>
+        <div className="text-xs font-bold uppercase tracking-widest text-[#C8A253]">
+          More Encyclopedia Guides ({LORE_ARTICLES.length} Canonical Deep Dives)
+        </div>
         <div className="mt-4 grid gap-4 md:grid-cols-2">
-          {LORE_ARTICLES.filter((x) => x.slug !== article.slug).slice(0, 4).map((x) => (
-            <Link
-              key={x.slug}
-              href={`/lore/${x.slug}`}
-              className="rounded-xl border border-[#252836] bg-[#12141B] p-4 hover:border-[#C8A253]"
-            >
-              <div className="text-[11px] font-bold text-[#C8A253]">{x.category}</div>
-              <div className="font-serif-display mt-1 text-base font-bold">{x.title}</div>
-            </Link>
-          ))}
+          {LORE_ARTICLES.filter((x) => x.slug !== article.slug)
+            .slice(0, 6)
+            .map((x) => (
+              <Link
+                key={x.slug}
+                href={`/lore/${x.slug}`}
+                className="rounded-xl border border-[#252836] bg-[#12141B] p-4 transition hover:border-[#C8A253]"
+              >
+                <div className="text-[11px] font-bold text-[#C8A253]">
+                  {x.category} · {x.readTime}
+                </div>
+                <div className="font-serif-display mt-1 text-base font-bold text-[#F4EFE6]">{x.title}</div>
+              </Link>
+            ))}
         </div>
       </div>
     </article>

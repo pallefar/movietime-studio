@@ -35,7 +35,7 @@ export async function POST(req: Request) {
     }
     return NextResponse.json({
       ok: true,
-      pdfUrl: "/downloads/Chronicles_of_Arda_First_Age_Compendium.pdf",
+      pdfUrl: "/downloads/Chronicles_of_Arda_First_Age_Art_Book_Collector_Edition.pdf",
       wallpapersUrl: "/downloads/Chronicles_of_Arda_Wallpapers_Pack.zip",
     });
   } catch (err) {

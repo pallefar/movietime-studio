@@ -1,8 +1,41 @@
+import type { Metadata } from "next";
 import { MERCH_ITEMS, SITE } from "@/lib/content";
+import { ViralShareBar } from "@/components/ViralShareBar";
+import { LeadMagnetStrip } from "@/components/LeadMagnetStrip";
+
+export const metadata: Metadata = {
+  title: "Official Starlight Merch, Hoodies, Pendants & Printable Fine Art",
+  description:
+    "Shop official Chronicles of Arda illustrated apparel, Starlight Crest engraved pendants, Two Trees panoramic desk mats, 15oz collector's mugs, and 300 DPI printable art posters.",
+  alternates: { canonical: `${SITE.url}/shop` },
+};
 
 export default function ShopPage() {
+  const catalogLd = {
+    "@context": "https://schema.org",
+    "@type": "ItemList",
+    name: "Chronicles of Arda Official Collection",
+    itemListElement: MERCH_ITEMS.map((m, i) => ({
+      "@type": "ListItem",
+      position: i + 1,
+      item: {
+        "@type": "Product",
+        name: m.title,
+        image: `${SITE.url}${m.image}`,
+        offers: {
+          "@type": "Offer",
+          price: m.price.replace(/[^0-9.]/g, ""),
+          priceCurrency: "USD",
+          availability: "https://schema.org/InStock",
+          url: m.url,
+        },
+      },
+    })),
+  };
+
   return (
     <div className="mx-auto max-w-6xl px-5 py-16">
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(catalogLd) }} />
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <div className="text-xs font-bold tracking-widest text-[#C8A253]">OFFICIAL SHOPIFY COLLECTION</div>
@@ -100,6 +133,15 @@ export default function ShopPage() {
             <div className="mt-1 text-[#A6A298]">The greatest love story of the Elder Days (featured in Part V) →</div>
           </a>
         </div>
+      </div>
+
+      <div className="mt-12 space-y-6">
+        <ViralShareBar
+          title="Chronicles of Arda — Official Starlight Apparel, Pendants & Fine Art"
+          text="Obsidian & antique gold illustrated First Age hoodies, Starlight Crest necklaces, and Two Trees desk mats:"
+          path="/shop"
+        />
+        <LeadMagnetStrip source="shop-page" showMerchPill={false} />
       </div>
     </div>
   );
