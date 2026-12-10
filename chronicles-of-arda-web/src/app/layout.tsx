@@ -121,6 +121,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
               <div className="text-xs font-bold uppercase tracking-wider text-[#D6D1C6]">Watch, Collect &amp; Join</div>
               <ul className="mt-3 space-y-2 text-xs">
                 <li><a href={SITE.youtubeSubscribe} target="_blank" rel="noreferrer" className="hover:text-[#E8C97A]">Subscribe on YouTube (@ChroniclesOfArdaTV)</a></li>
+                <li><Link href="/giveaway" className="font-semibold text-[#E8C97A] hover:underline">🎁 1,000-Sub Merch Giveaway</Link></li>
                 <li><Link href="/free-guide" className="hover:text-[#E8C97A]">Free 17-Page Collector&apos;s Art Book PDF</Link></li>
                 <li><Link href="/membership" className="hover:text-[#E8C97A]">Inner Circle Membership &amp; Vault</Link></li>
                 <li><Link href="/library" className="hover:text-[#E8C97A]">Courses &amp; Theme Collections</Link></li>

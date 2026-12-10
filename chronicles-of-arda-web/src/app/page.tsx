@@ -51,6 +51,15 @@ const PORTALS = [
 export default function HomePage() {
   return (
     <div>
+      {/* 0. LIVE 1K GIVEAWAY ANNOUNCEMENT RIBBON */}
+      <div className="border-b border-[#C8A253]/30 bg-gradient-to-r from-[#1A1610] via-[#221C10] to-[#1A1610] px-4 py-2 text-center text-xs text-[#F4EFE6]">
+        <span className="font-bold text-[#E8C97A]">🎁 1,000-SUBSCRIBER GIVEAWAY LIVE:</span>{" "}
+        Win an Official First Age Hoodie or Starlight Crest Necklace + Instant FREE 17-Page Art Book!{" "}
+        <Link href="/giveaway" className="ml-1 font-bold text-[#E8C97A] underline hover:text-[#FFF2C9]">
+          Enter Free Now →
+        </Link>
+      </div>
+
       {/* 1. CINEMATIC LIVE STARFIELD HERO */}
       <section className="relative overflow-hidden border-b border-[#252836] bg-[#0B0C10]">
         <div

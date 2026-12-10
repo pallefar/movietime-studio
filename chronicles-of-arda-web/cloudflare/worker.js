@@ -177,12 +177,77 @@ async function handleMembers(request, env) {
   }
 }
 
+async function handleGiveaway(request, env) {
+  if (request.method === "GET") {
+    try {
+      const row = env.DB
+        ? await env.DB.prepare("SELECT COUNT(*) as entrants, COALESCE(SUM(entries), 0) as tickets FROM giveaway_entries").first()
+        : { entrants: 0, tickets: 0 };
+      return json({ ok: true, entrants: Number(row?.entrants || 0), tickets: Number(row?.tickets || 0) });
+    } catch {
+      return json({ ok: true, entrants: 0, tickets: 0 });
+    }
+  }
+  if (request.method !== "POST") return json({ error: "Method not allowed" }, 405);
+  try {
+    const body = await request.json();
+    const email = String(body.email || "").trim().toLowerCase();
+    const handle = String(body.youtubeHandle || "").trim();
+    const prizeChoice = String(body.prizeChoice || "hoodie").trim();
+    const bonusActions = Array.isArray(body.bonusActions) ? body.bonusActions.map(String) : [];
+
+    if (!email || !email.includes("@")) {
+      return json({ error: "Please enter a valid email address so we can contact you if you win." }, 400);
+    }
+    if (!handle || handle.length < 2) {
+      return json({ error: "Please enter your YouTube @handle (e.g., @YourName) to verify your entry." }, 400);
+    }
+
+    const weights = { subscribe: 3, share: 2, languages: 2, games: 2 };
+    const uniqueBonuses = Array.from(new Set(bonusActions.filter((b) => b in weights)));
+    const totalEntries = 1 + uniqueBonuses.reduce((acc, b) => acc + (weights[b] || 0), 0);
+    const now = new Date().toISOString();
+
+    if (env.DB) {
+      await env.DB.prepare(
+        `INSERT INTO giveaway_entries (email, youtube_handle, prize_choice, bonus_actions, entries, created_at)
+         VALUES (?, ?, ?, ?, ?, ?)
+         ON CONFLICT(email) DO UPDATE SET
+           youtube_handle = excluded.youtube_handle,
+           prize_choice = excluded.prize_choice,
+           bonus_actions = excluded.bonus_actions,
+           entries = excluded.entries`
+      )
+        .bind(email, handle, prizeChoice, JSON.stringify(uniqueBonuses), totalEntries, now)
+        .run();
+
+      await env.DB.prepare(
+        "INSERT OR IGNORE INTO leads (email, name, source, created_at) VALUES (?, ?, ?, ?)"
+      )
+        .bind(email, handle, "1k-giveaway", now)
+        .run();
+    }
+
+    console.log(JSON.stringify({ event: "giveaway_entry", prizeChoice, entries: totalEntries }));
+    return json({
+      ok: true,
+      entries: totalEntries,
+      bonusActions: uniqueBonuses,
+      pdfUrl: "/downloads/Chronicles_of_Arda_First_Age_Art_Book_Collector_Edition.pdf",
+      wallpapersUrl: "/downloads/Chronicles_of_Arda_Wallpapers_Pack.zip",
+    });
+  } catch (err) {
+    return json({ error: err instanceof Error ? err.message : "Could not record entry" }, 500);
+  }
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     if (url.pathname === "/api/og") return handleOg(url);
     if (url.pathname === "/api/leads") return handleLeads(request, env);
     if (url.pathname === "/api/members") return handleMembers(request, env);
+    if (url.pathname === "/api/giveaway") return handleGiveaway(request, env);
     return env.ASSETS.fetch(request);
   },
 };

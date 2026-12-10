@@ -9,7 +9,7 @@ const LINKS = [
   { href: "/canon", label: "26 Books" },
   { href: "/letters", label: "Letters" },
   { href: "/games", label: "Games" },
-  { href: "/lore", label: "Lore" },
+  { href: "/giveaway", label: "Giveaway" },
   { href: "/shop", label: "Shop" },
 ];
 

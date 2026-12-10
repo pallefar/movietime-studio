@@ -9,6 +9,7 @@ Usage:
 """
 import argparse
 import json
+import sys
 from pathlib import Path
 from google.auth.transport.requests import Request
 from google.oauth2.credentials import Credentials
@@ -16,6 +17,8 @@ from googleapiclient.discovery import build
 from googleapiclient.http import MediaFileUpload
 
 ROOT = Path("/Users/te451223/Downloads/movie time")
+sys.path.insert(0, str(ROOT / "scripts"))
+from ecosystem_links import SHORTS_FOOTER  # noqa: E402
 REL = ROOT / "data/projects/5c5af5a5-878c-466f-b648-4421502771f7/youtube_release"
 MANIFEST = REL / "shorts_experiment_manifest.json"
 STATE_FILE = REL / "shorts_uploaded_state.json"
@@ -25,7 +28,7 @@ SCOPES = ["https://www.googleapis.com/auth/youtube.force-ssl", "https://www.goog
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--part", choices=["part1", "part2", "all"], default="all")
+    ap.add_argument("--part", default="all", help="part1, part2, part3, part4, ... or all")
     ap.add_argument("--limit", type=int, default=4)
     ap.add_argument("--privacy", choices=["unlisted", "public"], default="unlisted")
     ap.add_argument("--prioritize", default="S2_LoreCorrection", help="Winning strategy to double-weight while continuing A/B tests")
@@ -38,7 +41,7 @@ def main():
     all_strats = ["S1_CuriosityGap", "S2_LoreCorrection", "S3_SeamlessLoop", "S4_SerializedLore"]
     order = [args.prioritize] + [s for s in all_strats if s != args.prioritize] if args.prioritize in all_strats else all_strats
     by_s = {s: [] for s in all_strats}
-    parts = ["part1", "part2"] if args.part == "all" else [args.part]
+    parts = list(data.keys()) if args.part == "all" else [args.part]
     for p in parts:
         folder = REL / f"{p}_shorts_12"
         for sp in data[p]:
@@ -73,9 +76,9 @@ def main():
             continue
         title = f"{sp['hook'].replace(chr(10), ' ')} #Shorts #Tolkien #TheSilmarillion"[:100]
         desc = (
-            f"▶️ WATCH THE FULL ILLUSTRATED FILM:\nhttps://youtu.be/{sp['target']}\n\n"
-            f"Strategy tag: {sp['strategy']}\n"
-            f"🎧 Available in 15 languages & dual narrators on Chronicles of Arda!\n"
+            f"▶️ WATCH THE FULL ILLUSTRATED FILM:\nhttps://youtu.be/{sp['target']}\n"
+            f"🎧 Available in 15 languages on Chronicles of Arda!"
+            f"{SHORTS_FOOTER}\n"
             f"#Shorts #TheSilmarillion #Tolkien #LordOfTheRings #MiddleEarth #TolkienLore"
         )
         resp = yt.videos().insert(
