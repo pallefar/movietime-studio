@@ -2,7 +2,8 @@ import { NextResponse } from "next/server";
 import fs from "node:fs";
 import path from "node:path";
 
-const STORE = path.join(process.cwd(), "data", "leads.json");
+const DATA_DIR = process.env.DATA_DIR || path.join(process.cwd(), "data");
+const STORE = path.join(DATA_DIR, "leads.json");
 
 export async function POST(req: Request) {
   try {
