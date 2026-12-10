@@ -22,13 +22,13 @@ export default function LettersPage() {
     <div className="mx-auto max-w-6xl px-5 py-14">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div className="max-w-3xl">
-          <div className="text-xs font-bold uppercase tracking-widest text-[#C8A253]">
+          <div className="text-xs font-bold uppercase tracking-widest text-[#C8A15A]">
             Primary Source Commentary · 1981 &amp; 2023 Expanded Edition
           </div>
-          <h1 className="font-serif-display mt-2 text-4xl font-bold leading-tight text-[#F4EFE6] md:text-5xl">
+          <h1 className="font-serif-display mt-2 text-4xl font-bold leading-tight text-[#F1E9DA] md:text-5xl">
             The Letters of J.R.R. Tolkien — Interactive Lore Archive
           </h1>
-          <p className="mt-4 text-base leading-relaxed text-[#CFCAC0]">
+          <p className="mt-4 text-base leading-relaxed text-[#D0C6B4]">
             Original analytical summaries and key takeaways from Tolkien&apos;s landmark letters — where the author
             directly settles debates on Gandalf&apos;s resurrection, Balrogs, Tom Bombadil, Sauron vs. Morgoth, and what
             would happen if Gandalf claimed the One Ring.
@@ -37,7 +37,7 @@ export default function LettersPage() {
 
         <Link
           href="/canon"
-          className="rounded-xl border border-[#C8A253]/60 bg-[#181B26] px-4 py-2.5 text-xs font-bold text-[#E8C97A] transition hover:bg-[#23283A]"
+          className="rounded-xl border border-[#C8A15A]/60 bg-[#181511] px-4 py-2.5 text-xs font-bold text-[#E7CA88] transition hover:bg-[#23283A]"
         >
           ← Back to All 26 Tolkien Books
         </Link>

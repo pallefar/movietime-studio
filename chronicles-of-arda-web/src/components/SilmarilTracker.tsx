@@ -53,14 +53,14 @@ export function SilmarilTracker() {
   const current = SILMARILS.find((s) => s.id === selectedId) || SILMARILS[0];
 
   return (
-    <section className="overflow-hidden rounded-2xl border border-[#252836] bg-[#12141B] p-6 shadow-2xl">
-      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#252836] pb-4">
+    <section className="overflow-hidden rounded-2xl border border-[#2C261D] bg-[#110F0C] p-6 shadow-2xl">
+      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#2C261D] pb-4">
         <div>
-          <div className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-widest text-[#C8A253]">
+          <div className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-widest text-[#C8A15A]">
             <Sparkles className="h-3.5 w-3.5" />
             Interactive Relic Journey · Sky, Fire &amp; Sea
           </div>
-          <h3 className="font-serif-display mt-0.5 text-2xl font-bold text-[#F4EFE6]">
+          <h3 className="font-serif-display mt-0.5 text-2xl font-bold text-[#F1E9DA]">
             Follow the Exact Fate of All Three Silmarils
           </h3>
         </div>
@@ -76,8 +76,8 @@ export function SilmarilTracker() {
                 onClick={() => setSelectedId(s.id)}
                 className={`inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-bold transition ${
                   active
-                    ? "border-[#E8C97A] bg-[#C8A253] text-[#0B0C10]"
-                    : "border-[#2C3042] bg-[#161923] text-[#D6D1C6] hover:border-[#C8A253]"
+                    ? "border-[#E7CA88] bg-[#C8A15A] text-[#080706]"
+                    : "border-[#352E22] bg-[#16130F] text-[#D8CEBC] hover:border-[#C8A15A]"
                 }`}
               >
                 <Icon className="h-3.5 w-3.5" />
@@ -90,7 +90,7 @@ export function SilmarilTracker() {
 
       <div key={current.id} className="mt-6 animate-fade-up">
         <div className="mb-4 flex items-center gap-2 text-xs">
-          <span className="rounded-full px-3 py-1 font-bold text-[#0B0C10]" style={{ backgroundColor: current.accent }}>
+          <span className="rounded-full px-3 py-1 font-bold text-[#080706]" style={{ backgroundColor: current.accent }}>
             Final Resting Place: {current.destiny}
           </span>
         </div>
@@ -99,15 +99,15 @@ export function SilmarilTracker() {
           {current.steps.map((st, idx) => (
             <li
               key={st.holder}
-              className="relative flex flex-col justify-between rounded-xl border border-[#252836] bg-[#0D0F16] p-4"
+              className="relative flex flex-col justify-between rounded-xl border border-[#2C261D] bg-[#0C0A08] p-4"
             >
               <div>
                 <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider">
                   <span style={{ color: current.accent }}>Stage 0{idx + 1}</span>
-                  <span className="text-[#8F8B82]">{st.era}</span>
+                  <span className="text-[#8A8070]">{st.era}</span>
                 </div>
-                <div className="font-serif-display mt-2 text-sm font-bold text-[#F4EFE6]">{st.holder}</div>
-                <p className="mt-1.5 text-xs leading-relaxed text-[#A6A298]">{st.detail}</p>
+                <div className="font-serif-display mt-2 text-sm font-bold text-[#F1E9DA]">{st.holder}</div>
+                <p className="mt-1.5 text-xs leading-relaxed text-[#9A9080]">{st.detail}</p>
               </div>
               <div
                 className="mt-3 h-1 w-full rounded-full opacity-75"

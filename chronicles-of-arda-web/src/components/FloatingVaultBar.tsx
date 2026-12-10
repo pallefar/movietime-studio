@@ -48,26 +48,29 @@ export function FloatingVaultBar() {
 
   return (
     <div className="fixed bottom-4 left-4 right-4 z-40 mx-auto max-w-3xl animate-fade-up">
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#C8A253]/60 bg-[#12141B]/95 px-4 py-3 shadow-2xl shadow-black/70 backdrop-blur-md">
-        <div className="flex items-center gap-2.5 text-xs">
-          <Sparkles className="h-4 w-4 shrink-0 text-[#E8C97A]" />
-          <span className="text-[#F4EFE6]">
-            <strong className="text-[#E8C97A]">Free Gift:</strong> Download our 17-Page Illustrated First Age Art Book + 10 HD Wallpapers
+      <div className="flex flex-wrap items-center justify-between gap-3 border border-[#C8A15A]/55 bg-[#100E0B]/95 px-5 py-3 shadow-[0_18px_45px_rgba(0,0,0,0.8)] backdrop-blur-md">
+        <div className="flex items-center gap-2.5 font-book text-sm text-[#F1E9DA]">
+          <Sparkles className="h-4 w-4 shrink-0 text-[#E7CA88]" />
+          <span>
+            <strong className="font-serif-display text-[11px] uppercase tracking-[0.16em] text-[#E7CA88]">
+              Collector&apos;s Folio:
+            </strong>{" "}
+            Unseal the 17-Page Illustrated Art Book + Enter our 1K Hoodie &amp; Necklace Giveaway
           </span>
         </div>
 
         <div className="flex items-center gap-2">
           <Link
-            href="/free-guide"
-            className="rounded-lg bg-[#C8A253] px-3 py-1.5 text-xs font-bold text-[#0B0C10] transition hover:bg-[#E8C97A]"
+            href="/giveaway"
+            className="bg-[#C8A15A] px-3.5 py-1.5 font-serif-display text-[10px] font-bold uppercase tracking-[0.14em] text-[#080706] transition hover:bg-[#E7CA88]"
           >
-            Get Free PDF →
+            Enter Free →
           </Link>
           <a
             href={SITE.youtubeSubscribe}
             target="_blank"
             rel="noreferrer"
-            className="hidden items-center gap-1 rounded-lg border border-red-500/40 bg-red-600/15 px-2.5 py-1.5 text-xs font-semibold text-red-100 hover:bg-red-600/25 sm:inline-flex"
+            className="hidden items-center gap-1 border border-[#C8A15A]/45 px-2.5 py-1.5 font-serif-display text-[10px] uppercase tracking-[0.14em] text-[#E7CA88] hover:bg-[#1B1711] sm:inline-flex"
           >
             <Play className="h-3 w-3 fill-current" /> Subscribe
           </a>
@@ -75,7 +78,7 @@ export function FloatingVaultBar() {
             type="button"
             onClick={close}
             aria-label="Dismiss banner"
-            className="rounded-md p-1 text-[#8F8B82] hover:bg-[#1E2230] hover:text-[#F4EFE6]"
+            className="p-1 text-[#8A8070] hover:text-[#F1E9DA]"
           >
             <X className="h-3.5 w-3.5" />
           </button>

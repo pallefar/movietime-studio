@@ -75,17 +75,17 @@ export function TimelineSorterGame() {
   };
 
   return (
-    <div className="rounded-2xl border border-[#252836] bg-[#12141B] p-6 shadow-2xl">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#252836] pb-4">
+    <div className="rounded-2xl border border-[#2C261D] bg-[#110F0C] p-6 shadow-2xl">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#2C261D] pb-4">
         <div>
-          <div className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-widest text-[#C8A253]">
+          <div className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-widest text-[#C8A15A]">
             <Clock className="h-3.5 w-3.5" />
             Chronology Challenge · Deck {deckIdx + 1} of {DECKS.length}
           </div>
-          <h3 className="font-serif-display mt-0.5 text-2xl font-bold text-[#F4EFE6]">
+          <h3 className="font-serif-display mt-0.5 text-2xl font-bold text-[#F1E9DA]">
             Order of the Ages — Sort History From Earliest to Latest
           </h3>
-          <p className="mt-1 text-xs text-[#A6A298]">
+          <p className="mt-1 text-xs text-[#9A9080]">
             Click the 6 Tolkien events below in exact chronological order from earliest (#1) to latest (#6).
           </p>
         </div>
@@ -94,14 +94,14 @@ export function TimelineSorterGame() {
           <button
             type="button"
             onClick={reset}
-            className="rounded-lg border border-[#2C3042] px-3 py-1.5 text-xs font-semibold text-[#D6D1C6] hover:border-[#C8A253]"
+            className="rounded-lg border border-[#352E22] px-3 py-1.5 text-xs font-semibold text-[#D8CEBC] hover:border-[#C8A15A]"
           >
             Clear
           </button>
           <button
             type="button"
             onClick={switchDeck}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-[#C8A253]/50 bg-[#1B1E2A] px-3 py-1.5 text-xs font-semibold text-[#E8C97A] hover:bg-[#252A3C]"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-[#C8A15A]/50 bg-[#1B1711] px-3 py-1.5 text-xs font-semibold text-[#E7CA88] hover:bg-[#2C261D]"
           >
             <RotateCcw className="h-3.5 w-3.5" /> Switch Event Deck
           </button>
@@ -120,7 +120,7 @@ export function TimelineSorterGame() {
                 key={c.id}
                 type="button"
                 onClick={() => togglePick(c.id)}
-                className="rounded-xl border border-[#2A2E3F] bg-[#161924] p-3.5 text-left text-sm font-medium text-[#E8E2D5] transition hover:border-[#C8A253] hover:bg-[#1E2334]"
+                className="rounded-xl border border-[#322B20] bg-[#16130F] p-3.5 text-left text-sm font-medium text-[#E8E2D5] transition hover:border-[#C8A15A] hover:bg-[#1E2334]"
               >
                 {c.title}
               </button>
@@ -132,14 +132,14 @@ export function TimelineSorterGame() {
       {/* Your Chronological Sequence */}
       <div className="mt-6">
         <div className="flex items-center justify-between">
-          <div className="text-[11px] font-bold uppercase tracking-wider text-[#C8A253]">
+          <div className="text-[11px] font-bold uppercase tracking-wider text-[#C8A15A]">
             Your Timeline Sequence ({pickedCards.length} / {deck.length})
           </div>
           {!submitted && pickedCards.length === deck.length && (
             <button
               type="button"
               onClick={() => setSubmitted(true)}
-              className="rounded-xl bg-[#C8A253] px-5 py-2 text-xs font-bold text-[#0B0C10] transition hover:bg-[#E8C97A]"
+              className="rounded-xl bg-[#C8A15A] px-5 py-2 text-xs font-bold text-[#080706] transition hover:bg-[#E7CA88]"
             >
               Lock In &amp; Check History →
             </button>
@@ -150,7 +150,7 @@ export function TimelineSorterGame() {
           {pickedCards.map((c, idx) => {
             const ok = c.order === idx + 1;
             const style = !submitted
-              ? "border-[#2C3042] bg-[#0D0F16]"
+              ? "border-[#352E22] bg-[#0C0A08]"
               : ok
                 ? "border-emerald-500/70 bg-emerald-500/15"
                 : "border-red-500/70 bg-red-500/15";
@@ -160,17 +160,17 @@ export function TimelineSorterGame() {
                 key={c.id}
                 onClick={() => !submitted && togglePick(c.id)}
                 className={`flex items-center justify-between gap-3 rounded-xl border px-4 py-3 text-sm transition ${style} ${
-                  !submitted ? "cursor-pointer hover:border-[#C8A253]" : ""
+                  !submitted ? "cursor-pointer hover:border-[#C8A15A]" : ""
                 }`}
               >
                 <div className="flex items-center gap-3">
-                  <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#C8A253]/20 text-xs font-bold text-[#E8C97A]">
+                  <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#C8A15A]/20 text-xs font-bold text-[#E7CA88]">
                     {idx + 1}
                   </span>
                   <div>
-                    <div className="font-medium text-[#F4EFE6]">{c.title}</div>
+                    <div className="font-medium text-[#F1E9DA]">{c.title}</div>
                     {submitted && (
-                      <div className="text-[11px] text-[#BEB9AF]">
+                      <div className="text-[11px] text-[#B6AC9A]">
                         True Slot: <strong>#{c.order}</strong> · {c.date} ({c.age})
                       </div>
                     )}
@@ -189,7 +189,7 @@ export function TimelineSorterGame() {
             );
           })}
           {pickedCards.length === 0 && (
-            <li className="rounded-xl border border-dashed border-[#2A2E3E] py-6 text-center text-xs text-[#7E7B73]">
+            <li className="rounded-xl border border-dashed border-[#322B20] py-6 text-center text-xs text-[#7E7B73]">
               Tap the earliest event above to begin assembling Arda&apos;s timeline.
             </li>
           )}
@@ -197,13 +197,13 @@ export function TimelineSorterGame() {
       </div>
 
       {submitted && (
-        <div className="mt-6 space-y-4 rounded-2xl border border-[#C8A253]/50 bg-[#171A25] p-5 animate-fade-up">
+        <div className="mt-6 space-y-4 rounded-2xl border border-[#C8A15A]/50 bg-[#171410] p-5 animate-fade-up">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <div className="text-xs font-bold uppercase tracking-widest text-[#E8C97A]">
+              <div className="text-xs font-bold uppercase tracking-widest text-[#E7CA88]">
                 Chronicle Accuracy: {score} / {deck.length}
               </div>
-              <div className="font-serif-display mt-0.5 text-xl font-bold text-[#F4EFE6]">
+              <div className="font-serif-display mt-0.5 text-xl font-bold text-[#F1E9DA]">
                 {score === deck.length
                   ? "Flawless Chronicler of the Elder Days!"
                   : score >= 4
@@ -214,7 +214,7 @@ export function TimelineSorterGame() {
             <button
               type="button"
               onClick={switchDeck}
-              className="rounded-xl bg-[#C8A253] px-4 py-2 text-xs font-bold text-[#0B0C10] hover:bg-[#E8C97A]"
+              className="rounded-xl bg-[#C8A15A] px-4 py-2 text-xs font-bold text-[#080706] hover:bg-[#E7CA88]"
             >
               Play Next Event Deck →
             </button>

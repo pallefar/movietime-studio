@@ -50,42 +50,42 @@ export function LoreTriviaGame() {
   const shareGrid = `Chronicles of Arda · Loremaster Trial (${score}/${LORE_TRIVIA.length})\nRank: ${rank.title}\n${emojiBar}`;
 
   return (
-    <div className="rounded-2xl border border-[#252836] bg-[#12141B] p-6 shadow-2xl">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#252836] pb-4">
+    <div className="rounded-2xl border border-[#2C261D] bg-[#110F0C] p-6 shadow-2xl">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#2C261D] pb-4">
         <div>
-          <div className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-widest text-[#C8A253]">
+          <div className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-widest text-[#C8A15A]">
             <Award className="h-3.5 w-3.5" />
             10-Question Ranked Lore Challenge
           </div>
-          <h3 className="font-serif-display mt-0.5 text-2xl font-bold text-[#F4EFE6]">
+          <h3 className="font-serif-display mt-0.5 text-2xl font-bold text-[#F1E9DA]">
             The Loremaster of Valinor Trial
           </h3>
         </div>
-        <div className="rounded-lg border border-[#2C3042] bg-[#0B0C10] px-3 py-1.5 text-xs font-bold text-[#E8C97A]">
+        <div className="rounded-lg border border-[#352E22] bg-[#080706] px-3 py-1.5 text-xs font-bold text-[#E7CA88]">
           Score: {score} / {LORE_TRIVIA.length}
         </div>
       </div>
 
       {!finished ? (
         <div className="mt-6">
-          <div className="flex items-center justify-between text-xs text-[#A6A298]">
+          <div className="flex items-center justify-between text-xs text-[#9A9080]">
             <span>
-              Question <strong className="text-[#E8C97A]">{idx + 1}</strong> of {LORE_TRIVIA.length}
+              Question <strong className="text-[#E7CA88]">{idx + 1}</strong> of {LORE_TRIVIA.length}
             </span>
-            <span className="text-[11px] text-[#8F8B82]">Source: {q.source}</span>
+            <span className="text-[11px] text-[#8A8070]">Source: {q.source}</span>
           </div>
 
-          <h4 className="font-serif-display mt-4 text-xl font-bold leading-snug text-[#F4EFE6]">{q.q}</h4>
+          <h4 className="font-serif-display mt-4 text-xl font-bold leading-snug text-[#F1E9DA]">{q.q}</h4>
 
           <div className="mt-5 grid gap-2.5">
             {q.options.map((opt, optIdx) => {
               const isPicked = selected === optIdx;
               const isRight = optIdx === q.answer;
-              let cls = "border-[#2A2E3F] bg-[#161924] text-[#DED9CE] hover:border-[#C8A253]";
+              let cls = "border-[#322B20] bg-[#16130F] text-[#DED9CE] hover:border-[#C8A15A]";
               if (selected !== null) {
                 if (isRight) cls = "border-emerald-500 bg-emerald-500/20 text-emerald-100 font-semibold";
                 else if (isPicked) cls = "border-red-500 bg-red-500/20 text-red-100";
-                else cls = "border-[#222533] bg-[#11131B] text-[#78746B]";
+                else cls = "border-[#222533] bg-[#100E0B] text-[#78746B]";
               }
 
               return (
@@ -105,15 +105,15 @@ export function LoreTriviaGame() {
           </div>
 
           {selected !== null && (
-            <div className="mt-5 flex flex-wrap items-center justify-between gap-4 rounded-xl border border-[#C8A253]/40 bg-[#171A26] p-4 animate-fade-up">
-              <div className="max-w-xl text-xs leading-relaxed text-[#D8D3C8]">
-                <strong className="text-[#E8C97A]">Canon Citation ({q.source}): </strong>
+            <div className="mt-5 flex flex-wrap items-center justify-between gap-4 rounded-xl border border-[#C8A15A]/40 bg-[#171410] p-4 animate-fade-up">
+              <div className="max-w-xl text-xs leading-relaxed text-[#D8CEBC]">
+                <strong className="text-[#E7CA88]">Canon Citation ({q.source}): </strong>
                 {q.explanation}
               </div>
               <button
                 type="button"
                 onClick={next}
-                className="rounded-xl bg-[#C8A253] px-5 py-2 text-xs font-bold text-[#0B0C10] hover:bg-[#E8C97A]"
+                className="rounded-xl bg-[#C8A15A] px-5 py-2 text-xs font-bold text-[#080706] hover:bg-[#E7CA88]"
               >
                 {idx + 1 < LORE_TRIVIA.length ? "Next Question →" : "Reveal My Rank →"}
               </button>
@@ -122,9 +122,9 @@ export function LoreTriviaGame() {
         </div>
       ) : (
         <div className="mt-6 space-y-5 animate-fade-up">
-          <div className="rounded-2xl border border-[#C8A253]/50 bg-gradient-to-br from-[#1B1F2E] to-[#11131B] p-6">
-            <div className="text-xs font-bold uppercase tracking-widest text-[#E8C97A]">{rank.badge}</div>
-            <h4 className="font-serif-display mt-1 text-3xl font-bold text-[#F4EFE6]">
+          <div className="rounded-2xl border border-[#C8A15A]/50 bg-gradient-to-br from-[#1C1812] to-[#100E0B] p-6">
+            <div className="text-xs font-bold uppercase tracking-widest text-[#E7CA88]">{rank.badge}</div>
+            <h4 className="font-serif-display mt-1 text-3xl font-bold text-[#F1E9DA]">
               {rank.title} — {score} / {LORE_TRIVIA.length}
             </h4>
             <div className="mt-3 text-lg tracking-widest">{emojiBar}</div>
@@ -133,13 +133,13 @@ export function LoreTriviaGame() {
               <button
                 type="button"
                 onClick={restart}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-[#2C3042] bg-[#161923] px-4 py-2 text-xs font-semibold text-[#F4EFE6] hover:border-[#C8A253]"
+                className="inline-flex items-center gap-1.5 rounded-xl border border-[#352E22] bg-[#16130F] px-4 py-2 text-xs font-semibold text-[#F1E9DA] hover:border-[#C8A15A]"
               >
                 <RotateCcw className="h-3.5 w-3.5" /> Play Again
               </button>
               <Link
                 href="/free-guide"
-                className="rounded-xl bg-[#C8A253] px-4 py-2 text-xs font-bold text-[#0B0C10] hover:bg-[#E8C97A]"
+                className="rounded-xl bg-[#C8A15A] px-4 py-2 text-xs font-bold text-[#080706] hover:bg-[#E7CA88]"
               >
                 Claim Your Free 17-Page Collector&apos;s Art Book →
               </Link>

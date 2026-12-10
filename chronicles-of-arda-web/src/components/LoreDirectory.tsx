@@ -24,7 +24,7 @@ export function LoreDirectory() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[#252836] bg-[#12141B] p-4">
+      <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[#2C261D] bg-[#110F0C] p-4">
         <div className="flex flex-wrap gap-1.5">
           {categories.map((c) => (
             <button
@@ -33,8 +33,8 @@ export function LoreDirectory() {
               onClick={() => setCat(c)}
               className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
                 cat === c
-                  ? "bg-[#C8A253] text-[#0B0C10]"
-                  : "border border-[#2C3042] bg-[#161923] text-[#CFCAC0] hover:border-[#C8A253]"
+                  ? "bg-[#C8A15A] text-[#080706]"
+                  : "border border-[#352E22] bg-[#16130F] text-[#D0C6B4] hover:border-[#C8A15A]"
               }`}
             >
               {c}
@@ -43,13 +43,13 @@ export function LoreDirectory() {
         </div>
 
         <div className="relative w-full sm:w-64">
-          <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-[#8F8B82]" />
+          <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-[#8A8070]" />
           <input
             type="text"
             value={q}
             onChange={(e) => setQ(e.target.value)}
             placeholder="Filter lore guides..."
-            className="w-full rounded-xl border border-[#2C3042] bg-[#0B0C10] py-2 pl-9 pr-3 text-xs text-[#F4EFE6] placeholder:text-[#767268] focus:border-[#C8A253] focus:outline-none"
+            className="w-full rounded-xl border border-[#352E22] bg-[#080706] py-2 pl-9 pr-3 text-xs text-[#F1E9DA] placeholder:text-[#767268] focus:border-[#C8A15A] focus:outline-none"
           />
         </div>
       </div>
@@ -59,9 +59,9 @@ export function LoreDirectory() {
           <Link
             key={a.slug}
             href={`/lore/${a.slug}`}
-            className="group overflow-hidden rounded-2xl border border-[#252836] bg-[#12141B] transition hover:border-[#C8A253]"
+            className="group overflow-hidden rounded-2xl border border-[#2C261D] bg-[#110F0C] transition hover:border-[#C8A15A]"
           >
-            <div className="aspect-[16/9] overflow-hidden bg-[#08090E]">
+            <div className="aspect-[16/9] overflow-hidden bg-[#060605]">
               <img
                 src={a.image}
                 alt={a.title}
@@ -69,13 +69,13 @@ export function LoreDirectory() {
               />
             </div>
             <div className="p-5">
-              <div className="text-[11px] font-bold uppercase tracking-wider text-[#C8A253]">
+              <div className="text-[11px] font-bold uppercase tracking-wider text-[#C8A15A]">
                 {a.category} · {a.readTime}
               </div>
-              <h2 className="font-serif-display mt-1.5 text-lg font-bold leading-snug text-[#F4EFE6] group-hover:text-[#E8C97A]">
+              <h2 className="font-serif-display mt-1.5 text-lg font-bold leading-snug text-[#F1E9DA] group-hover:text-[#E7CA88]">
                 {a.title}
               </h2>
-              <p className="mt-2 line-clamp-2 text-xs leading-relaxed text-[#A6A298]">{a.description}</p>
+              <p className="mt-2 line-clamp-2 text-xs leading-relaxed text-[#9A9080]">{a.description}</p>
             </div>
           </Link>
         ))}

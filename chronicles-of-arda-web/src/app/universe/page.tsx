@@ -28,13 +28,13 @@ export default function UniversePage() {
     <div className="mx-auto max-w-6xl space-y-12 px-5 py-14">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div className="max-w-3xl">
-          <div className="text-xs font-bold uppercase tracking-widest text-[#C8A253]">
+          <div className="text-xs font-bold uppercase tracking-widest text-[#C8A15A]">
             Start-to-Finish Interactive Legendarium Hub
           </div>
-          <h1 className="font-serif-display mt-2 text-4xl font-bold leading-tight text-[#F4EFE6] md:text-5xl">
+          <h1 className="font-serif-display mt-2 text-4xl font-bold leading-tight text-[#F1E9DA] md:text-5xl">
             Understand Tolkien&apos;s Entire Universe — Visually &amp; Interactively
           </h1>
-          <p className="mt-4 text-base leading-relaxed text-[#CFCAC0]">
+          <p className="mt-4 text-base leading-relaxed text-[#D0C6B4]">
             Scrub across all Six Ages from Before Time to Mount Doom, explore our animated SVG Atlas of Arda, trace
             Royal Bloodlines from Finwë &amp; Lúthien to Elrond &amp; Aragorn, and play the live Music of the Ainur.
           </p>
@@ -43,13 +43,13 @@ export default function UniversePage() {
         <div className="flex flex-wrap gap-2">
           <Link
             href="/games"
-            className="rounded-xl bg-[#C8A253] px-4 py-2.5 text-xs font-bold text-[#0B0C10] transition hover:bg-[#E8C97A]"
+            className="rounded-xl bg-[#C8A15A] px-4 py-2.5 text-xs font-bold text-[#080706] transition hover:bg-[#E7CA88]"
           >
             Play Middle-earth Mini-Games →
           </Link>
           <Link
             href="/canon"
-            className="rounded-xl border border-[#C8A253]/60 bg-[#181B26] px-4 py-2.5 text-xs font-bold text-[#E8C97A] transition hover:bg-[#23283A]"
+            className="rounded-xl border border-[#C8A15A]/60 bg-[#181511] px-4 py-2.5 text-xs font-bold text-[#E7CA88] transition hover:bg-[#23283A]"
           >
             All 26 Books &amp; Letters
           </Link>
@@ -87,14 +87,14 @@ export default function UniversePage() {
       <section className="pt-4">
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
-            <div className="text-xs font-bold uppercase tracking-widest text-[#C8A253]">
+            <div className="text-xs font-bold uppercase tracking-widest text-[#C8A15A]">
               Deep-Dive Lore Encyclopedia ({LORE_ARTICLES.length} Illustrated Guides)
             </div>
-            <h2 className="font-serif-display mt-1 text-3xl font-bold text-[#F4EFE6]">
+            <h2 className="font-serif-display mt-1 text-3xl font-bold text-[#F1E9DA]">
               Explore Every Key Figure, Relic &amp; Cataclysm
             </h2>
           </div>
-          <Link href="/letters" className="text-xs font-bold text-[#E8C97A] hover:underline">
+          <Link href="/letters" className="text-xs font-bold text-[#E7CA88] hover:underline">
             Read Tolkien&apos;s Letters Archive →
           </Link>
         </div>
@@ -104,9 +104,9 @@ export default function UniversePage() {
             <Link
               key={a.slug}
               href={`/lore/${a.slug}`}
-              className="group overflow-hidden rounded-2xl border border-[#252836] bg-[#12141B] transition hover:border-[#C8A253]"
+              className="group overflow-hidden rounded-2xl border border-[#2C261D] bg-[#110F0C] transition hover:border-[#C8A15A]"
             >
-              <div className="aspect-[16/9] overflow-hidden bg-[#08090E]">
+              <div className="aspect-[16/9] overflow-hidden bg-[#060605]">
                 <img
                   src={a.image}
                   alt={a.title}
@@ -114,13 +114,13 @@ export default function UniversePage() {
                 />
               </div>
               <div className="p-4">
-                <div className="text-[11px] font-bold uppercase tracking-wider text-[#C8A253]">
+                <div className="text-[11px] font-bold uppercase tracking-wider text-[#C8A15A]">
                   {a.category} · {a.readTime}
                 </div>
-                <h3 className="font-serif-display mt-1 text-base font-bold leading-snug text-[#F4EFE6] group-hover:text-[#E8C97A]">
+                <h3 className="font-serif-display mt-1 text-base font-bold leading-snug text-[#F1E9DA] group-hover:text-[#E7CA88]">
                   {a.title}
                 </h3>
-                <p className="mt-1.5 line-clamp-2 text-xs text-[#A6A298]">{a.description}</p>
+                <p className="mt-1.5 line-clamp-2 text-xs text-[#9A9080]">{a.description}</p>
               </div>
             </Link>
           ))}

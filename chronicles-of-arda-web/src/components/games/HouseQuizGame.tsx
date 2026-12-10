@@ -31,14 +31,14 @@ export function HouseQuizGame() {
   const current = HOUSE_QUIZ_QUESTIONS[step];
 
   return (
-    <div className="rounded-2xl border border-[#252836] bg-[#12141B] p-6 shadow-2xl">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#252836] pb-4">
+    <div className="rounded-2xl border border-[#2C261D] bg-[#110F0C] p-6 shadow-2xl">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#2C261D] pb-4">
         <div>
-          <div className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-widest text-[#C8A253]">
+          <div className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-widest text-[#C8A15A]">
             <Shield className="h-3.5 w-3.5" />
             Interactive Personality Trial
           </div>
-          <h3 className="font-serif-display mt-0.5 text-2xl font-bold text-[#F4EFE6]">
+          <h3 className="font-serif-display mt-0.5 text-2xl font-bold text-[#F1E9DA]">
             Which Great House of Arda Do You Belong To?
           </h3>
         </div>
@@ -46,7 +46,7 @@ export function HouseQuizGame() {
           <button
             type="button"
             onClick={restart}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-[#2C3042] px-3 py-1.5 text-xs font-semibold text-[#D6D1C6] hover:border-[#C8A253]"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-[#352E22] px-3 py-1.5 text-xs font-semibold text-[#D8CEBC] hover:border-[#C8A15A]"
           >
             <RotateCcw className="h-3.5 w-3.5" /> Retake Trial
           </button>
@@ -55,20 +55,20 @@ export function HouseQuizGame() {
 
       {!result ? (
         <div className="mt-6">
-          <div className="flex items-center justify-between text-xs text-[#A6A298]">
+          <div className="flex items-center justify-between text-xs text-[#9A9080]">
             <span>
-              Dilemma <strong className="text-[#E8C97A]">{step + 1}</strong> of {HOUSE_QUIZ_QUESTIONS.length}
+              Dilemma <strong className="text-[#E7CA88]">{step + 1}</strong> of {HOUSE_QUIZ_QUESTIONS.length}
             </span>
             <span>{Math.round(((step + 1) / HOUSE_QUIZ_QUESTIONS.length) * 100)}%</span>
           </div>
-          <div className="mt-2 h-2 overflow-hidden rounded-full bg-[#1C202E]">
+          <div className="mt-2 h-2 overflow-hidden rounded-full bg-[#221D16]">
             <div
-              className="h-full rounded-full bg-gradient-to-r from-[#C8A253] to-[#E8C97A] transition-all duration-300"
+              className="h-full rounded-full bg-gradient-to-r from-[#C8A15A] to-[#E7CA88] transition-all duration-300"
               style={{ width: `${((step + 1) / HOUSE_QUIZ_QUESTIONS.length) * 100}%` }}
             />
           </div>
 
-          <h4 className="font-serif-display mt-6 text-xl font-bold leading-snug text-[#F4EFE6]">
+          <h4 className="font-serif-display mt-6 text-xl font-bold leading-snug text-[#F1E9DA]">
             {current.q}
           </h4>
 
@@ -78,9 +78,9 @@ export function HouseQuizGame() {
                 key={idx}
                 type="button"
                 onClick={() => choose(c.house)}
-                className="group rounded-xl border border-[#2A2E3F] bg-[#161924] p-4 text-left text-sm leading-relaxed text-[#DED9CE] transition hover:border-[#C8A253] hover:bg-[#1E2232] hover:text-[#FFF6DB]"
+                className="group rounded-xl border border-[#322B20] bg-[#16130F] p-4 text-left text-sm leading-relaxed text-[#DED9CE] transition hover:border-[#C8A15A] hover:bg-[#1E2232] hover:text-[#FFF6DB]"
               >
-                <span className="mr-2 inline-flex h-6 w-6 items-center justify-center rounded-full border border-[#C8A253]/40 bg-[#0B0C10] text-xs font-bold text-[#E8C97A] group-hover:bg-[#C8A253] group-hover:text-[#0B0C10]">
+                <span className="mr-2 inline-flex h-6 w-6 items-center justify-center rounded-full border border-[#C8A15A]/40 bg-[#080706] text-xs font-bold text-[#E7CA88] group-hover:bg-[#C8A15A] group-hover:text-[#080706]">
                   {String.fromCharCode(65 + idx)}
                 </span>
                 {c.label}
@@ -94,15 +94,15 @@ export function HouseQuizGame() {
             className="rounded-2xl border p-6"
             style={{
               borderColor: `${result.color}80`,
-              background: `linear-gradient(135deg, ${result.color}18 0%, #12141B 70%)`,
+              background: `linear-gradient(135deg, ${result.color}18 0%, #110F0C 70%)`,
             }}
           >
             <div className="text-xs font-bold uppercase tracking-widest" style={{ color: result.color }}>
               ✦ Your Chosen Allegiance
             </div>
-            <h4 className="font-serif-display mt-1 text-3xl font-bold text-[#F4EFE6]">{result.name}</h4>
-            <div className="mt-1 text-sm font-semibold text-[#E8C97A]">{result.motto}</div>
-            <p className="mt-3 max-w-2xl text-sm leading-relaxed text-[#D8D3C8]">{result.desc}</p>
+            <h4 className="font-serif-display mt-1 text-3xl font-bold text-[#F1E9DA]">{result.name}</h4>
+            <div className="mt-1 text-sm font-semibold text-[#E7CA88]">{result.motto}</div>
+            <p className="mt-3 max-w-2xl text-sm leading-relaxed text-[#D8CEBC]">{result.desc}</p>
 
             <div className="mt-5 grid gap-4 md:grid-cols-2">
               {/* Matched YouTube Episode */}
@@ -110,16 +110,16 @@ export function HouseQuizGame() {
                 href={`https://youtu.be/${result.youtubeId}`}
                 target="_blank"
                 rel="noreferrer"
-                className="flex items-center gap-3 rounded-xl border border-[#2C3042] bg-[#0B0C10]/85 p-3.5 transition hover:border-[#C8A253]"
+                className="flex items-center gap-3 rounded-xl border border-[#352E22] bg-[#080706]/85 p-3.5 transition hover:border-[#C8A15A]"
               >
                 <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-red-600/20 text-red-400">
                   <Play className="h-5 w-5 fill-current" />
                 </div>
                 <div>
-                  <div className="text-[11px] font-bold uppercase tracking-wider text-[#C8A253]">
+                  <div className="text-[11px] font-bold uppercase tracking-wider text-[#C8A15A]">
                     Watch Your House&apos;s Story
                   </div>
-                  <div className="text-sm font-bold text-[#F4EFE6]">{result.youtubeLabel} →</div>
+                  <div className="text-sm font-bold text-[#F1E9DA]">{result.youtubeLabel} →</div>
                 </div>
               </a>
 
@@ -128,18 +128,18 @@ export function HouseQuizGame() {
                 href={result.merchUrl}
                 target="_blank"
                 rel="noreferrer"
-                className="flex items-center gap-3 rounded-xl border border-[#C8A253]/50 bg-[#0B0C10]/85 p-3.5 transition hover:bg-[#171A26]"
+                className="flex items-center gap-3 rounded-xl border border-[#C8A15A]/50 bg-[#080706]/85 p-3.5 transition hover:bg-[#171410]"
               >
                 <img
                   src={result.merchImage}
                   alt={result.merchTitle}
-                  className="h-12 w-12 shrink-0 rounded-lg border border-[#2C3042] object-cover"
+                  className="h-12 w-12 shrink-0 rounded-lg border border-[#352E22] object-cover"
                 />
                 <div className="min-w-0">
-                  <div className="inline-flex items-center gap-1 text-[11px] font-bold uppercase tracking-wider text-[#E8C97A]">
+                  <div className="inline-flex items-center gap-1 text-[11px] font-bold uppercase tracking-wider text-[#E7CA88]">
                     <ShoppingBag className="h-3 w-3" /> Official House Relic
                   </div>
-                  <div className="truncate text-sm font-bold text-[#F4EFE6]">{result.merchTitle}</div>
+                  <div className="truncate text-sm font-bold text-[#F1E9DA]">{result.merchTitle}</div>
                 </div>
               </a>
             </div>

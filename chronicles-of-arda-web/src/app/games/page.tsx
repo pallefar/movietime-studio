@@ -21,13 +21,13 @@ export default function GamesPage() {
     <div className="mx-auto max-w-6xl space-y-12 px-5 py-14">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div className="max-w-3xl">
-          <div className="text-xs font-bold uppercase tracking-widest text-[#C8A253]">
+          <div className="text-xs font-bold uppercase tracking-widest text-[#C8A15A]">
             Play · Learn · Share Your Score
           </div>
-          <h1 className="font-serif-display mt-2 text-4xl font-bold leading-tight text-[#F4EFE6] md:text-5xl">
+          <h1 className="font-serif-display mt-2 text-4xl font-bold leading-tight text-[#F1E9DA] md:text-5xl">
             Interactive Tolkien Mini-Games &amp; Lore Trials
           </h1>
-          <p className="mt-4 text-base leading-relaxed text-[#CFCAC0]">
+          <p className="mt-4 text-base leading-relaxed text-[#D0C6B4]">
             Test your mastery of <em>The Silmarillion</em>, <em>The Lord of the Rings</em>, and Tolkien&apos;s{" "}
             <em>Letters</em> — then copy your spoiler-free emoji grid and challenge fellow fans!
           </p>
@@ -35,7 +35,7 @@ export default function GamesPage() {
 
         <Link
           href="/universe"
-          className="rounded-xl border border-[#C8A253]/60 bg-[#181B26] px-4 py-2.5 text-xs font-bold text-[#E8C97A] transition hover:bg-[#23283A]"
+          className="rounded-xl border border-[#C8A15A]/60 bg-[#181511] px-4 py-2.5 text-xs font-bold text-[#E7CA88] transition hover:bg-[#23283A]"
         >
           Study the Interactive Atlas First →
         </Link>

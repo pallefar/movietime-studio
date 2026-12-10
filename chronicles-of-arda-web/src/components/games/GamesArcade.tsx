@@ -55,15 +55,15 @@ export function GamesArcade() {
   return (
     <div className="space-y-6">
       {/* Persistent Scholar XP Ribbon */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#C8A253]/35 bg-[#12141B] px-4 py-3 text-xs">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#C8A15A]/35 bg-[#110F0C] px-4 py-3 text-xs">
         <div className="inline-flex items-center gap-2">
-          <Flame className="h-4 w-4 text-[#E8C97A]" />
-          <span className="text-[#BEB9AF]">
-            Scholar Rank: <strong className="text-[#E8C97A]">{rankLabel}</strong>
+          <Flame className="h-4 w-4 text-[#E7CA88]" />
+          <span className="text-[#B6AC9A]">
+            Scholar Rank: <strong className="text-[#E7CA88]">{rankLabel}</strong>
           </span>
         </div>
         <div className="text-[#9E9A90]">
-          Trials Explored: <strong className="text-[#F4EFE6]">{visitedTabs.length} / 5</strong>
+          Trials Explored: <strong className="text-[#F1E9DA]">{visitedTabs.length} / 5</strong>
         </div>
       </div>
 
@@ -78,19 +78,19 @@ export function GamesArcade() {
               onClick={() => openTab(t.id)}
               className={`flex items-start gap-3 rounded-2xl border p-4 text-left transition ${
                 active
-                  ? "border-[#E8C97A] bg-gradient-to-br from-[#C8A253]/20 to-[#141722] shadow-lg shadow-[#C8A253]/10"
-                  : "border-[#252836] bg-[#12141B] hover:border-[#C8A253]/60"
+                  ? "border-[#E7CA88] bg-gradient-to-br from-[#C8A15A]/20 to-[#14110D] shadow-lg shadow-[#C8A15A]/10"
+                  : "border-[#2C261D] bg-[#110F0C] hover:border-[#C8A15A]/60"
               }`}
             >
               <div
                 className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl ${
-                  active ? "bg-[#C8A253] text-[#0B0C10]" : "bg-[#1A1E2B] text-[#E8C97A]"
+                  active ? "bg-[#C8A15A] text-[#080706]" : "bg-[#1A1611] text-[#E7CA88]"
                 }`}
               >
                 <Icon className="h-4 w-4" />
               </div>
               <div className="min-w-0">
-                <div className="truncate font-serif-display text-sm font-bold text-[#F4EFE6]">{t.label}</div>
+                <div className="truncate font-serif-display text-sm font-bold text-[#F1E9DA]">{t.label}</div>
                 <div className="truncate text-[11px] text-[#9E9A90]">{t.sub}</div>
               </div>
             </button>

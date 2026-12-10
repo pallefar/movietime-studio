@@ -79,19 +79,19 @@ export default async function LoreArticlePage({ params }: { params: Promise<{ sl
       {faqLd && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(faqLd) }} />}
 
       {/* Breadcrumbs */}
-      <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-2 text-xs text-[#8F8B82]">
-        <Link href="/" className="hover:text-[#E8C97A]">Home</Link>
+      <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-2 text-xs text-[#8A8070]">
+        <Link href="/" className="hover:text-[#E7CA88]">Home</Link>
         <span>/</span>
-        <Link href="/lore" className="hover:text-[#E8C97A]">Lore Wiki</Link>
+        <Link href="/lore" className="hover:text-[#E7CA88]">Lore Wiki</Link>
         <span>/</span>
-        <span className="text-[#C8A253]">{article.category}</span>
+        <span className="text-[#C8A15A]">{article.category}</span>
       </nav>
 
-      <div className="mt-4 text-xs font-bold uppercase tracking-widest text-[#C8A253]">
+      <div className="mt-4 text-xs font-bold uppercase tracking-widest text-[#C8A15A]">
         {article.category} · {article.readTime}
       </div>
       <h1 className="font-serif-display mt-2 text-3xl font-bold leading-tight md:text-5xl">{article.title}</h1>
-      <p className="mt-4 text-base leading-relaxed text-[#CFCAC0]">{article.description}</p>
+      <p className="mt-4 text-base leading-relaxed text-[#D0C6B4]">{article.description}</p>
 
       <div className="mt-5">
         <ViralShareBar
@@ -102,7 +102,7 @@ export default async function LoreArticlePage({ params }: { params: Promise<{ sl
       </div>
 
       {/* Embedded Illustrated Episode */}
-      <div className="mt-8 overflow-hidden rounded-2xl border border-[#252836] bg-black shadow-2xl">
+      <div className="mt-8 overflow-hidden rounded-2xl border border-[#2C261D] bg-black shadow-2xl">
         <div className="aspect-video">
           <iframe
             className="h-full w-full"
@@ -119,7 +119,7 @@ export default async function LoreArticlePage({ params }: { params: Promise<{ sl
           <a
             key={s.heading}
             href={`#sec-${i}`}
-            className="rounded-lg border border-[#252836] bg-[#12141B] px-3 py-1.5 text-xs text-[#D6D1C6] hover:border-[#C8A253] hover:text-[#E8C97A]"
+            className="rounded-lg border border-[#2C261D] bg-[#110F0C] px-3 py-1.5 text-xs text-[#D8CEBC] hover:border-[#C8A15A] hover:text-[#E7CA88]"
           >
             {i + 1}. {s.heading}
           </a>
@@ -127,24 +127,26 @@ export default async function LoreArticlePage({ params }: { params: Promise<{ sl
       </div>
 
       {/* Article Body */}
-      <div className="mt-10 space-y-9">
+      <div className="mt-10 space-y-10">
         {article.sections.map((s, i) => (
           <section key={s.heading} id={`sec-${i}`} className="scroll-mt-24">
-            <h2 className="font-serif-display text-2xl font-bold text-[#E8C97A]">{s.heading}</h2>
-            <p className="mt-3 text-base leading-relaxed text-[#D8D3C8]">{s.body}</p>
+            <h2 className="font-serif-display text-2xl font-semibold text-[#E7CA88]">{s.heading}</h2>
+            <p className={`font-book mt-3 text-xl leading-relaxed text-[#D8CEBC] ${i === 0 ? "drop-cap" : ""}`}>
+              {s.body}
+            </p>
           </section>
         ))}
       </div>
 
       {/* FAQ Rich Snippet Section */}
       {article.faqs && article.faqs.length > 0 && (
-        <section className="mt-12 rounded-2xl border border-[#252836] bg-[#12141B] p-6">
-          <div className="text-xs font-bold uppercase tracking-widest text-[#C8A253]">Frequently Asked Tolkien Questions</div>
+        <section className="mt-12 rounded-2xl border border-[#2C261D] bg-[#110F0C] p-6">
+          <div className="text-xs font-bold uppercase tracking-widest text-[#C8A15A]">Frequently Asked Tolkien Questions</div>
           <div className="mt-4 space-y-4">
             {article.faqs.map((f) => (
-              <div key={f.q} className="border-b border-[#1E2230] pb-4 last:border-b-0 last:pb-0">
-                <h3 className="font-serif-display text-base font-bold text-[#F4EFE6]">{f.q}</h3>
-                <p className="mt-1.5 text-sm leading-relaxed text-[#BEB9AF]">{f.a}</p>
+              <div key={f.q} className="border-b border-[#241F18] pb-4 last:border-b-0 last:pb-0">
+                <h3 className="font-serif-display text-base font-bold text-[#F1E9DA]">{f.q}</h3>
+                <p className="mt-1.5 text-sm leading-relaxed text-[#B6AC9A]">{f.a}</p>
               </div>
             ))}
           </div>
@@ -158,23 +160,23 @@ export default async function LoreArticlePage({ params }: { params: Promise<{ sl
 
       {/* Interactive Cross-Links */}
       <div className="mt-10 grid gap-4 sm:grid-cols-3">
-        <Link href="/universe" className="rounded-xl border border-[#252836] bg-[#12141B] p-4 transition hover:border-[#C8A253]">
-          <div className="text-[11px] font-bold uppercase text-[#C8A253]">Interactive Atlas</div>
+        <Link href="/universe" className="rounded-xl border border-[#2C261D] bg-[#110F0C] p-4 transition hover:border-[#C8A15A]">
+          <div className="text-[11px] font-bold uppercase text-[#C8A15A]">Interactive Atlas</div>
           <div className="font-serif-display mt-1 text-base font-bold">Explore Arda Map &amp; Bloodlines →</div>
         </Link>
-        <Link href="/canon" className="rounded-xl border border-[#252836] bg-[#12141B] p-4 transition hover:border-[#C8A253]">
-          <div className="text-[11px] font-bold uppercase text-[#C8A253]">All 26 Books &amp; Letters</div>
+        <Link href="/canon" className="rounded-xl border border-[#2C261D] bg-[#110F0C] p-4 transition hover:border-[#C8A15A]">
+          <div className="text-[11px] font-bold uppercase text-[#C8A15A]">All 26 Books &amp; Letters</div>
           <div className="font-serif-display mt-1 text-base font-bold">Complete Tolkien Reading Order →</div>
         </Link>
-        <Link href="/games" className="rounded-xl border border-[#252836] bg-[#12141B] p-4 transition hover:border-[#C8A253]">
-          <div className="text-[11px] font-bold uppercase text-[#C8A253]">Mini-Games Arcade</div>
+        <Link href="/games" className="rounded-xl border border-[#2C261D] bg-[#110F0C] p-4 transition hover:border-[#C8A15A]">
+          <div className="text-[11px] font-bold uppercase text-[#C8A15A]">Mini-Games Arcade</div>
           <div className="font-serif-display mt-1 text-base font-bold">Play Daily Arda-dle &amp; House Quiz →</div>
         </Link>
       </div>
 
       {/* More Lore Guides */}
-      <div className="mt-12 border-t border-[#252836] pt-8">
-        <div className="text-xs font-bold uppercase tracking-widest text-[#C8A253]">
+      <div className="mt-12 border-t border-[#2C261D] pt-8">
+        <div className="text-xs font-bold uppercase tracking-widest text-[#C8A15A]">
           More Encyclopedia Guides ({LORE_ARTICLES.length} Canonical Deep Dives)
         </div>
         <div className="mt-4 grid gap-4 md:grid-cols-2">
@@ -184,12 +186,12 @@ export default async function LoreArticlePage({ params }: { params: Promise<{ sl
               <Link
                 key={x.slug}
                 href={`/lore/${x.slug}`}
-                className="rounded-xl border border-[#252836] bg-[#12141B] p-4 transition hover:border-[#C8A253]"
+                className="rounded-xl border border-[#2C261D] bg-[#110F0C] p-4 transition hover:border-[#C8A15A]"
               >
-                <div className="text-[11px] font-bold text-[#C8A253]">
+                <div className="text-[11px] font-bold text-[#C8A15A]">
                   {x.category} · {x.readTime}
                 </div>
-                <div className="font-serif-display mt-1 text-base font-bold text-[#F4EFE6]">{x.title}</div>
+                <div className="font-serif-display mt-1 text-base font-bold text-[#F1E9DA]">{x.title}</div>
               </Link>
             ))}
         </div>

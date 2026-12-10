@@ -1,30 +1,59 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { Cinzel, Cormorant_Garamond, Plus_Jakarta_Sans } from "next/font/google";
 import { SITE } from "@/lib/content";
 import { GlobalSearchModal } from "@/components/GlobalSearchModal";
-import { FloatingVaultBar } from "@/components/FloatingVaultBar";
 import { NavLinks } from "@/components/NavLinks";
+import { AmbientHarpToggle } from "@/components/AmbientHarpToggle";
+import { FiligreeDivider, StarOfFeanor } from "@/components/TolkienOrnaments";
 import "./globals.css";
+
+const cinzel = Cinzel({
+  subsets: ["latin"],
+  weight: ["500", "600", "700"],
+  variable: "--font-cinzel",
+  display: "swap",
+});
+
+const cormorant = Cormorant_Garamond({
+  subsets: ["latin"],
+  weight: ["400", "500", "600", "700"],
+  style: ["normal", "italic"],
+  variable: "--font-garamond",
+  display: "swap",
+});
+
+const jakarta = Plus_Jakarta_Sans({
+  subsets: ["latin"],
+  weight: ["400", "500", "600", "700"],
+  variable: "--font-sans",
+  display: "swap",
+});
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE.url),
   title: {
-    default: `${SITE.name} — Interactive Tolkien Universe, All 26 Books, Letters & Illustrated Cinema`,
+    default: `${SITE.name} — An Illuminated Journey Through J.R.R. Tolkien's Universe`,
     template: `%s | ${SITE.name}`,
   },
   description:
-    "Explore J.R.R. Tolkien's entire universe from start to finish: interactive Atlas of Arda, Royal Bloodlines, Music of the Ainur synth, all 26 Middle-earth books, the 2023 Expanded Letters, daily Arda-dle mini-games, and The Silmarillion Illustrated in 15 languages.",
+    "Walk through the Six Ages of Arda: interactive cartographer's Atlas, Royal Bloodlines, Music of the Ainur, 8-Language Academy (Quenya, Sindarin, Khuzdul), all 26 Tolkien books, 25 Letters & The Silmarillion Illustrated.",
   openGraph: {
-    title: `${SITE.name} — Interactive Tolkien Universe & Illustrated Cinema`,
+    title: `${SITE.name} — An Illuminated Journey Through Tolkien's Universe`,
     description: SITE.tagline,
-    images: ["/api/og?title=Chronicles%20of%20Arda&subtitle=Interactive%20Tolkien%20Universe%20%C2%B7%2026%20Books%20%C2%B7%20Letters%20%C2%B7%20Mini-Games", "/images/hero_banner.jpg"],
+    images: [
+      "/api/og?title=Chronicles%20of%20Arda&subtitle=An%20Illuminated%20Journey%20Through%20Tolkien%27s%20Universe",
+      "/images/hero_banner.jpg",
+    ],
     type: "website",
   },
   twitter: {
     card: "summary_large_image",
-    title: `${SITE.name} — Interactive Tolkien Universe`,
+    title: `${SITE.name} — Illuminated Tolkien Universe`,
     description: SITE.tagline,
-    images: ["/api/og?title=Chronicles%20of%20Arda&subtitle=Interactive%20Tolkien%20Universe%20%C2%B7%2026%20Books%20%C2%B7%20Letters%20%C2%B7%20Mini-Games"],
+    images: [
+      "/api/og?title=Chronicles%20of%20Arda&subtitle=An%20Illuminated%20Journey%20Through%20Tolkien%27s%20Universe",
+    ],
   },
 };
 
@@ -39,38 +68,36 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   };
 
   return (
-    <html lang="en">
-      <body className="min-h-screen bg-[#0B0C10] text-[#F4EFE6] antialiased">
+    <html lang="en" className={`${cinzel.variable} ${cormorant.variable} ${jakarta.variable}`}>
+      <body className="min-h-screen bg-[#080706] text-[#F1E9DA] antialiased">
         <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(orgLd) }} />
 
-        <header className="sticky top-0 z-40 border-b border-[#252836] bg-[#0B0C10]/92 backdrop-blur-md">
-          <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-5 py-3">
-            <Link href="/" className="flex shrink-0 items-center gap-2.5">
-              <img
-                src="/images/crest.jpg"
-                alt="Chronicles of Arda"
-                className="h-8 w-8 rounded-full border border-[#C8A253]/60 object-cover"
-              />
-              <span className="font-serif-display text-sm font-bold tracking-wider text-[#E8C97A] sm:text-base">
-                CHRONICLES OF ARDA
-              </span>
+        <header className="sticky top-0 z-40 border-b border-[#2C261D]/90 bg-[#080706]/88 backdrop-blur-md">
+          <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-3 sm:px-5">
+            <Link href="/" className="group flex shrink-0 items-center gap-2">
+              <div className="relative flex h-8 w-8 items-center justify-center rounded-full border border-[#C8A15A]/55 bg-[#12100C] text-[#E7CA88] transition group-hover:border-[#E7CA88]">
+                <StarOfFeanor className="h-4 w-4" />
+              </div>
+              <div className="leading-none">
+                <span className="font-serif-display block text-[13px] font-semibold tracking-[0.14em] text-[#E7CA88] xl:text-sm">
+                  CHRONICLES OF ARDA
+                </span>
+                <span className="font-book hidden text-[10px] italic tracking-wider text-[#9A9080] 2xl:block">
+                  Illuminated Legendarium &amp; Cinema
+                </span>
+              </div>
             </Link>
 
             <NavLinks />
 
-            <div className="flex shrink-0 items-center gap-2">
+            <div className="flex shrink-0 items-center gap-1.5">
+              <AmbientHarpToggle />
               <GlobalSearchModal />
               <Link
-                href="/members"
-                className="hidden rounded-lg border border-[#2C3042] px-3 py-1.5 text-xs font-semibold text-[#F4EFE6] transition hover:border-[#C8A253] sm:inline-block"
-              >
-                Vault
-              </Link>
-              <Link
                 href="/free-guide"
-                className="rounded-lg bg-[#C8A253] px-3 py-1.5 text-xs font-bold text-[#0B0C10] transition hover:bg-[#E8C97A]"
+                className="whitespace-nowrap rounded-sm border border-[#C8A15A]/75 bg-[#C8A15A]/12 px-3 py-1.5 font-serif-display text-[10px] font-semibold uppercase tracking-[0.12em] text-[#F1E9DA] transition hover:bg-[#C8A15A] hover:text-[#080706]"
               >
-                Free Art Book
+                Art Book
               </Link>
             </div>
           </div>
@@ -79,60 +106,72 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         </header>
 
         <main>{children}</main>
-        <FloatingVaultBar />
 
-        <footer className="mt-20 border-t border-[#252836] bg-[#08090C] py-14 text-sm text-[#8F8B82]">
-          <div className="mx-auto grid max-w-6xl gap-10 px-5 md:grid-cols-4">
-            <div className="md:col-span-1">
-              <div className="font-serif-display text-sm font-bold tracking-wider text-[#E8C97A]">
-                CHRONICLES OF ARDA
+        <footer className="mt-24 border-t border-[#2C261D] bg-[#050504] pb-14 pt-16 text-sm text-[#9A9080]">
+          <div className="mx-auto max-w-6xl px-5">
+            <FiligreeDivider label="Elen síla lúmenn' omentielvo" className="mb-12" />
+
+            <div className="grid gap-10 md:grid-cols-4">
+              <div>
+                <div className="font-serif-display text-sm font-semibold tracking-[0.2em] text-[#E7CA88]">
+                  CHRONICLES OF ARDA
+                </div>
+                <p className="font-book mt-3 text-base italic leading-relaxed text-[#B6AC9A]">
+                  &ldquo;A star shines on the hour of our meeting.&rdquo;
+                </p>
+                <p className="mt-2 text-xs leading-relaxed text-[#8A8070]">
+                  An independent illuminated chronicle of J.R.R. Tolkien&apos;s Legendarium: cinema in 15 languages,
+                  hand-drawn cartography, all 26 books, 25 Letters, and 8 Middle-earth tongues.
+                </p>
               </div>
-              <p className="mt-2 text-xs leading-relaxed">
-                The interactive hub for J.R.R. Tolkien&apos;s universe: illustrated Silmarillion cinema in 15 languages,
-                all 26 books &amp; Letters, interactive Atlas, daily mini-games, Inner Circle membership &amp; official
-                Starlight merch.
-              </p>
+
+              <div>
+                <div className="font-serif-display text-[11px] font-semibold uppercase tracking-[0.2em] text-[#D8CEBC]">
+                  The Great Journey
+                </div>
+                <ul className="mt-4 space-y-2.5 text-xs">
+                  <li><Link href="/universe" className="transition hover:text-[#E7CA88]">Interactive Atlas, Ages &amp; Bloodlines</Link></li>
+                  <li><Link href="/languages" className="transition hover:text-[#E7CA88]">Lingua Arda · 8-Language Academy</Link></li>
+                  <li><Link href="/canon" className="transition hover:text-[#E7CA88]">All 26 Tolkien Books &amp; Reading Order</Link></li>
+                  <li><Link href="/letters" className="transition hover:text-[#E7CA88]">Letters of J.R.R. Tolkien (2023)</Link></li>
+                  <li><Link href="/games" className="transition hover:text-[#E7CA88]">Daily Arda-dle &amp; House Trials</Link></li>
+                </ul>
+              </div>
+
+              <div>
+                <div className="font-serif-display text-[11px] font-semibold uppercase tracking-[0.2em] text-[#D8CEBC]">
+                  Lore Archives
+                </div>
+                <ul className="mt-4 space-y-2.5 text-xs">
+                  <li><Link href="/lore" className="transition hover:text-[#E7CA88]">Complete 16-Guide Encyclopedia</Link></li>
+                  <li><Link href="/lore/before-sauron-melkor-morgoth" className="transition hover:text-[#E7CA88]">Before Sauron: Melkor (Morgoth)</Link></li>
+                  <li><Link href="/lore/gandalf-true-origin-olorin" className="transition hover:text-[#E7CA88]">Gandalf&apos;s Origin as Olórin</Link></li>
+                  <li><Link href="/lore/galadriel-8000-year-history" className="transition hover:text-[#E7CA88]">Galadriel&apos;s 8,000-Year Chronicle</Link></li>
+                  <li><Link href="/lore/downfall-of-numenor-akallabeth" className="transition hover:text-[#E7CA88]">The Downfall of Númenor</Link></li>
+                </ul>
+              </div>
+
+              <div>
+                <div className="font-serif-display text-[11px] font-semibold uppercase tracking-[0.2em] text-[#D8CEBC]">
+                  Fellowship &amp; Treasury
+                </div>
+                <ul className="mt-4 space-y-2.5 text-xs">
+                  <li><a href={SITE.youtubeSubscribe} target="_blank" rel="noreferrer" className="transition hover:text-[#E7CA88]">YouTube · @ChroniclesOfArdaTV</a></li>
+                  <li><Link href="/giveaway" className="font-medium text-[#E7CA88] transition hover:underline">1,000-Sub Starlight Giveaway</Link></li>
+                  <li><Link href="/free-guide" className="transition hover:text-[#E7CA88]">Free 17-Page Collector&apos;s Art Book</Link></li>
+                  <li><Link href="/membership" className="transition hover:text-[#E7CA88]">Inner Circle &amp; Member Vault</Link></li>
+                  <li><a href={SITE.shopifyStore} target="_blank" rel="noreferrer" className="transition hover:text-[#E7CA88]">Official Shop (shop.chroniclesofarda.com)</a></li>
+                </ul>
+              </div>
             </div>
 
-            <div>
-              <div className="text-xs font-bold uppercase tracking-wider text-[#D6D1C6]">Interactive Universe</div>
-              <ul className="mt-3 space-y-2 text-xs">
-                <li><Link href="/universe" className="hover:text-[#E8C97A]">Atlas, Ages, Bloodlines &amp; Synth</Link></li>
-                <li><Link href="/languages" className="hover:text-[#E8C97A]">Learn All 8 Tolkien Languages</Link></li>
-                <li><Link href="/canon" className="hover:text-[#E8C97A]">All 26 Tolkien Books &amp; Reading Order</Link></li>
-                <li><Link href="/letters" className="hover:text-[#E8C97A]">Letters of J.R.R. Tolkien (2023)</Link></li>
-                <li><Link href="/games" className="hover:text-[#E8C97A]">Daily Arda-dle &amp; House Quiz</Link></li>
-                <li><Link href="/timeline" className="hover:text-[#E8C97A]">First Age Watch Order</Link></li>
-              </ul>
+            <div className="mt-12 flex flex-wrap items-center justify-between gap-4 border-t border-[#1E1A14] pt-6 text-[11px] text-[#6F675A]">
+              <span>
+                Independent scholarly lore commentary, educational interactive tools &amp; illustrated cinema inspired by
+                the literary works of J.R.R. Tolkien.
+              </span>
+              <span>Contact: hello@chroniclesofarda.com</span>
             </div>
-
-            <div>
-              <div className="text-xs font-bold uppercase tracking-wider text-[#D6D1C6]">Top Lore Guides</div>
-              <ul className="mt-3 space-y-2 text-xs">
-                <li><Link href="/lore/before-sauron-melkor-morgoth" className="hover:text-[#E8C97A]">Before Sauron: Morgoth Explained</Link></li>
-                <li><Link href="/lore/gandalf-true-origin-olorin" className="hover:text-[#E8C97A]">Gandalf&apos;s True Origin (Olórin)</Link></li>
-                <li><Link href="/lore/galadriel-8000-year-history" className="hover:text-[#E8C97A]">Galadriel&apos;s 8,000-Year History</Link></li>
-                <li><Link href="/lore/balrogs-fallen-angels-explained" className="hover:text-[#E8C97A]">Balrogs: Fallen Angels of Fire</Link></li>
-                <li><Link href="/lore/downfall-of-numenor-akallabeth" className="hover:text-[#E8C97A]">The Downfall of Númenor</Link></li>
-              </ul>
-            </div>
-
-            <div>
-              <div className="text-xs font-bold uppercase tracking-wider text-[#D6D1C6]">Watch, Collect &amp; Join</div>
-              <ul className="mt-3 space-y-2 text-xs">
-                <li><a href={SITE.youtubeSubscribe} target="_blank" rel="noreferrer" className="hover:text-[#E8C97A]">Subscribe on YouTube (@ChroniclesOfArdaTV)</a></li>
-                <li><Link href="/giveaway" className="font-semibold text-[#E8C97A] hover:underline">🎁 1,000-Sub Merch Giveaway</Link></li>
-                <li><Link href="/free-guide" className="hover:text-[#E8C97A]">Free 17-Page Collector&apos;s Art Book PDF</Link></li>
-                <li><Link href="/membership" className="hover:text-[#E8C97A]">Inner Circle Membership &amp; Vault</Link></li>
-                <li><Link href="/library" className="hover:text-[#E8C97A]">Courses &amp; Theme Collections</Link></li>
-                <li><a href={SITE.shopifyStore} target="_blank" rel="noreferrer" className="hover:text-[#E8C97A]">Official Starlight Merch Store</a></li>
-              </ul>
-            </div>
-          </div>
-
-          <div className="mx-auto mt-10 max-w-6xl border-t border-[#181B24] px-5 pt-6 text-[11px] text-[#6E6B63]">
-            Independent scholarly lore commentary, educational interactive tools &amp; illustrated cinema inspired by the
-            literary works of J.R.R. Tolkien. All original summaries &amp; visualizations © Chronicles of Arda.
           </div>
         </footer>
       </body>

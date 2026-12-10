@@ -28,13 +28,13 @@ export default function LoreIndexPage() {
     <div className="mx-auto max-w-6xl space-y-10 px-5 py-14">
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(collectionLd) }} />
       <div className="max-w-3xl">
-        <div className="text-xs font-bold uppercase tracking-widest text-[#C8A253]">
+        <div className="text-xs font-bold uppercase tracking-widest text-[#C8A15A]">
           Canonical Encyclopedia · {LORE_ARTICLES.length} Illustrated Deep Dives
         </div>
-        <h1 className="font-serif-display mt-2 text-4xl font-bold leading-tight text-[#F4EFE6] md:text-5xl">
+        <h1 className="font-serif-display mt-2 text-4xl font-bold leading-tight text-[#F1E9DA] md:text-5xl">
           The Complete Middle-earth Lore Wiki
         </h1>
-        <p className="mt-4 text-base leading-relaxed text-[#CFCAC0]">
+        <p className="mt-4 text-base leading-relaxed text-[#D0C6B4]">
           Every major Dark Lord, ancient relic, mystery, and cataclysm across all Ages — paired with our illustrated
           YouTube episodes and primary citations from Tolkien&apos;s books &amp; Letters.
         </p>

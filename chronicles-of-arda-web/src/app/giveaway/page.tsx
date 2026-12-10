@@ -21,13 +21,13 @@ export default function GiveawayPage() {
   return (
     <div className="mx-auto max-w-6xl space-y-10 px-5 py-14">
       <div className="max-w-3xl">
-        <div className="text-xs font-bold uppercase tracking-widest text-[#C8A253]">
+        <div className="text-xs font-bold uppercase tracking-widest text-[#C8A15A]">
           Official Community Milestone Celebration · Free Worldwide Entry
         </div>
-        <h1 className="font-serif-display mt-2 text-4xl font-bold leading-tight text-[#F4EFE6] md:text-5xl">
+        <h1 className="font-serif-display mt-2 text-4xl font-bold leading-tight text-[#F1E9DA] md:text-5xl">
           The 1,000-Subscriber Starlight Collector&apos;s Giveaway
         </h1>
-        <p className="mt-4 text-base leading-relaxed text-[#CFCAC0]">
+        <p className="mt-4 text-base leading-relaxed text-[#D0C6B4]">
           To celebrate our journey to <strong>1,000 subscribers on @ChroniclesOfArdaTV</strong>, we are giving away
           official illustrated apparel, engraved Starlight Crest jewelry, and Two Trees desk art shipped free worldwide
           — and <strong>every entrant instantly unlocks our 17-Page Illustrated Art Book PDF!</strong>

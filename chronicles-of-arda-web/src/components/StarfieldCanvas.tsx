@@ -7,7 +7,7 @@ interface StarfieldCanvasProps {
   className?: string;
 }
 
-interface Star {
+interface Mote {
   x: number;
   y: number;
   r: number;
@@ -15,10 +15,10 @@ interface Star {
   vy: number;
   phase: number;
   speed: number;
-  tint: "gold" | "silver" | "ivory";
+  tint: "laurelin" | "telperion" | "ember";
 }
 
-export function StarfieldCanvas({ density = 88, className = "" }: StarfieldCanvasProps) {
+export function StarfieldCanvas({ density = 76, className = "" }: StarfieldCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
   useEffect(() => {
@@ -34,7 +34,7 @@ export function StarfieldCanvas({ density = 88, className = "" }: StarfieldCanva
     let pointerX = -999;
     let pointerY = -999;
 
-    const stars: Star[] = [];
+    const motes: Mote[] = [];
 
     const resize = () => {
       const rect = canvas.getBoundingClientRect();
@@ -45,17 +45,17 @@ export function StarfieldCanvas({ density = 88, className = "" }: StarfieldCanva
       canvas.height = Math.floor(height * dpr);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-      if (stars.length === 0) {
-        const tints: Array<Star["tint"]> = ["gold", "gold", "silver", "ivory"];
+      if (motes.length === 0) {
+        const tints: Array<Mote["tint"]> = ["laurelin", "laurelin", "telperion", "ember"];
         for (let i = 0; i < density; i++) {
-          stars.push({
+          motes.push({
             x: Math.random() * width,
             y: Math.random() * height,
-            r: 0.7 + Math.random() * 1.9,
-            vx: (Math.random() - 0.5) * 0.18,
-            vy: -0.04 - Math.random() * 0.16,
+            r: 0.6 + Math.random() * 1.7,
+            vx: (Math.random() - 0.5) * 0.14,
+            vy: -0.05 - Math.random() * 0.15,
             phase: Math.random() * Math.PI * 2,
-            speed: 0.012 + Math.random() * 0.025,
+            speed: 0.01 + Math.random() * 0.02,
             tint: tints[i % tints.length],
           });
         }
@@ -81,67 +81,60 @@ export function StarfieldCanvas({ density = 88, className = "" }: StarfieldCanva
     const draw = () => {
       ctx.clearRect(0, 0, width, height);
 
-      // Two Trees subtle ambient aura (Laurelin gold on left, Telperion silver on right)
-      const g1 = ctx.createRadialGradient(width * 0.22, height * 0.35, 10, width * 0.22, height * 0.35, width * 0.45);
-      g1.addColorStop(0, "rgba(232, 201, 122, 0.11)");
-      g1.addColorStop(1, "rgba(11, 12, 16, 0)");
+      // Warm candlelit Laurelin glow left + pale silver Telperion veil right
+      const g1 = ctx.createRadialGradient(width * 0.25, height * 0.35, 10, width * 0.25, height * 0.35, width * 0.48);
+      g1.addColorStop(0, "rgba(218, 175, 92, 0.13)");
+      g1.addColorStop(1, "rgba(8, 7, 6, 0)");
       ctx.fillStyle = g1;
       ctx.fillRect(0, 0, width, height);
 
-      const g2 = ctx.createRadialGradient(width * 0.78, height * 0.3, 10, width * 0.78, height * 0.3, width * 0.42);
-      g2.addColorStop(0, "rgba(147, 197, 253, 0.09)");
-      g2.addColorStop(1, "rgba(11, 12, 16, 0)");
+      const g2 = ctx.createRadialGradient(width * 0.78, height * 0.28, 10, width * 0.78, height * 0.28, width * 0.42);
+      g2.addColorStop(0, "rgba(225, 224, 215, 0.07)");
+      g2.addColorStop(1, "rgba(8, 7, 6, 0)");
       ctx.fillStyle = g2;
       ctx.fillRect(0, 0, width, height);
 
-      for (let i = 0; i < stars.length; i++) {
-        const s = stars[i];
+      for (const m of motes) {
         if (!reducedMotion) {
-          s.phase += s.speed;
-          s.x += s.vx;
-          s.y += s.vy;
-          if (s.y < -10) {
-            s.y = height + 10;
-            s.x = Math.random() * width;
+          m.phase += m.speed;
+          m.x += m.vx + Math.sin(m.phase * 0.5) * 0.06;
+          m.y += m.vy;
+          if (m.y < -10) {
+            m.y = height + 10;
+            m.x = Math.random() * width;
           }
-          if (s.x < -10) s.x = width + 10;
-          if (s.x > width + 10) s.x = -10;
+          if (m.x < -10) m.x = width + 10;
+          if (m.x > width + 10) m.x = -10;
         }
 
-        const alpha = 0.28 + 0.62 * (0.5 + 0.5 * Math.sin(s.phase));
-        const dx = pointerX - s.x;
-        const dy = pointerY - s.y;
-        const dist = Math.hypot(dx, dy);
+        const alpha = 0.22 + 0.65 * (0.5 + 0.5 * Math.sin(m.phase));
+        const dist = Math.hypot(pointerX - m.x, pointerY - m.y);
 
-        // Subtle constellation filaments near pointer
-        if (dist < 135) {
+        if (dist < 130) {
           ctx.beginPath();
-          ctx.moveTo(s.x, s.y);
+          ctx.moveTo(m.x, m.y);
           ctx.lineTo(pointerX, pointerY);
-          ctx.strokeStyle = `rgba(232, 201, 122, ${(1 - dist / 135) * 0.22})`;
-          ctx.lineWidth = 0.7;
+          ctx.strokeStyle = `rgba(231, 202, 136, ${(1 - dist / 130) * 0.2})`;
+          ctx.lineWidth = 0.65;
           ctx.stroke();
         }
 
         const fill =
-          s.tint === "gold"
-            ? `rgba(232, 201, 122, ${alpha})`
-            : s.tint === "silver"
-              ? `rgba(186, 220, 255, ${alpha})`
-              : `rgba(244, 239, 230, ${alpha * 0.9})`;
+          m.tint === "laurelin"
+            ? `rgba(231, 202, 136, ${alpha})`
+            : m.tint === "telperion"
+              ? `rgba(236, 232, 222, ${alpha * 0.85})`
+              : `rgba(217, 134, 67, ${alpha * 0.75})`;
 
         ctx.beginPath();
-        ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+        ctx.arc(m.x, m.y, m.r, 0, Math.PI * 2);
         ctx.fillStyle = fill;
         ctx.fill();
 
-        if (s.r > 1.75) {
+        if (m.r > 1.55) {
           ctx.beginPath();
-          ctx.arc(s.x, s.y, s.r * 2.8, 0, Math.PI * 2);
-          ctx.fillStyle =
-            s.tint === "silver"
-              ? `rgba(147, 197, 253, ${alpha * 0.12})`
-              : `rgba(232, 201, 122, ${alpha * 0.14})`;
+          ctx.arc(m.x, m.y, m.r * 3.1, 0, Math.PI * 2);
+          ctx.fillStyle = `rgba(231, 202, 136, ${alpha * 0.11})`;
           ctx.fill();
         }
       }
@@ -152,7 +145,6 @@ export function StarfieldCanvas({ density = 88, className = "" }: StarfieldCanva
     };
 
     draw();
-
     return () => {
       window.cancelAnimationFrame(rafId);
       window.removeEventListener("resize", resize);

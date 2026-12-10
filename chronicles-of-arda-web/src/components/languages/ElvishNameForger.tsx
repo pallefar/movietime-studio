@@ -47,16 +47,16 @@ export function ElvishNameForger() {
   };
 
   return (
-    <div className="rounded-2xl border border-[#252836] bg-[#12141B] p-6 shadow-2xl">
-      <div className="border-b border-[#252836] pb-4">
-        <div className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-widest text-[#C8A253]">
+    <div className="rounded-2xl border border-[#2C261D] bg-[#110F0C] p-6 shadow-2xl">
+      <div className="border-b border-[#2C261D] pb-4">
+        <div className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-widest text-[#C8A15A]">
           <Sparkles className="h-3.5 w-3.5" />
           Authentic Root-Based Tolkien Name Generator
         </div>
-        <h3 className="font-serif-display mt-0.5 text-2xl font-bold text-[#F4EFE6]">
+        <h3 className="font-serif-display mt-0.5 text-2xl font-bold text-[#F1E9DA]">
           Forge Your Quenya, Sindarin &amp; Khuzdul True Name
         </h3>
-        <p className="mt-1 text-xs text-[#A6A298]">
+        <p className="mt-1 text-xs text-[#9A9080]">
           Combine authentic Elvish &amp; Dwarvish philological roots to craft your personal Legendarium identity.
         </p>
       </div>
@@ -65,18 +65,18 @@ export function ElvishNameForger() {
         {/* Controls */}
         <div className="space-y-4 lg:col-span-6">
           <div>
-            <label className="mb-1 block text-xs font-semibold text-[#CFCAC0]">Your Mortal Name (Optional)</label>
+            <label className="mb-1 block text-xs font-semibold text-[#D0C6B4]">Your Mortal Name (Optional)</label>
             <input
               type="text"
               value={userName}
               onChange={(e) => setUserName(e.target.value)}
               placeholder="e.g., Alex, Sarah, Thomas..."
-              className="w-full rounded-xl border border-[#2C3042] bg-[#0B0C10] px-3.5 py-2.5 text-sm text-[#F4EFE6] placeholder:text-[#767268] focus:border-[#C8A253] focus:outline-none"
+              className="w-full rounded-xl border border-[#352E22] bg-[#080706] px-3.5 py-2.5 text-sm text-[#F1E9DA] placeholder:text-[#767268] focus:border-[#C8A15A] focus:outline-none"
             />
           </div>
 
           <div>
-            <div className="mb-1.5 text-xs font-semibold text-[#CFCAC0]">1. Choose Primary Mythic Element</div>
+            <div className="mb-1.5 text-xs font-semibold text-[#D0C6B4]">1. Choose Primary Mythic Element</div>
             <div className="flex flex-wrap gap-1.5">
               {NAME_ELEMENTS.map((el) => (
                 <button
@@ -85,8 +85,8 @@ export function ElvishNameForger() {
                   onClick={() => setFirstId(el.id)}
                   className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
                     firstId === el.id
-                      ? "bg-[#C8A253] text-[#0B0C10]"
-                      : "border border-[#2C3042] bg-[#161923] text-[#D6D1C6] hover:border-[#C8A253]"
+                      ? "bg-[#C8A15A] text-[#080706]"
+                      : "border border-[#352E22] bg-[#16130F] text-[#D8CEBC] hover:border-[#C8A15A]"
                   }`}
                 >
                   {el.label} ({el.quenya})
@@ -96,7 +96,7 @@ export function ElvishNameForger() {
           </div>
 
           <div>
-            <div className="mb-1.5 text-xs font-semibold text-[#CFCAC0]">2. Choose Secondary Element</div>
+            <div className="mb-1.5 text-xs font-semibold text-[#D0C6B4]">2. Choose Secondary Element</div>
             <div className="flex flex-wrap gap-1.5">
               {NAME_ELEMENTS.map((el) => (
                 <button
@@ -105,8 +105,8 @@ export function ElvishNameForger() {
                   onClick={() => setSecondId(el.id)}
                   className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
                     secondId === el.id
-                      ? "bg-sky-400 text-[#0B0C10]"
-                      : "border border-[#2C3042] bg-[#161923] text-[#D6D1C6] hover:border-sky-400"
+                      ? "bg-sky-400 text-[#080706]"
+                      : "border border-[#352E22] bg-[#16130F] text-[#D8CEBC] hover:border-sky-400"
                   }`}
                 >
                   {el.label} ({el.sindarin})
@@ -116,7 +116,7 @@ export function ElvishNameForger() {
           </div>
 
           <div>
-            <div className="mb-1.5 text-xs font-semibold text-[#CFCAC0]">3. Choose Elvish Suffix Style</div>
+            <div className="mb-1.5 text-xs font-semibold text-[#D0C6B4]">3. Choose Elvish Suffix Style</div>
             <div className="grid gap-2 sm:grid-cols-3">
               {ENDINGS.map((end) => (
                 <button
@@ -125,8 +125,8 @@ export function ElvishNameForger() {
                   onClick={() => setEndingId(end.id)}
                   className={`rounded-xl border px-3 py-2 text-left text-xs transition ${
                     endingId === end.id
-                      ? "border-[#E8C97A] bg-[#C8A253]/20 text-[#FFF6DB] font-bold"
-                      : "border-[#252836] bg-[#161923] text-[#BEB9AF]"
+                      ? "border-[#E7CA88] bg-[#C8A15A]/20 text-[#FFF6DB] font-bold"
+                      : "border-[#2C261D] bg-[#16130F] text-[#B6AC9A]"
                   }`}
                 >
                   {end.label}
@@ -137,60 +137,60 @@ export function ElvishNameForger() {
         </div>
 
         {/* Forged Illuminated Crest Card */}
-        <div className="flex flex-col justify-between rounded-2xl border border-[#C8A253]/50 bg-gradient-to-br from-[#1A1E2D] via-[#12141B] to-[#0B0C10] p-6 lg:col-span-6">
+        <div className="flex flex-col justify-between rounded-2xl border border-[#C8A15A]/50 bg-gradient-to-br from-[#1B1711] via-[#110F0C] to-[#080706] p-6 lg:col-span-6">
           <div>
-            <div className="text-[11px] font-bold uppercase tracking-widest text-[#C8A253]">
+            <div className="text-[11px] font-bold uppercase tracking-widest text-[#C8A15A]">
               ✦ {userName.trim() ? `${userName.trim()} of Arda` : "Your Forged Legendarium Identity"}
             </div>
-            <div className="mt-1 text-xs text-[#A6A298]">{forged.meaning}</div>
+            <div className="mt-1 text-xs text-[#9A9080]">{forged.meaning}</div>
 
             <div className="mt-5 space-y-3">
-              <div className="flex items-center justify-between rounded-xl border border-[#C8A253]/35 bg-[#0B0C10]/85 px-4 py-3">
+              <div className="flex items-center justify-between rounded-xl border border-[#C8A15A]/35 bg-[#080706]/85 px-4 py-3">
                 <div>
-                  <div className="text-[10px] font-bold uppercase tracking-wider text-[#E8C97A]">
+                  <div className="text-[10px] font-bold uppercase tracking-wider text-[#E7CA88]">
                     Quenya (High-Elven)
                   </div>
-                  <div className="font-serif-display text-2xl font-bold text-[#F4EFE6]">{forged.quenyaName}</div>
+                  <div className="font-serif-display text-2xl font-bold text-[#F1E9DA]">{forged.quenyaName}</div>
                 </div>
                 <button
                   type="button"
                   onClick={() => speak(forged.quenyaName)}
                   aria-label="Hear Quenya name"
-                  className="rounded-lg bg-[#C8A253]/20 p-2 text-[#E8C97A] hover:bg-[#C8A253] hover:text-[#0B0C10]"
+                  className="rounded-lg bg-[#C8A15A]/20 p-2 text-[#E7CA88] hover:bg-[#C8A15A] hover:text-[#080706]"
                 >
                   <Volume2 className="h-4 w-4" />
                 </button>
               </div>
 
-              <div className="flex items-center justify-between rounded-xl border border-sky-400/35 bg-[#0B0C10]/85 px-4 py-3">
+              <div className="flex items-center justify-between rounded-xl border border-sky-400/35 bg-[#080706]/85 px-4 py-3">
                 <div>
                   <div className="text-[10px] font-bold uppercase tracking-wider text-sky-300">
                     Sindarin (Grey-Elven)
                   </div>
-                  <div className="font-serif-display text-2xl font-bold text-[#F4EFE6]">{forged.sindarinName}</div>
+                  <div className="font-serif-display text-2xl font-bold text-[#F1E9DA]">{forged.sindarinName}</div>
                 </div>
                 <button
                   type="button"
                   onClick={() => speak(forged.sindarinName)}
                   aria-label="Hear Sindarin name"
-                  className="rounded-lg bg-sky-400/20 p-2 text-sky-300 hover:bg-sky-400 hover:text-[#0B0C10]"
+                  className="rounded-lg bg-sky-400/20 p-2 text-sky-300 hover:bg-sky-400 hover:text-[#080706]"
                 >
                   <Volume2 className="h-4 w-4" />
                 </button>
               </div>
 
-              <div className="flex items-center justify-between rounded-xl border border-amber-500/35 bg-[#0B0C10]/85 px-4 py-3">
+              <div className="flex items-center justify-between rounded-xl border border-amber-500/35 bg-[#080706]/85 px-4 py-3">
                 <div>
                   <div className="text-[10px] font-bold uppercase tracking-wider text-amber-300">
                     Khuzdul (Dwarven Epithet)
                   </div>
-                  <div className="font-serif-display text-xl font-bold text-[#F4EFE6]">{forged.khuzdulEpithet}</div>
+                  <div className="font-serif-display text-xl font-bold text-[#F1E9DA]">{forged.khuzdulEpithet}</div>
                 </div>
                 <button
                   type="button"
                   onClick={() => speak(forged.khuzdulEpithet)}
                   aria-label="Hear Khuzdul epithet"
-                  className="rounded-lg bg-amber-500/20 p-2 text-amber-300 hover:bg-amber-500 hover:text-[#0B0C10]"
+                  className="rounded-lg bg-amber-500/20 p-2 text-amber-300 hover:bg-amber-500 hover:text-[#080706]"
                 >
                   <Volume2 className="h-4 w-4" />
                 </button>

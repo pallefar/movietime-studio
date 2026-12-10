@@ -43,19 +43,19 @@ export function ElvishPronunciationDeck() {
   };
 
   return (
-    <section className="rounded-2xl border border-[#252836] bg-[#12141B] p-6 shadow-2xl">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#252836] pb-4">
+    <section className="rounded-2xl border border-[#2C261D] bg-[#110F0C] p-6 shadow-2xl">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#2C261D] pb-4">
         <div>
-          <div className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-widest text-[#C8A253]">
+          <div className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-widest text-[#C8A15A]">
             <Languages className="h-3.5 w-3.5" />
             Interactive Quenya &amp; Sindarin Coach
           </div>
-          <h3 className="font-serif-display mt-0.5 text-2xl font-bold text-[#F4EFE6]">
+          <h3 className="font-serif-display mt-0.5 text-2xl font-bold text-[#F1E9DA]">
             How to Pronounce Tolkien&apos;s Hardest Names (Click to Hear!)
           </h3>
         </div>
-        <div className="rounded-lg border border-[#2C3042] bg-[#0B0C10] px-3 py-1.5 text-[11px] text-[#BEB9AF]">
-          Golden Rule: <strong className="text-[#E8C97A]">ë</strong> is always spoken · <strong className="text-[#E8C97A]">c</strong> is always hard &ldquo;k&rdquo;
+        <div className="rounded-lg border border-[#352E22] bg-[#080706] px-3 py-1.5 text-[11px] text-[#B6AC9A]">
+          Golden Rule: <strong className="text-[#E7CA88]">ë</strong> is always spoken · <strong className="text-[#E7CA88]">c</strong> is always hard &ldquo;k&rdquo;
         </div>
       </div>
 
@@ -69,27 +69,27 @@ export function ElvishPronunciationDeck() {
               onClick={() => speak(item)}
               className={`group rounded-xl border p-4 text-left transition ${
                 isActive
-                  ? "border-[#E8C97A] bg-[#C8A253]/15 shadow-lg"
-                  : "border-[#222635] bg-[#0E1017] hover:border-[#C8A253]/60 hover:bg-[#151824]"
+                  ? "border-[#E7CA88] bg-[#C8A15A]/15 shadow-lg"
+                  : "border-[#262119] bg-[#0D0B09] hover:border-[#C8A15A]/60 hover:bg-[#15120E]"
               }`}
             >
               <div className="flex items-center justify-between gap-2">
-                <span className="font-serif-display text-base font-bold text-[#F4EFE6] group-hover:text-[#E8C97A]">
+                <span className="font-serif-display text-base font-bold text-[#F1E9DA] group-hover:text-[#E7CA88]">
                   {item.word}
                 </span>
                 <span
                   className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full ${
-                    isActive ? "bg-[#C8A253] text-[#0B0C10]" : "bg-[#1A1E2B] text-[#E8C97A]"
+                    isActive ? "bg-[#C8A15A] text-[#080706]" : "bg-[#1A1611] text-[#E7CA88]"
                   }`}
                 >
                   <Volume2 className="h-3.5 w-3.5" />
                 </span>
               </div>
-              <div className="mt-1 font-mono text-xs font-semibold text-[#E8C97A]">{item.phonetic}</div>
+              <div className="mt-1 font-mono text-xs font-semibold text-[#E7CA88]">{item.phonetic}</div>
               <div className="mt-1 text-[11px] text-[#9E9A90]">
-                <span className="text-[#C8A253]">{item.tongue}</span> · {item.meaning}
+                <span className="text-[#C8A15A]">{item.tongue}</span> · {item.meaning}
               </div>
-              <p className="mt-2 text-[11px] leading-relaxed text-[#BEB9AF]">{item.tip}</p>
+              <p className="mt-2 text-[11px] leading-relaxed text-[#B6AC9A]">{item.tip}</p>
             </button>
           );
         })}

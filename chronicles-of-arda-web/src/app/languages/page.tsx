@@ -23,7 +23,7 @@ export const metadata: Metadata = {
 const FAMILY_BRANCHES = [
   {
     root: "Primitive Quendian (Cuiviénen · YT 1050)",
-    color: "#E8C97A",
+    color: "#E7CA88",
     children: ["Quenya (Valinor High-Elven)", "Telerin (Sea-Elves of Alqualondë)", "Sindarin (Grey-Elven of Beleriand & Rivendell)"],
   },
   {
@@ -33,7 +33,7 @@ const FAMILY_BRANCHES = [
   },
   {
     root: "Mannish Tongues (Awakening of Men · FA 1)",
-    color: "#C8A253",
+    color: "#C8A15A",
     children: ["Adûnaic (Imperial Númenor)", "Westron & Hobbitish (Common Speech · Maura Labingi)", "Rohirric (Riders of the Mark · Old English Echo)"],
   },
   {
@@ -88,13 +88,13 @@ export default function LanguagesPage() {
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(faqLd) }} />
 
       <div className="max-w-3xl">
-        <div className="text-xs font-bold uppercase tracking-widest text-[#C8A253]">
+        <div className="text-xs font-bold uppercase tracking-widest text-[#C8A15A]">
           Lingua Arda · Free Interactive Language Academy
         </div>
-        <h1 className="font-serif-display mt-2 text-4xl font-bold leading-tight text-[#F4EFE6] md:text-5xl">
+        <h1 className="font-serif-display mt-2 text-4xl font-bold leading-tight text-[#F1E9DA] md:text-5xl">
           Learn All 8 Languages of Tolkien&apos;s Universe — Duolingo Style
         </h1>
-        <p className="mt-4 text-base leading-relaxed text-[#CFCAC0]">
+        <p className="mt-4 text-base leading-relaxed text-[#D0C6B4]">
           Master <strong>Quenya</strong>, <strong>Sindarin</strong>, <strong>Khuzdul</strong>,{" "}
           <strong>Adûnaic</strong>, <strong>Black Speech</strong>, <strong>Rohirric</strong>,{" "}
           <strong>Entish</strong>, and <strong>Westron</strong> with voice audio, hearts, combos, word-bank builders, an{" "}
@@ -112,21 +112,21 @@ export default function LanguagesPage() {
       <LanguageAcademy />
 
       {/* Linguistic Family Tree of Arda */}
-      <section className="rounded-2xl border border-[#252836] bg-[#12141B] p-6 shadow-xl">
-        <div className="text-xs font-bold uppercase tracking-widest text-[#C8A253]">
+      <section className="rounded-2xl border border-[#2C261D] bg-[#110F0C] p-6 shadow-xl">
+        <div className="text-xs font-bold uppercase tracking-widest text-[#C8A15A]">
           Tolkien&apos;s Philological Architecture (Letter #165 &amp; #297)
         </div>
-        <h2 className="font-serif-display mt-1 text-2xl font-bold text-[#F4EFE6]">
+        <h2 className="font-serif-display mt-1 text-2xl font-bold text-[#F1E9DA]">
           How Every Language in Arda Evolved
         </h2>
         <div className="mt-5 grid gap-4 md:grid-cols-2">
           {FAMILY_BRANCHES.map((branch) => (
-            <div key={branch.root} className="rounded-xl border border-[#222635] bg-[#0D0F16] p-4">
+            <div key={branch.root} className="rounded-xl border border-[#262119] bg-[#0C0A08] p-4">
               <div className="flex items-center gap-2 text-xs font-bold" style={{ color: branch.color }}>
                 <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: branch.color }} />
                 {branch.root}
               </div>
-              <ul className="mt-2.5 space-y-1.5 pl-4 text-xs text-[#D6D1C6]">
+              <ul className="mt-2.5 space-y-1.5 pl-4 text-xs text-[#D8CEBC]">
                 {branch.children.map((ch) => (
                   <li key={ch} className="list-disc">
                     {ch}

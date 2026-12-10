@@ -3,7 +3,8 @@
 import { useState } from "react";
 import Link from "next/link";
 import { SITE } from "@/lib/content";
-import { BookOpen, Sparkles, CheckCircle2, Play } from "lucide-react";
+import { CornerFlourishes, WaxSealBadge } from "@/components/TolkienOrnaments";
+import { CheckCircle2, Play } from "lucide-react";
 
 interface LeadMagnetStripProps {
   source: string;
@@ -14,8 +15,8 @@ interface LeadMagnetStripProps {
 
 export function LeadMagnetStrip({
   source,
-  headline = "Free 17-Page Collector's First Age Art Book + 10 HD Wallpapers",
-  subheadline = "Unlock instant download of our widescreen illustrated Silmarillion art book, chronological watch order, and 4K wallpapers.",
+  headline = "Receive the 17-Page Illuminated First Age Art Book",
+  subheadline = "A widescreen collector's folio painted straight from The Silmarillion Illustrated — paired with 10 high-resolution desktop plates and early notice of Part IV.",
   showMerchPill = true,
 }: LeadMagnetStripProps) {
   const [email, setEmail] = useState("");
@@ -44,47 +45,56 @@ export function LeadMagnetStrip({
   };
 
   return (
-    <section className="relative overflow-hidden rounded-2xl border border-[#C8A253]/40 bg-gradient-to-br from-[#161925] via-[#12141B] to-[#0E1016] p-6 md:p-8 shadow-2xl">
-      <div className="pointer-events-none absolute -right-12 -top-12 h-44 w-44 rounded-full bg-[#C8A253]/10 blur-3xl" />
+    <section className="folio-frame relative overflow-hidden rounded-sm p-7 md:p-10">
+      <CornerFlourishes />
+      <div className="pointer-events-none absolute -right-16 -top-16 h-56 w-56 rounded-full bg-[#C8A15A]/10 blur-3xl" />
 
-      <div className="relative grid items-center gap-6 lg:grid-cols-12">
-        <div className="lg:col-span-7">
-          <div className="inline-flex items-center gap-1.5 rounded-full border border-[#C8A253]/40 bg-[#C8A253]/10 px-3 py-1 text-[11px] font-bold uppercase tracking-widest text-[#E8C97A]">
-            <Sparkles className="h-3.5 w-3.5" />
-            Free Collector&apos;s Vault · Instant PDF
-          </div>
-          <h3 className="font-serif-display mt-3 text-2xl font-bold leading-snug text-[#F4EFE6] md:text-3xl">
-            {headline}
-          </h3>
-          <p className="mt-2 text-sm leading-relaxed text-[#BEB9AF]">{subheadline}</p>
+      <div className="relative grid items-center gap-8 lg:grid-cols-12">
+        <div className="flex flex-col gap-5 sm:flex-row sm:items-start lg:col-span-7">
+          <WaxSealBadge text="Arda Collector's Folio" />
+          <div>
+            <div className="font-serif-display text-[10px] font-semibold uppercase tracking-[0.26em] text-[#C8A15A]">
+              By Invitation of the Chroniclers · Free Collector&apos;s Edition
+            </div>
+            <h3 className="font-serif-display mt-2 text-2xl font-semibold leading-snug text-[#F1E9DA] md:text-3xl">
+              {headline}
+            </h3>
+            <p className="font-book mt-2.5 text-lg leading-relaxed text-[#C5BAA7]">{subheadline}</p>
 
-          <div className="mt-4 flex flex-wrap items-center gap-3 text-xs">
-            <a
-              href={SITE.youtubeSubscribe}
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex items-center gap-1.5 rounded-lg border border-red-500/40 bg-red-500/10 px-3 py-1.5 font-semibold text-red-200 transition hover:bg-red-500/20"
-            >
-              <Play className="h-3.5 w-3.5 fill-current" />
-              Subscribe on YouTube (1K Milestone!)
-            </a>
-            {showMerchPill && (
-              <Link
-                href="/shop"
-                className="inline-flex items-center gap-1.5 rounded-lg border border-[#2C3042] bg-[#161923] px-3 py-1.5 font-semibold text-[#E8C97A] transition hover:border-[#C8A253]"
+            <div className="mt-4 flex flex-wrap items-center gap-4 text-xs">
+              <a
+                href={SITE.youtubeSubscribe}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-1.5 font-serif-display text-[11px] uppercase tracking-[0.14em] text-[#E7CA88] transition hover:underline"
               >
-                <BookOpen className="h-3.5 w-3.5" />
-                Explore Official Starlight Merch →
+                <Play className="h-3 w-3 fill-current" /> Subscribe on YouTube
+              </a>
+              <Link
+                href="/giveaway"
+                className="font-serif-display text-[11px] uppercase tracking-[0.14em] text-[#D8CEBC] transition hover:text-[#E7CA88]"
+              >
+                Enter 1K Merch Giveaway →
               </Link>
-            )}
+              {showMerchPill && (
+                <a
+                  href={SITE.shopifyStore}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="font-serif-display text-[11px] uppercase tracking-[0.14em] text-[#9A9080] transition hover:text-[#E7CA88]"
+                >
+                  Visit Treasury →
+                </a>
+              )}
+            </div>
           </div>
         </div>
 
         <div className="lg:col-span-5">
           {!unlocked ? (
-            <form onSubmit={onSubmit} className="space-y-3 rounded-xl border border-[#252836] bg-[#0B0C10]/85 p-4">
-              <div className="text-xs font-semibold text-[#D6D1C6]">
-                Enter your email for immediate 1-click download:
+            <form onSubmit={onSubmit} className="space-y-3 border border-[#2C261D] bg-[#0B0A08]/90 p-5">
+              <div className="font-book text-sm italic text-[#C5BAA7]">
+                Inscribe your address to unseal the digital folio immediately:
               </div>
               <input
                 type="email"
@@ -92,37 +102,37 @@ export function LeadMagnetStrip({
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="you@example.com"
-                className="w-full rounded-xl border border-[#2C3042] bg-[#12141B] px-3.5 py-2.5 text-sm text-[#F4EFE6] placeholder:text-[#757168] focus:border-[#C8A253] focus:outline-none"
+                className="w-full border border-[#352E22] bg-[#14110D] px-3.5 py-2.5 text-sm text-[#F1E9DA] placeholder:text-[#787062] focus:border-[#C8A15A] focus:outline-none"
               />
-              {error && <div className="text-xs text-red-400">{error}</div>}
+              {error && <div className="text-xs text-rose-400">{error}</div>}
               <button
                 type="submit"
                 disabled={busy}
-                className="w-full rounded-xl bg-[#C8A253] py-2.5 text-sm font-bold text-[#0B0C10] transition hover:bg-[#E8C97A] disabled:opacity-50"
+                className="w-full bg-[#C8A15A] py-3 font-serif-display text-xs font-bold uppercase tracking-[0.16em] text-[#080706] transition hover:bg-[#E7CA88] disabled:opacity-50"
               >
-                {busy ? "Unlocking Vault..." : "Unlock 17-Page Art Book Free →"}
+                {busy ? "Unsealing Folio..." : "Unseal 17-Page Art Book Free →"}
               </button>
-              <div className="text-center text-[11px] text-[#8F8B82]">
-                Includes 10 HD desktop wallpapers (.zip) · Zero spam
+              <div className="text-center text-[11px] text-[#7D7567]">
+                Includes 10 high-resolution desktop plates (.zip) · Unsubscribe anytime
               </div>
             </form>
           ) : (
-            <div className="space-y-2.5 rounded-xl border border-emerald-500/40 bg-emerald-950/20 p-4">
-              <div className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-emerald-400">
-                <CheckCircle2 className="h-4 w-4" />
-                Unlocked Instantly!
+            <div className="space-y-3 border border-[#C8A15A]/60 bg-[#12100C] p-5">
+              <div className="inline-flex items-center gap-1.5 font-serif-display text-[11px] font-bold uppercase tracking-[0.16em] text-[#E7CA88]">
+                <CheckCircle2 className="h-4 w-4 text-emerald-400" />
+                The Seal Is Broken — Your Folio Awaits
               </div>
               <a
                 href={unlocked.pdfUrl}
                 download
-                className="block rounded-xl bg-[#C8A253] py-2.5 text-center text-xs font-bold text-[#0B0C10] transition hover:bg-[#E8C97A]"
+                className="block bg-[#C8A15A] py-2.5 text-center font-serif-display text-xs font-bold uppercase tracking-[0.14em] text-[#080706] transition hover:bg-[#E7CA88]"
               >
                 Download 17-Page Collector&apos;s Art Book (PDF)
               </a>
               <a
                 href={unlocked.wallpapersUrl}
                 download
-                className="block rounded-xl border border-[#C8A253]/60 py-2 text-center text-xs font-semibold text-[#E8C97A] transition hover:bg-[#1B1E2A]"
+                className="block border border-[#C8A15A]/60 py-2 text-center font-serif-display text-[11px] uppercase tracking-[0.14em] text-[#E7CA88] transition hover:bg-[#1B1711]"
               >
                 Download 10 HD Wallpapers (.zip)
               </a>

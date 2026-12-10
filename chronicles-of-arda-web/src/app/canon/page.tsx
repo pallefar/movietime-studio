@@ -38,13 +38,13 @@ export default function CanonPage() {
 
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div className="max-w-3xl">
-          <div className="text-xs font-bold uppercase tracking-widest text-[#C8A253]">
+          <div className="text-xs font-bold uppercase tracking-widest text-[#C8A15A]">
             Complete Middle-earth Bibliography · 1937–2023
           </div>
-          <h1 className="font-serif-display mt-2 text-4xl font-bold leading-tight text-[#F4EFE6] md:text-5xl">
+          <h1 className="font-serif-display mt-2 text-4xl font-bold leading-tight text-[#F1E9DA] md:text-5xl">
             Every J.R.R. Tolkien Middle-earth Book &amp; Reading Order
           </h1>
-          <p className="mt-4 text-base leading-relaxed text-[#CFCAC0]">
+          <p className="mt-4 text-base leading-relaxed text-[#D0C6B4]">
             From <em>The Hobbit</em> and <em>The Lord of the Rings</em> to <em>The Silmarillion</em>, all 12 volumes of{" "}
             <em>The History of Middle-earth</em>, <em>The Nature of Middle-earth</em> (2021), <em>The Fall of Númenor</em>{" "}
             (2022), and the 2023 Revised &amp; Expanded <em>Letters</em>.
@@ -53,7 +53,7 @@ export default function CanonPage() {
 
         <Link
           href="/letters"
-          className="rounded-xl border border-[#C8A253]/60 bg-[#181B26] px-4 py-2.5 text-xs font-bold text-[#E8C97A] transition hover:bg-[#23283A]"
+          className="rounded-xl border border-[#C8A15A]/60 bg-[#181511] px-4 py-2.5 text-xs font-bold text-[#E7CA88] transition hover:bg-[#23283A]"
         >
           Explore Tolkien&apos;s Letters Archive →
         </Link>

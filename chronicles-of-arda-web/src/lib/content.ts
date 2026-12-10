@@ -28,7 +28,7 @@ export const EPISODES: Episode[] = [
     subtitle: "The Music of the Ainur & The Lords of the Valar",
     duration: "46:38",
     youtubeId: "tN6g2emuL1U",
-    thumb: "/images/part1a.jpg",
+    thumb: "/images/plates/timeless_halls.jpg",
     languages: 15,
     summary:
       "Before Sauron or the One Ring, Eru Ilúvatar sang the universe into existence — until Melkor wove the First Discord into the Great Music.",
@@ -40,7 +40,7 @@ export const EPISODES: Episode[] = [
     subtitle: "The Two Lamps, The Two Trees of Valinor & The Dwarves",
     duration: "37:38",
     youtubeId: "H4-16R375VQ",
-    thumb: "/images/part1b.jpg",
+    thumb: "/images/plates/valinor.jpg",
     languages: 15,
     summary:
       "From the fall of Illuin and Ormal to the singing of Telperion and Laurelin, Aulë's secret creation of the Dwarves, and Yavanna's Ents.",
@@ -52,7 +52,7 @@ export const EPISODES: Episode[] = [
     subtitle: "Cuiviénen, The Chaining of Melkor, Thingol & Eldamar",
     duration: "47:38",
     youtubeId: "-5O4ggfSyQU",
-    thumb: "/images/part2a.jpg",
+    thumb: "/images/plates/tirion.jpg",
     languages: 15,
     summary:
       "The Firstborn open their eyes beneath the stars of Cuiviénen, the Valar besiege Utumno, and the Eldar cross the Great Sea to Tirion.",
@@ -64,7 +64,7 @@ export const EPISODES: Episode[] = [
     subtitle: "The Three Jewels, Ungoliant & The Death of the Two Trees",
     duration: "42:54",
     youtubeId: "NFRji8Hzvq4",
-    thumb: "/images/part2b.jpg",
+    thumb: "/images/plates/silmarils.jpg",
     languages: 15,
     summary:
       "Melkor walks free in Valinor, Fëanor forges the three imperishable Silmarils, and Ungoliant devours the light of the world.",
@@ -76,7 +76,7 @@ export const EPISODES: Episode[] = [
     subtitle: "The Oath of Fëanor, Alqualondë & Crossing the Helcaraxë",
     duration: "42:18",
     youtubeId: "J90DeyDUs5Q",
-    thumb: "/images/part3a.jpg",
+    thumb: "/images/plates/helcaraxe.jpg",
     languages: 15,
     summary:
       "Fëanor swears his unbreakable Oath, blood stains the swan-ships of Alqualondë, Mandos pronounces his Doom, and Fingolfin braves the Grinding Ice.",
@@ -88,7 +88,7 @@ export const EPISODES: Episode[] = [
     subtitle: "Doriath, The Last Fruit of Laurelin & The First Sunrise",
     duration: "44:02",
     youtubeId: "QU69sfNdflQ",
-    thumb: "/images/part3b.jpg",
+    thumb: "/images/plates/doriath.jpg",
     languages: 15,
     summary:
       "King Thingol and Melian guard Doriath while Yavanna raises the Sun and Moon from the dying Trees — awakening mortal Men in the East.",
@@ -100,7 +100,7 @@ export const EPISODES: Episode[] = [
     subtitle: "Fëanor's Fall, Maedhros on Thangorodrim & The Siege of Angband",
     duration: "37:44",
     youtubeId: "ofrKNpKxs6M",
-    thumb: "/images/part3c.jpg",
+    thumb: "/images/plates/angband.jpg",
     languages: 15,
     summary:
       "Balrogs ambush Fëanor before Angband's gates, Fingon rescues Maedhros from Thangorodrim, and the Exiles forge the Great Kingdoms of Beleriand.",
@@ -113,28 +113,28 @@ export const FEATURED_SPECIALS = [
     title: "Where Did Gandalf Actually Come From?",
     subtitle: "Olórin of Valinor & The Angelic Order of the Istari",
     youtubeId: "miHy96FETiU",
-    thumb: "/images/gandalf_bridge.jpg",
+    thumb: "/images/plates/valinor.jpg",
   },
   {
     tag: "LORE ESSAY",
     title: "Before Sauron: Meet His Terrifying Master Morgoth",
     subtitle: "How Melkor shattered the Lamps, Trees, and Arda itself",
     youtubeId: "yaSCRJJ5kic",
-    thumb: "/images/essay_morgoth.jpg",
+    thumb: "/images/plates/iron_crown.jpg",
   },
   {
     tag: "VERSUS DEBATE",
     title: "Fëanor vs. Fingolfin — Who Was Truly Right?",
     subtitle: "Genius vs. Steadfast Honor across the Grinding Ice",
     youtubeId: "KUWRHGP4NUo",
-    thumb: "/images/vs_feanor_fingolfin.jpg",
+    thumb: "/images/plates/ringil.jpg",
   },
   {
     tag: "TOP 5 LORE",
     title: "5 Beings Older & Stronger Than Sauron",
     subtitle: "From Ungoliant and Gothmog to Tom Bombadil & Morgoth",
     youtubeId: "pK2nTgXEpBA",
-    thumb: "/images/top5_older_sauron.jpg",
+    thumb: "/images/plates/vingilot.jpg",
   },
 ];
 
@@ -166,7 +166,7 @@ export const LORE_ARTICLES: LoreArticle[] = [
     category: "Dark Lords",
     readTime: "6 min read",
     youtubeId: "yaSCRJJ5kic",
-    image: "/images/essay_morgoth.jpg",
+    image: "/images/plates/iron_crown.jpg",
     sections: [
       {
         heading: "The Mightiest of the Ainur",
@@ -195,7 +195,7 @@ export const LORE_ARTICLES: LoreArticle[] = [
     category: "Relics & Craft",
     readTime: "7 min read",
     youtubeId: "NFRji8Hzvq4",
-    image: "/images/part2b.jpg",
+    image: "/images/plates/silmarils.jpg",
     sections: [
       {
         heading: "Light Captured Before the Sun and Moon",
@@ -224,7 +224,7 @@ export const LORE_ARTICLES: LoreArticle[] = [
     category: "Elder Days",
     readTime: "5 min read",
     youtubeId: "H4-16R375VQ",
-    image: "/images/part1b.jpg",
+    image: "/images/plates/valinor.jpg",
     sections: [
       {
         heading: "Yavanna's Greatest Song",
@@ -252,7 +252,7 @@ export const LORE_ARTICLES: LoreArticle[] = [
     category: "Creation Myth",
     readTime: "6 min read",
     youtubeId: "tN6g2emuL1U",
-    image: "/images/part1a.jpg",
+    image: "/images/plates/timeless_halls.jpg",
     sections: [
       {
         heading: "The Timeless Halls",
@@ -276,7 +276,7 @@ export const LORE_ARTICLES: LoreArticle[] = [
     category: "Timeline",
     readTime: "6 min read",
     youtubeId: "-5O4ggfSyQU",
-    image: "/images/part2a.jpg",
+    image: "/images/plates/tirion.jpg",
     sections: [
       {
         heading: "Years of the Lamps & Years of the Trees (Parts 1A–2B)",
@@ -301,7 +301,7 @@ export const LORE_ARTICLES: LoreArticle[] = [
     category: "Characters & Origins",
     readTime: "6 min read",
     youtubeId: "miHy96FETiU",
-    image: "/images/gandalf_bridge.jpg",
+    image: "/images/plates/valinor.jpg",
     sections: [
       {
         heading: "Wisest of the Maiar in the Gardens of Lórien",
@@ -330,7 +330,7 @@ export const LORE_ARTICLES: LoreArticle[] = [
     category: "Characters & Origins",
     readTime: "7 min read",
     youtubeId: "-5O4ggfSyQU",
-    image: "/images/part2a.jpg",
+    image: "/images/plates/tirion.jpg",
     sections: [
       {
         heading: "Born Beneath Telperion & Laurelin",
@@ -358,7 +358,7 @@ export const LORE_ARTICLES: LoreArticle[] = [
     category: "Dark Lords",
     readTime: "6 min read",
     youtubeId: "ofrKNpKxs6M",
-    image: "/images/part3c.jpg",
+    image: "/images/plates/angband.jpg",
     sections: [
       {
         heading: "Corrupted Maiar of Flame",
@@ -386,7 +386,7 @@ export const LORE_ARTICLES: LoreArticle[] = [
     category: "Dark Lords",
     readTime: "5 min read",
     youtubeId: "NFRji8Hzvq4",
-    image: "/images/part2b.jpg",
+    image: "/images/plates/silmarils.jpg",
     sections: [
       {
         heading: "An Enigma Out of the Outer Darkness",
@@ -411,7 +411,7 @@ export const LORE_ARTICLES: LoreArticle[] = [
     category: "Three Great Tales",
     readTime: "6 min read",
     youtubeId: "QU69sfNdflQ",
-    image: "/images/part3b.jpg",
+    image: "/images/plates/doriath.jpg",
     sections: [
       {
         heading: "The Mortal Ranger & The Immortal Daughter of a Maia",
@@ -436,7 +436,7 @@ export const LORE_ARTICLES: LoreArticle[] = [
     category: "Three Great Tales",
     readTime: "6 min read",
     youtubeId: "ofrKNpKxs6M",
-    image: "/images/part3a.jpg",
+    image: "/images/plates/gondolin.jpg",
     sections: [
       {
         heading: "Ulmo's Secret Counsel",
@@ -461,7 +461,7 @@ export const LORE_ARTICLES: LoreArticle[] = [
     category: "Second Age",
     readTime: "7 min read",
     youtubeId: "yaSCRJJ5kic",
-    image: "/images/top5_older_sauron.jpg",
+    image: "/images/plates/numenor.jpg",
     sections: [
       {
         heading: "The Gift of the Star-Shaped Isle",
@@ -489,7 +489,7 @@ export const LORE_ARTICLES: LoreArticle[] = [
     category: "Mysteries",
     readTime: "6 min read",
     youtubeId: "pK2nTgXEpBA",
-    image: "/images/top5_older_sauron.jpg",
+    image: "/images/plates/doriath.jpg",
     sections: [
       {
         heading: "Eldest and Fatherless",
@@ -513,7 +513,7 @@ export const LORE_ARTICLES: LoreArticle[] = [
     category: "Three Great Tales",
     readTime: "7 min read",
     youtubeId: "ofrKNpKxs6M",
-    image: "/images/vs_feanor_fingolfin.jpg",
+    image: "/images/plates/nargothrond.jpg",
     sections: [
       {
         heading: "Morgoth's Seat Upon Thangorodrim",
@@ -534,7 +534,7 @@ export const LORE_ARTICLES: LoreArticle[] = [
     category: "Mysteries",
     readTime: "5 min read",
     youtubeId: "miHy96FETiU",
-    image: "/images/gandalf_bridge.jpg",
+    image: "/images/plates/valinor.jpg",
     sections: [
       {
         heading: "Chosen by Oromë for the Far East",
@@ -555,7 +555,7 @@ export const LORE_ARTICLES: LoreArticle[] = [
     category: "Elder Days",
     readTime: "7 min read",
     youtubeId: "yaSCRJJ5kic",
-    image: "/images/essay_morgoth.jpg",
+    image: "/images/plates/iron_crown.jpg",
     sections: [
       {
         heading: "Eärendil's Voyage & The Host of Valinor",
@@ -713,7 +713,7 @@ export const SLEEP_MARATHON = {
   subtitle: "Parts 1 & 2 Complete · Soft Rain Ambience & British Chronicler Narration",
   duration: "2:55:19",
   youtubeId: "LuJ-OlYzOlI",
-  thumb: "/images/sleep_marathon.jpg",
+  thumb: "/images/plates/nargothrond.jpg",
 };
 
 export const BOOKS_AND_THEMES = {

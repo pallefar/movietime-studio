@@ -187,33 +187,33 @@ export function LanguageLessonRunner({ language, unit, onComplete, onExit }: Pro
     }`;
 
     return (
-      <div className="rounded-2xl border border-[#C8A253]/50 bg-[#12141B] p-6 md:p-8 shadow-2xl animate-fade-up">
+      <div className="rounded-2xl border border-[#C8A15A]/50 bg-[#110F0C] p-6 md:p-8 shadow-2xl animate-fade-up">
         <div className="text-center">
-          <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-[#C8A253]/20 text-[#E8C97A]">
+          <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-[#C8A15A]/20 text-[#E7CA88]">
             <Trophy className="h-9 w-9" />
           </div>
-          <div className="mt-3 text-xs font-bold uppercase tracking-widest text-[#C8A253]">
+          <div className="mt-3 text-xs font-bold uppercase tracking-widest text-[#C8A15A]">
             {outOfHearts ? "Take a Breath, Loremaster" : `${language.name} Unit Mastered!`}
           </div>
-          <h3 className="font-serif-display mt-1 text-3xl font-bold text-[#F4EFE6]">
+          <h3 className="font-serif-display mt-1 text-3xl font-bold text-[#F1E9DA]">
             {outOfHearts ? "Out of Hearts — Retry to Claim XP!" : `Mae Govannen! +${xp} XP Earned`}
           </h3>
-          <p className="mt-2 text-sm text-[#BEB9AF]">
+          <p className="mt-2 text-sm text-[#B6AC9A]">
             {language.signaturePhrase} — <em>&ldquo;{language.signatureMeaning}&rdquo;</em>
           </p>
 
           <div className="mx-auto mt-6 grid max-w-md grid-cols-3 gap-3">
-            <div className="rounded-xl border border-[#252836] bg-[#0D0F16] p-3">
-              <div className="font-serif-display text-2xl font-bold text-[#E8C97A]">+{xp}</div>
-              <div className="text-[11px] text-[#8F8B82]">Total XP</div>
+            <div className="rounded-xl border border-[#2C261D] bg-[#0C0A08] p-3">
+              <div className="font-serif-display text-2xl font-bold text-[#E7CA88]">+{xp}</div>
+              <div className="text-[11px] text-[#8A8070]">Total XP</div>
             </div>
-            <div className="rounded-xl border border-[#252836] bg-[#0D0F16] p-3">
+            <div className="rounded-xl border border-[#2C261D] bg-[#0C0A08] p-3">
               <div className="font-serif-display text-2xl font-bold text-emerald-400">{accuracy}%</div>
-              <div className="text-[11px] text-[#8F8B82]">Accuracy</div>
+              <div className="text-[11px] text-[#8A8070]">Accuracy</div>
             </div>
-            <div className="rounded-xl border border-[#252836] bg-[#0D0F16] p-3">
+            <div className="rounded-xl border border-[#2C261D] bg-[#0C0A08] p-3">
               <div className="font-serif-display text-2xl font-bold text-rose-400">{hearts}/5</div>
-              <div className="text-[11px] text-[#8F8B82]">Hearts Left</div>
+              <div className="text-[11px] text-[#8A8070]">Hearts Left</div>
             </div>
           </div>
 
@@ -221,14 +221,14 @@ export function LanguageLessonRunner({ language, unit, onComplete, onExit }: Pro
             <button
               type="button"
               onClick={onExit}
-              className="rounded-xl bg-[#C8A253] px-6 py-2.5 text-xs font-bold text-[#0B0C10] hover:bg-[#E8C97A]"
+              className="rounded-xl bg-[#C8A15A] px-6 py-2.5 text-xs font-bold text-[#080706] hover:bg-[#E7CA88]"
             >
               Return to Language Path →
             </button>
             <button
               type="button"
               onClick={retryUnit}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-[#2C3042] bg-[#161923] px-4 py-2.5 text-xs font-semibold text-[#F4EFE6] hover:border-[#C8A253]"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-[#352E22] bg-[#16130F] px-4 py-2.5 text-xs font-semibold text-[#F1E9DA] hover:border-[#C8A15A]"
             >
               <RotateCcw className="h-3.5 w-3.5" /> Practice Again
             </button>
@@ -248,19 +248,19 @@ export function LanguageLessonRunner({ language, unit, onComplete, onExit }: Pro
   }
 
   return (
-    <div className="overflow-hidden rounded-2xl border border-[#C8A253]/45 bg-[#12141B] shadow-2xl">
+    <div className="overflow-hidden rounded-2xl border border-[#C8A15A]/45 bg-[#110F0C] shadow-2xl">
       {/* Top Duolingo HUD */}
-      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#252836] bg-[#0D0F16] px-5 py-4">
+      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#2C261D] bg-[#0C0A08] px-5 py-4">
         <button
           type="button"
           onClick={onExit}
-          className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#A6A298] hover:text-[#E8C97A]"
+          className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#9A9080] hover:text-[#E7CA88]"
         >
           <ArrowLeft className="h-4 w-4" /> Exit Lesson
         </button>
 
         <div className="flex-1 min-w-[160px] max-w-md">
-          <div className="h-3 overflow-hidden rounded-full bg-[#1C202E]">
+          <div className="h-3 overflow-hidden rounded-full bg-[#221D16]">
             <div
               className="h-full rounded-full transition-all duration-300"
               style={{ width: `${Math.max(progressPct, 8)}%`, backgroundColor: language.accent }}
@@ -274,12 +274,12 @@ export function LanguageLessonRunner({ language, unit, onComplete, onExit }: Pro
               <Flame className="h-3.5 w-3.5" /> {combo}x Combo
             </span>
           )}
-          <span className="font-bold text-[#E8C97A]">+{xp} XP</span>
+          <span className="font-bold text-[#E7CA88]">+{xp} XP</span>
           <div className="flex items-center gap-0.5" aria-label={`${hearts} hearts remaining`}>
             {Array.from({ length: 5 }).map((_, i) => (
               <Heart
                 key={i}
-                className={`h-4 w-4 ${i < hearts ? "fill-rose-500 text-rose-500" : "text-[#2E3245]"}`}
+                className={`h-4 w-4 ${i < hearts ? "fill-rose-500 text-rose-500" : "text-[#352E22]"}`}
               />
             ))}
           </div>
@@ -287,7 +287,7 @@ export function LanguageLessonRunner({ language, unit, onComplete, onExit }: Pro
             type="button"
             onClick={() => setMuted((m) => !m)}
             aria-label="Toggle sound effects"
-            className="rounded-lg border border-[#2C3042] p-1.5 text-[#BEB9AF] hover:border-[#C8A253]"
+            className="rounded-lg border border-[#352E22] p-1.5 text-[#B6AC9A] hover:border-[#C8A15A]"
           >
             {muted ? <VolumeX className="h-3.5 w-3.5" /> : <Volume2 className="h-3.5 w-3.5" />}
           </button>
@@ -296,39 +296,39 @@ export function LanguageLessonRunner({ language, unit, onComplete, onExit }: Pro
 
       {/* Exercise Stage */}
       <div className="p-6 md:p-8">
-        <div className="flex items-center justify-between text-[11px] font-bold uppercase tracking-widest text-[#C8A253]">
+        <div className="flex items-center justify-between text-[11px] font-bold uppercase tracking-widest text-[#C8A15A]">
           <span>
             {language.name} · {unit.title}
           </span>
-          <span className="text-[#8F8B82]">
+          <span className="text-[#8A8070]">
             Challenge {idx + 1} / {unit.exercises.length}
           </span>
         </div>
 
-        <h3 className="font-serif-display mt-3 text-2xl font-bold leading-snug text-[#F4EFE6]">{ex.prompt}</h3>
+        <h3 className="font-serif-display mt-3 text-2xl font-bold leading-snug text-[#F1E9DA]">{ex.prompt}</h3>
 
         {/* Audio & Phrase Card when present */}
         {ex.phrase && (
-          <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#2C3042] bg-[#0B0C10] px-4 py-3.5">
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#352E22] bg-[#080706] px-4 py-3.5">
             <div>
               <div className="font-serif-display text-xl font-bold" style={{ color: language.accent }}>
                 &ldquo;{ex.phrase}&rdquo;
               </div>
-              {ex.phonetic && <div className="mt-0.5 font-mono text-xs text-[#A6A298]">{ex.phonetic}</div>}
+              {ex.phonetic && <div className="mt-0.5 font-mono text-xs text-[#9A9080]">{ex.phonetic}</div>}
             </div>
             {ex.speech && (
               <div className="flex items-center gap-2">
                 <button
                   type="button"
                   onClick={() => speakText(ex.speech!, false)}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-[#C8A253] px-3 py-2 text-xs font-bold text-[#0B0C10] hover:bg-[#E8C97A]"
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-[#C8A15A] px-3 py-2 text-xs font-bold text-[#080706] hover:bg-[#E7CA88]"
                 >
                   <Volume2 className="h-3.5 w-3.5" /> Listen
                 </button>
                 <button
                   type="button"
                   onClick={() => speakText(ex.speech!, true)}
-                  className="rounded-lg border border-[#2C3042] bg-[#161923] px-2.5 py-2 text-xs font-semibold text-[#D6D1C6] hover:border-[#C8A253]"
+                  className="rounded-lg border border-[#352E22] bg-[#16130F] px-2.5 py-2 text-xs font-semibold text-[#D8CEBC] hover:border-[#C8A15A]"
                 >
                   🐢 Slow
                 </button>
@@ -343,13 +343,13 @@ export function LanguageLessonRunner({ language, unit, onComplete, onExit }: Pro
             {ex.options.map((opt, optIdx) => {
               const selected = pickedOpt === optIdx;
               const isCorrect = optIdx === ex.correctOption;
-              let cls = "border-[#2A2E3F] bg-[#161924] text-[#E8E2D5] hover:border-[#C8A253]";
+              let cls = "border-[#322B20] bg-[#16130F] text-[#E8E2D5] hover:border-[#C8A15A]";
               if (status === "idle" && selected) {
-                cls = "border-[#E8C97A] bg-[#C8A253]/20 text-[#FFF6DB] font-semibold";
+                cls = "border-[#E7CA88] bg-[#C8A15A]/20 text-[#FFF6DB] font-semibold";
               } else if (status !== "idle") {
                 if (isCorrect) cls = "border-emerald-500 bg-emerald-500/20 text-emerald-100 font-bold";
                 else if (selected) cls = "border-rose-500 bg-rose-500/20 text-rose-100";
-                else cls = "border-[#1F2330] bg-[#11131B] text-[#6E6B64]";
+                else cls = "border-[#1F2330] bg-[#100E0B] text-[#6E6B64]";
               }
 
               return (
@@ -360,7 +360,7 @@ export function LanguageLessonRunner({ language, unit, onComplete, onExit }: Pro
                   onClick={() => setPickedOpt(optIdx)}
                   className={`rounded-xl border px-4 py-3.5 text-left text-sm transition ${cls}`}
                 >
-                  <span className="mr-2.5 inline-flex h-6 w-6 items-center justify-center rounded-md border border-[#2C3042] bg-[#0B0C10] text-xs font-bold text-[#E8C97A]">
+                  <span className="mr-2.5 inline-flex h-6 w-6 items-center justify-center rounded-md border border-[#352E22] bg-[#080706] text-xs font-bold text-[#E7CA88]">
                     {optIdx + 1}
                   </span>
                   {opt}
@@ -373,7 +373,7 @@ export function LanguageLessonRunner({ language, unit, onComplete, onExit }: Pro
         {/* TYPE 3: Word-Bank Sentence Builder */}
         {ex.type === "word-bank" && ex.wordBank && (
           <div className="mt-6 space-y-5">
-            <div className="min-h-[68px] rounded-xl border-2 border-dashed border-[#2E3347] bg-[#0B0C10] p-3.5">
+            <div className="min-h-[68px] rounded-xl border-2 border-dashed border-[#383024] bg-[#080706] p-3.5">
               {builtTokens.length === 0 ? (
                 <div className="py-2 text-center text-xs text-[#767268]">
                   Tap the golden word tiles below in order to forge the phrase...
@@ -386,7 +386,7 @@ export function LanguageLessonRunner({ language, unit, onComplete, onExit }: Pro
                       type="button"
                       disabled={status !== "idle"}
                       onClick={() => setBuiltTokens((prev) => prev.filter((_, idx2) => idx2 !== i))}
-                      className="rounded-lg border border-[#E8C97A] bg-[#C8A253]/20 px-3 py-1.5 font-serif-display text-sm font-bold text-[#FFF6DB] hover:bg-rose-500/20"
+                      className="rounded-lg border border-[#E7CA88] bg-[#C8A15A]/20 px-3 py-1.5 font-serif-display text-sm font-bold text-[#FFF6DB] hover:bg-rose-500/20"
                     >
                       {tok}
                     </button>
@@ -408,8 +408,8 @@ export function LanguageLessonRunner({ language, unit, onComplete, onExit }: Pro
                     onClick={() => setBuiltTokens((prev) => [...prev, tok])}
                     className={`rounded-xl border px-3.5 py-2 font-serif-display text-sm font-bold transition ${
                       alreadyUsed
-                        ? "border-[#1E2230] bg-[#0F1118] text-[#45495C]"
-                        : "border-[#2E3347] bg-[#171A26] text-[#F4EFE6] hover:border-[#C8A253] hover:text-[#E8C97A]"
+                        ? "border-[#241F18] bg-[#0E0C09] text-[#45495C]"
+                        : "border-[#383024] bg-[#171410] text-[#F1E9DA] hover:border-[#C8A15A] hover:text-[#E7CA88]"
                     }`}
                   >
                     {tok}
@@ -424,7 +424,7 @@ export function LanguageLessonRunner({ language, unit, onComplete, onExit }: Pro
         {ex.type === "match-pairs" && ex.pairs && (
           <div className="mt-6 grid gap-4 md:grid-cols-2">
             <div className="space-y-2.5">
-              <div className="text-[11px] font-bold uppercase tracking-wider text-[#C8A253]">{language.name}</div>
+              <div className="text-[11px] font-bold uppercase tracking-wider text-[#C8A15A]">{language.name}</div>
               {ex.pairs.map((p) => {
                 const done = matchedLefts.includes(p.left);
                 const active = selectedLeft === p.left;
@@ -438,8 +438,8 @@ export function LanguageLessonRunner({ language, unit, onComplete, onExit }: Pro
                       done
                         ? "border-emerald-500/50 bg-emerald-500/15 text-emerald-300"
                         : active
-                          ? "border-[#E8C97A] bg-[#C8A253] text-[#0B0C10]"
-                          : "border-[#2A2E3F] bg-[#161924] text-[#F4EFE6] hover:border-[#C8A253]"
+                          ? "border-[#E7CA88] bg-[#C8A15A] text-[#080706]"
+                          : "border-[#322B20] bg-[#16130F] text-[#F1E9DA] hover:border-[#C8A15A]"
                     }`}
                   >
                     {p.left}
@@ -465,8 +465,8 @@ export function LanguageLessonRunner({ language, unit, onComplete, onExit }: Pro
                         : flashing
                           ? "border-rose-500 bg-rose-500/25 text-rose-100"
                           : selectedLeft
-                            ? "border-[#C8A253]/50 bg-[#181C2A] text-[#F4EFE6] hover:bg-[#23283B]"
-                            : "border-[#252836] bg-[#12151F] text-[#9E9A90]"
+                            ? "border-[#C8A15A]/50 bg-[#191510] text-[#F1E9DA] hover:bg-[#23283B]"
+                            : "border-[#2C261D] bg-[#12151F] text-[#9E9A90]"
                     }`}
                   >
                     {p.right}
@@ -478,10 +478,10 @@ export function LanguageLessonRunner({ language, unit, onComplete, onExit }: Pro
         )}
 
         {/* Action Bar / Feedback Banner */}
-        <div className="mt-8 border-t border-[#252836] pt-5">
+        <div className="mt-8 border-t border-[#2C261D] pt-5">
           {status === "idle" ? (
             <div className="flex items-center justify-between gap-4">
-              <div className="text-xs text-[#8F8B82]">
+              <div className="text-xs text-[#8A8070]">
                 {ex.type === "match-pairs"
                   ? "Tap a word on the left, then its matching meaning on the right."
                   : "Select your answer, then click Check."}
@@ -494,7 +494,7 @@ export function LanguageLessonRunner({ language, unit, onComplete, onExit }: Pro
                     ((ex.type === "multiple-choice" || ex.type === "listen-choice") && pickedOpt === null)
                   }
                   onClick={checkAnswer}
-                  className="rounded-xl bg-[#C8A253] px-7 py-2.5 text-sm font-bold text-[#0B0C10] transition hover:bg-[#E8C97A] disabled:opacity-40"
+                  className="rounded-xl bg-[#C8A15A] px-7 py-2.5 text-sm font-bold text-[#080706] transition hover:bg-[#E7CA88] disabled:opacity-40"
                 >
                   Check Answer
                 </button>
@@ -523,14 +523,14 @@ export function LanguageLessonRunner({ language, unit, onComplete, onExit }: Pro
                   )}
                 </div>
                 <p className="mt-1 text-xs leading-relaxed text-[#E8E2D5]">
-                  <Sparkles className="mr-1 inline h-3.5 w-3.5 text-[#E8C97A]" />
+                  <Sparkles className="mr-1 inline h-3.5 w-3.5 text-[#E7CA88]" />
                   {ex.grammarNote}
                 </p>
               </div>
               <button
                 type="button"
                 onClick={nextExercise}
-                className="rounded-xl bg-[#C8A253] px-6 py-2.5 text-xs font-bold text-[#0B0C10] hover:bg-[#E8C97A]"
+                className="rounded-xl bg-[#C8A15A] px-6 py-2.5 text-xs font-bold text-[#080706] hover:bg-[#E7CA88]"
               >
                 {idx + 1 < unit.exercises.length && hearts > 0 ? "Continue →" : "Finish Lesson →"}
               </button>

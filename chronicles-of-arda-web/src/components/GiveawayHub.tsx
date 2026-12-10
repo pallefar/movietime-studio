@@ -128,32 +128,32 @@ export function GiveawayHub() {
   return (
     <div className="space-y-10">
       {/* Live Milestone Banner */}
-      <div className="grid gap-4 rounded-2xl border border-[#C8A253]/50 bg-gradient-to-r from-[#191D2C] via-[#12141B] to-[#1A1610] p-6 sm:grid-cols-3">
+      <div className="folio-frame grid gap-4 p-6 sm:grid-cols-3">
         <div className="flex items-center gap-3">
-          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#C8A253]/20 text-[#E8C97A]">
+          <div className="flex h-11 w-11 shrink-0 items-center justify-center border border-[#C8A15A]/45 bg-[#191510] text-[#E7CA88]">
             <Trophy className="h-5 w-5" />
           </div>
           <div>
-            <div className="text-xs font-bold uppercase tracking-wider text-[#C8A253]">Milestone Draw</div>
-            <div className="font-serif-display text-lg font-bold text-[#F4EFE6]">At 1,000 YouTube Subs</div>
+            <div className="font-serif-display text-[10px] font-semibold uppercase tracking-[0.2em] text-[#C8A15A]">Milestone Draw</div>
+            <div className="font-serif-display text-lg font-semibold text-[#F1E9DA]">At 1,000 YouTube Subs</div>
           </div>
         </div>
         <div className="flex items-center gap-3">
-          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-emerald-500/20 text-emerald-300">
+          <div className="flex h-11 w-11 shrink-0 items-center justify-center border border-[#C8A15A]/45 bg-[#191510] text-[#E7CA88]">
             <Gift className="h-5 w-5" />
           </div>
           <div>
-            <div className="text-xs font-bold uppercase tracking-wider text-emerald-300">Guaranteed Gift</div>
-            <div className="font-serif-display text-lg font-bold text-[#F4EFE6]">17-Page Art Book Free</div>
+            <div className="font-serif-display text-[10px] font-semibold uppercase tracking-[0.2em] text-[#C8A15A]">Guaranteed Gift</div>
+            <div className="font-serif-display text-lg font-semibold text-[#F1E9DA]">17-Page Art Book Free</div>
           </div>
         </div>
         <div className="flex items-center gap-3">
-          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-sky-500/20 text-sky-300">
+          <div className="flex h-11 w-11 shrink-0 items-center justify-center border border-[#C8A15A]/45 bg-[#191510] text-[#E7CA88]">
             <Ticket className="h-5 w-5" />
           </div>
           <div>
-            <div className="text-xs font-bold uppercase tracking-wider text-sky-300">Max Tickets / Fan</div>
-            <div className="font-serif-display text-lg font-bold text-[#F4EFE6]">
+            <div className="font-serif-display text-[10px] font-semibold uppercase tracking-[0.2em] text-[#C8A15A]">Max Tickets / Fan</div>
+            <div className="font-serif-display text-lg font-semibold text-[#F1E9DA]">
               Up to 10 Entries {stats && stats.entrants > 0 ? `(${stats.entrants} joined)` : ""}
             </div>
           </div>
@@ -162,7 +162,7 @@ export function GiveawayHub() {
 
       {/* Prize Picker */}
       <section>
-        <div className="text-xs font-bold uppercase tracking-widest text-[#C8A253]">
+        <div className="text-xs font-bold uppercase tracking-widest text-[#C8A15A]">
           Step 1 · Choose Your Preferred Grand Prize (Free Worldwide Shipping)
         </div>
         <div className="mt-4 grid gap-4 md:grid-cols-3">
@@ -173,10 +173,10 @@ export function GiveawayHub() {
                 key={p.id}
                 type="button"
                 onClick={() => setPrizeChoice(p.id)}
-                className={`group overflow-hidden rounded-2xl border text-left transition ${
+                className={`group overflow-hidden border text-left transition ${
                   active
-                    ? "border-[#E8C97A] bg-[#181C2B] shadow-xl shadow-[#C8A253]/15"
-                    : "border-[#252836] bg-[#12141B] hover:border-[#C8A253]/60"
+                    ? "border-[#E7CA88] bg-[#1A1610] shadow-[0_18px_40px_rgba(200,161,90,0.14)]"
+                    : "border-[#2C261D] bg-[#110F0C] hover:border-[#C8A15A]/60"
                 }`}
               >
                 <div className="aspect-[16/10] overflow-hidden bg-[#0A0B0F]">
@@ -188,11 +188,11 @@ export function GiveawayHub() {
                 </div>
                 <div className="p-4">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-[#E8C97A]">{p.value}</span>
-                    {active && <CheckCircle2 className="h-4 w-4 text-emerald-400" />}
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-[#E7CA88]">{p.value}</span>
+                    {active && <CheckCircle2 className="h-4 w-4 text-[#E7CA88]" />}
                   </div>
-                  <div className="font-serif-display mt-1 text-base font-bold text-[#F4EFE6]">{p.name}</div>
-                  <p className="mt-1 text-xs leading-relaxed text-[#A6A298]">{p.desc}</p>
+                  <div className="font-serif-display mt-1 text-base font-bold text-[#F1E9DA]">{p.name}</div>
+                  <p className="mt-1 text-xs leading-relaxed text-[#9A9080]">{p.desc}</p>
                 </div>
               </button>
             );
@@ -202,11 +202,11 @@ export function GiveawayHub() {
 
       {/* Entry Form + Bonus Multiplier */}
       <section className="grid gap-6 lg:grid-cols-12">
-        <div className="rounded-2xl border border-[#252836] bg-[#12141B] p-6 lg:col-span-6">
-          <div className="text-xs font-bold uppercase tracking-widest text-[#C8A253]">
+        <div className="rounded-2xl border border-[#2C261D] bg-[#110F0C] p-6 lg:col-span-6">
+          <div className="text-xs font-bold uppercase tracking-widest text-[#C8A15A]">
             Step 2 · Multiply Your Odds (Up to 10x Tickets!)
           </div>
-          <p className="mt-1 text-xs text-[#A6A298]">
+          <p className="mt-1 text-xs text-[#9A9080]">
             Complete any of these free actions and check them off to add bonus tickets to your entry:
           </p>
 
@@ -216,19 +216,28 @@ export function GiveawayHub() {
               return (
                 <div
                   key={t.id}
-                  className={`flex items-center justify-between gap-3 rounded-xl border p-3.5 transition ${
-                    checked ? "border-emerald-500/50 bg-emerald-500/10" : "border-[#252836] bg-[#0D0F16]"
+                  className={`flex items-center justify-between gap-3 border p-3.5 transition ${
+                    checked ? "border-[#C8A15A]/65 bg-[#C8A15A]/10" : "border-[#2C261D] bg-[#0C0A08]"
                   }`}
                 >
-                  <label className="flex cursor-pointer items-center gap-3 text-xs text-[#F4EFE6]">
-                    <input
-                      type="checkbox"
-                      checked={checked}
-                      onChange={() => toggleBonus(t.id)}
-                      className="h-4 w-4 accent-[#C8A253]"
-                    />
+                  <label className="flex cursor-pointer items-center gap-3 text-xs text-[#F1E9DA]">
+                    <span
+                      className={`flex h-4 w-4 shrink-0 items-center justify-center border transition ${
+                        checked
+                          ? "border-[#E7CA88] bg-[#C8A15A] text-[#080706]"
+                          : "border-[#5A4C36] bg-[#15120E]"
+                      }`}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={() => toggleBonus(t.id)}
+                        className="sr-only"
+                      />
+                      {checked && <span className="text-[10px] font-bold leading-none">✓</span>}
+                    </span>
                     <span>
-                      <strong>+{t.points} Tickets:</strong> {t.label}
+                      <strong className="text-[#E7CA88]">+{t.points} Tickets:</strong> {t.label}
                     </span>
                   </label>
                   {t.external ? (
@@ -236,14 +245,14 @@ export function GiveawayHub() {
                       href={t.href}
                       target="_blank"
                       rel="noreferrer"
-                      className="shrink-0 rounded-lg bg-red-600/20 px-2.5 py-1 text-[11px] font-bold text-red-200 hover:bg-red-600/30"
+                      className="shrink-0 border border-[#C8A15A]/55 bg-[#1B1711] px-2.5 py-1 font-serif-display text-[10px] uppercase tracking-[0.12em] text-[#E7CA88] hover:bg-[#C8A15A] hover:text-[#080706]"
                     >
                       {t.cta}
                     </a>
                   ) : (
                     <Link
                       href={t.href}
-                      className="shrink-0 rounded-lg bg-[#1B1E2A] px-2.5 py-1 text-[11px] font-bold text-[#E8C97A] hover:bg-[#252A3C]"
+                      className="shrink-0 border border-[#352E22] bg-[#181511] px-2.5 py-1 font-serif-display text-[10px] uppercase tracking-[0.12em] text-[#D8CEBC] hover:border-[#C8A15A] hover:text-[#E7CA88]"
                     >
                       {t.cta}
                     </Link>
@@ -254,39 +263,39 @@ export function GiveawayHub() {
           </div>
         </div>
 
-        <div className="rounded-2xl border border-[#C8A253]/50 bg-[#12141B] p-6 shadow-2xl lg:col-span-6">
+        <div className="rounded-2xl border border-[#C8A15A]/50 bg-[#110F0C] p-6 shadow-2xl lg:col-span-6">
           {!submitted ? (
             <form onSubmit={onSubmit} className="space-y-4">
               <div className="flex items-center justify-between gap-2">
-                <div className="font-serif-display text-2xl font-bold text-[#E8C97A]">
+                <div className="font-serif-display text-2xl font-bold text-[#E7CA88]">
                   Step 3 · Lock In Your Entry
                 </div>
-                <span className="rounded-full bg-[#C8A253]/20 px-3 py-1 text-xs font-bold text-[#E8C97A]">
+                <span className="rounded-full bg-[#C8A15A]/20 px-3 py-1 text-xs font-bold text-[#E7CA88]">
                   {potentialTickets} {potentialTickets === 1 ? "Ticket" : "Tickets"}
                 </span>
               </div>
 
               <div>
-                <label className="mb-1 block text-xs text-[#BEB9AF]">Your YouTube @handle *</label>
+                <label className="mb-1 block text-xs text-[#B6AC9A]">Your YouTube @handle *</label>
                 <input
                   type="text"
                   required
                   value={youtubeHandle}
                   onChange={(e) => setYoutubeHandle(e.target.value)}
                   placeholder="@YourYouTubeHandle"
-                  className="w-full rounded-xl border border-[#2C3042] bg-[#0B0C10] px-3.5 py-2.5 text-sm text-[#F4EFE6] placeholder:text-[#767268] focus:border-[#C8A253] focus:outline-none"
+                  className="w-full rounded-xl border border-[#352E22] bg-[#080706] px-3.5 py-2.5 text-sm text-[#F1E9DA] placeholder:text-[#767268] focus:border-[#C8A15A] focus:outline-none"
                 />
               </div>
 
               <div>
-                <label className="mb-1 block text-xs text-[#BEB9AF]">Email Address (for Winner Notification &amp; Free Art Book) *</label>
+                <label className="mb-1 block text-xs text-[#B6AC9A]">Email Address (for Winner Notification &amp; Free Art Book) *</label>
                 <input
                   type="email"
                   required
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="you@example.com"
-                  className="w-full rounded-xl border border-[#2C3042] bg-[#0B0C10] px-3.5 py-2.5 text-sm text-[#F4EFE6] placeholder:text-[#767268] focus:border-[#C8A253] focus:outline-none"
+                  className="w-full rounded-xl border border-[#352E22] bg-[#080706] px-3.5 py-2.5 text-sm text-[#F1E9DA] placeholder:text-[#767268] focus:border-[#C8A15A] focus:outline-none"
                 />
               </div>
 
@@ -295,14 +304,14 @@ export function GiveawayHub() {
               <button
                 type="submit"
                 disabled={busy}
-                className="w-full rounded-xl bg-[#C8A253] py-3.5 text-sm font-bold text-[#0B0C10] shadow-lg shadow-[#C8A253]/20 transition hover:bg-[#E8C97A] disabled:opacity-50"
+                className="w-full rounded-xl bg-[#C8A15A] py-3.5 text-sm font-bold text-[#080706] shadow-lg shadow-[#C8A15A]/20 transition hover:bg-[#E7CA88] disabled:opacity-50"
               >
                 {busy
                   ? "Recording Your Tickets..."
                   : `Enter Giveaway (${potentialTickets} Tickets) + Unlock Free Art Book →`}
               </button>
 
-              <p className="text-center text-[11px] text-[#8F8B82]">
+              <p className="text-center text-[11px] text-[#8A8070]">
                 100% free to enter · No purchase necessary · Open worldwide · Winners verified &amp; announced on @ChroniclesOfArdaTV.
               </p>
             </form>
@@ -311,10 +320,10 @@ export function GiveawayHub() {
               <div className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-emerald-400">
                 <CheckCircle2 className="h-4 w-4" /> Entry Confirmed in Cloudflare Vault!
               </div>
-              <h3 className="font-serif-display text-2xl font-bold text-[#F4EFE6]">
+              <h3 className="font-serif-display text-2xl font-bold text-[#F1E9DA]">
                 You&apos;re In With {submitted.entries} Giveaway Tickets!
               </h3>
-              <p className="text-xs leading-relaxed text-[#CFCAC0]">
+              <p className="text-xs leading-relaxed text-[#D0C6B4]">
                 As a thank-you for joining the Road to 1,000 Subscribers, download your guaranteed{" "}
                 <strong>17-Page Collector&apos;s First Age Art Book PDF</strong> and{" "}
                 <strong>10 HD Desktop Wallpapers</strong> right now:
@@ -322,14 +331,14 @@ export function GiveawayHub() {
               <a
                 href={submitted.pdfUrl}
                 download
-                className="block rounded-xl bg-[#C8A253] py-3 text-center text-xs font-bold text-[#0B0C10] hover:bg-[#E8C97A]"
+                className="block rounded-xl bg-[#C8A15A] py-3 text-center text-xs font-bold text-[#080706] hover:bg-[#E7CA88]"
               >
                 Download 17-Page Collector&apos;s Art Book (PDF)
               </a>
               <a
                 href={submitted.wallpapersUrl}
                 download
-                className="block rounded-xl border border-[#C8A253]/60 py-2.5 text-center text-xs font-semibold text-[#E8C97A] hover:bg-[#1B1E2A]"
+                className="block rounded-xl border border-[#C8A15A]/60 py-2.5 text-center text-xs font-semibold text-[#E7CA88] hover:bg-[#1B1711]"
               >
                 Download 10 HD Wallpapers (.zip)
               </a>
@@ -346,7 +355,7 @@ export function GiveawayHub() {
                   href={SITE.shopifyStore}
                   target="_blank"
                   rel="noreferrer"
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-[#2C3042] px-3 py-1.5 text-xs font-semibold text-[#E8C97A] hover:border-[#C8A253]"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-[#352E22] px-3 py-1.5 text-xs font-semibold text-[#E7CA88] hover:border-[#C8A15A]"
                 >
                   <Sparkles className="h-3.5 w-3.5" /> Browse shop.chroniclesofarda.com
                 </a>

@@ -11,401 +11,573 @@ import { StarfieldCanvas } from "@/components/StarfieldCanvas";
 import { InteractiveArdaMap } from "@/components/InteractiveArdaMap";
 import { LeadMagnetStrip } from "@/components/LeadMagnetStrip";
 import { ViralShareBar } from "@/components/ViralShareBar";
-import { BookOpen, Compass, Gamepad2, Mail, Play, ShoppingBag, Sparkles } from "lucide-react";
+import { ChapterReveal } from "@/components/ChapterReveal";
+import { CornerFlourishes, FiligreeDivider, StarOfFeanor } from "@/components/TolkienOrnaments";
+import { ArrowDown, Play } from "lucide-react";
 
-const PORTALS = [
+const GREAT_TOMES = [
   {
+    numeral: "I",
     href: "/universe",
-    icon: Compass,
-    tag: "MOTION GRAPHICS",
-    title: "Interactive Universe & Atlas",
-    desc: "Scrub all Six Ages from Before Time to Mount Doom, trace Royal Bloodlines, and play the Music of the Ainur synth.",
-    cta: "Enter Interactive Atlas →",
+    title: "The Atlas & The Six Ages",
+    subtitle: "Walk from the Timeless Halls to Mount Doom · Bloodlines, Silmarils & Music of the Ainur",
+    image: "/images/plates/gondolin.jpg",
   },
   {
+    numeral: "II",
+    href: "/languages",
+    title: "Lingua Arda · Eight Tongues",
+    subtitle: "Learn Quenya, Sindarin, Khuzdul & Black Speech · Forge Your Elvish Name & Cirth Runes",
+    image: "/images/plates/doriath.jpg",
+  },
+  {
+    numeral: "III",
     href: "/canon",
-    icon: BookOpen,
-    tag: "26 VOLUMES · 1937–2023",
-    title: "All Tolkien Books & Reading Order",
-    desc: "Every Middle-earth book including all 12 History of Middle-earth volumes, interactive reading tracks & personal checklist.",
-    cta: "Build Reading Order →",
+    title: "26 Volumes & 25 Letters",
+    subtitle: "Every Middle-earth Book from 1937 to 2023 · Custom Reading Paths & Personal Checklist",
+    image: "/images/plates/numenor.jpg",
   },
   {
-    href: "/letters",
-    icon: Mail,
-    tag: "1981 + 2023 EXPANDED",
-    title: "Tolkien's Letters Explorer",
-    desc: "Searchable insights from Letter #131, #156 (Gandalf), #183 (Morgoth vs Sauron), #211 (Balrogs) & #246.",
-    cta: "Explore the Letters →",
-  },
-  {
+    numeral: "IV",
     href: "/games",
-    icon: Gamepad2,
-    tag: "VIRAL MINI-GAMES",
-    title: "Daily Arda-dle & House Quiz",
-    desc: "Guess today's secret Tolkien figure, find your Great House + relic, and earn your Loremaster of Valinor rank.",
-    cta: "Play Free Now →",
+    title: "Trials of the Loremaster",
+    subtitle: "Daily Arda-dle · Order of the Ages · Discover Your Great House of the First Age",
+    image: "/images/plates/angband.jpg",
   },
 ];
 
 export default function HomePage() {
   return (
-    <div>
-      {/* 0. LIVE 1K GIVEAWAY ANNOUNCEMENT RIBBON */}
-      <div className="border-b border-[#C8A253]/30 bg-gradient-to-r from-[#1A1610] via-[#221C10] to-[#1A1610] px-4 py-2 text-center text-xs text-[#F4EFE6]">
-        <span className="font-bold text-[#E8C97A]">🎁 1,000-SUBSCRIBER GIVEAWAY LIVE:</span>{" "}
-        Win an Official First Age Hoodie or Starlight Crest Necklace + Instant FREE 17-Page Art Book!{" "}
-        <Link href="/giveaway" className="ml-1 font-bold text-[#E8C97A] underline hover:text-[#FFF2C9]">
-          Enter Free Now →
+    <div className="bg-[#080706] text-[#F1E9DA]">
+      {/* SUBTLE GILDED INVITATION RIBBON */}
+      <div className="border-b border-[#2A241B] bg-[#0E0C09] px-4 py-2 text-center font-book text-sm text-[#D8CEBC]">
+        <span className="font-serif-display text-[10px] font-semibold uppercase tracking-[0.22em] text-[#E7CA88]">
+          1,000-Subscriber Milestone
+        </span>
+        <span className="mx-2 text-[#5C4E37]">·</span>
+        Win an Official First Age Hoodie or Starlight Crest Necklace + Instant 17-Page Art Book{" "}
+        <Link href="/giveaway" className="ml-1.5 font-semibold text-[#E7CA88] underline decoration-[#C8A15A]/60 underline-offset-4 hover:text-[#FFF3D1]">
+          Enter the Giveaway
         </Link>
       </div>
 
-      {/* 1. CINEMATIC LIVE STARFIELD HERO */}
-      <section className="relative overflow-hidden border-b border-[#252836] bg-[#0B0C10]">
+      {/* =====================================================================
+          PROLOGUE — FULL-VIEWPORT ILLUMINATED TITLE PLATE
+         ===================================================================== */}
+      <section className="relative flex min-h-[84vh] items-center justify-center overflow-hidden border-b border-[#2A241B]">
+        {/* Full-bleed atmospheric painted horizon (text-free Valinor & Two Trees oil painting) */}
         <div
-          className="absolute inset-0 bg-cover bg-center opacity-22"
-          style={{ backgroundImage: "url('/images/hero_banner.jpg')" }}
+          className="absolute inset-0 scale-105 bg-cover bg-center opacity-42"
+          style={{ backgroundImage: "url('/images/plates/valinor.jpg')" }}
         />
-        <div className="absolute inset-0 bg-gradient-to-b from-[#0B0C10]/70 via-[#0B0C10]/80 to-[#0B0C10]" />
-        <StarfieldCanvas density={96} />
+        <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,rgba(24,19,12,0.28)_0%,rgba(8,7,6,0.86)_72%,#080706_100%)]" />
+        <div className="absolute inset-0 bg-gradient-to-b from-[#080706]/70 via-transparent to-[#080706]" />
+        <StarfieldCanvas density={72} />
 
-        <div className="relative mx-auto max-w-6xl px-5 py-20 md:py-28">
-          <div className="inline-flex items-center gap-2 rounded-full border border-[#C8A253]/50 bg-[#141722]/90 px-3.5 py-1.5 text-[11px] font-bold uppercase tracking-widest text-[#E8C97A] backdrop-blur-sm">
-            <Sparkles className="h-3.5 w-3.5" />
-            Parts 1A–3C Now Streaming · Interactive Universe v2 Live
+        {/* Delicate museum perimeter frame */}
+        <div className="pointer-events-none absolute inset-4 hidden border border-[#C8A15A]/18 md:block">
+          <CornerFlourishes />
+        </div>
+
+        <div className="relative z-10 mx-auto max-w-4xl px-6 py-24 text-center">
+          <div className="mx-auto inline-flex items-center gap-3 text-[#C8A15A]">
+            <span className="h-[1px] w-10 bg-[#C8A15A]/55" />
+            <StarOfFeanor className="h-4 w-4 text-[#E7CA88]" />
+            <span className="font-serif-display text-[11px] uppercase tracking-[0.32em] text-[#E7CA88]">
+              An Illuminated Chronicle of Arda
+            </span>
+            <StarOfFeanor className="h-4 w-4 text-[#E7CA88]" />
+            <span className="h-[1px] w-10 bg-[#C8A15A]/55" />
           </div>
 
-          <h1 className="font-serif-display mt-5 max-w-4xl text-4xl font-bold leading-[1.08] tracking-tight text-[#F4EFE6] md:text-6xl">
-            Experience{" "}
-            <span className="text-gold-shimmer">J.R.R. Tolkien&apos;s Entire Universe</span>{" "}
-            From the First Note to Mount Doom
+          <h1 className="font-serif-display mt-7 text-4xl font-semibold leading-[1.1] tracking-[0.06em] text-[#F4ECDD] sm:text-6xl md:text-[68px]">
+            Before the Ring,
+            <span className="text-gold-shimmer mt-1 block">There Was the Music.</span>
           </h1>
 
-          <p className="mt-5 max-w-2xl text-base leading-relaxed text-[#CFCAC0] md:text-lg">
-            Watch <em>The Silmarillion Illustrated</em> free in 15 languages, explore our animated Atlas of Arda &amp;
-            Royal Bloodlines, navigate all 26 Tolkien books and the 2023 Expanded <em>Letters</em>, and challenge
-            yourself with daily Tolkien mini-games.
+          <p className="font-book mx-auto mt-6 max-w-2xl text-xl italic leading-relaxed text-[#D8CEBC] sm:text-2xl">
+            Step through the ages of J.R.R. Tolkien&apos;s Legendarium — from the first sung note of Eru Ilúvatar
+            beneath the Two Trees of Valinor to the fires of Mount Doom.
           </p>
 
-          <div className="mt-8 flex flex-wrap gap-3">
-            <Link
-              href="/universe"
-              className="inline-flex items-center gap-2 rounded-xl bg-[#C8A253] px-6 py-3.5 text-sm font-bold text-[#0B0C10] shadow-lg shadow-[#C8A253]/20 transition hover:bg-[#E8C97A]"
-            >
-              <Compass className="h-4 w-4" /> Explore Interactive Universe
-            </Link>
-            <Link
-              href="/games"
-              className="inline-flex items-center gap-2 rounded-xl border border-[#C8A253]/60 bg-[#141722]/90 px-6 py-3.5 text-sm font-bold text-[#E8C97A] transition hover:bg-[#1E2334]"
-            >
-              <Gamepad2 className="h-4 w-4" /> Play Daily Arda-dle &amp; Quiz
-            </Link>
+          <div className="mt-10 flex flex-wrap items-center justify-center gap-4">
             <a
-              href={SITE.youtubeSubscribe}
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex items-center gap-2 rounded-xl border border-red-500/40 bg-red-600/15 px-5 py-3.5 text-sm font-semibold text-red-100 transition hover:bg-red-600/25"
+              href="#chapter-one"
+              className="inline-flex items-center gap-2.5 border border-[#C8A15A] bg-[#C8A15A] px-7 py-3.5 font-serif-display text-xs font-bold uppercase tracking-[0.18em] text-[#080706] shadow-[0_12px_36px_rgba(200,161,90,0.22)] transition hover:bg-[#E7CA88]"
             >
-              <Play className="h-4 w-4 fill-current" /> Subscribe on YouTube
+              Begin the Journey <ArrowDown className="h-3.5 w-3.5" />
+            </a>
+            <a
+              href="#screening-room"
+              className="inline-flex items-center gap-2.5 border border-[#C8A15A]/55 bg-[#100E0B]/80 px-7 py-3.5 font-serif-display text-xs font-semibold uppercase tracking-[0.18em] text-[#E7CA88] backdrop-blur-sm transition hover:border-[#E7CA88] hover:bg-[#191510]"
+            >
+              <Play className="h-3.5 w-3.5 fill-current" /> Watch Parts I–III Free
             </a>
           </div>
 
-          {/* Authority Metrics Ribbon */}
-          <div className="mt-10 grid grid-cols-2 gap-3 border-t border-[#252836]/80 pt-7 sm:grid-cols-5">
-            {[
-              { val: "7 Films", label: "Parts 1A–3C Live Free" },
-              { val: "26 Books", label: "Full Legendarium Canon" },
-              { val: "25 Letters", label: "1981 + 2023 Expanded" },
-              { val: "16 Guides", label: "Deep SEO Lore Wiki" },
-              { val: "5 Games", label: "Arda-dle, Atlas & Synth" },
-            ].map((m) => (
-              <div key={m.label} className="rounded-xl border border-[#1E2230] bg-[#101219]/80 px-3.5 py-2.5 backdrop-blur-sm">
-                <div className="font-serif-display text-lg font-bold text-[#E8C97A]">{m.val}</div>
-                <div className="text-[11px] text-[#9E9A90]">{m.label}</div>
-              </div>
-            ))}
+          <div className="mt-14 font-book text-sm italic tracking-wider text-[#9A9080]">
+            Seven illustrated films · Twenty-six canonical volumes · Eight invented languages · One living atlas
           </div>
         </div>
       </section>
 
-      {/* 2. FOUR FLAGSHIP INTERACTIVE PORTALS */}
-      <section className="mx-auto max-w-6xl px-5 py-14">
-        <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-4">
-          {PORTALS.map((p) => {
-            const Icon = p.icon;
-            return (
-              <Link
-                key={p.href}
-                href={p.href}
-                className="group flex flex-col justify-between rounded-2xl border border-[#252836] bg-[#12141B] p-6 transition hover:-translate-y-0.5 hover:border-[#C8A253] hover:shadow-xl hover:shadow-[#C8A253]/10"
-              >
-                <div>
-                  <div className="flex items-center justify-between">
-                    <span className="text-[10px] font-bold uppercase tracking-widest text-[#C8A253]">{p.tag}</span>
-                    <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#1A1E2B] text-[#E8C97A] transition group-hover:bg-[#C8A253] group-hover:text-[#0B0C10]">
-                      <Icon className="h-4 w-4" />
+      {/* =====================================================================
+          CHAPTER I — BEFORE THE BEGINNING (EDITORIAL ILLUMINATED SPREAD)
+         ===================================================================== */}
+      <section id="chapter-one" className="scroll-mt-20 py-24">
+        <div className="mx-auto max-w-6xl px-6">
+          <ChapterReveal>
+            <FiligreeDivider label="Chapter I · Ainulindalë" className="mb-14" />
+
+            <div className="grid items-center gap-12 lg:grid-cols-12">
+              <div className="lg:col-span-6">
+                <div className="font-serif-display text-[11px] uppercase tracking-[0.26em] text-[#C8A15A]">
+                  Before Time &amp; The Timeless Halls
+                </div>
+                <h2 className="font-serif-display mt-3 text-3xl font-semibold leading-tight text-[#F4ECDD] md:text-4xl">
+                  The World Was Not Built by Hammer — It Was Sung Into Being
+                </h2>
+                <p className="font-book drop-cap mt-6 text-xl leading-relaxed text-[#D8CEBC]">
+                  Long before Sauron forged the One Ring — before the Sun first climbed above the western sea — Eru
+                  Ilúvatar unveiled a Great Music to the angelic Ainur. Only Melkor, mightiest of his peers, wove proud
+                  discord into the harmony, sparking a cosmic struggle that would shatter the Two Lamps, poison the Two
+                  Trees of Valinor, and echo across ten thousand years of Middle-earth.
+                </p>
+                <div className="mt-7 flex flex-wrap items-center gap-6">
+                  <Link
+                    href="/universe"
+                    className="font-serif-display border-b border-[#C8A15A] pb-1 text-xs font-semibold uppercase tracking-[0.18em] text-[#E7CA88] transition hover:text-[#FFF3D1]"
+                  >
+                    Play the Music of the Ainur →
+                  </Link>
+                  <a
+                    href="https://youtu.be/tN6g2emuL1U"
+                    target="_blank"
+                    rel="noreferrer"
+                    className="font-serif-display text-xs uppercase tracking-[0.18em] text-[#9A9080] transition hover:text-[#E7CA88]"
+                  >
+                    Watch Part IA (46 min)
+                  </a>
+                </div>
+              </div>
+
+              <div className="relative lg:col-span-6">
+                <div className="relative overflow-hidden border border-[#C8A15A]/28 bg-[#0C0A08] p-2 shadow-2xl">
+                  <div className="relative aspect-[16/10] overflow-hidden">
+                    <img
+                      src="/images/plates/timeless_halls.jpg"
+                      alt="Ainulindalë — The Timeless Halls & The Music of the Ainur"
+                      className="h-full w-full object-cover"
+                    />
+                    <div className="cinema-vignette pointer-events-none absolute inset-0" />
+                  </div>
+                </div>
+                <div className="mt-3 flex items-center justify-between font-book text-sm italic text-[#9A9080]">
+                  <span>Plate I — The Flame Imperishable &amp; The First Discord</span>
+                  <span className="font-serif-display text-[10px] not-italic tracking-[0.2em] text-[#C8A15A]">
+                    PART IA
+                  </span>
+                </div>
+              </div>
+            </div>
+          </ChapterReveal>
+        </div>
+      </section>
+
+      {/* =====================================================================
+          CHAPTER II — THE TWO TREES, THE SILMARILS & THE OATH
+         ===================================================================== */}
+      <section className="border-y border-[#231E17] bg-[#0C0A08] py-24">
+        <div className="mx-auto max-w-6xl px-6">
+          <ChapterReveal>
+            <FiligreeDivider label="Chapter II · Quenta Silmarillion" className="mb-14" />
+
+            <div className="grid items-center gap-12 lg:grid-cols-12">
+              <div className="order-2 lg:order-1 lg:col-span-6">
+                <div className="grid grid-cols-12 gap-3">
+                  <div className="col-span-12 overflow-hidden border border-[#C8A15A]/28 bg-[#080706] p-1.5">
+                    <div className="relative aspect-video overflow-hidden">
+                      <img
+                        src="/images/plates/silmarils.jpg"
+                        alt="The Three Silmarils of Fëanor"
+                        className="h-full w-full object-cover"
+                      />
+                      <div className="cinema-vignette pointer-events-none absolute inset-0" />
                     </div>
                   </div>
-                  <h2 className="font-serif-display mt-3 text-xl font-bold text-[#F4EFE6] group-hover:text-[#E8C97A]">
-                    {p.title}
-                  </h2>
-                  <p className="mt-2 text-xs leading-relaxed text-[#A6A298]">{p.desc}</p>
+                  <div className="col-span-6 overflow-hidden border border-[#2C261D] bg-[#080706] p-1">
+                    <div className="relative aspect-video overflow-hidden">
+                      <img
+                        src="/images/plates/tirion.jpg"
+                        alt="Tirion upon Túna beneath the Two Trees"
+                        className="h-full w-full object-cover"
+                      />
+                    </div>
+                  </div>
+                  <div className="col-span-6 overflow-hidden border border-[#2C261D] bg-[#080706] p-1">
+                    <div className="relative aspect-video overflow-hidden">
+                      <img
+                        src="/images/plates/helcaraxe.jpg"
+                        alt="The Flight of the Noldor across the Helcaraxë"
+                        className="h-full w-full object-cover"
+                      />
+                    </div>
+                  </div>
                 </div>
-                <div className="mt-5 text-xs font-bold text-[#E8C97A]">{p.cta}</div>
-              </Link>
-            );
-          })}
+              </div>
+
+              <div className="order-1 lg:order-2 lg:col-span-6">
+                <div className="font-serif-display text-[11px] uppercase tracking-[0.26em] text-[#C8A15A]">
+                  Years of the Trees &amp; The First Age
+                </div>
+                <h2 className="font-serif-display mt-3 text-3xl font-semibold leading-tight text-[#F4ECDD] md:text-4xl">
+                  Three Jewels of Living Light That Doomed an Entire Age
+                </h2>
+                <p className="font-book drop-cap mt-6 text-xl leading-relaxed text-[#D8CEBC]">
+                  Inside three imperishable crystals, Fëanor trapped the mingled silver and gold of Telperion and
+                  Laurelin. When Morgoth and the void-spider Ungoliant drank the Trees dry and fled with the jewels,
+                  Fëanor swore an Oath that drove the Noldor across the shrieking ice of the Helcaraxë — igniting five
+                  centuries of love, betrayal, and heroism from Fingolfin and Beren &amp; Lúthien to Gondolin.
+                </p>
+                <div className="mt-7 flex flex-wrap items-center gap-6">
+                  <Link
+                    href="/universe"
+                    className="font-serif-display border-b border-[#C8A15A] pb-1 text-xs font-semibold uppercase tracking-[0.18em] text-[#E7CA88] transition hover:text-[#FFF3D1]"
+                  >
+                    Trace All Three Silmarils &amp; Bloodlines →
+                  </Link>
+                  <Link
+                    href="/lore/feanor-and-the-silmarils"
+                    className="font-serif-display text-xs uppercase tracking-[0.18em] text-[#9A9080] transition hover:text-[#E7CA88]"
+                  >
+                    Read the Silmaril Chronicle
+                  </Link>
+                </div>
+              </div>
+            </div>
+          </ChapterReveal>
         </div>
       </section>
 
-      {/* 2B. LINGUA ARDA — DUOLINGO-STYLE LANGUAGE ACADEMY SPOTLIGHT */}
-      <section className="mx-auto max-w-6xl px-5 pb-14">
-        <div className="relative overflow-hidden rounded-2xl border border-[#C8A253]/50 bg-gradient-to-r from-[#181C2B] via-[#12141B] to-[#1A1713] p-6 md:p-8 shadow-2xl">
-          <div className="flex flex-wrap items-center justify-between gap-6">
-            <div className="max-w-2xl">
-              <div className="inline-flex items-center gap-1.5 rounded-full border border-[#C8A253]/50 bg-[#C8A253]/15 px-3 py-1 text-[10px] font-bold uppercase tracking-widest text-[#E8C97A]">
-                ✦ NEW · Duolingo-Style Middle-earth Language Trainer
-              </div>
-              <h2 className="font-serif-display mt-3 text-2xl font-bold text-[#F4EFE6] md:text-3xl">
-                Learn Quenya, Sindarin, Khuzdul, Black Speech &amp; All 8 Tongues of Arda
+      {/* =====================================================================
+          CHAPTER III — THE CARTOGRAPHER'S TABLE (HAND-DRAWN ATLAS OF ARDA)
+         ===================================================================== */}
+      <section className="py-24">
+        <div className="mx-auto max-w-6xl px-6">
+          <ChapterReveal>
+            <FiligreeDivider label="Chapter III · The Cartographer's Table" className="mb-8" />
+            <div className="mx-auto mb-10 max-w-2xl text-center">
+              <h2 className="font-serif-display text-3xl font-semibold text-[#F4ECDD] md:text-4xl">
+                Chart Every Realm Across the Broken World
               </h2>
-              <p className="mt-2 text-sm leading-relaxed text-[#CFCAC0]">
-                Practice with voice audio, hearts, combos, and word-bank builders — plus forge your personal{" "}
-                <strong>Elvish &amp; Dwarvish True Name</strong> and engrave phrases in live{" "}
-                <strong>Angerthas Cirth Runes</strong>.
+              <p className="font-book mt-3 text-lg italic text-[#B6AC9A]">
+                Select any beacon upon the parchment to inspect its chronicle, key figures, and illustrated film — or
+                filter by Age to watch how migrations and cataclysms reshaped Arda.
               </p>
             </div>
-            <Link
-              href="/languages"
-              className="shrink-0 rounded-xl bg-[#C8A253] px-6 py-3.5 text-sm font-bold text-[#0B0C10] shadow-lg shadow-[#C8A253]/20 transition hover:bg-[#E8C97A]"
-            >
-              Start Learning Elvish Free →
-            </Link>
-          </div>
-        </div>
-      </section>
 
-      {/* 3. LIVE INTERACTIVE ATLAS RIGHT ON HOMEPAGE */}
-      <section className="mx-auto max-w-6xl px-5 pb-14">
-        <InteractiveArdaMap />
-        <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
-          <p className="text-xs text-[#9E9A90]">
-            Want the Six Ages Scrubber, Royal Bloodlines Explorer &amp; Live Music of the Ainur Synthesizer?
-          </p>
-          <Link href="/universe" className="text-xs font-bold text-[#E8C97A] hover:underline">
-            Open Full Interactive Universe Studio →
-          </Link>
-        </div>
-      </section>
+            <InteractiveArdaMap />
 
-      {/* 4. COMPLETE ILLUSTRATED CINEMA SERIES (PARTS 1A - 3C) */}
-      <section id="episodes" className="mx-auto max-w-6xl scroll-mt-24 px-5 py-12">
-        <div className="flex flex-wrap items-end justify-between gap-4">
-          <div>
-            <div className="text-xs font-bold uppercase tracking-widest text-[#C8A253]">
-              The Silmarillion Illustrated · Parts 1A–3C Streaming Free
+            <div className="mt-6 text-center">
+              <Link
+                href="/universe"
+                className="font-serif-display inline-block border-b border-[#C8A15A]/70 pb-1 text-xs uppercase tracking-[0.2em] text-[#E7CA88] transition hover:border-[#E7CA88] hover:text-[#FFF3D1]"
+              >
+                Open Full Interactive Universe Studio (Ages, Bloodlines, Power Scale &amp; Elvish Audio) →
+              </Link>
             </div>
-            <h2 className="font-serif-display mt-1 text-3xl font-bold text-[#F4EFE6] md:text-4xl">
-              Watch Every Illustrated Cinema Chapter
-            </h2>
-          </div>
-          <a
-            href={SITE.playlistUrl}
-            target="_blank"
-            rel="noreferrer"
-            className="rounded-xl border border-[#C8A253]/50 bg-[#161923] px-4 py-2 text-xs font-bold text-[#E8C97A] hover:bg-[#1E2334]"
-          >
-            Binge Full Playlist on YouTube →
-          </a>
-        </div>
-
-        <div className="mt-7 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-          {EPISODES.map((ep) => (
-            <a
-              key={ep.id}
-              href={`https://youtu.be/${ep.youtubeId}`}
-              target="_blank"
-              rel="noreferrer"
-              className="group overflow-hidden rounded-2xl border border-[#252836] bg-[#12141B] transition hover:border-[#C8A253]"
-            >
-              <div className="relative aspect-video overflow-hidden bg-black">
-                <img
-                  src={ep.thumb}
-                  alt={ep.title}
-                  className="h-full w-full object-cover transition duration-500 group-hover:scale-105"
-                />
-              </div>
-              <div className="p-5">
-                <div className="mb-2 flex items-center justify-between gap-2 text-[10px] font-bold uppercase tracking-wider">
-                  <span className="rounded-md bg-[#C8A253]/20 px-2 py-0.5 text-[#E8C97A]">{ep.part}</span>
-                  <span className="text-[#9E9A90]">{ep.duration} · {ep.languages} Langs</span>
-                </div>
-                <h3 className="font-serif-display text-lg font-bold text-[#F4EFE6] group-hover:text-[#E8C97A]">
-                  {ep.title}
-                </h3>
-                <div className="mt-0.5 text-xs font-medium text-[#C8A253]">{ep.subtitle}</div>
-                <p className="mt-2 line-clamp-2 text-xs leading-relaxed text-[#A6A298]">{ep.summary}</p>
-              </div>
-            </a>
-          ))}
-
-          {/* Sleep & Study Marathon Feature Card (Full 16:9 thumbnail — never cropped!) */}
-          <a
-            href={`https://youtu.be/${SLEEP_MARATHON.youtubeId}`}
-            target="_blank"
-            rel="noreferrer"
-            className="group flex flex-col justify-between overflow-hidden rounded-2xl border border-[#C8A253]/50 bg-gradient-to-br from-[#191D2B] to-[#11131B] sm:col-span-2 lg:col-span-2"
-          >
-            <div className="grid h-full items-center md:grid-cols-12">
-              <div className="relative aspect-video overflow-hidden bg-black md:col-span-7">
-                <img
-                  src={SLEEP_MARATHON.thumb}
-                  alt={SLEEP_MARATHON.title}
-                  className="h-full w-full object-cover transition duration-500 group-hover:scale-105"
-                />
-              </div>
-              <div className="flex flex-col justify-center p-6 md:col-span-5">
-                <span className="text-[10px] font-bold uppercase tracking-widest text-[#E8C97A]">
-                  ✦ {SLEEP_MARATHON.duration} Ambient Rain Edition
-                </span>
-                <h3 className="font-serif-display mt-2 text-xl font-bold leading-snug text-[#F4EFE6] group-hover:text-[#E8C97A]">
-                  {SLEEP_MARATHON.title}
-                </h3>
-                <p className="mt-2 text-xs leading-relaxed text-[#BEB9AF]">{SLEEP_MARATHON.subtitle}</p>
-                <div className="mt-4 inline-flex items-center gap-1.5 text-xs font-bold text-[#E8C97A]">
-                  <Play className="h-3.5 w-3.5 fill-current" /> Stream 3-Hour Marathon Free →
-                </div>
-              </div>
-            </div>
-          </a>
-        </div>
-
-        {/* 4 Viral Lore Bridge & Debate Specials */}
-        <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          {FEATURED_SPECIALS.map((sp) => (
-            <a
-              key={sp.youtubeId}
-              href={`https://youtu.be/${sp.youtubeId}`}
-              target="_blank"
-              rel="noreferrer"
-              className="group overflow-hidden rounded-xl border border-[#252836] bg-[#12141B] transition hover:border-[#C8A253]"
-            >
-              <div className="relative aspect-video overflow-hidden bg-black">
-                <img
-                  src={sp.thumb}
-                  alt={sp.title}
-                  className="h-full w-full object-cover transition duration-500 group-hover:scale-105"
-                />
-                <span className="absolute left-2.5 top-2.5 rounded bg-[#0B0C10]/85 px-2 py-0.5 text-[10px] font-bold text-[#E8C97A]">
-                  {sp.tag}
-                </span>
-              </div>
-              <div className="p-3.5">
-                <div className="font-serif-display text-sm font-bold leading-snug text-[#F4EFE6] group-hover:text-[#E8C97A]">
-                  {sp.title}
-                </div>
-                <div className="mt-1 text-[11px] text-[#9E9A90]">{sp.subtitle}</div>
-              </div>
-            </a>
-          ))}
+          </ChapterReveal>
         </div>
       </section>
 
-      {/* 5. INLINE 17-PAGE COLLECTOR'S ART BOOK FUNNEL */}
-      <section className="mx-auto max-w-6xl px-5 py-8">
-        <LeadMagnetStrip source="homepage-mid" />
+      {/* =====================================================================
+          CHAPTER IV — THE FOUR GREAT TOMES (ILLUSTRATED BOOK-PLATE PORTALS)
+         ===================================================================== */}
+      <section className="border-y border-[#231E17] bg-[#0B0A08] py-24">
+        <div className="mx-auto max-w-6xl px-6">
+          <ChapterReveal>
+            <FiligreeDivider label="Chapter IV · Enter the Archives" className="mb-8" />
+            <div className="mx-auto mb-12 max-w-2xl text-center">
+              <h2 className="font-serif-display text-3xl font-semibold text-[#F4ECDD] md:text-4xl">
+                Four Paths to Master Tolkien&apos;s Legendarium
+              </h2>
+              <p className="font-book mt-3 text-lg italic text-[#B6AC9A]">
+                Study the invented tongues, build your personal 26-book reading order, explore Tolkien&apos;s own
+                letters, or test your lore in daily trials.
+              </p>
+            </div>
+
+            <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
+              {GREAT_TOMES.map((tome) => (
+                <Link
+                  key={tome.href}
+                  href={tome.href}
+                  className="group relative flex min-h-[380px] flex-col justify-end overflow-hidden border border-[#C8A15A]/30 bg-[#110F0C] p-6 transition duration-500 hover:-translate-y-1 hover:border-[#E7CA88] hover:shadow-[0_24px_60px_rgba(0,0,0,0.75)]"
+                >
+                  <img
+                    src={tome.image}
+                    alt={tome.title}
+                    className="absolute inset-0 h-full w-full object-cover opacity-38 transition duration-700 group-hover:scale-105 group-hover:opacity-50"
+                  />
+                  <div className="absolute inset-0 bg-gradient-to-t from-[#080706] via-[#080706]/82 to-[#080706]/25" />
+                  <div className="pointer-events-none absolute inset-2.5 border border-[#C8A15A]/22 transition group-hover:border-[#E7CA88]/50" />
+
+                  <div className="relative z-10">
+                    <div className="font-serif-display text-[11px] font-semibold uppercase tracking-[0.3em] text-[#C8A15A]">
+                      Tome {tome.numeral}
+                    </div>
+                    <h3 className="font-serif-display mt-2 text-2xl font-semibold leading-snug text-[#F4ECDD] transition group-hover:text-[#E7CA88]">
+                      {tome.title}
+                    </h3>
+                    <div className="mt-3 h-[1px] w-10 bg-[#C8A15A]/60 transition-all duration-300 group-hover:w-16" />
+                    <p className="font-book mt-3 text-base leading-snug text-[#C5BAA7]">{tome.subtitle}</p>
+                    <div className="mt-5 font-serif-display text-[10px] font-semibold uppercase tracking-[0.22em] text-[#E7CA88]">
+                      Open Tome →
+                    </div>
+                  </div>
+                </Link>
+              ))}
+            </div>
+          </ChapterReveal>
+        </div>
       </section>
 
-      {/* 6. 12-ARTICLE SEO LORE ENCYCLOPEDIA */}
-      <section className="mx-auto max-w-6xl px-5 py-12">
-        <div className="flex flex-wrap items-end justify-between gap-4">
-          <div>
-            <div className="text-xs font-bold uppercase tracking-widest text-[#C8A253]">
-              Deep SEO Lore Wiki ({LORE_ARTICLES.length} Illustrated Guides)
-            </div>
-            <h2 className="font-serif-display mt-1 text-3xl font-bold text-[#F4EFE6]">
-              Essential Middle-earth Lore Guides
-            </h2>
-          </div>
-          <Link href="/lore" className="text-xs font-bold text-[#E8C97A] hover:underline">
-            Browse All {LORE_ARTICLES.length} Lore Guides →
-          </Link>
-        </div>
-
-        <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {LORE_ARTICLES.slice(0, 6).map((a) => (
-            <Link
-              key={a.slug}
-              href={`/lore/${a.slug}`}
-              className="group rounded-2xl border border-[#252836] bg-[#12141B] p-5 transition hover:border-[#C8A253]"
-            >
-              <div className="text-[11px] font-bold uppercase tracking-wider text-[#C8A253]">
-                {a.category} · {a.readTime}
+      {/* =====================================================================
+          CHAPTER V — THE SCREENING ROOM (CRITERION-STYLE CINEMA GALLERY)
+         ===================================================================== */}
+      <section id="screening-room" className="scroll-mt-20 py-24">
+        <div className="mx-auto max-w-6xl px-6">
+          <ChapterReveal>
+            <FiligreeDivider label="Chapter V · The Screening Room" className="mb-8" />
+            <div className="flex flex-wrap items-end justify-between gap-4">
+              <div>
+                <h2 className="font-serif-display text-3xl font-semibold text-[#F4ECDD] md:text-4xl">
+                  The Silmarillion Illustrated · Parts I–III
+                </h2>
+                <p className="font-book mt-2 text-lg italic text-[#B6AC9A]">
+                  Feature-length illustrated cinema narrated in British chronicle style with global subtitles in 15
+                  languages — streaming free on YouTube.
+                </p>
               </div>
-              <h3 className="font-serif-display mt-2 text-lg font-bold leading-snug text-[#F4EFE6] group-hover:text-[#E8C97A]">
-                {a.title}
-              </h3>
-              <p className="mt-2 line-clamp-2 text-xs leading-relaxed text-[#A6A298]">{a.description}</p>
-            </Link>
-          ))}
+              <a
+                href={SITE.playlistUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="font-serif-display border border-[#C8A15A]/60 px-4 py-2 text-[11px] uppercase tracking-[0.18em] text-[#E7CA88] transition hover:bg-[#C8A15A] hover:text-[#080706]"
+              >
+                Full Series Playlist →
+              </a>
+            </div>
+
+            {/* 7 Feature Films */}
+            <div className="mt-10 grid gap-7 sm:grid-cols-2 lg:grid-cols-3">
+              {EPISODES.map((ep) => (
+                <a
+                  key={ep.id}
+                  href={`https://youtu.be/${ep.youtubeId}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="group block border border-[#2A241B] bg-[#100E0B] transition hover:border-[#C8A15A]"
+                >
+                  <div className="relative aspect-video overflow-hidden bg-black">
+                    <img
+                      src={ep.thumb}
+                      alt={ep.title}
+                      className="h-full w-full object-cover transition duration-700 group-hover:scale-105"
+                    />
+                  </div>
+                  <div className="p-5">
+                    <div className="flex items-center justify-between font-serif-display text-[10px] uppercase tracking-[0.2em] text-[#C8A15A]">
+                      <span>{ep.part}</span>
+                      <span className="text-[#8A8070]">{ep.duration}</span>
+                    </div>
+                    <h3 className="font-serif-display mt-2 text-lg font-semibold text-[#F4ECDD] transition group-hover:text-[#E7CA88]">
+                      {ep.title}
+                    </h3>
+                    <p className="font-book mt-1.5 line-clamp-2 text-base leading-snug text-[#ABA08E]">
+                      {ep.summary}
+                    </p>
+                  </div>
+                </a>
+              ))}
+
+              {/* 3-Hour Sleep & Study Rain Edition (Uncropped 16:9 Cinema Frame) */}
+              <a
+                href={`https://youtu.be/${SLEEP_MARATHON.youtubeId}`}
+                target="_blank"
+                rel="noreferrer"
+                className="group border border-[#C8A15A]/45 bg-[#120F0B] transition hover:border-[#E7CA88] sm:col-span-2 lg:col-span-2"
+              >
+                <div className="grid h-full items-center md:grid-cols-12">
+                  <div className="relative aspect-video overflow-hidden bg-black md:col-span-7">
+                    <img
+                      src={SLEEP_MARATHON.thumb}
+                      alt={SLEEP_MARATHON.title}
+                      className="h-full w-full object-cover transition duration-700 group-hover:scale-105"
+                    />
+                  </div>
+                  <div className="p-6 md:col-span-5">
+                    <div className="font-serif-display text-[10px] uppercase tracking-[0.24em] text-[#E7CA88]">
+                      Nocturne Edition · {SLEEP_MARATHON.duration}
+                    </div>
+                    <h3 className="font-serif-display mt-2 text-xl font-semibold leading-snug text-[#F4ECDD] transition group-hover:text-[#E7CA88]">
+                      {SLEEP_MARATHON.title}
+                    </h3>
+                    <p className="font-book mt-2 text-base italic text-[#B6AC9A]">{SLEEP_MARATHON.subtitle}</p>
+                    <div className="mt-5 inline-flex items-center gap-2 font-serif-display text-[11px] uppercase tracking-[0.16em] text-[#E7CA88]">
+                      <Play className="h-3.5 w-3.5 fill-current" /> Stream Nocturne Edition →
+                    </div>
+                  </div>
+                </div>
+              </a>
+            </div>
+
+            {/* 4 Monographs & Bridge Films */}
+            <div className="mt-10 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+              {FEATURED_SPECIALS.map((sp) => (
+                <a
+                  key={sp.youtubeId}
+                  href={`https://youtu.be/${sp.youtubeId}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="group border border-[#241F18] bg-[#0E0C0A] transition hover:border-[#C8A15A]/80"
+                >
+                  <div className="aspect-video overflow-hidden bg-black">
+                    <img
+                      src={sp.thumb}
+                      alt={sp.title}
+                      className="h-full w-full object-cover transition duration-700 group-hover:scale-105"
+                    />
+                  </div>
+                  <div className="p-4">
+                    <div className="font-serif-display text-[10px] uppercase tracking-[0.2em] text-[#C8A15A]">
+                      {sp.tag}
+                    </div>
+                    <div className="font-serif-display mt-1.5 text-sm font-semibold leading-snug text-[#F1E9DA] group-hover:text-[#E7CA88]">
+                      {sp.title}
+                    </div>
+                  </div>
+                </a>
+              ))}
+            </div>
+          </ChapterReveal>
         </div>
       </section>
 
-      {/* 7. OFFICIAL STARLIGHT MERCH COLLECTION (SHOPIFY + PRINTFUL + SHINEON) */}
-      <section className="mx-auto max-w-6xl px-5 py-12">
-        <div className="flex flex-wrap items-end justify-between gap-4">
-          <div>
-            <div className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-widest text-[#C8A253]">
-              <ShoppingBag className="h-3.5 w-3.5" /> Official Chronicles of Arda Collection
+      {/* =====================================================================
+          CHAPTER VI — THE LORE ARCHIVES & WAX-SEALED COLLECTOR'S FOLIO
+         ===================================================================== */}
+      <section className="border-t border-[#231E17] bg-[#0B0A08] py-24">
+        <div className="mx-auto max-w-6xl space-y-20 px-6">
+          <ChapterReveal>
+            <FiligreeDivider label="Chapter VI · The Lore Archives & Collector's Folio" className="mb-12" />
+            <LeadMagnetStrip source="homepage-folio" />
+          </ChapterReveal>
+
+          <ChapterReveal>
+            <div className="flex flex-wrap items-end justify-between gap-4">
+              <div>
+                <div className="font-serif-display text-[11px] uppercase tracking-[0.24em] text-[#C8A15A]">
+                  The Lore Archives · {LORE_ARTICLES.length} Illustrated Chronicles
+                </div>
+                <h2 className="font-serif-display mt-1 text-3xl font-semibold text-[#F4ECDD]">
+                  Deep Monographs of the Elder Days
+                </h2>
+              </div>
+              <Link
+                href="/lore"
+                className="font-serif-display text-xs uppercase tracking-[0.18em] text-[#E7CA88] hover:underline"
+              >
+                Read All {LORE_ARTICLES.length} Chronicles →
+              </Link>
             </div>
-            <h2 className="font-serif-display mt-1 text-3xl font-bold text-[#F4EFE6]">
-              Wear the Light of the Elder Days
-            </h2>
-          </div>
-          <Link
-            href="/shop"
-            className="rounded-xl bg-[#C8A253] px-4 py-2 text-xs font-bold text-[#0B0C10] transition hover:bg-[#E8C97A]"
-          >
-            Browse Full Merch Store →
-          </Link>
-        </div>
 
-        <div className="mt-6 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
-          {MERCH_ITEMS.slice(0, 4).map((item) => (
-            <a
-              key={item.title}
-              href={item.url}
-              target="_blank"
-              rel="noreferrer"
-              className="group overflow-hidden rounded-2xl border border-[#252836] bg-[#12141B] transition hover:border-[#C8A253]"
-            >
-              <div className="aspect-square overflow-hidden bg-[#0A0B0F]">
-                <img
-                  src={item.image}
-                  alt={item.title}
-                  className="h-full w-full object-cover transition duration-500 group-hover:scale-105"
-                />
-              </div>
-              <div className="p-4">
-                <div className="text-[10px] font-bold uppercase tracking-wider text-[#C8A253]">{item.category}</div>
-                <div className="font-serif-display mt-1 text-sm font-bold text-[#F4EFE6] group-hover:text-[#E8C97A]">
-                  {item.title}
-                </div>
-                <div className="mt-2 flex items-center justify-between text-xs">
-                  <span className="font-bold text-[#E8C97A]">{item.price}</span>
-                  <span className="text-[#9E9A90] group-hover:text-[#F4EFE6]">Shop Now →</span>
-                </div>
-              </div>
-            </a>
-          ))}
-        </div>
+            <div className="mt-8 grid gap-x-8 gap-y-6 border-t border-[#2A241B] pt-8 md:grid-cols-2 lg:grid-cols-3">
+              {LORE_ARTICLES.slice(0, 6).map((a) => (
+                <Link
+                  key={a.slug}
+                  href={`/lore/${a.slug}`}
+                  className="group block border-b border-[#1E1A14] pb-5 transition hover:border-[#C8A15A]/60"
+                >
+                  <div className="font-serif-display text-[10px] uppercase tracking-[0.22em] text-[#C8A15A]">
+                    {a.category} · {a.readTime}
+                  </div>
+                  <h3 className="font-serif-display mt-2 text-lg font-semibold leading-snug text-[#F1E9DA] transition group-hover:text-[#E7CA88]">
+                    {a.title}
+                  </h3>
+                  <p className="font-book mt-2 line-clamp-2 text-base leading-relaxed text-[#A39887]">
+                    {a.description}
+                  </p>
+                </Link>
+              ))}
+            </div>
+          </ChapterReveal>
 
-        <div className="mt-10">
-          <ViralShareBar
-            title="Chronicles of Arda — Interactive Tolkien Universe, 26 Books, Letters & Mini-Games"
-            text="Just found this incredible interactive Tolkien hub with an animated Atlas of Arda, all 26 books, Letters explorer, daily Arda-dle & illustrated Silmarillion series:"
-            path="/"
-          />
+          {/* CHAPTER VII — THE ARTISAN'S TREASURY */}
+          <ChapterReveal>
+            <FiligreeDivider label="Chapter VII · The Artisan's Treasury" className="mb-10" />
+            <div className="flex flex-wrap items-end justify-between gap-4">
+              <div>
+                <h2 className="font-serif-display text-3xl font-semibold text-[#F4ECDD]">
+                  Relics &amp; Apparel of the Elder Days
+                </h2>
+                <p className="font-book mt-1 text-lg italic text-[#B6AC9A]">
+                  Heavyweight illustrated garments, engraved Starlight Crest pendants, and Two Trees study pieces —
+                  shipped worldwide via{" "}
+                  <a href={SITE.shopifyStore} target="_blank" rel="noreferrer" className="text-[#E7CA88] underline">
+                    shop.chroniclesofarda.com
+                  </a>
+                  .
+                </p>
+              </div>
+              <Link
+                href="/shop"
+                className="font-serif-display border border-[#C8A15A]/60 px-4 py-2 text-[11px] uppercase tracking-[0.18em] text-[#E7CA88] transition hover:bg-[#C8A15A] hover:text-[#080706]"
+              >
+                Enter the Treasury →
+              </Link>
+            </div>
+
+            <div className="mt-8 grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
+              {MERCH_ITEMS.slice(0, 4).map((item) => (
+                <a
+                  key={item.title}
+                  href={item.url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="group border border-[#2A241B] bg-[#100E0B] transition hover:border-[#C8A15A]"
+                >
+                  <div className="aspect-square overflow-hidden bg-[#080706]">
+                    <img
+                      src={item.image}
+                      alt={item.title}
+                      className="h-full w-full object-cover transition duration-700 group-hover:scale-105"
+                    />
+                  </div>
+                  <div className="p-4">
+                    <div className="font-serif-display text-[10px] uppercase tracking-[0.2em] text-[#C8A15A]">
+                      {item.category}
+                    </div>
+                    <div className="font-serif-display mt-1.5 text-sm font-semibold text-[#F1E9DA] group-hover:text-[#E7CA88]">
+                      {item.title}
+                    </div>
+                    <div className="mt-2.5 flex items-center justify-between font-book text-sm">
+                      <span className="font-semibold text-[#E7CA88]">{item.price}</span>
+                      <span className="italic text-[#9A9080] group-hover:text-[#F1E9DA]">Inspect Relic →</span>
+                    </div>
+                  </div>
+                </a>
+              ))}
+            </div>
+
+            <div className="mt-12">
+              <ViralShareBar
+                title="Chronicles of Arda — An Illuminated Journey Through J.R.R. Tolkien's Universe"
+                text="Step through the Six Ages of Arda with a hand-drawn interactive map, 8-language Elvish academy, all 26 Tolkien books, 25 Letters & illustrated Silmarillion cinema:"
+                path="/"
+              />
+            </div>
+          </ChapterReveal>
         </div>
       </section>
     </div>

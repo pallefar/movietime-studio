@@ -61,11 +61,11 @@ export function CanonExplorer() {
   return (
     <div className="space-y-12">
       {/* Instant "Where Should I Start?" Recommender */}
-      <section className="rounded-2xl border border-[#252836] bg-gradient-to-br from-[#161925] to-[#101219] p-6 shadow-xl">
-        <div className="text-xs font-bold uppercase tracking-widest text-[#C8A253]">
+      <section className="rounded-2xl border border-[#2C261D] bg-gradient-to-br from-[#16130F] to-[#0F0D0A] p-6 shadow-xl">
+        <div className="text-xs font-bold uppercase tracking-widest text-[#C8A15A]">
           10-Second Starting Point Finder
         </div>
-        <h2 className="font-serif-display mt-1 text-2xl font-bold text-[#F4EFE6]">
+        <h2 className="font-serif-display mt-1 text-2xl font-bold text-[#F1E9DA]">
           Not Sure Which Tolkien Book to Read Next?
         </h2>
         <div className="mt-4 flex flex-wrap gap-2">
@@ -80,8 +80,8 @@ export function CanonExplorer() {
               onClick={() => setVibe(opt.id)}
               className={`rounded-xl border px-3.5 py-2 text-xs font-semibold transition ${
                 vibe === opt.id
-                  ? "border-[#E8C97A] bg-[#C8A253] text-[#0B0C10]"
-                  : "border-[#2C3042] bg-[#141722] text-[#CFCAC0] hover:border-[#C8A253]"
+                  ? "border-[#E7CA88] bg-[#C8A15A] text-[#080706]"
+                  : "border-[#352E22] bg-[#14110D] text-[#D0C6B4] hover:border-[#C8A15A]"
               }`}
             >
               {opt.label}
@@ -89,12 +89,12 @@ export function CanonExplorer() {
           ))}
         </div>
 
-        <div className="mt-4 rounded-xl border border-[#C8A253]/35 bg-[#0B0C10]/80 p-4 text-xs leading-relaxed text-[#D8D3C8]">
+        <div className="mt-4 rounded-xl border border-[#C8A15A]/35 bg-[#080706]/80 p-4 text-xs leading-relaxed text-[#D8CEBC]">
           {vibe === "movies" && (
             <div>
-              <strong className="text-[#E8C97A]">Best Next Step:</strong> Start with <strong>The Hobbit</strong> →{" "}
+              <strong className="text-[#E7CA88]">Best Next Step:</strong> Start with <strong>The Hobbit</strong> →{" "}
               <strong>The Lord of the Rings</strong>, while watching our free{" "}
-              <a href="https://youtu.be/miHy96FETiU" target="_blank" rel="noreferrer" className="font-bold text-[#E8C97A] underline">
+              <a href="https://youtu.be/miHy96FETiU" target="_blank" rel="noreferrer" className="font-bold text-[#E7CA88] underline">
                 Gandalf&apos;s True Origin Bridge Video
               </a>{" "}
               and <strong>Part 1A</strong> to unlock the hidden mythic backstory behind the films!
@@ -102,14 +102,14 @@ export function CanonExplorer() {
           )}
           {vibe === "silmarillion" && (
             <div>
-              <strong className="text-[#E8C97A]">Best Next Step:</strong> Read <strong>The Silmarillion</strong> alongside
+              <strong className="text-[#E7CA88]">Best Next Step:</strong> Read <strong>The Silmarillion</strong> alongside
               Parts 1A–3C of our Illustrated Series, then pause at Chapter XXI to read the novel-length{" "}
               <strong>The Children of Húrin</strong> for maximum emotional impact!
             </div>
           )}
           {vibe === "scholar" && (
             <div>
-              <strong className="text-[#E8C97A]">Best Next Step:</strong> Dive into <strong>Unfinished Tales</strong>,{" "}
+              <strong className="text-[#E7CA88]">Best Next Step:</strong> Dive into <strong>Unfinished Tales</strong>,{" "}
               <strong>HoME Vol. 10 (Morgoth&apos;s Ring)</strong>, <strong>The Nature of Middle-earth</strong> (2021),
               and the <strong>2023 Revised &amp; Expanded Letters</strong>!
             </div>
@@ -118,34 +118,34 @@ export function CanonExplorer() {
       </section>
 
       {/* Personal Reading Progress Tracker */}
-      <section className="rounded-2xl border border-[#C8A253]/40 bg-[#12141B] p-6 shadow-xl">
+      <section className="rounded-2xl border border-[#C8A15A]/40 bg-[#110F0C] p-6 shadow-xl">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
-            <div className="text-xs font-bold uppercase tracking-widest text-[#C8A253]">
+            <div className="text-xs font-bold uppercase tracking-widest text-[#C8A15A]">
               Your Personal Tolkien Scholar Tracker (Saved Automatically)
             </div>
-            <h2 className="font-serif-display mt-1 text-2xl font-bold text-[#F4EFE6]">
+            <h2 className="font-serif-display mt-1 text-2xl font-bold text-[#F1E9DA]">
               {readIds.length} of {TOLKIEN_BOOKS.length} Legendarium Volumes Read ({pct}%)
             </h2>
           </div>
-          <div className="text-xs text-[#A6A298]">
+          <div className="text-xs text-[#9A9080]">
             Click the checkmark on any book below to track your journey across Arda.
           </div>
         </div>
-        <div className="mt-4 h-2.5 overflow-hidden rounded-full bg-[#1C202E]">
+        <div className="mt-4 h-2.5 overflow-hidden rounded-full bg-[#221D16]">
           <div
-            className="h-full rounded-full bg-gradient-to-r from-[#C8A253] to-[#E8C97A] transition-all duration-300"
+            className="h-full rounded-full bg-gradient-to-r from-[#C8A15A] to-[#E7CA88] transition-all duration-300"
             style={{ width: `${Math.max(pct, 2)}%` }}
           />
         </div>
       </section>
 
       {/* Interactive Reading Order Builder */}
-      <section className="rounded-2xl border border-[#252836] bg-[#12141B] p-6 shadow-xl">
-        <div className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-widest text-[#C8A253]">
+      <section className="rounded-2xl border border-[#2C261D] bg-[#110F0C] p-6 shadow-xl">
+        <div className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-widest text-[#C8A15A]">
           <Sparkles className="h-3.5 w-3.5" /> Interactive Reading Order Builder
         </div>
-        <h2 className="font-serif-display mt-1 text-2xl font-bold text-[#F4EFE6]">
+        <h2 className="font-serif-display mt-1 text-2xl font-bold text-[#F1E9DA]">
           Choose Your Optimal Tolkien Reading Path
         </h2>
 
@@ -157,8 +157,8 @@ export function CanonExplorer() {
               onClick={() => setSelectedTrack(t.id)}
               className={`rounded-xl border p-4 text-left transition ${
                 selectedTrack === t.id
-                  ? "border-[#E8C97A] bg-[#C8A253]/15 text-[#FFF6DB]"
-                  : "border-[#252836] bg-[#161923] text-[#BEB9AF] hover:border-[#C8A253]/60"
+                  ? "border-[#E7CA88] bg-[#C8A15A]/15 text-[#FFF6DB]"
+                  : "border-[#2C261D] bg-[#16130F] text-[#B6AC9A] hover:border-[#C8A15A]/60"
               }`}
             >
               <div className="font-serif-display text-sm font-bold">{t.name}</div>
@@ -167,7 +167,7 @@ export function CanonExplorer() {
           ))}
         </div>
 
-        <p className="mt-4 text-sm text-[#CFCAC0]">{track.tagline}</p>
+        <p className="mt-4 text-sm text-[#D0C6B4]">{track.tagline}</p>
 
         <ol className="mt-4 grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
           {track.bookIds.slice(0, 12).map((id, idx) => {
@@ -177,14 +177,14 @@ export function CanonExplorer() {
             return (
               <li
                 key={b.id}
-                className="flex items-start gap-3 rounded-xl border border-[#252836] bg-[#0D0F16] p-3"
+                className="flex items-start gap-3 rounded-xl border border-[#2C261D] bg-[#0C0A08] p-3"
               >
-                <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#C8A253]/20 text-xs font-bold text-[#E8C97A]">
+                <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#C8A15A]/20 text-xs font-bold text-[#E7CA88]">
                   {idx + 1}
                 </span>
                 <div className="min-w-0 flex-1">
-                  <div className="truncate font-serif-display text-xs font-bold text-[#F4EFE6]">{b.title}</div>
-                  <div className="text-[11px] text-[#8F8B82]">
+                  <div className="truncate font-serif-display text-xs font-bold text-[#F1E9DA]">{b.title}</div>
+                  <div className="text-[11px] text-[#8A8070]">
                     {b.year} · {b.age}
                   </div>
                 </div>
@@ -192,7 +192,7 @@ export function CanonExplorer() {
                   type="button"
                   onClick={() => toggleRead(b.id)}
                   aria-label={`Mark ${b.title} as read`}
-                  className="shrink-0 text-[#C8A253] hover:scale-110 transition"
+                  className="shrink-0 text-[#C8A15A] hover:scale-110 transition"
                 >
                   {isRead ? <CheckCircle2 className="h-4 w-4 text-emerald-400" /> : <Circle className="h-4 w-4 text-[#55596B]" />}
                 </button>
@@ -201,7 +201,7 @@ export function CanonExplorer() {
           })}
         </ol>
         {track.bookIds.length > 12 && (
-          <div className="mt-3 text-xs text-[#8F8B82]">
+          <div className="mt-3 text-xs text-[#8A8070]">
             Showing first 12 of {track.bookIds.length} volumes in this track — browse the full searchable 26-book archive below!
           </div>
         )}
@@ -211,22 +211,22 @@ export function CanonExplorer() {
       <section>
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
-            <div className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-widest text-[#C8A253]">
+            <div className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-widest text-[#C8A15A]">
               <BookOpen className="h-3.5 w-3.5" /> Complete 26-Volume Bibliography
             </div>
-            <h2 className="font-serif-display mt-1 text-3xl font-bold text-[#F4EFE6]">
+            <h2 className="font-serif-display mt-1 text-3xl font-bold text-[#F1E9DA]">
               Every Middle-earth Book &amp; Volume of The History of Middle-earth
             </h2>
           </div>
 
           <div className="relative w-full sm:w-72">
-            <Search className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-[#8F8B82]" />
+            <Search className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-[#8A8070]" />
             <input
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Search books, ages, topics..."
-              className="w-full rounded-xl border border-[#2C3042] bg-[#12141B] py-2.5 pl-9 pr-3 text-xs text-[#F4EFE6] placeholder:text-[#767268] focus:border-[#C8A253] focus:outline-none"
+              className="w-full rounded-xl border border-[#352E22] bg-[#110F0C] py-2.5 pl-9 pr-3 text-xs text-[#F1E9DA] placeholder:text-[#767268] focus:border-[#C8A15A] focus:outline-none"
             />
           </div>
         </div>
@@ -241,8 +241,8 @@ export function CanonExplorer() {
                 onClick={() => setCategory(c)}
                 className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
                   category === c
-                    ? "bg-[#C8A253] text-[#0B0C10]"
-                    : "border border-[#2C3042] bg-[#12141B] text-[#CFCAC0] hover:border-[#C8A253]"
+                    ? "bg-[#C8A15A] text-[#080706]"
+                    : "border border-[#352E22] bg-[#110F0C] text-[#D0C6B4] hover:border-[#C8A15A]"
                 }`}
               >
                 {c}
@@ -258,8 +258,8 @@ export function CanonExplorer() {
                 onClick={() => setDifficulty(d)}
                 className={`rounded-md px-2.5 py-1 text-[11px] font-semibold transition ${
                   difficulty === d
-                    ? "bg-[#252A3D] text-[#E8C97A] border border-[#C8A253]/60"
-                    : "text-[#8F8B82] hover:text-[#F4EFE6]"
+                    ? "bg-[#2C261D] text-[#E7CA88] border border-[#C8A15A]/60"
+                    : "text-[#8A8070] hover:text-[#F1E9DA]"
                 }`}
               >
                 {d}
@@ -285,13 +285,13 @@ export function CanonExplorer() {
                 className={`flex flex-col justify-between rounded-2xl border p-5 transition ${
                   isRead
                     ? "border-emerald-500/40 bg-[#12181B]"
-                    : "border-[#252836] bg-[#12141B] hover:border-[#C8A253]/60"
+                    : "border-[#2C261D] bg-[#110F0C] hover:border-[#C8A15A]/60"
                 }`}
               >
                 <div>
                   <div className="flex items-start justify-between gap-3">
                     <div className="flex flex-wrap items-center gap-2 text-[11px]">
-                      <span className="font-bold uppercase tracking-wider text-[#C8A253]">{book.category}</span>
+                      <span className="font-bold uppercase tracking-wider text-[#C8A15A]">{book.category}</span>
                       <span className="text-[#6F6C65]">·</span>
                       <span className="text-[#9E9A90]">{book.year}</span>
                       <span className={`rounded-full border px-2 py-0.5 text-[10px] font-bold ${diffBadge}`}>
@@ -301,7 +301,7 @@ export function CanonExplorer() {
                     <button
                       type="button"
                       onClick={() => toggleRead(book.id)}
-                      className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-[#2C3042] bg-[#0D0F16] px-2.5 py-1 text-[11px] font-semibold text-[#D6D1C6] hover:border-[#C8A253]"
+                      className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-[#352E22] bg-[#0C0A08] px-2.5 py-1 text-[11px] font-semibold text-[#D8CEBC] hover:border-[#C8A15A]"
                     >
                       {isRead ? (
                         <>
@@ -315,23 +315,23 @@ export function CanonExplorer() {
                     </button>
                   </div>
 
-                  <h3 className="font-serif-display mt-3 text-xl font-bold text-[#F4EFE6]">{book.title}</h3>
+                  <h3 className="font-serif-display mt-3 text-xl font-bold text-[#F1E9DA]">{book.title}</h3>
                   <div className="mt-1 text-xs text-[#9E9A90]">
-                    Era: <span className="text-[#E8C97A]">{book.age}</span> · Edited/Authored by {book.editor}
+                    Era: <span className="text-[#E7CA88]">{book.age}</span> · Edited/Authored by {book.editor}
                   </div>
-                  <p className="mt-3 text-sm leading-relaxed text-[#CFCAC0]">{book.summary}</p>
-                  <p className="mt-2.5 rounded-lg bg-[#0D0F16] px-3 py-2 text-xs text-[#BEB9AF]">
-                    <strong className="text-[#E8C97A]">Why read it: </strong>
+                  <p className="mt-3 text-sm leading-relaxed text-[#D0C6B4]">{book.summary}</p>
+                  <p className="mt-2.5 rounded-lg bg-[#0C0A08] px-3 py-2 text-xs text-[#B6AC9A]">
+                    <strong className="text-[#E7CA88]">Why read it: </strong>
                     {book.whyRead}
                   </p>
                 </div>
 
-                <div className="mt-4 flex flex-wrap items-center gap-2.5 border-t border-[#202330] pt-4">
+                <div className="mt-4 flex flex-wrap items-center gap-2.5 border-t border-[#241F18] pt-4">
                   <a
                     href={`https://www.amazon.com/s?k=${book.amazonQuery}`}
                     target="_blank"
                     rel="noreferrer"
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-[#C8A253]/50 bg-[#1B1E2A] px-3 py-1.5 text-xs font-semibold text-[#E8C97A] transition hover:bg-[#252A3D]"
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-[#C8A15A]/50 bg-[#1B1711] px-3 py-1.5 text-xs font-semibold text-[#E7CA88] transition hover:bg-[#2C261D]"
                   >
                     <ExternalLink className="h-3.5 w-3.5" /> Find Illustrated Edition
                   </a>
@@ -340,7 +340,7 @@ export function CanonExplorer() {
                       href={book.youtubeUrl}
                       target="_blank"
                       rel="noreferrer"
-                      className="inline-flex items-center gap-1.5 rounded-lg bg-[#C8A253] px-3 py-1.5 text-xs font-bold text-[#0B0C10] transition hover:bg-[#E8C97A]"
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-[#C8A15A] px-3 py-1.5 text-xs font-bold text-[#080706] transition hover:bg-[#E7CA88]"
                     >
                       <Play className="h-3.5 w-3.5 fill-current" /> {book.youtubeLabel || "Watch Episode"}
                     </a>

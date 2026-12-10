@@ -43,22 +43,22 @@ export default function MembershipPage() {
   return (
     <div className="mx-auto max-w-6xl px-5 py-16">
       <div className="text-center">
-        <div className="text-xs font-bold tracking-widest text-[#C8A253]">BUILT-IN MEMBERSHIP SITE + YOUTUBE SYNC</div>
+        <div className="text-xs font-bold tracking-widest text-[#C8A15A]">BUILT-IN MEMBERSHIP SITE + YOUTUBE SYNC</div>
         <h1 className="font-serif-display mt-2 text-4xl font-bold md:text-5xl">Join the Chronicles of Arda Inner Circle</h1>
-        <p className="mx-auto mt-3 max-w-2xl text-sm text-[#CFCAC0]">
+        <p className="mx-auto mt-3 max-w-2xl text-sm text-[#D0C6B4]">
           Unlock early access to every Silmarillion Part, ad-free 4K downloads, exclusive 20–30 minute Deep-Dive Explainers, and Producer credits on our Phase 3 Feature Film. When YouTube Channel Memberships activate, website members receive automatic parity perks.
         </p>
 
-        <div className="mt-6 inline-flex items-center gap-2 rounded-full border border-[#2C3042] bg-[#12141B] p-1 text-xs">
+        <div className="mt-6 inline-flex items-center gap-2 rounded-full border border-[#352E22] bg-[#110F0C] p-1 text-xs">
           <button
             onClick={() => setAnnual(false)}
-            className={`rounded-full px-4 py-1.5 font-semibold ${!annual ? "bg-[#C8A253] text-[#0B0C10]" : "text-[#A6A298]"}`}
+            className={`rounded-full px-4 py-1.5 font-semibold ${!annual ? "bg-[#C8A15A] text-[#080706]" : "text-[#9A9080]"}`}
           >
             Monthly
           </button>
           <button
             onClick={() => setAnnual(true)}
-            className={`rounded-full px-4 py-1.5 font-semibold ${annual ? "bg-[#C8A253] text-[#0B0C10]" : "text-[#A6A298]"}`}
+            className={`rounded-full px-4 py-1.5 font-semibold ${annual ? "bg-[#C8A15A] text-[#080706]" : "text-[#9A9080]"}`}
           >
             Annual (Save 20%)
           </button>
@@ -73,16 +73,16 @@ export default function MembershipPage() {
               key={t.id}
               onClick={() => setSelectedTier(t.id)}
               className={`cursor-pointer rounded-2xl border p-6 transition ${
-                active ? "border-[#C8A253] bg-[#171923] ring-1 ring-[#C8A253]" : "border-[#252836] bg-[#12141B] hover:border-[#3A3E54]"
+                active ? "border-[#C8A15A] bg-[#171923] ring-1 ring-[#C8A15A]" : "border-[#2C261D] bg-[#110F0C] hover:border-[#3A3E54]"
               }`}
             >
-              <div className="text-xs font-bold uppercase tracking-wider text-[#E8C97A]">{t.badge}</div>
+              <div className="text-xs font-bold uppercase tracking-wider text-[#E7CA88]">{t.badge}</div>
               <h2 className="font-serif-display mt-1 text-2xl font-bold">{t.name}</h2>
               <div className="mt-3 flex items-baseline gap-1">
                 <span className="text-4xl font-bold">${annual ? t.priceAnnual : t.priceMonthly}</span>
-                <span className="text-xs text-[#A6A298]">/mo {annual ? "(billed yearly)" : ""}</span>
+                <span className="text-xs text-[#9A9080]">/mo {annual ? "(billed yearly)" : ""}</span>
               </div>
-              <ul className="mt-5 space-y-2.5 text-xs leading-relaxed text-[#CFCAC0]">
+              <ul className="mt-5 space-y-2.5 text-xs leading-relaxed text-[#D0C6B4]">
                 {t.perks.map((p) => (
                   <li key={p}>✦ {p}</li>
                 ))}
@@ -92,11 +92,11 @@ export default function MembershipPage() {
         })}
       </div>
 
-      <form onSubmit={handleJoin} className="mx-auto mt-10 max-w-lg rounded-2xl border border-[#C8A253]/40 bg-[#12141B] p-7">
-        <div className="font-serif-display text-xl font-bold text-[#E8C97A]">
+      <form onSubmit={handleJoin} className="mx-auto mt-10 max-w-lg rounded-2xl border border-[#C8A15A]/40 bg-[#110F0C] p-7">
+        <div className="font-serif-display text-xl font-bold text-[#E7CA88]">
           Activate {MEMBERSHIP_TIERS.find((t) => t.id === selectedTier)?.name} Access
         </div>
-        <p className="mt-1 text-xs text-[#A6A298]">
+        <p className="mt-1 text-xs text-[#9A9080]">
           Connect Stripe Payment Links via env vars (`NEXT_PUBLIC_STRIPE_*`) for live billing, or preview instant Member Vault access below.
         </p>
         <div className="mt-4 space-y-3">
@@ -104,7 +104,7 @@ export default function MembershipPage() {
             value={name}
             onChange={(e) => setName(e.target.value)}
             placeholder="Your Name (for Closing Credits)"
-            className="w-full rounded-xl border border-[#2C3042] bg-[#0B0C10] px-3.5 py-2.5 text-sm text-[#F4EFE6] focus:border-[#C8A253] focus:outline-none"
+            className="w-full rounded-xl border border-[#352E22] bg-[#080706] px-3.5 py-2.5 text-sm text-[#F1E9DA] focus:border-[#C8A15A] focus:outline-none"
           />
           <input
             type="email"
@@ -112,12 +112,12 @@ export default function MembershipPage() {
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             placeholder="Email address *"
-            className="w-full rounded-xl border border-[#2C3042] bg-[#0B0C10] px-3.5 py-2.5 text-sm text-[#F4EFE6] focus:border-[#C8A253] focus:outline-none"
+            className="w-full rounded-xl border border-[#352E22] bg-[#080706] px-3.5 py-2.5 text-sm text-[#F1E9DA] focus:border-[#C8A15A] focus:outline-none"
           />
           {error && <div className="text-xs text-red-400">{error}</div>}
           <button
             disabled={busy}
-            className="w-full rounded-xl bg-[#C8A253] py-3 text-sm font-bold text-[#0B0C10] hover:bg-[#E8C97A]"
+            className="w-full rounded-xl bg-[#C8A15A] py-3 text-sm font-bold text-[#080706] hover:bg-[#E7CA88]"
           >
             {busy ? "Activating..." : "Continue to Member Vault →"}
           </button>

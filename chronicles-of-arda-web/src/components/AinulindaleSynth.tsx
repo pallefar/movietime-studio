@@ -252,14 +252,14 @@ export function AinulindaleSynth() {
         : "The First Theme echoes through the Timeless Halls before time itself begins.";
 
   return (
-    <div className="overflow-hidden rounded-2xl border border-[#252836] bg-[#12141B] shadow-2xl">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#252836] px-5 py-4">
+    <div className="overflow-hidden rounded-2xl border border-[#2C261D] bg-[#110F0C] shadow-2xl">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#2C261D] px-5 py-4">
         <div>
-          <div className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-widest text-[#C8A253]">
+          <div className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-widest text-[#C8A15A]">
             <Music2 className="h-3.5 w-3.5" />
             Interactive Motion Graphic · Ainulindalë
           </div>
-          <h3 className="font-serif-display mt-0.5 text-xl font-bold text-[#F4EFE6]">
+          <h3 className="font-serif-display mt-0.5 text-xl font-bold text-[#F1E9DA]">
             The Music of the Ainur — Live Creation Synthesizer
           </h3>
         </div>
@@ -269,8 +269,8 @@ export function AinulindaleSynth() {
           onClick={() => setAudioOn((v) => !v)}
           className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition ${
             audioOn
-              ? "bg-[#C8A253] text-[#0B0C10] hover:bg-[#E8C97A]"
-              : "border border-[#C8A253]/60 bg-[#1B1E2A] text-[#E8C97A] hover:bg-[#252A3C]"
+              ? "bg-[#C8A15A] text-[#080706] hover:bg-[#E7CA88]"
+              : "border border-[#C8A15A]/60 bg-[#1B1711] text-[#E7CA88] hover:bg-[#2C261D]"
           }`}
         >
           {audioOn ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4" />}
@@ -278,27 +278,27 @@ export function AinulindaleSynth() {
         </button>
       </div>
 
-      <div className="relative h-64 w-full cursor-crosshair bg-[#08090E] md:h-72">
+      <div className="relative h-64 w-full cursor-crosshair bg-[#060605] md:h-72">
         <canvas ref={canvasRef} onClick={handleCanvasClick} className="h-full w-full" />
-        <div className="pointer-events-none absolute bottom-3 left-4 right-4 flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#BEB9AF]">
-          <span className="rounded-lg bg-[#0B0C10]/80 px-2.5 py-1 backdrop-blur-sm">{activeNarration}</span>
-          <span className="rounded-lg bg-[#0B0C10]/80 px-2.5 py-1 text-[#E8C97A] backdrop-blur-sm">
+        <div className="pointer-events-none absolute bottom-3 left-4 right-4 flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#B6AC9A]">
+          <span className="rounded-lg bg-[#080706]/80 px-2.5 py-1 backdrop-blur-sm">{activeNarration}</span>
+          <span className="rounded-lg bg-[#080706]/80 px-2.5 py-1 text-[#E7CA88] backdrop-blur-sm">
             ✦ Click anywhere in the Void to spark stars (&ldquo;Eä!&rdquo;)
           </span>
         </div>
       </div>
 
-      <div className="grid gap-3 border-t border-[#252836] bg-[#0F1118] p-4 sm:grid-cols-2 lg:grid-cols-5">
+      <div className="grid gap-3 border-t border-[#2C261D] bg-[#0E0C09] p-4 sm:grid-cols-2 lg:grid-cols-5">
         <button
           type="button"
           onClick={() => setTheme1((v) => !v)}
           className={`rounded-xl border px-3 py-2.5 text-left text-xs transition ${
             theme1
-              ? "border-[#E8C97A] bg-[#E8C97A]/15 text-[#F4EFE6]"
-              : "border-[#252836] bg-[#141720] text-[#8F8B82]"
+              ? "border-[#E7CA88] bg-[#E7CA88]/15 text-[#F1E9DA]"
+              : "border-[#2C261D] bg-[#14110D] text-[#8A8070]"
           }`}
         >
-          <div className="font-bold text-[#E8C97A]">First Theme</div>
+          <div className="font-bold text-[#E7CA88]">First Theme</div>
           <div className="mt-0.5 text-[11px]">Eru&apos;s Golden Creation</div>
         </button>
 
@@ -307,8 +307,8 @@ export function AinulindaleSynth() {
           onClick={() => setTheme2((v) => !v)}
           className={`rounded-xl border px-3 py-2.5 text-left text-xs transition ${
             theme2
-              ? "border-emerald-400 bg-emerald-400/15 text-[#F4EFE6]"
-              : "border-[#252836] bg-[#141720] text-[#8F8B82]"
+              ? "border-emerald-400 bg-emerald-400/15 text-[#F1E9DA]"
+              : "border-[#2C261D] bg-[#14110D] text-[#8A8070]"
           }`}
         >
           <div className="font-bold text-emerald-300">Second Theme</div>
@@ -320,8 +320,8 @@ export function AinulindaleSynth() {
           onClick={() => setTheme3((v) => !v)}
           className={`rounded-xl border px-3 py-2.5 text-left text-xs transition ${
             theme3
-              ? "border-sky-400 bg-sky-400/15 text-[#F4EFE6]"
-              : "border-[#252836] bg-[#141720] text-[#8F8B82]"
+              ? "border-sky-400 bg-sky-400/15 text-[#F1E9DA]"
+              : "border-[#2C261D] bg-[#14110D] text-[#8A8070]"
           }`}
         >
           <div className="inline-flex items-center gap-1 font-bold text-sky-300">
@@ -336,7 +336,7 @@ export function AinulindaleSynth() {
           className={`rounded-xl border px-3 py-2.5 text-left text-xs transition ${
             discord
               ? "border-red-500 bg-red-500/20 text-red-100"
-              : "border-[#252836] bg-[#141720] text-[#8F8B82]"
+              : "border-[#2C261D] bg-[#14110D] text-[#8A8070]"
           }`}
         >
           <div className="inline-flex items-center gap-1 font-bold text-red-400">
@@ -345,10 +345,10 @@ export function AinulindaleSynth() {
           <div className="mt-0.5 text-[11px]">Add Chaos &amp; Storm</div>
         </button>
 
-        <div className="flex flex-col justify-center rounded-xl border border-[#252836] bg-[#141720] px-3 py-2">
-          <div className="flex items-center justify-between text-[11px] text-[#A6A298]">
+        <div className="flex flex-col justify-center rounded-xl border border-[#2C261D] bg-[#14110D] px-3 py-2">
+          <div className="flex items-center justify-between text-[11px] text-[#9A9080]">
             <span>Resonance</span>
-            <span className="font-bold text-[#E8C97A]">{intensity}%</span>
+            <span className="font-bold text-[#E7CA88]">{intensity}%</span>
           </div>
           <input
             type="range"
@@ -356,7 +356,7 @@ export function AinulindaleSynth() {
             max={100}
             value={intensity}
             onChange={(e) => setIntensity(Number(e.target.value))}
-            className="mt-1.5 accent-[#C8A253]"
+            className="mt-1.5 accent-[#C8A15A]"
           />
         </div>
       </div>

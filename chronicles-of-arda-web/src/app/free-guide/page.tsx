@@ -35,16 +35,16 @@ export default function FreeGuidePage() {
     <div className="mx-auto max-w-4xl px-5 py-16">
       <div className="grid items-center gap-10 md:grid-cols-2">
         <div>
-          <div className="text-xs font-bold uppercase tracking-widest text-[#C8A253]">FREE COLLECTOR&apos;S ART BOOK</div>
+          <div className="text-xs font-bold uppercase tracking-widest text-[#C8A15A]">FREE COLLECTOR&apos;S ART BOOK</div>
           <h1 className="font-serif-display mt-2 text-3xl font-bold leading-tight md:text-4xl">
             17-Page Illustrated First Age Art Book + 10 HD Wallpapers
           </h1>
-          <p className="mt-4 text-sm leading-relaxed text-[#CFCAC0]">
+          <p className="mt-4 text-sm leading-relaxed text-[#D0C6B4]">
             Our flagship widescreen collector&apos;s PDF built straight from Parts 1–3 of{" "}
             <em>The Silmarillion Illustrated</em>: full-bleed paintings, character dossiers (Morgoth, Fëanor,
             Galadriel, Fingolfin, Lúthien, Manwë), chronological watch order, and 10 crisp 4K/1080p wallpapers.
           </p>
-          <ul className="mt-5 space-y-2 text-xs text-[#D6D1C6]">
+          <ul className="mt-5 space-y-2 text-xs text-[#D8CEBC]">
             <li>✦ 17-page widescreen illustrated Collector&apos;s Art Book PDF (instant download)</li>
             <li>✦ 10 high-resolution desktop wallpapers (.zip)</li>
             <li>✦ Early premiere alerts for Part IV &amp; VIP merch drops</li>
@@ -60,41 +60,41 @@ export default function FreeGuidePage() {
             </a>
             <Link
               href="/games"
-              className="rounded-lg border border-[#2C3042] bg-[#141722] px-3 py-1.5 font-semibold text-[#E8C97A] hover:border-[#C8A253]"
+              className="rounded-lg border border-[#352E22] bg-[#14110D] px-3 py-1.5 font-semibold text-[#E7CA88] hover:border-[#C8A15A]"
             >
               Play Daily Arda-dle →
             </Link>
           </div>
         </div>
 
-        <div className="rounded-2xl border border-[#C8A253]/40 bg-[#12141B] p-7 shadow-xl">
+        <div className="rounded-2xl border border-[#C8A15A]/40 bg-[#110F0C] p-7 shadow-xl">
           {!unlocked ? (
             <form onSubmit={handleSubmit} className="space-y-4">
-              <div className="font-serif-display text-xl font-bold text-[#E8C97A]">Unlock Instant Download</div>
+              <div className="font-serif-display text-xl font-bold text-[#E7CA88]">Unlock Instant Download</div>
               <div>
-                <label className="mb-1 block text-xs text-[#A6A298]">First Name</label>
+                <label className="mb-1 block text-xs text-[#9A9080]">First Name</label>
                 <input
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   placeholder="Your name"
-                  className="w-full rounded-xl border border-[#2C3042] bg-[#0B0C10] px-3.5 py-2.5 text-sm text-[#F4EFE6] focus:border-[#C8A253] focus:outline-none"
+                  className="w-full rounded-xl border border-[#352E22] bg-[#080706] px-3.5 py-2.5 text-sm text-[#F1E9DA] focus:border-[#C8A15A] focus:outline-none"
                 />
               </div>
               <div>
-                <label className="mb-1 block text-xs text-[#A6A298]">Email Address *</label>
+                <label className="mb-1 block text-xs text-[#9A9080]">Email Address *</label>
                 <input
                   type="email"
                   required
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="you@example.com"
-                  className="w-full rounded-xl border border-[#2C3042] bg-[#0B0C10] px-3.5 py-2.5 text-sm text-[#F4EFE6] focus:border-[#C8A253] focus:outline-none"
+                  className="w-full rounded-xl border border-[#352E22] bg-[#080706] px-3.5 py-2.5 text-sm text-[#F1E9DA] focus:border-[#C8A15A] focus:outline-none"
                 />
               </div>
               {error && <div className="text-xs text-red-400">{error}</div>}
               <button
                 disabled={busy}
-                className="w-full rounded-xl bg-[#C8A253] py-3 text-sm font-bold text-[#0B0C10] hover:bg-[#E8C97A] disabled:opacity-50"
+                className="w-full rounded-xl bg-[#C8A15A] py-3 text-sm font-bold text-[#080706] hover:bg-[#E7CA88] disabled:opacity-50"
               >
                 {busy ? "Unlocking..." : "Send & Unlock 17-Page Art Book →"}
               </button>
@@ -107,20 +107,20 @@ export default function FreeGuidePage() {
               <a
                 href={unlocked.pdfUrl}
                 download
-                className="block rounded-xl bg-[#C8A253] py-3 text-center text-sm font-bold text-[#0B0C10] hover:bg-[#E8C97A]"
+                className="block rounded-xl bg-[#C8A15A] py-3 text-center text-sm font-bold text-[#080706] hover:bg-[#E7CA88]"
               >
                 Download 17-Page Collector&apos;s Art Book (PDF)
               </a>
               <a
                 href={unlocked.wallpapersUrl}
                 download
-                className="block rounded-xl border border-[#C8A253]/60 py-3 text-center text-sm font-semibold text-[#E8C97A] hover:bg-[#1B1E2A]"
+                className="block rounded-xl border border-[#C8A15A]/60 py-3 text-center text-sm font-semibold text-[#E7CA88] hover:bg-[#1B1711]"
               >
                 Download 10 HD Wallpapers (.zip)
               </a>
-              <div className="border-t border-[#252836] pt-4 text-xs text-[#A6A298]">
+              <div className="border-t border-[#2C261D] pt-4 text-xs text-[#9A9080]">
                 Want 48-hour early access to Part IV &amp; exclusive 30-min lore explainers?{" "}
-                <Link href="/membership" className="font-semibold text-[#E8C97A] underline">
+                <Link href="/membership" className="font-semibold text-[#E7CA88] underline">
                   Explore Inner Circle Membership →
                 </Link>
               </div>

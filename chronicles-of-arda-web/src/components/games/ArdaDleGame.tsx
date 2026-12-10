@@ -81,17 +81,17 @@ export function ArdaDleGame() {
   }, [guesses, target, won, daily.dayNum, practiceTarget]);
 
   return (
-    <div className="rounded-2xl border border-[#252836] bg-[#12141B] p-6 shadow-2xl">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#252836] pb-4">
+    <div className="rounded-2xl border border-[#2C261D] bg-[#110F0C] p-6 shadow-2xl">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#2C261D] pb-4">
         <div>
-          <div className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-widest text-[#C8A253]">
+          <div className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-widest text-[#C8A15A]">
             <Sparkles className="h-3.5 w-3.5" />
             {practiceTarget ? "Endless Practice Mode" : `Daily Tolkien Puzzle #${daily.dayNum}`}
           </div>
-          <h3 className="font-serif-display mt-0.5 text-2xl font-bold text-[#F4EFE6]">
+          <h3 className="font-serif-display mt-0.5 text-2xl font-bold text-[#F1E9DA]">
             Arda-dle · Guess the Legendarium Figure
           </h3>
-          <p className="mt-1 text-xs text-[#A6A298]">
+          <p className="mt-1 text-xs text-[#9A9080]">
             Deduce today&apos;s secret figure from Tolkien&apos;s universe in {MAX_TRIES} tries using Order, Era, Realm &amp; Alignment clues.
           </p>
         </div>
@@ -101,7 +101,7 @@ export function ArdaDleGame() {
             <button
               type="button"
               onClick={resetDaily}
-              className="rounded-lg border border-[#2C3042] px-3 py-1.5 text-xs font-semibold text-[#D6D1C6] hover:border-[#C8A253]"
+              className="rounded-lg border border-[#352E22] px-3 py-1.5 text-xs font-semibold text-[#D8CEBC] hover:border-[#C8A15A]"
             >
               Back to Daily
             </button>
@@ -109,7 +109,7 @@ export function ArdaDleGame() {
           <button
             type="button"
             onClick={startPractice}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-[#C8A253]/50 bg-[#1B1E2A] px-3 py-1.5 text-xs font-semibold text-[#E8C97A] hover:bg-[#252A3C]"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-[#C8A15A]/50 bg-[#1B1711] px-3 py-1.5 text-xs font-semibold text-[#E7CA88] hover:bg-[#2C261D]"
           >
             <RotateCcw className="h-3.5 w-3.5" />
             New Random Figure
@@ -120,15 +120,15 @@ export function ArdaDleGame() {
       {/* Picker */}
       {!gameOver && (
         <div className="mt-5">
-          <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#BEB9AF]">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#B6AC9A]">
             <span>
-              Attempt <strong className="text-[#E8C97A]">{guesses.length + 1}</strong> of {MAX_TRIES}
+              Attempt <strong className="text-[#E7CA88]">{guesses.length + 1}</strong> of {MAX_TRIES}
             </span>
             {guesses.length >= 2 && !showHint && (
               <button
                 type="button"
                 onClick={() => setShowHint(true)}
-                className="inline-flex items-center gap-1 text-xs font-semibold text-[#E8C97A] hover:underline"
+                className="inline-flex items-center gap-1 text-xs font-semibold text-[#E7CA88] hover:underline"
               >
                 <Lightbulb className="h-3.5 w-3.5" /> Unlock Lore Hint
               </button>
@@ -136,7 +136,7 @@ export function ArdaDleGame() {
           </div>
 
           {showHint && (
-            <div className="mt-2 rounded-xl border border-[#C8A253]/40 bg-[#C8A253]/10 px-3.5 py-2 text-xs text-[#FFF2C9]">
+            <div className="mt-2 rounded-xl border border-[#C8A15A]/40 bg-[#C8A15A]/10 px-3.5 py-2 text-xs text-[#FFF2C9]">
               ✦ <strong>Lore Hint:</strong> {target.hint}
             </div>
           )}
@@ -146,7 +146,7 @@ export function ArdaDleGame() {
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Filter by character name or order (e.g., Fëanor, Vala, Maia, Galadriel)..."
-            className="mt-3 w-full rounded-xl border border-[#2C3042] bg-[#0B0C10] px-4 py-2.5 text-sm text-[#F4EFE6] placeholder:text-[#767268] focus:border-[#C8A253] focus:outline-none"
+            className="mt-3 w-full rounded-xl border border-[#352E22] bg-[#080706] px-4 py-2.5 text-sm text-[#F1E9DA] placeholder:text-[#767268] focus:border-[#C8A15A] focus:outline-none"
           />
 
           <div className="mt-3 flex flex-wrap gap-2">
@@ -155,7 +155,7 @@ export function ArdaDleGame() {
                 key={char.id}
                 type="button"
                 onClick={() => submitGuess(char)}
-                className="rounded-lg border border-[#2C3042] bg-[#161923] px-3 py-1.5 text-xs font-semibold text-[#E8E2D5] transition hover:border-[#C8A253] hover:bg-[#1E2230] hover:text-[#E8C97A]"
+                className="rounded-lg border border-[#352E22] bg-[#16130F] px-3 py-1.5 text-xs font-semibold text-[#E8E2D5] transition hover:border-[#C8A15A] hover:bg-[#241F18] hover:text-[#E7CA88]"
               >
                 {char.name}
               </button>
@@ -168,7 +168,7 @@ export function ArdaDleGame() {
       <div className="mt-6 overflow-x-auto">
         <table className="w-full min-w-[540px] border-separate border-spacing-y-2 text-left text-xs">
           <thead>
-            <tr className="text-[11px] uppercase tracking-wider text-[#8F8B82]">
+            <tr className="text-[11px] uppercase tracking-wider text-[#8A8070]">
               <th className="px-3 py-1">Figure</th>
               <th className="px-3 py-1">Order</th>
               <th className="px-3 py-1">Origin Era</th>
@@ -181,18 +181,18 @@ export function ArdaDleGame() {
               const cell = (match: boolean) =>
                 match
                   ? "border-emerald-500/70 bg-emerald-500/20 text-emerald-200 font-bold"
-                  : "border-[#2A2E3E] bg-[#151822] text-[#A6A298]";
+                  : "border-[#322B20] bg-[#15120E] text-[#9A9080]";
 
               return (
                 <tr key={g.id} className="animate-fade-up">
-                  <td className="rounded-l-xl border border-r-0 border-[#252836] bg-[#181B26] px-3 py-2.5 font-serif-display font-bold text-[#F4EFE6]">
+                  <td className="rounded-l-xl border border-r-0 border-[#2C261D] bg-[#181511] px-3 py-2.5 font-serif-display font-bold text-[#F1E9DA]">
                     {g.name}
                   </td>
                   <td className={`border px-3 py-2.5 ${cell(g.order === target.order)}`}>{g.order}</td>
                   <td className={`border px-3 py-2.5 ${cell(g.age === target.age)}`}>
                     {g.age}
                     {g.age !== target.age && (
-                      <span className="ml-1 font-bold text-[#E8C97A]">
+                      <span className="ml-1 font-bold text-[#E7CA88]">
                         {AGE_RANK[g.age] < AGE_RANK[target.age] ? "↑ Later" : "↓ Earlier"}
                       </span>
                     )}
@@ -206,7 +206,7 @@ export function ArdaDleGame() {
             })}
             {guesses.length === 0 && (
               <tr>
-                <td colSpan={5} className="rounded-xl border border-dashed border-[#2A2E3E] py-6 text-center text-xs text-[#7E7B73]">
+                <td colSpan={5} className="rounded-xl border border-dashed border-[#322B20] py-6 text-center text-xs text-[#7E7B73]">
                   Pick your first Legendarium figure above to reveal emerald matches!
                 </td>
               </tr>
@@ -217,19 +217,19 @@ export function ArdaDleGame() {
 
       {/* End Banner + Viral Share Grid */}
       {gameOver && (
-        <div className="mt-6 space-y-4 rounded-2xl border border-[#C8A253]/50 bg-[#171A25] p-5 animate-fade-up">
+        <div className="mt-6 space-y-4 rounded-2xl border border-[#C8A15A]/50 bg-[#171410] p-5 animate-fade-up">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <div className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-widest text-emerald-400">
                 <Trophy className="h-4 w-4" />
                 {won ? `Solved in ${guesses.length} / ${MAX_TRIES}!` : "The Shadow Claims This Round"}
               </div>
-              <h4 className="font-serif-display mt-1 text-2xl font-bold text-[#E8C97A]">{target.name}</h4>
-              <p className="mt-1 text-xs text-[#D6D1C6]">
-                {target.hint} · Iconic Relic: <strong className="text-[#F4EFE6]">{target.relic}</strong>
+              <h4 className="font-serif-display mt-1 text-2xl font-bold text-[#E7CA88]">{target.name}</h4>
+              <p className="mt-1 text-xs text-[#D8CEBC]">
+                {target.hint} · Iconic Relic: <strong className="text-[#F1E9DA]">{target.relic}</strong>
               </p>
             </div>
-            <pre className="rounded-xl border border-[#2C3042] bg-[#0B0C10] px-4 py-2.5 text-xs leading-relaxed text-[#F4EFE6]">
+            <pre className="rounded-xl border border-[#352E22] bg-[#080706] px-4 py-2.5 text-xs leading-relaxed text-[#F1E9DA]">
               {emojiGrid}
             </pre>
           </div>
