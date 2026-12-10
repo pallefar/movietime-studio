@@ -4,7 +4,7 @@ export const SITE = {
   url: process.env.NEXT_PUBLIC_SITE_URL || "https://chroniclesofarda.com",
   youtubeChannel: "https://www.youtube.com/@ChroniclesOfArdaTV",
   youtubeSubscribe: "https://www.youtube.com/@ChroniclesOfArdaTV?sub_confirmation=1",
-  shopifyStore: "https://4hvdmj-rr.myshopify.com",
+  shopifyStore: process.env.NEXT_PUBLIC_SHOP_URL || "https://4hvdmj-rr.myshopify.com",
   playlistUrl: "https://www.youtube.com/playlist?list=PLZKDzNUQJEVY",
 };
 
@@ -239,6 +239,89 @@ export const MEMBERSHIP_TIERS = [
       "Permanent 20% VIP discount on Chronicles of Arda merch & jewelry",
     ],
   },
+];
+
+export interface CharacterProfile {
+  id: string;
+  name: string;
+  title: string;
+  house: "Valar" | "Noldor" | "Teleri & Sindar" | "Shadow";
+  era: string;
+  image: string;
+  bio: string;
+  episodeId: string;
+}
+
+export const CHARACTERS: CharacterProfile[] = [
+  {
+    id: "melkor",
+    name: "Melkor (Morgoth)",
+    title: "The First Dark Lord · Rebel of the Ainur",
+    house: "Shadow",
+    era: "Before Time · Years of the Trees",
+    image: "/images/merch_melkor.jpg",
+    bio: "Mightiest of the Ainur before his fall, Melkor wove discord into the Great Music, toppled the Two Lamps, slew the Two Trees with Ungoliant, and stole the Silmarils.",
+    episodeId: "tN6g2emuL1U",
+  },
+  {
+    id: "feanor",
+    name: "Fëanor, Spirit of Fire",
+    title: "High Prince of the Noldor · Forger of the Silmarils",
+    house: "Noldor",
+    era: "Years of the Trees",
+    image: "/images/merch_feanor.jpg",
+    bio: "Greatest craftsman of all the Children of Ilúvatar, who captured the light of Telperion and Laurelin in three imperishable jewels and swore the Oath that shaped the First Age.",
+    episodeId: "NFRji8Hzvq4",
+  },
+  {
+    id: "galadriel",
+    name: "Galadriel",
+    title: "Lady of Golden Light · Princess of Finarfin's House",
+    house: "Noldor",
+    era: "Years of the Trees · First–Third Age",
+    image: "/images/merch_galadriel.jpg",
+    bio: "Born beneath the light of the Two Trees, her golden hair inspired Fëanor's Silmarils. Proud and wise, she crossed the Grinding Ice into Middle-earth.",
+    episodeId: "-5O4ggfSyQU",
+  },
+  {
+    id: "manwe",
+    name: "Manwë Súlimo",
+    title: "Elder King of Arda · Lord of the Winds",
+    house: "Valar",
+    era: "Before Time · Undying Lands",
+    image: "/images/part1a.jpg",
+    bio: "Dearest to Ilúvatar among the Ainur, Manwë rules atop Taniquetil beside Varda, Queen of the Stars, commanding the winds and the Great Eagles.",
+    episodeId: "tN6g2emuL1U",
+  },
+  {
+    id: "yavanna",
+    name: "Yavanna Kementári",
+    title: "Queen of the Earth · Singer of the Two Trees",
+    house: "Valar",
+    era: "Years of the Lamps & Trees",
+    image: "/images/part1b.jpg",
+    bio: "Giver of Fruits and creator of Telperion and Laurelin, whose prayer to Ilúvatar awakened the Shepherds of the Trees — the Ents.",
+    episodeId: "H4-16R375VQ",
+  },
+  {
+    id: "thingol",
+    name: "King Elu Thingol & Melian",
+    title: "Lord of Doriath & The Maia Queen",
+    house: "Teleri & Sindar",
+    era: "Years of the Trees · First Age",
+    image: "/images/part2a.jpg",
+    bio: "Enchanted in the starlit woods of Nan Elmoth, Thingol and Melian founded the hidden forest kingdom of Doriath protected by the Girdle of Melian.",
+    episodeId: "-5O4ggfSyQU",
+  },
+];
+
+export const TIMELINE_EVENTS = [
+  { age: "Before Time", title: "The Music of the Ainur (Ainulindalë)", part: "Part 1A", youtubeId: "tN6g2emuL1U", summary: "Eru Ilúvatar unveils the Three Themes; Melkor introduces the First Discord; Eä is spoken into being." },
+  { age: "Years of the Lamps", title: "Illuin, Ormal & The Spring of Arda", part: "Part 1B", youtubeId: "H4-16R375VQ", summary: "The Valar raise the Two Lamps on Middle-earth until Melkor casts them down and the Valar retreat west to Valinor." },
+  { age: "Years of the Trees", title: "Telperion, Laurelin & The Secret of the Dwarves", part: "Part 1B", youtubeId: "H4-16R375VQ", summary: "Yavanna sings the Two Trees into bloom; Aulë crafts the Seven Fathers of the Dwarves in secret." },
+  { age: "Years of the Trees", title: "The Awakening of the Elves at Cuiviénen", part: "Part 2A", youtubeId: "-5O4ggfSyQU", summary: "The Firstborn awaken beneath Varda's new stars; the Valar besiege Utumno and chain Melkor for three ages." },
+  { age: "Years of the Trees", title: "The Forging of the Silmarils & Darkening of Valinor", part: "Part 2B", youtubeId: "NFRji8Hzvq4", summary: "Fëanor crafts the Three Jewels; Melkor and Ungoliant poison the Two Trees and flee across the sea." },
+  { age: "First Age (Upcoming)", title: "The Flight of the Noldor & Rising of Sun and Moon", part: "Part 3 (In Production)", youtubeId: "", summary: "The Oath of Fëanor, the Kinslaying at Alqualondë, the Crossing of the Helcaraxë, and the dawn of the First Age." },
 ];
 
 export const MERCH_ITEMS = [
