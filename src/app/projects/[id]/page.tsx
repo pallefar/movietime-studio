@@ -8,6 +8,7 @@ import {
   Camera,
   Clapperboard,
   Film,
+  Flame,
   Globe,
   Loader2,
   Plug,
@@ -21,6 +22,7 @@ import { GpuWorkersBadge } from "@/components/ui/GpuWorkersBadge";
 import { ImageLightbox } from "@/components/ui/ImageLightbox";
 import { BookIngestStage } from "@/components/stages/BookIngestStage";
 import { ContinuityBibleStage } from "@/components/stages/ContinuityBibleStage";
+import { ExplainerStudioStage } from "@/components/stages/ExplainerStudioStage";
 import { LocalGeneratorStage } from "@/components/stages/LocalGeneratorStage";
 import { ProductionQueueStage } from "@/components/stages/ProductionQueueStage";
 import { ReleaseHubStage } from "@/components/stages/ReleaseHubStage";
@@ -43,6 +45,7 @@ const STAGES: Array<{
   { id: "production", num: "06", label: "Production", icon: Clapperboard },
   { id: "timeline", num: "07", label: "Timeline", icon: Scissors },
   { id: "release", num: "08", label: "Release Hub", icon: Globe },
+  { id: "explainers", num: "09", label: "Explainers", icon: Flame },
 ];
 
 export default function ProjectStudioPage() {
@@ -399,6 +402,8 @@ export default function ProjectStudioPage() {
         )}
 
         {activeStage === "release" && <ReleaseHubStage bundle={bundle} />}
+
+        {activeStage === "explainers" && <ExplainerStudioStage bundle={bundle} />}
       </main>
 
       <ProviderSettingsModal

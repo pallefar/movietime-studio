@@ -5,21 +5,31 @@ import { promisify } from "node:util";
 import { NextResponse } from "next/server";
 import { getProjectBundle } from "@/lib/db";
 import { DATA_ROOT } from "@/lib/paths";
-import { generateMockVoiceWav, getFfmpegBin, probeMedia } from "@/lib/ffmpeg";
+import {
+  EXPLAINER_LANGUAGES,
+  VIRAL_EXPLAINER_BLUEPRINTS,
+  type ExplainerBlueprintSegment,
+} from "@/lib/explainer-blueprints";
 
 export const runtime = "nodejs";
+export const maxDuration = 300;
 
 const execFileAsync = promisify(execFile);
 
 interface ExplainerRecipe {
   id: string;
-  mode: "book_summary" | "character" | "location" | "prop";
+  mode: "book_summary" | "character" | "location" | "prop" | "blueprint";
+  category?: "documentary" | "lotr_bridge" | "global_short";
   title: string;
   subtitle: string;
   targetId?: string;
   matchedShotCount: number;
   estimatedSourceMin: number;
   suggestedDurationMin: number;
+  format?: "16x9" | "9x16";
+  debateQuestion?: string;
+  tags?: string[];
+  segments?: ExplainerBlueprintSegment[];
 }
 
 export async function GET(
@@ -43,18 +53,34 @@ export async function GET(
     (readyShots.reduce((acc, s) => acc + Number(s.durationSec || 0), 0) / 60).toFixed(1)
   );
 
-  const recipes: ExplainerRecipe[] = [
-    {
-      id: "book_summary",
-      mode: "book_summary",
-      title: `${projectTitle} — Complete Book Explained`,
-      subtitle:
-        "Full narrative arc, themes, eras & key turning points reusing your best Hero Motion B-roll",
-      matchedShotCount: readyShots.length,
-      estimatedSourceMin: totalReadyMin,
-      suggestedDurationMin: 25,
-    },
-  ];
+  // 1. Pre-built Viral Documentaries & Mainstream LOTR Bridges (Sprint 1 Growth Engine)
+  const recipes: ExplainerRecipe[] = VIRAL_EXPLAINER_BLUEPRINTS.map((bp) => ({
+    id: bp.id,
+    mode: "blueprint",
+    category: bp.category,
+    title: bp.title,
+    subtitle: bp.subtitle,
+    matchedShotCount: readyShots.length,
+    estimatedSourceMin: totalReadyMin,
+    suggestedDurationMin: bp.suggestedDurationMin,
+    format: bp.format,
+    debateQuestion: bp.debateQuestion,
+    tags: bp.tags,
+    segments: bp.segments,
+  }));
+
+  // 2. Dynamic Book Summary + Cast / Realm / Relic Recipes from PostgreSQL
+  recipes.push({
+    id: "book_summary",
+    mode: "book_summary",
+    title: `${projectTitle} — Complete Book Explained`,
+    subtitle:
+      "Full narrative arc, themes, eras & key turning points reusing your best Hero Motion B-roll",
+    matchedShotCount: readyShots.length,
+    estimatedSourceMin: totalReadyMin,
+    suggestedDurationMin: 25,
+    format: "16x9",
+  });
 
   const charCounts = new Map<string, { count: number; sec: number }>();
   for (const sh of readyShots) {
@@ -83,6 +109,7 @@ export async function GET(
       matchedShotCount: ch.stats.count || readyShots.length,
       estimatedSourceMin: Number(((ch.stats.sec || totalReadyMin * 60) / 60).toFixed(1)),
       suggestedDurationMin: 20,
+      format: "16x9",
     });
   }
 
@@ -101,6 +128,7 @@ export async function GET(
         (matched.reduce((a, s) => a + Number(s.durationSec || 0), 0) / 60).toFixed(1)
       ),
       suggestedDurationMin: 20,
+      format: "16x9",
     });
   }
 
@@ -119,34 +147,62 @@ export async function GET(
         (matched.reduce((a, s) => a + Number(s.durationSec || 0), 0) / 60).toFixed(1)
       ),
       suggestedDurationMin: 20,
+      format: "16x9",
     });
   }
 
+  // Scan built explainers + metadata JSONs
   const expDir = path.join(DATA_ROOT, "projects", id, "youtube_release", "explainers");
   const built: Array<{
     slug: string;
     title: string;
+    lang?: string;
+    format?: string;
+    durationSec?: number;
     mp4Path: string;
     srtPath?: string;
+    metadataPath?: string;
+    description?: string;
+    pinnedComment?: string;
     sizeMb: number;
     createdAt: string;
   }> = [];
+
   if (fs.existsSync(expDir)) {
     for (const f of fs
       .readdirSync(expDir)
-      .filter((x) => x.endsWith(".mp4"))
+      .filter((x) => x.endsWith(".mp4") && !x.startsWith("_"))
       .sort()
       .reverse()) {
       const abs = path.join(expDir, f);
       const st = fs.statSync(abs);
-      const srtName = f.replace(/\.mp4$/, ".srt");
+      const slug = f.replace(/\.mp4$/, "");
+      const srtName = `${slug}.srt`;
+      const metaName = `${slug}_youtube_metadata.json`;
+      let meta: Record<string, unknown> = {};
+      const metaAbs = path.join(expDir, metaName);
+      if (fs.existsSync(metaAbs)) {
+        try {
+          meta = JSON.parse(fs.readFileSync(metaAbs, "utf8")) as Record<string, unknown>;
+        } catch {
+          meta = {};
+        }
+      }
       built.push({
-        slug: f.replace(/\.mp4$/, ""),
-        title: f.replace(/\.mp4$/, "").replace(/_/g, " "),
+        slug,
+        title: (typeof meta.title === "string" && meta.title) || slug.replace(/_/g, " "),
+        lang: typeof meta.lang === "string" ? meta.lang : "en-gb",
+        format: typeof meta.format === "string" ? meta.format : "16x9",
+        durationSec: typeof meta.durationSec === "number" ? meta.durationSec : undefined,
         mp4Path: `projects/${id}/youtube_release/explainers/${f}`,
         srtPath: fs.existsSync(path.join(expDir, srtName))
           ? `projects/${id}/youtube_release/explainers/${srtName}`
           : undefined,
+        metadataPath: fs.existsSync(metaAbs)
+          ? `projects/${id}/youtube_release/explainers/${metaName}`
+          : undefined,
+        description: typeof meta.description === "string" ? meta.description : undefined,
+        pinnedComment: typeof meta.pinnedComment === "string" ? meta.pinnedComment : undefined,
         sizeMb: Number((st.size / (1024 * 1024)).toFixed(1)),
         createdAt: st.mtime.toISOString(),
       });
@@ -158,6 +214,7 @@ export async function GET(
       readyShotCount: readyShots.length,
       totalReadyMin,
     },
+    languages: EXPLAINER_LANGUAGES,
     recipes,
     explainers: built,
   });
@@ -170,15 +227,21 @@ export async function POST(
   const { id } = await context.params;
   const body = (await req.json()) as {
     title: string;
-    mode?: "book_summary" | "character" | "location" | "prop" | "custom";
+    mode?: "book_summary" | "character" | "location" | "prop" | "blueprint" | "custom";
     targetId?: string;
-    script: string;
+    script?: string;
+    segments?: ExplainerBlueprintSegment[];
     voiceId?: string;
+    lang?: string;
+    format?: "16x9" | "9x16";
+    enableMusic?: boolean;
+    debateQuestion?: string;
+    tags?: string[];
   };
 
-  if (!body.title?.trim() || !body.script?.trim()) {
+  if (!body.title?.trim() || (!body.script?.trim() && (!body.segments || body.segments.length === 0))) {
     return NextResponse.json(
-      { error: "title and script are required" },
+      { error: "title and either script or segments are required" },
       { status: 400 }
     );
   }
@@ -192,89 +255,82 @@ export async function POST(
     (s) =>
       s.status === "ready" &&
       Boolean(s.videoPath) &&
-      Boolean(s.storyboardImagePath) &&
       fs.existsSync(path.join(DATA_ROOT, s.videoPath!))
   );
-  if (allShots.length === 0) {
-    return NextResponse.json(
-      { error: "No rendered B-roll shots available yet for this project." },
-      { status: 400 }
-    );
-  }
 
   let matched = allShots;
   if (body.mode === "character" && body.targetId) {
     const m = allShots.filter((s) => (s.characterIds || []).includes(body.targetId!));
-    if (m.length >= 3) matched = [...m, ...allShots.filter((s) => !m.includes(s))];
+    if (m.length >= 2) matched = [...m, ...allShots.filter((s) => !m.includes(s))];
   } else if (body.mode === "location" && body.targetId) {
     const m = allShots.filter((s) => s.locationId === body.targetId);
-    if (m.length >= 3) matched = [...m, ...allShots.filter((s) => !m.includes(s))];
+    if (m.length >= 2) matched = [...m, ...allShots.filter((s) => !m.includes(s))];
   } else if (body.mode === "prop" && body.targetId) {
     const m = allShots.filter((s) => (s.propIds || []).includes(body.targetId!));
-    if (m.length >= 3) matched = [...m, ...allShots.filter((s) => !m.includes(s))];
+    if (m.length >= 2) matched = [...m, ...allShots.filter((s) => !m.includes(s))];
   }
 
-  const slug = body.title
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "_")
-    .replace(/^_|_$/g, "")
-    .slice(0, 64);
+  const lang = (body.lang || "en-gb").toLowerCase();
+  const fmt = body.format === "9x16" ? "9x16" : "16x9";
+  const langSuffix = lang === "en-gb" ? "" : `_${lang.replace(/[^a-z0-9]/g, "")}`;
+  const fmtSuffix = fmt === "9x16" ? "_short" : "";
+  const slug =
+    body.title
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "_")
+      .replace(/^_|_$/g, "")
+      .slice(0, 48) +
+    langSuffix +
+    fmtSuffix;
+
   const expDir = path.join(DATA_ROOT, "projects", id, "youtube_release", "explainers");
   fs.mkdirSync(expDir, { recursive: true });
 
-  const voiceWav = path.join(expDir, `_${slug}_voice.wav`);
-  await generateMockVoiceWav({
-    outputAbsPath: voiceWav,
-    durationSec: 30,
-    text: body.script,
-    voiceId: body.voiceId || "Orus",
-  });
-  const probed = await probeMedia(voiceWav);
-  const targetDur = Math.max(5, probed.durationSec);
-
-  const tmpList = path.join(expDir, `_${slug}_broll.txt`);
-  const tmpSegs: string[] = [];
-  const ffmpeg = getFfmpegBin();
-  let covered = 0;
-  let si = 0;
-  while (covered < targetDur + 2 && si < matched.length * 3) {
-    const sh = matched[si % matched.length];
-    const clipLen = Math.min(12, Math.max(4, Number(sh.durationSec || 10)), targetDur - covered + 1);
-    const segPath = path.join(expDir, `_${slug}_seg_${si}.mp4`);
-    await execFileAsync(ffmpeg, [
-      "-y", "-v", "error",
-      "-i", path.join(DATA_ROOT, sh.videoPath!),
-      "-t", clipLen.toFixed(2),
-      "-an",
-      "-vf", `scale=1920:1080:force_original_aspect_ratio=increase,crop=1920:1080,fps=24,format=yuv420p,fade=t=in:st=0:d=0.4,fade=t=out:st=${Math.max(0, clipLen - 0.4).toFixed(2)}:d=0.4`,
-      "-c:v", "libx264", "-preset", "fast", "-crf", "19", "-pix_fmt", "yuv420p",
-      segPath,
-    ]);
-    tmpSegs.push(segPath);
-    covered += clipLen;
-    si++;
-  }
-
-  fs.writeFileSync(tmpList, tmpSegs.map((p) => `file '${p}'`).join("\n"), "utf8");
-  const outMp4 = path.join(expDir, `${slug}.mp4`);
-  await execFileAsync(ffmpeg, [
-    "-y", "-v", "error",
-    "-f", "concat", "-safe", "0", "-i", tmpList,
-    "-i", voiceWav,
-    "-map", "0:v:0", "-map", "1:a:0",
-    "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-ac", "2",
-    "-t", targetDur.toFixed(2), "-movflags", "+faststart",
-    outMp4,
-  ]);
-
-  for (const p of [...tmpSegs, tmpList, voiceWav]) {
-    fs.rmSync(p, { force: true });
-  }
-
-  return NextResponse.json({
-    ok: true,
+  const specPath = path.join(expDir, `_${slug}_spec.json`);
+  const spec = {
+    title: body.title.trim(),
     slug,
-    mp4Path: `projects/${id}/youtube_release/explainers/${slug}.mp4`,
-    durationSec: Number(targetDur.toFixed(1)),
-  });
+    outDir: expDir,
+    lang,
+    voice: body.voiceId || undefined,
+    format: fmt,
+    enableMusic: body.enableMusic !== false,
+    debateQuestion: body.debateQuestion,
+    tags: body.tags,
+    sourceClips:
+      body.mode === "blueprint"
+        ? []
+        : matched.slice(0, 40).map((s) => path.join(DATA_ROOT, s.videoPath!)),
+    segments: body.segments,
+    script: body.script,
+  };
+  fs.writeFileSync(specPath, JSON.stringify(spec, null, 2), "utf8");
+
+  const workspaceRoot = process.cwd();
+  const pyBin = path.join(workspaceRoot, "local_engines", "kokoro-venv", "bin", "python3");
+  const engineScript = path.join(workspaceRoot, "scripts", "explainer_studio_engine.py");
+
+  try {
+    const { stdout } = await execFileAsync(pyBin, [engineScript, "--spec", specPath], {
+      maxBuffer: 10 * 1024 * 1024,
+      timeout: 290_000,
+    });
+    fs.rmSync(specPath, { force: true });
+    const parsed = JSON.parse(stdout.trim().split("\n").pop() || "{}") as {
+      durationSec?: number;
+      slug?: string;
+    };
+    return NextResponse.json({
+      ok: true,
+      slug: parsed.slug || slug,
+      mp4Path: `projects/${id}/youtube_release/explainers/${slug}.mp4`,
+      srtPath: `projects/${id}/youtube_release/explainers/${slug}.srt`,
+      metadataPath: `projects/${id}/youtube_release/explainers/${slug}_youtube_metadata.json`,
+      durationSec: parsed.durationSec || 0,
+    });
+  } catch (err) {
+    fs.rmSync(specPath, { force: true });
+    const msg = err instanceof Error ? err.message : "Explainer render failed";
+    return NextResponse.json({ error: msg }, { status: 500 });
+  }
 }

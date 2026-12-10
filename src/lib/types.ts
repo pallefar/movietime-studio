@@ -26,7 +26,8 @@ export type StudioStage =
   | "storyboard"
   | "production"
   | "timeline"
-  | "release";
+  | "release"
+  | "explainers";
 
 export interface VisualStyleGuide {
   cinematography: string;
