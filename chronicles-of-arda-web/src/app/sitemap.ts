@@ -5,6 +5,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
   const base = SITE.url.replace(/\/$/, "");
   return [
     { url: `${base}/`, lastModified: new Date(), changeFrequency: "weekly", priority: 1.0 },
+    { url: `${base}/library`, lastModified: new Date(), changeFrequency: "weekly", priority: 0.95 },
     { url: `${base}/timeline`, lastModified: new Date(), changeFrequency: "weekly", priority: 0.9 },
     { url: `${base}/free-guide`, lastModified: new Date(), changeFrequency: "monthly", priority: 0.9 },
     { url: `${base}/membership`, lastModified: new Date(), changeFrequency: "monthly", priority: 0.9 },

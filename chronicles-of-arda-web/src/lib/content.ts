@@ -324,6 +324,57 @@ export const TIMELINE_EVENTS = [
   { age: "First Age (Upcoming)", title: "The Flight of the Noldor & Rising of Sun and Moon", part: "Part 3 (In Production)", youtubeId: "", summary: "The Oath of Fëanor, the Kinslaying at Alqualondë, the Crossing of the Helcaraxë, and the dawn of the First Age." },
 ];
 
+export const SLEEP_MARATHON = {
+  title: "The Silmarillion Illustrated — 3 Hours to Fall Asleep & Study To",
+  subtitle: "Parts 1 & 2 Complete · Soft Rain Ambience & British Chronicler Narration",
+  duration: "2:55:19",
+  youtubeId: "LuJ-OlYzOlI",
+  thumb: "/images/part1a.jpg",
+};
+
+export const BOOKS_AND_THEMES = {
+  books: [
+    { id: "book-1", label: "Book I · Ainulindalë & Valaquenta", parts: "Part 1A", status: "Live", youtubeId: "tN6g2emuL1U", desc: "The Music of the Ainur, the First Discord of Melkor, and the Lords of the Valar." },
+    { id: "book-2", label: "Book II · Years of the Trees & The Silmarils", parts: "Parts 1B, 2A, 2B", status: "Live", youtubeId: "NFRji8Hzvq4", desc: "The Two Lamps, Two Trees of Valinor, Awakening of the Elves, Fëanor, and Ungoliant." },
+    { id: "book-3", label: "Book III · Flight of the Noldor & Beleriand", parts: "Parts 3 & 4", status: "In Production", youtubeId: "", desc: "The Oath of Fëanor, the Grinding Ice, Rising of Sun & Moon, and the Realms of Beleriand." },
+    { id: "book-4", label: "Book IV · The Three Great Tales", parts: "Parts 5, 6 & 7", status: "Upcoming", youtubeId: "", desc: "Beren & Lúthien, Túrin Turambar, the Fall of Gondolin, and the War of Wrath." },
+    { id: "book-5", label: "Book V · Akallabêth & Rings of Power", parts: "Parts 8 & 9", status: "Upcoming", youtubeId: "", desc: "The Downfall of Númenor, Sauron's Deception, and the Forging of the Rings." },
+  ],
+  themes: [
+    { id: "dark-lords", name: "Dark Lords & Cosmic Evil", query: "Morgoth, Sauron, Ungoliant & Balrogs", videoId: "tN6g2emuL1U", tag: "Top Search Hook" },
+    { id: "relics", name: "Great Relics & Artifacts", query: "The Silmarils, Two Trees, Lamps & Rings", videoId: "NFRji8Hzvq4", tag: "High Retention" },
+    { id: "heroes", name: "Elven Princes & Great Houses", query: "Fëanor, Fingolfin, Galadriel, Thingol & Melian", videoId: "-5O4ggfSyQU", tag: "Fan Favorite" },
+    { id: "sleep-study", name: "Sleep & Study Lore Marathons", query: "3-Hour Soft Rain & British Narrator Editions", videoId: "LuJ-OlYzOlI", tag: "4,000h Watch Time" },
+    { id: "explainers", name: "20–30 Min Deep-Dive Explainers", query: "Single-topic lore documentaries & character studies", videoId: "H4-16R375VQ", tag: "Evergreen SEO" },
+  ],
+  courses: [
+    {
+      id: "silmarillion-demystified",
+      track: "Lore & Worldbuilding",
+      title: "The Silmarillion Demystified: Complete Guided Companion",
+      price: "$39",
+      modules: "6 Visual Modules · Maps, Family Trees & Pronunciation",
+      desc: "Master every name, realm, and age of Tolkien's First Age with interactive timelines, chapter breakdowns, and quizzes.",
+    },
+    {
+      id: "mythic-worldbuilding",
+      track: "Lore & Worldbuilding",
+      title: "Mythic Worldbuilding Masterclass for Writers & Game Masters",
+      price: "$69",
+      modules: "8 Modules · Creation Myths, Tragic Arcs & Deep History",
+      desc: "Learn how to craft multi-age mythologies, unforgettable relics, and layered histories for fantasy novels and tabletop campaigns.",
+    },
+    {
+      id: "local-ai-cinema",
+      track: "Creator Studio Academy",
+      title: "Build Your Own Illustrated Cinema Channel Locally ($0 Cloud GPU)",
+      price: "$149",
+      modules: "10 Hands-On Modules · Mac + RTX 3090 Pipeline, 15 Languages & Monetization",
+      desc: "The complete behind-the-scenes blueprint of MovieTime Studio: character continuity, local video generation, neural narration, viral Shorts funnels, and Shopify merch.",
+    },
+  ],
+};
+
 export const MERCH_ITEMS = [
   {
     title: "Starlight Crest Heavyweight Hoodie",

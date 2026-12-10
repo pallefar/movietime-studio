@@ -33,7 +33,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             </Link>
             <nav className="hidden items-center gap-6 text-sm text-[#D6D1C6] md:flex">
               <Link href="/#episodes" className="hover:text-[#E8C97A]">Episodes</Link>
-              <Link href="/timeline" className="hover:text-[#E8C97A]">Timeline &amp; Characters</Link>
+              <Link href="/library" className="hover:text-[#E8C97A]">Books &amp; Courses</Link>
+              <Link href="/timeline" className="hover:text-[#E8C97A]">Timeline</Link>
               <Link href="/lore/before-sauron-melkor-morgoth" className="hover:text-[#E8C97A]">Lore Wiki</Link>
               <Link href="/free-guide" className="hover:text-[#E8C97A]">Free Guide</Link>
               <Link href="/membership" className="hover:text-[#E8C97A]">Membership</Link>
