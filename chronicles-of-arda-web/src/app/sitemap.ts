@@ -7,6 +7,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
   return [
     { url: `${base}/`, lastModified: now, changeFrequency: "weekly", priority: 1.0 },
     { url: `${base}/universe`, lastModified: now, changeFrequency: "weekly", priority: 0.98 },
+    { url: `${base}/languages`, lastModified: now, changeFrequency: "weekly", priority: 0.98 },
     { url: `${base}/canon`, lastModified: now, changeFrequency: "weekly", priority: 0.96 },
     { url: `${base}/letters`, lastModified: now, changeFrequency: "weekly", priority: 0.95 },
     { url: `${base}/games`, lastModified: now, changeFrequency: "daily", priority: 0.95 },

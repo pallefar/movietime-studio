@@ -149,6 +149,33 @@ export default function HomePage() {
         </div>
       </section>
 
+      {/* 2B. LINGUA ARDA — DUOLINGO-STYLE LANGUAGE ACADEMY SPOTLIGHT */}
+      <section className="mx-auto max-w-6xl px-5 pb-14">
+        <div className="relative overflow-hidden rounded-2xl border border-[#C8A253]/50 bg-gradient-to-r from-[#181C2B] via-[#12141B] to-[#1A1713] p-6 md:p-8 shadow-2xl">
+          <div className="flex flex-wrap items-center justify-between gap-6">
+            <div className="max-w-2xl">
+              <div className="inline-flex items-center gap-1.5 rounded-full border border-[#C8A253]/50 bg-[#C8A253]/15 px-3 py-1 text-[10px] font-bold uppercase tracking-widest text-[#E8C97A]">
+                ✦ NEW · Duolingo-Style Middle-earth Language Trainer
+              </div>
+              <h2 className="font-serif-display mt-3 text-2xl font-bold text-[#F4EFE6] md:text-3xl">
+                Learn Quenya, Sindarin, Khuzdul, Black Speech &amp; All 8 Tongues of Arda
+              </h2>
+              <p className="mt-2 text-sm leading-relaxed text-[#CFCAC0]">
+                Practice with voice audio, hearts, combos, and word-bank builders — plus forge your personal{" "}
+                <strong>Elvish &amp; Dwarvish True Name</strong> and engrave phrases in live{" "}
+                <strong>Angerthas Cirth Runes</strong>.
+              </p>
+            </div>
+            <Link
+              href="/languages"
+              className="shrink-0 rounded-xl bg-[#C8A253] px-6 py-3.5 text-sm font-bold text-[#0B0C10] shadow-lg shadow-[#C8A253]/20 transition hover:bg-[#E8C97A]"
+            >
+              Start Learning Elvish Free →
+            </Link>
+          </div>
+        </div>
+      </section>
+
       {/* 3. LIVE INTERACTIVE ATLAS RIGHT ON HOMEPAGE */}
       <section className="mx-auto max-w-6xl px-5 pb-14">
         <InteractiveArdaMap />

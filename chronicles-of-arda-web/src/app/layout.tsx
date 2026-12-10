@@ -98,6 +98,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
               <div className="text-xs font-bold uppercase tracking-wider text-[#D6D1C6]">Interactive Universe</div>
               <ul className="mt-3 space-y-2 text-xs">
                 <li><Link href="/universe" className="hover:text-[#E8C97A]">Atlas, Ages, Bloodlines &amp; Synth</Link></li>
+                <li><Link href="/languages" className="hover:text-[#E8C97A]">Learn All 8 Tolkien Languages</Link></li>
                 <li><Link href="/canon" className="hover:text-[#E8C97A]">All 26 Tolkien Books &amp; Reading Order</Link></li>
                 <li><Link href="/letters" className="hover:text-[#E8C97A]">Letters of J.R.R. Tolkien (2023)</Link></li>
                 <li><Link href="/games" className="hover:text-[#E8C97A]">Daily Arda-dle &amp; House Quiz</Link></li>

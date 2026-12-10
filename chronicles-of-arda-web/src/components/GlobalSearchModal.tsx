@@ -37,7 +37,8 @@ export function GlobalSearchModal() {
   const index = useMemo<SearchItem[]>(() => {
     const items: SearchItem[] = [
       { id: "tool-universe", kind: "Tool / Game", title: "Interactive Atlas of Arda, Ages & Bloodlines", subtitle: "Start-to-finish visual universe studio", href: "/universe" },
-      { id: "tool-games", kind: "Tool / Game", title: "Arda-dle, Which Great House? & Loremaster Trial", subtitle: "4 interactive Middle-earth mini-games", href: "/games" },
+      { id: "tool-languages", kind: "Tool / Game", title: "Learn All 8 Tolkien Languages (Quenya, Sindarin, Khuzdul, Black Speech)", subtitle: "Duolingo-style academy, Elvish Name Forger & Cirth Rune Studio", href: "/languages" },
+      { id: "tool-games", kind: "Tool / Game", title: "Arda-dle, Which Great House? & Loremaster Trial", subtitle: "5 interactive Middle-earth mini-games", href: "/games" },
       { id: "tool-guide", kind: "Tool / Game", title: "Free 17-Page Collector's First Age Art Book", subtitle: "Instant PDF + 10 HD desktop wallpapers", href: "/free-guide" },
       ...LORE_ARTICLES.map((a) => ({
         id: `lore-${a.slug}`,
