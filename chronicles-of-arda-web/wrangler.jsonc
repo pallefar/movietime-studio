@@ -1,0 +1,27 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "chronicles-of-arda",
+  "main": "cloudflare/worker.js",
+  "compatibility_date": "2026-12-10",
+  "workers_dev": true,
+  "observability": {
+    "enabled": true,
+    "traces": {
+      "enabled": true
+    }
+  },
+  "assets": {
+    "directory": "./out",
+    "binding": "ASSETS",
+    "html_handling": "auto-trailing-slash",
+    "not_found_handling": "404-page",
+    "run_worker_first": ["/api/*"]
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "chronicles-of-arda-db",
+      "database_id": "060266e5-7fda-4580-bc8d-6ec60481ad80"
+    }
+  ]
+}
