@@ -1,0 +1,39 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: movietime-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: movietime
+      POSTGRES_PASSWORD: movietime
+      POSTGRES_DB: movietime
+    ports:
+      - "5432:5432"
+    volumes:
+      - movietime_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U movietime -d movietime"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  studio:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: movietime-studio
+    restart: unless-stopped
+    profiles: ["full"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://movietime:movietime@postgres:5432/movietime
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+    ports:
+      - "3100:3100"
+    volumes:
+      - ./data:/app/data
+
+volumes:
+  movietime_pgdata:

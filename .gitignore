@@ -1,0 +1,32 @@
+node_modules/
+.next/
+data/
+local_engines/
+public/generated/
+.env
+.env.*
+*.log
+.DS_Store
+
+# OAuth / secrets
+youtube_client_secrets.json
+youtube_token.json
+client_secret*.json
+*token*.json
+
+# Python / Companion runtime caches
+__pycache__/
+*.pyc
+companion-gpu-worker/.venv/
+companion-gpu-worker/models_cache/
+companion-gpu-worker/ssd_offload/
+
+# Large media & build archives
+*.mp4
+*.m4a
+*.wav
+*.onnx
+*.bin
+*.safetensors
+*.zip
+tsconfig.tsbuildinfo

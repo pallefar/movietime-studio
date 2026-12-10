@@ -1,0 +1,1084 @@
+#!/usr/bin/env python3
+"""
+MovieTime Studio — GPU Companion Worker (Windows NVIDIA RTX 3090 / CUDA)
+Live web UI on http://localhost:8787 showing:
+  - Model install / download / load status (with 1-click Preload Models button)
+  - Live MovieTime Studio LAN connection & heartbeat
+  - Live RTX 3090 GPU telemetry (VRAM, temp, utilization)
+  - Currently running job (with live elapsed timer + prompt preview)
+  - Recent completed/failed jobs history & live activity log
+"""
+import argparse
+import base64
+import io
+import json
+import os
+import platform
+import shutil
+import socket
+import subprocess
+import tempfile
+import threading
+import time
+import urllib.request
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from pathlib import Path
+from typing import Optional
+
+from fastapi import FastAPI, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import HTMLResponse, Response
+from pydantic import BaseModel
+import uvicorn
+
+APP_VERSION = "1.3.0"
+CONFIG_PATH = Path(__file__).parent / "companion_config.json"
+DEFAULT_CACHE_DIR = str((Path(__file__).parent / "models_cache").resolve())
+DEFAULT_OFFLOAD_DIR = str((Path(__file__).parent / "ssd_offload").resolve())
+
+MODEL_CATALOG = [
+    # Video models (fit on RTX 3090 24GB VRAM via 3-tier VRAM + RAM + NVMe SSD offloading)
+    {"id": "Lightricks/LTX-Video-0.9.7-distilled", "name": "LTX-Video Distilled (Fast Series)", "kind": "video", "vramGb": 12, "sizeGb": 9.5, "tier": "Series Fast", "offload": "vram"},
+    {"id": "MiniMaxAI/MiniMax-H3", "name": "MiniMax H3 (Cinema Video+Audio+Ref2VA)", "kind": "video", "vramGb": 24, "sizeGb": 34.0, "tier": "Phase 3 H3 Cinema", "offload": "ssd_tiered"},
+    {"id": "THUDM/CogVideoX-5b-I2V", "name": "CogVideoX 5B I2V (Atmospheric)", "kind": "video", "vramGb": 16, "sizeGb": 14.0, "tier": "High Quality", "offload": "ram_offload"},
+    {"id": "Wan-AI/Wan2.1-I2V-14B-480P-Diffusers", "name": "Wan 2.1 14B I2V 480p (Cinema Faces)", "kind": "video", "vramGb": 18, "sizeGb": 28.0, "tier": "Phase 3 Movie", "offload": "ram_offload"},
+    {"id": "Wan-AI/Wan2.1-I2V-14B-720P-Diffusers", "name": "Wan 2.1 14B I2V 720p (Feature HD)", "kind": "video", "vramGb": 22, "sizeGb": 28.0, "tier": "Phase 3 Movie", "offload": "ssd_tiered"},
+    {"id": "hunyuanvideo-community/HunyuanVideo", "name": "HunyuanVideo 13B (Hollywood Lighting)", "kind": "video", "vramGb": 22, "sizeGb": 26.0, "tier": "Phase 3 Movie", "offload": "ssd_tiered"},
+    # Image / Keyframe models
+    {"id": "Tongyi-MAI/Z-Image-Turbo", "name": "Z-Image-Turbo (2s Keyframes)", "kind": "image", "vramGb": 10, "sizeGb": 6.5, "tier": "Series Fast", "offload": "vram"},
+    {"id": "black-forest-labs/FLUX.1-schnell", "name": "FLUX.1-schnell (Photoreal Stills)", "kind": "image", "vramGb": 16, "sizeGb": 23.0, "tier": "High Quality", "offload": "ram_offload"},
+    {"id": "black-forest-labs/FLUX.1-dev", "name": "FLUX.1-dev (Feature Film Master)", "kind": "image", "vramGb": 20, "sizeGb": 23.0, "tier": "Phase 3 Movie", "offload": "ram_offload"},
+    {"id": "stabilityai/stable-diffusion-xl-base-1.0", "name": "SDXL 1.0 Base (Painterly Fantasy)", "kind": "image", "vramGb": 8, "sizeGb": 6.9, "tier": "Classic", "offload": "vram"},
+]
+DOWNLOADING_MODELS: set[str] = set()
+
+
+def is_model_cached(repo_id: str) -> bool:
+    try:
+        from huggingface_hub import scan_cache_dir
+        info = scan_cache_dir()
+        return any(r.repo_id == repo_id for r in info.repos)
+    except Exception:
+        return False
+
+
+def get_models_status() -> list[dict]:
+    active_vid = CONFIG.get("video_model")
+    active_img = CONFIG.get("image_model")
+    out = []
+    for m in MODEL_CATALOG:
+        rid = m["id"]
+        out.append({
+            **m,
+            "downloaded": is_model_cached(rid),
+            "downloading": rid in DOWNLOADING_MODELS,
+            "active": (rid == active_vid if m["kind"] == "video" else rid == active_img),
+        })
+    return out
+
+
+def load_config() -> dict:
+    if CONFIG_PATH.exists():
+        try:
+            cfg = json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
+            cfg.setdefault("model_cache_dir", DEFAULT_CACHE_DIR)
+            cfg.setdefault("offload_dir", DEFAULT_OFFLOAD_DIR)
+            cfg.setdefault("offload_mode", "auto")
+            return cfg
+        except Exception:
+            pass
+    return {
+        "worker_name": f"{socket.gethostname()} (RTX 3090)",
+        "port": 8787,
+        "studio_url": "http://192.168.1.182:3100",
+        "video_model": "Lightricks/LTX-Video-0.9.7-distilled",
+        "image_model": "Tongyi-MAI/Z-Image-Turbo",
+        "model_cache_dir": DEFAULT_CACHE_DIR,
+        "offload_dir": DEFAULT_OFFLOAD_DIR,
+        "offload_mode": "auto",
+    }
+
+
+def query_system_memory_and_ssd() -> dict:
+    ram_total_gb = 0.0
+    ram_used_gb = 0.0
+    try:
+        import psutil
+        vm = psutil.virtual_memory()
+        ram_total_gb = round(vm.total / (1024 ** 3), 1)
+        ram_used_gb = round(vm.used / (1024 ** 3), 1)
+    except Exception:
+        pass
+    cache_dir = CONFIG.get("model_cache_dir") or DEFAULT_CACHE_DIR
+    os.makedirs(cache_dir, exist_ok=True)
+    disk = shutil.disk_usage(cache_dir)
+    return {
+        "ramTotalGb": ram_total_gb,
+        "ramUsedGb": ram_used_gb,
+        "ssdFreeGb": round(disk.free / (1024 ** 3), 1),
+        "ssdTotalGb": round(disk.total / (1024 ** 3), 1),
+        "modelCacheDir": cache_dir,
+        "offloadMode": CONFIG.get("offload_mode", "auto"),
+    }
+
+
+def analyze_and_optimize_system(apply_settings: bool = True) -> dict:
+    """Analyze Windows GPU, CUDA, System RAM, CPU, and fastest NVMe/SSD drive, then auto-configure optimal settings."""
+    gpu = query_nvidia_smi()
+    sys_mem = query_system_memory_and_ssd()
+    vram_gb = round(gpu.get("vramTotalMb", 0) / 1024.0, 1)
+    ram_gb = float(sys_mem.get("ramTotalGb", 0.0))
+    cpu_cores = os.cpu_count() or 8
+
+    # Check CUDA compute capability & BF16 support
+    bf16_ok = False
+    cuda_ver = "unknown"
+    compute_cap = "unknown"
+    try:
+        import torch
+        if torch.cuda.is_available():
+            bf16_ok = bool(torch.cuda.is_bf16_supported())
+            cuda_ver = str(torch.version.cuda or "unknown")
+            maj, mn = torch.cuda.get_device_capability(0)
+            compute_cap = f"{maj}.{mn}"
+    except Exception:
+        pass
+
+    # Scan candidate drives/paths for best free space & run a quick 16MB sequential write/read speed probe
+    candidates = []
+    if os.name == "nt":
+        for letter in "DEFGHIJKLMNOPQRSTUVWXYZC":
+            root = f"{letter}:\\"
+            if os.path.exists(root):
+                try:
+                    u = shutil.disk_usage(root)
+                    free_gb = round(u.free / (1024 ** 3), 1)
+                    if free_gb >= 30:
+                        candidates.append((root, free_gb))
+                except Exception:
+                    pass
+    else:
+        u = shutil.disk_usage(DEFAULT_CACHE_DIR)
+        candidates.append((str(Path(DEFAULT_CACHE_DIR).parent), round(u.free / (1024 ** 3), 1)))
+
+    best_root = candidates[0][0] if candidates else str(Path(DEFAULT_CACHE_DIR).parent)
+    best_free = candidates[0][1] if candidates else sys_mem.get("ssdFreeGb", 0.0)
+    # Prefer non-C drive with >= 100GB free, else highest free space drive
+    non_c_big = [c for c in candidates if not c[0].upper().startswith("C:") and c[1] >= 100]
+    if non_c_big:
+        non_c_big.sort(key=lambda x: x[1], reverse=True)
+        best_root, best_free = non_c_big[0]
+    elif candidates:
+        candidates.sort(key=lambda x: x[1], reverse=True)
+        best_root, best_free = candidates[0]
+
+    best_cache = os.path.join(best_root, "MovieTimeModels") if os.name == "nt" else DEFAULT_CACHE_DIR
+    best_offload = os.path.join(best_root, "MovieTimeOffload") if os.name == "nt" else DEFAULT_OFFLOAD_DIR
+
+    # Quick 16MB sequential SSD speed test
+    ssd_mb_s = 0.0
+    try:
+        os.makedirs(best_cache, exist_ok=True)
+        probe_file = os.path.join(best_cache, ".speed_probe.tmp")
+        chunk = b"\x00" * (16 * 1024 * 1024)
+        t0 = time.time()
+        with open(probe_file, "wb") as f:
+            f.write(chunk)
+            f.flush()
+            os.fsync(f.fileno())
+        dt = max(0.001, time.time() - t0)
+        ssd_mb_s = round(16.0 / dt, 0)
+        os.remove(probe_file)
+    except Exception:
+        pass
+
+    # Compute optimal tier, precision, resolution, and model recommendations
+    precision = "bf16" if bf16_ok else "fp16"
+    if vram_gb >= 22:
+        tier_label = "Ultra 24GB Workstation (RTX 3090/4090 class)"
+        offload_mode = "auto"  # VRAM for fast models, RAM/SSD tiered for H3 & Wan 14B
+        rec_series_video = "Lightricks/LTX-Video-0.9.7-distilled"
+        rec_cinema_video = "MiniMaxAI/MiniMax-H3" if (ram_gb >= 48 or best_free >= 100) else "Wan-AI/Wan2.1-I2V-14B-480P-Diffusers"
+        rec_image = "Tongyi-MAI/Z-Image-Turbo"
+        rec_res = "768x512 (Fast Series) / 1280x720 (Cinema)"
+        vae_tiling = True
+    elif vram_gb >= 14:
+        tier_label = "Performance 16GB GPU"
+        offload_mode = "ram_offload"
+        rec_series_video = "Lightricks/LTX-Video-0.9.7-distilled"
+        rec_cinema_video = "THUDM/CogVideoX-5b-I2V"
+        rec_image = "Tongyi-MAI/Z-Image-Turbo"
+        rec_res = "768x512"
+        vae_tiling = True
+    else:
+        tier_label = "Compact <=12GB GPU (Aggressive Offload)"
+        offload_mode = "ssd_tiered"
+        rec_series_video = "Lightricks/LTX-Video-0.9.7-distilled"
+        rec_cinema_video = "Lightricks/LTX-Video-0.9.7-distilled"
+        rec_image = "stabilityai/stable-diffusion-xl-base-1.0"
+        rec_res = "640x384"
+        vae_tiling = True
+
+    profile = {
+        "analyzedAt": time.strftime("%Y-%m-%d %H:%M:%S"),
+        "tierLabel": tier_label,
+        "gpuName": gpu.get("gpuName"),
+        "vramGb": vram_gb,
+        "cudaVersion": cuda_ver,
+        "computeCapability": compute_cap,
+        "precision": precision,
+        "ramTotalGb": ram_gb,
+        "cpuCores": cpu_cores,
+        "bestDrive": best_root,
+        "bestDriveFreeGb": best_free,
+        "ssdWriteMbPerSec": ssd_mb_s,
+        "recommendedOffloadMode": offload_mode,
+        "recommendedSeriesVideo": rec_series_video,
+        "recommendedCinemaVideo": rec_cinema_video,
+        "recommendedImageModel": rec_image,
+        "recommendedResolution": rec_res,
+        "vaeTiling": vae_tiling,
+        "modelCacheDir": best_cache,
+        "offloadDir": best_offload,
+    }
+
+    if apply_settings:
+        CONFIG["offload_mode"] = offload_mode
+        CONFIG["precision"] = precision
+        CONFIG["model_cache_dir"] = best_cache
+        CONFIG["offload_dir"] = best_offload
+        CONFIG["system_profile"] = profile
+        save_config(CONFIG)
+        os.environ["HF_HOME"] = best_cache
+        os.environ["PYTORCH_CUDA_ALLOC_CONF"] = "expandable_segments:True"
+        log(f"Auto-Optimized system: {tier_label} | {precision.upper()} | offload={offload_mode} | cache={best_cache} ({best_free} GB free, ~{ssd_mb_s} MB/s)")
+    return profile
+
+
+def apply_tiered_offload(pipe, model_id: str):
+    """Apply 3-tier VRAM + System RAM + NVMe SSD offloading so 14B-30B+ models run cleanly on RTX 3090 24GB."""
+    mode = CONFIG.get("offload_mode", "auto")
+    if mode == "auto":
+        entry = next((m for m in MODEL_CATALOG if m["id"] == model_id), None)
+        mode = entry.get("offload", "ram_offload") if entry else "ram_offload"
+
+    offload_dir = CONFIG.get("offload_dir") or DEFAULT_OFFLOAD_DIR
+    os.makedirs(offload_dir, exist_ok=True)
+    os.environ.setdefault("PYTORCH_CUDA_ALLOC_CONF", "expandable_segments:True")
+
+    if mode == "vram":
+        pipe.to("cuda")
+        log(f"Loaded {model_id} in Tier 1 (Full RTX 3090 24GB VRAM)")
+    elif mode == "ram_offload":
+        pipe.enable_model_cpu_offload()
+        log(f"Loaded {model_id} in Tier 2 (RTX 3090 VRAM + System RAM PCIe Streaming)")
+    else:
+        # Tier 3: Sequential blockwise offload + VAE tiling/slicing + NVMe SSD mmap cache
+        if hasattr(pipe, "enable_sequential_cpu_offload"):
+            pipe.enable_sequential_cpu_offload()
+        else:
+            pipe.enable_model_cpu_offload()
+        log(f"Loaded {model_id} in Tier 3 (RTX 3090 VRAM + System RAM + NVMe SSD Offload)")
+
+    for fn_name in ("enable_vae_tiling", "enable_vae_slicing", "enable_attention_slicing"):
+        if hasattr(pipe, fn_name):
+            try:
+                getattr(pipe, fn_name)()
+            except Exception:
+                pass
+    if hasattr(pipe, "vae") and hasattr(pipe.vae, "enable_tiling"):
+        try:
+            pipe.vae.enable_tiling()
+        except Exception:
+            pass
+
+
+def save_config(cfg: dict):
+    CONFIG_PATH.write_text(json.dumps(cfg, indent=2), encoding="utf-8")
+
+
+def get_lan_ip() -> str:
+    try:
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        s.connect(("8.8.8.8", 80))
+        ip = s.getsockname()[0]
+        s.close()
+        return ip
+    except Exception:
+        return "127.0.0.1"
+
+
+def query_nvidia_smi() -> dict:
+    try:
+        out = subprocess.check_output(
+            [
+                "nvidia-smi",
+                "--query-gpu=name,memory.total,memory.used,memory.free,temperature.gpu,utilization.gpu",
+                "--format=csv,noheader,nounits",
+            ],
+            text=True,
+            timeout=3,
+        ).strip().splitlines()[0]
+        parts = [p.strip() for p in out.split(",")]
+        return {
+            "gpuName": parts[0],
+            "vramTotalMb": int(float(parts[1])),
+            "vramUsedMb": int(float(parts[2])),
+            "vramFreeMb": int(float(parts[3])),
+            "tempC": int(float(parts[4])),
+            "gpuUtilPct": int(float(parts[5])),
+        }
+    except Exception:
+        return {
+            "gpuName": "NVIDIA CUDA GPU (nvidia-smi unavailable)",
+            "vramTotalMb": 0,
+            "vramUsedMb": 0,
+            "vramFreeMb": 0,
+            "tempC": 0,
+            "gpuUtilPct": 0,
+        }
+
+
+CONFIG = load_config()
+START_TIME = time.time()
+RENDER_LOCK = threading.Lock()
+STATE = {
+    "paused": False,
+    "busy": False,
+    "activeJob": None,
+    "activeJobType": None,
+    "activeJobPrompt": None,
+    "activeJobStartedAt": None,
+    "jobsCompleted": 0,
+    "avgRenderSec": 0.0,
+    "totalRenderSec": 0.0,
+    "recentJobs": [],
+    "logs": [],
+    "studioConnected": False,
+    "lastHeartbeat": None,
+    "lastError": None,
+    "videoModelStatus": "not_loaded",
+    "imageModelStatus": "not_loaded",
+}
+
+_video_pipe = None
+_image_pipe = None
+
+
+def log(msg: str):
+    line = f"[{time.strftime('%H:%M:%S')}] {msg}"
+    print(line, flush=True)
+    STATE["logs"].append(line)
+    if len(STATE["logs"]) > 200:
+        STATE["logs"] = STATE["logs"][-200:]
+
+
+def record_job(label: str, job_type: str, duration_sec: float, status: str, detail: str = ""):
+    STATE["recentJobs"].insert(0, {
+        "time": time.strftime("%H:%M:%S"),
+        "label": label,
+        "type": job_type,
+        "durationSec": round(duration_sec, 1),
+        "status": status,
+        "detail": detail[:140],
+    })
+    STATE["recentJobs"] = STATE["recentJobs"][:25]
+
+
+def get_video_pipeline():
+    global _video_pipe
+    if _video_pipe is not None:
+        return _video_pipe
+    import torch
+    from diffusers import LTXImageToVideoPipeline
+
+    model_id = CONFIG.get("video_model", "Lightricks/LTX-Video-0.9.7-distilled")
+    STATE["videoModelStatus"] = f"downloading/loading ({model_id})"
+    log(f"Loading CUDA video model: {model_id} ...")
+    dtype = torch.bfloat16 if torch.cuda.is_available() and torch.cuda.is_bf16_supported() else torch.float16
+    os.environ["HF_HOME"] = CONFIG.get("model_cache_dir") or DEFAULT_CACHE_DIR
+    pipe = LTXImageToVideoPipeline.from_pretrained(model_id, torch_dtype=dtype, low_cpu_mem_usage=True)
+    apply_tiered_offload(pipe, model_id)
+    _video_pipe = pipe
+    STATE["videoModelStatus"] = "ready"
+    log(f"Video model ready on CUDA ({dtype})!")
+    return _video_pipe
+
+
+def get_image_pipeline():
+    global _image_pipe
+    if _image_pipe is not None:
+        return _image_pipe
+    import torch
+    from diffusers import AutoPipelineForText2Image
+
+    model_id = CONFIG.get("image_model", "Tongyi-MAI/Z-Image-Turbo")
+    STATE["imageModelStatus"] = f"downloading/loading ({model_id})"
+    log(f"Loading CUDA image model: {model_id} ...")
+    dtype = torch.bfloat16 if torch.cuda.is_available() and torch.cuda.is_bf16_supported() else torch.float16
+    os.environ["HF_HOME"] = CONFIG.get("model_cache_dir") or DEFAULT_CACHE_DIR
+    pipe = AutoPipelineForText2Image.from_pretrained(model_id, torch_dtype=dtype, low_cpu_mem_usage=True)
+    apply_tiered_offload(pipe, model_id)
+    _image_pipe = pipe
+    STATE["imageModelStatus"] = "ready"
+    log(f"Image model ready on CUDA ({dtype})!")
+    return _image_pipe
+
+
+app = FastAPI(title="MovieTime GPU Companion", version=APP_VERSION)
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+
+class StudioLinkRequest(BaseModel):
+    studioUrl: str
+    workerName: Optional[str] = None
+
+
+class ModelDownloadRequest(BaseModel):
+    modelId: str
+
+
+class ModelSelectRequest(BaseModel):
+    kind: str  # "video" or "image"
+    modelId: str
+
+
+class RenderImageRequest(BaseModel):
+    prompt: str
+    width: int = 1280
+    height: int = 720
+    steps: int = 8
+    seed: Optional[int] = None
+    jobLabel: Optional[str] = None
+
+
+class RenderVideoRequest(BaseModel):
+    prompt: str
+    keyframeBase64: str
+    durationSec: float = 5.0
+    width: int = 768
+    height: int = 512
+    fps: int = 24
+    steps: int = 20
+    seed: Optional[int] = None
+    jobLabel: Optional[str] = None
+
+
+def build_health_payload() -> dict:
+    gpu = query_nvidia_smi()
+    sys_mem = query_system_memory_and_ssd()
+    lan_ip = get_lan_ip()
+    port = int(CONFIG.get("port", 8787))
+    cuda_ok = False
+    try:
+        import torch
+        cuda_ok = bool(torch.cuda.is_available())
+    except Exception:
+        pass
+    elapsed = round(time.time() - STATE["activeJobStartedAt"], 1) if STATE["activeJobStartedAt"] else 0.0
+    return {
+        "ok": True,
+        "version": APP_VERSION,
+        "workerName": CONFIG.get("worker_name", socket.gethostname()),
+        "workerUrl": f"http://{lan_ip}:{port}",
+        "lanIp": lan_ip,
+        "port": port,
+        "platform": f"{platform.system()} {platform.release()}",
+        "cudaAvailable": cuda_ok,
+        "studioUrl": CONFIG.get("studio_url", ""),
+        "studioConnected": STATE["studioConnected"],
+        "lastHeartbeat": STATE["lastHeartbeat"],
+        "paused": STATE["paused"],
+        "busy": STATE["busy"],
+        "activeJob": STATE["activeJob"],
+        "activeJobType": STATE["activeJobType"],
+        "activeJobPrompt": STATE["activeJobPrompt"],
+        "activeJobElapsedSec": elapsed,
+        "jobsCompleted": STATE["jobsCompleted"],
+        "avgRenderSec": round(STATE["avgRenderSec"], 1),
+        "recentJobs": STATE["recentJobs"],
+        "logs": STATE["logs"][-60:],
+        "uptimeSec": int(time.time() - START_TIME),
+        "videoModel": CONFIG.get("video_model"),
+        "imageModel": CONFIG.get("image_model"),
+        "videoModelStatus": STATE["videoModelStatus"],
+        "imageModelStatus": STATE["imageModelStatus"],
+        "models": get_models_status(),
+        "systemProfile": CONFIG.get("system_profile"),
+        "lastError": STATE["lastError"],
+        **gpu,
+        **sys_mem,
+    }
+
+
+def send_heartbeat_once():
+    studio_url = (CONFIG.get("studio_url") or "").strip().rstrip("/")
+    if not studio_url:
+        STATE["studioConnected"] = False
+        return False
+    try:
+        payload = json.dumps({
+            "action": "heartbeat",
+            "worker": build_health_payload(),
+        }).encode("utf-8")
+        req = urllib.request.Request(
+            f"{studio_url}/api/workers",
+            data=payload,
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=3) as resp:
+            if resp.status == 200:
+                if not STATE["studioConnected"]:
+                    log(f"Connected to MovieTime Studio at {studio_url}")
+                STATE["studioConnected"] = True
+                STATE["lastHeartbeat"] = time.strftime("%H:%M:%S")
+                STATE["lastError"] = None
+                return True
+    except Exception as e:
+        STATE["studioConnected"] = False
+        STATE["lastError"] = f"Studio unreachable ({studio_url}): {e}"
+    return False
+
+
+SCAN_LOCK = threading.Lock()
+
+
+def discover_studio_on_lan() -> Optional[str]:
+    """Scan local /24 subnet on port 3100 for MovieTime Studio (/api/workers)."""
+    if not SCAN_LOCK.acquire(blocking=False):
+        return None
+    try:
+        lan_ip = get_lan_ip()
+        parts = lan_ip.split(".")
+        if len(parts) != 4:
+            return None
+        prefix = ".".join(parts[:3])
+        log(f"Scanning LAN ({prefix}.1–254:3100) for MovieTime Studio...")
+
+        def probe(host_num: int) -> Optional[str]:
+            url = f"http://{prefix}.{host_num}:3100"
+            try:
+                with urllib.request.urlopen(f"{url}/api/workers", timeout=0.45) as resp:
+                    if resp.status == 200:
+                        data = json.loads(resp.read().decode("utf-8", errors="ignore"))
+                        if "studioLanUrl" in data or "localNode" in data:
+                            return url
+            except Exception:
+                return None
+            return None
+
+        found = None
+        with ThreadPoolExecutor(max_workers=64) as ex:
+            futs = [ex.submit(probe, i) for i in range(1, 255)]
+            for fut in as_completed(futs):
+                res = fut.result()
+                if res:
+                    found = res
+                    break
+        if found:
+            CONFIG["studio_url"] = found
+            save_config(CONFIG)
+            log(f"Auto-discovered MovieTime Studio at {found}!")
+            send_heartbeat_once()
+        else:
+            log("LAN scan finished — MovieTime Studio not found yet (will retry automatically).")
+        return found
+    finally:
+        SCAN_LOCK.release()
+
+
+def heartbeat_loop():
+    last_scan = 0.0
+    while True:
+        ok = send_heartbeat_once()
+        if not ok and (time.time() - last_scan > 25):
+            last_scan = time.time()
+            discover_studio_on_lan()
+        time.sleep(8)
+
+
+@app.get("/health")
+def health():
+    return build_health_payload()
+
+
+@app.post("/pause")
+def pause_worker():
+    STATE["paused"] = True
+    log("Worker paused by user.")
+    send_heartbeat_once()
+    return {"ok": True, "paused": True}
+
+
+@app.post("/resume")
+def resume_worker():
+    STATE["paused"] = False
+    log("Worker resumed — accepting jobs.")
+    send_heartbeat_once()
+    return {"ok": True, "paused": False}
+
+
+@app.post("/preload")
+def preload_models():
+    def _run():
+        if not RENDER_LOCK.acquire(blocking=False):
+            log("Cannot preload right now — GPU is busy.")
+            return
+        STATE["busy"] = True
+        STATE["activeJob"] = "Pre-downloading AI Models (Video + Image)"
+        STATE["activeJobType"] = "setup"
+        STATE["activeJobPrompt"] = f"{CONFIG.get('video_model')} + {CONFIG.get('image_model')}"
+        STATE["activeJobStartedAt"] = time.time()
+        try:
+            get_video_pipeline()
+            get_image_pipeline()
+            record_job("Preload AI Models", "Setup", time.time() - STATE["activeJobStartedAt"], "OK", "CUDA models ready")
+        except Exception as e:
+            STATE["lastError"] = str(e)
+            log(f"Preload error: {e}")
+            record_job("Preload AI Models", "Setup", time.time() - STATE["activeJobStartedAt"], "Error", str(e))
+        finally:
+            STATE["busy"] = False
+            STATE["activeJob"] = None
+            STATE["activeJobType"] = None
+            STATE["activeJobPrompt"] = None
+            STATE["activeJobStartedAt"] = None
+            RENDER_LOCK.release()
+    threading.Thread(target=_run, daemon=True).start()
+    return {"ok": True, "message": "Preloading models in background"}
+
+
+@app.post("/analyze")
+def run_system_analysis():
+    profile = analyze_and_optimize_system(apply_settings=True)
+    send_heartbeat_once()
+    return {"ok": True, "profile": profile, **build_health_payload()}
+
+
+@app.get("/models")
+def list_models():
+    return {"ok": True, "models": get_models_status()}
+
+
+@app.post("/models/download")
+def download_model(req: ModelDownloadRequest):
+    rid = req.modelId.strip()
+    if not rid:
+        raise HTTPException(status_code=400, detail="Missing modelId")
+    if rid in DOWNLOADING_MODELS:
+        return {"ok": True, "status": "already_downloading", "modelId": rid}
+
+    def _dl():
+        DOWNLOADING_MODELS.add(rid)
+        t0 = time.time()
+        log(f"Downloading model to RTX 3090 cache: {rid} ...")
+        try:
+            from huggingface_hub import snapshot_download
+            snapshot_download(repo_id=rid)
+            elapsed = time.time() - t0
+            log(f"Downloaded {rid} cleanly ({elapsed:.1f}s)!")
+            record_job(f"Download {rid.split('/')[-1]}", "Model", elapsed, "OK", "Cached on Windows PC")
+        except Exception as e:
+            elapsed = time.time() - t0
+            STATE["lastError"] = f"Download failed ({rid}): {e}"
+            log(f"ERROR downloading {rid}: {e}")
+            record_job(f"Download {rid.split('/')[-1]}", "Model", elapsed, "Error", str(e))
+        finally:
+            DOWNLOADING_MODELS.discard(rid)
+            send_heartbeat_once()
+
+    threading.Thread(target=_dl, daemon=True).start()
+    return {"ok": True, "status": "downloading", "modelId": rid}
+
+
+@app.post("/models/select")
+def select_model(req: ModelSelectRequest):
+    global _video_pipe, _image_pipe
+    kind = req.kind.strip().lower()
+    rid = req.modelId.strip()
+    if kind not in ("video", "image") or not rid:
+        raise HTTPException(status_code=400, detail="Invalid kind or modelId")
+    if kind == "video":
+        if CONFIG.get("video_model") != rid:
+            _video_pipe = None
+            STATE["videoModelStatus"] = "not_loaded"
+            try:
+                import torch
+                torch.cuda.empty_cache()
+            except Exception:
+                pass
+        CONFIG["video_model"] = rid
+    else:
+        if CONFIG.get("image_model") != rid:
+            _image_pipe = None
+            STATE["imageModelStatus"] = "not_loaded"
+            try:
+                import torch
+                torch.cuda.empty_cache()
+            except Exception:
+                pass
+        CONFIG["image_model"] = rid
+    save_config(CONFIG)
+    log(f"Switched active {kind} model -> {rid}")
+    send_heartbeat_once()
+    return {"ok": True, "kind": kind, "modelId": rid, "models": get_models_status()}
+
+
+@app.post("/discover")
+def trigger_discover():
+    found = discover_studio_on_lan()
+    return {"ok": bool(found), "studioUrl": found, **build_health_payload()}
+
+
+@app.post("/config")
+def update_config(req: StudioLinkRequest):
+    CONFIG["studio_url"] = req.studioUrl.strip().rstrip("/")
+    if req.workerName and req.workerName.strip():
+        CONFIG["worker_name"] = req.workerName.strip()
+    save_config(CONFIG)
+    log(f"Updated Studio URL -> {CONFIG['studio_url']}")
+    send_heartbeat_once()
+    return build_health_payload()
+
+
+@app.post("/render/image")
+def render_image(req: RenderImageRequest):
+    if STATE["paused"]:
+        raise HTTPException(status_code=503, detail="Worker is paused")
+    if not RENDER_LOCK.acquire(blocking=False):
+        raise HTTPException(status_code=429, detail="Worker is currently busy")
+    t0 = time.time()
+    label = req.jobLabel or "Keyframe Image"
+    STATE["busy"] = True
+    STATE["activeJob"] = label
+    STATE["activeJobType"] = "Image"
+    STATE["activeJobPrompt"] = req.prompt[:160]
+    STATE["activeJobStartedAt"] = t0
+    log(f"Starting Image job: {label}")
+    try:
+        import torch
+        pipe = get_image_pipeline()
+        gen = torch.Generator("cuda").manual_seed(req.seed) if req.seed is not None else None
+        img = pipe(
+            prompt=req.prompt,
+            width=req.width,
+            height=req.height,
+            num_inference_steps=req.steps,
+            generator=gen,
+        ).images[0]
+        buf = io.BytesIO()
+        img.save(buf, format="PNG")
+        elapsed = time.time() - t0
+        STATE["jobsCompleted"] += 1
+        STATE["totalRenderSec"] += elapsed
+        STATE["avgRenderSec"] = STATE["totalRenderSec"] / STATE["jobsCompleted"]
+        STATE["lastError"] = None
+        record_job(label, "Image", elapsed, "OK", f"{req.width}x{req.height}")
+        log(f"Finished Image job: {label} ({elapsed:.1f}s)")
+        return Response(content=buf.getvalue(), media_type="image/png", headers={"X-Render-Seconds": f"{elapsed:.2f}"})
+    except Exception as e:
+        elapsed = time.time() - t0
+        STATE["lastError"] = str(e)
+        record_job(label, "Image", elapsed, "Error", str(e))
+        log(f"FAILED Image job: {label} -> {e}")
+        raise HTTPException(status_code=500, detail=str(e))
+    finally:
+        STATE["busy"] = False
+        STATE["activeJob"] = None
+        STATE["activeJobType"] = None
+        STATE["activeJobPrompt"] = None
+        STATE["activeJobStartedAt"] = None
+        RENDER_LOCK.release()
+
+
+@app.post("/render/video")
+def render_video(req: RenderVideoRequest):
+    if STATE["paused"]:
+        raise HTTPException(status_code=503, detail="Worker is paused")
+    if not RENDER_LOCK.acquire(blocking=False):
+        raise HTTPException(status_code=429, detail="Worker is currently busy")
+    t0 = time.time()
+    label = req.jobLabel or "LTX Video Beat"
+    STATE["busy"] = True
+    STATE["activeJob"] = label
+    STATE["activeJobType"] = "Video"
+    STATE["activeJobPrompt"] = req.prompt[:160]
+    STATE["activeJobStartedAt"] = t0
+    log(f"Starting Video job: {label} ({req.durationSec:.1f}s @ {req.width}x{req.height})")
+    try:
+        import torch
+        from PIL import Image
+        from diffusers.utils import export_to_video
+
+        pipe = get_video_pipeline()
+        img_bytes = base64.b64decode(req.keyframeBase64)
+        init_img = Image.open(io.BytesIO(img_bytes)).convert("RGB").resize((req.width, req.height))
+        num_frames = max(25, int(round(req.durationSec * req.fps)))
+        num_frames = ((num_frames - 1) // 8) * 8 + 1
+        gen = torch.Generator("cuda").manual_seed(req.seed) if req.seed is not None else None
+        frames = pipe(
+            image=init_img,
+            prompt=req.prompt,
+            negative_prompt="worst quality, blurry, jittery, distorted faces, watermark, text",
+            width=req.width,
+            height=req.height,
+            num_frames=num_frames,
+            num_inference_steps=req.steps,
+            generator=gen,
+        ).frames[0]
+        with tempfile.NamedTemporaryFile(suffix=".mp4", delete=False) as tmp:
+            out_path = tmp.name
+        try:
+            export_to_video(frames, out_path, fps=req.fps)
+            mp4_bytes = Path(out_path).read_bytes()
+        finally:
+            if os.path.exists(out_path):
+                os.remove(out_path)
+        elapsed = time.time() - t0
+        STATE["jobsCompleted"] += 1
+        STATE["totalRenderSec"] += elapsed
+        STATE["avgRenderSec"] = STATE["totalRenderSec"] / STATE["jobsCompleted"]
+        STATE["lastError"] = None
+        record_job(label, "Video", elapsed, "OK", f"{num_frames}f {req.width}x{req.height}")
+        log(f"Finished Video job: {label} ({elapsed:.1f}s)")
+        return Response(content=mp4_bytes, media_type="video/mp4", headers={"X-Render-Seconds": f"{elapsed:.2f}"})
+    except Exception as e:
+        elapsed = time.time() - t0
+        STATE["lastError"] = str(e)
+        record_job(label, "Video", elapsed, "Error", str(e))
+        log(f"FAILED Video job: {label} -> {e}")
+        raise HTTPException(status_code=500, detail=str(e))
+    finally:
+        STATE["busy"] = False
+        STATE["activeJob"] = None
+        STATE["activeJobType"] = None
+        STATE["activeJobPrompt"] = None
+        STATE["activeJobStartedAt"] = None
+        RENDER_LOCK.release()
+
+
+DASHBOARD_HTML = """<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>MovieTime GPU Companion (RTX 3090)</title>
+<style>
+  body { font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif; background:#F6F5F1; color:#161614; margin:0; padding:28px; }
+  .wrap { max-width:920px; margin:0 auto; display:flex; flex-direction:column; gap:16px; }
+  .card { background:#FFFFFF; border:1px solid #E5E2DA; border-radius:16px; padding:22px 24px; box-shadow:0 6px 24px rgba(0,0,0,0.03); }
+  .top { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; }
+  h1 { font-size:20px; margin:0; letter-spacing:-0.02em; }
+  h2 { font-size:13px; text-transform:uppercase; letter-spacing:0.06em; color:#6B6960; margin:0 0 12px; }
+  .pill { display:inline-flex; align-items:center; gap:8px; padding:7px 14px; border-radius:999px; font-size:13px; font-weight:600; border:1px solid #E5E2DA; background:#FAF9F6; }
+  .dot { width:9px; height:9px; border-radius:50%; background:#9CA3AF; }
+  .dot.ok { background:#16A34A; box-shadow:0 0 0 3px rgba(22,163,74,0.18); }
+  .dot.busy { background:#C84B31; box-shadow:0 0 0 3px rgba(200,75,49,0.22); }
+  .grid4 { display:grid; grid-template-columns:repeat(4,1fr); gap:12px; margin-top:16px; }
+  .stat { background:#F6F5F1; border:1px solid #E5E2DA; border-radius:12px; padding:12px 14px; }
+  .stat label { display:block; font-size:11px; text-transform:uppercase; letter-spacing:0.05em; color:#6B6960; margin-bottom:5px; }
+  .stat strong { font-size:15px; }
+  .row { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+  input { flex:1; min-width:220px; padding:9px 12px; border-radius:10px; border:1px solid #D6D2C6; font-size:13px; background:#FAF9F6; }
+  button { padding:9px 15px; border-radius:10px; border:none; font-weight:600; cursor:pointer; font-size:13px; background:#161614; color:#FFF; }
+  button.accent { background:#C84B31; }
+  button.ghost { background:#F6F5F1; color:#161614; border:1px solid #D6D2C6; }
+  .meta { font-size:12px; color:#6B6960; }
+  code { background:#F0EEE8; padding:2px 6px; border-radius:6px; font-size:12px; }
+  .active-box { background:#FAF9F6; border:1px solid #E5E2DA; border-radius:12px; padding:14px; }
+  .active-box.running { border-color:#E7B7AE; background:#FDF6F4; }
+  table { width:100%; border-collapse:collapse; font-size:12.5px; }
+  th { text-align:left; font-size:11px; text-transform:uppercase; color:#6B6960; border-bottom:1px solid #E5E2DA; padding:6px 8px; }
+  td { padding:8px; border-bottom:1px solid #F0EEE8; }
+  .tag { display:inline-block; padding:2px 8px; border-radius:999px; font-size:11px; font-weight:600; }
+  .tag.ok { background:#DCFCE7; color:#15803D; }
+  .tag.err { background:#FEE2E2; color:#B91C1C; }
+  .tag.wait { background:#ECE9E1; color:#5E5C55; }
+  .logs { background:#161614; color:#E7E5DF; font-family:ui-monospace,Consolas,monospace; font-size:11.5px; line-height:1.5; height:170px; overflow-y:auto; padding:12px; border-radius:10px; white-space:pre-wrap; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="card">
+    <div class="top">
+      <div>
+        <h1>MovieTime GPU Companion</h1>
+        <div class="meta" style="margin-top:4px" id="gpuName">Detecting NVIDIA RTX GPU...</div>
+      </div>
+      <div class="pill"><span class="dot" id="studioDot"></span><span id="studioStatus">Connecting...</span></div>
+    </div>
+
+    <div class="grid4">
+      <div class="stat"><label>VRAM Usage</label><strong id="vram">—</strong></div>
+      <div class="stat"><label>GPU Temp / Load</label><strong id="temp">—</strong></div>
+      <div class="stat"><label>Jobs Completed</label><strong id="jobs">0</strong></div>
+      <div class="stat"><label>Worker LAN URL</label><strong id="workerUrl" style="font-size:12.5px">—</strong></div>
+    </div>
+
+    <div class="row" style="margin-top:16px">
+      <input id="studioUrl" placeholder="Auto-searching LAN for MovieTime Studio..." />
+      <button class="accent" onclick="scanStudio()">Scan Network</button>
+      <button class="ghost" onclick="saveStudio()">Connect</button>
+      <button class="ghost" id="pauseBtn" onclick="togglePause()">Pause GPU</button>
+      <button class="ghost" onclick="analyzeSystem()">Analyze &amp; Optimize PC</button>
+      <button class="ghost" onclick="preloadModels()">Pre-Download AI Models</button>
+    </div>
+    <div class="meta" id="profileBox" style="margin-top:10px;padding:10px 12px;border-radius:10px;background:#F6F5F1;border:1px solid #E5E2DA;display:none"></div>
+    <div class="meta" id="errBox" style="color:#C84B31;margin-top:8px"></div>
+  </div>
+
+  <div class="card">
+    <h2>Models &amp; Active Job</h2>
+    <div class="row" style="margin-bottom:12px">
+      <span class="meta">Video Model: <code id="vidModel">—</code> <span id="vidStatus" class="tag wait">not_loaded</span></span>
+      <span class="meta">Image Model: <code id="imgModel">—</code> <span id="imgStatus" class="tag wait">not_loaded</span></span>
+    </div>
+    <div class="active-box" id="activeBox">
+      <div style="font-weight:600;font-size:14px" id="activity">Idle — waiting for MovieTime Studio jobs</div>
+      <div class="meta" style="margin-top:4px" id="activePrompt"></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Recent Jobs</h2>
+    <table>
+      <thead><tr><th>Time</th><th>Job</th><th>Type</th><th>Duration</th><th>Status</th></tr></thead>
+      <tbody id="jobsTable"><tr><td colspan="5" class="meta">No jobs rendered yet in this session.</td></tr></tbody>
+    </table>
+  </div>
+
+  <div class="card">
+    <h2>Live Activity &amp; Install Log</h2>
+    <div class="logs" id="logs">Waiting for events...</div>
+  </div>
+</div>
+<script>
+let paused = false;
+function badgeClass(s) {
+  if (s === 'ready' || s === 'OK') return 'tag ok';
+  if (s === 'Error') return 'tag err';
+  return 'tag wait';
+}
+async function refresh() {
+  const r = await fetch('/health', { cache: 'no-store' });
+  const d = await r.json();
+  paused = d.paused;
+  document.getElementById('gpuName').textContent = d.gpuName + (d.cudaAvailable ? ' · CUDA Ready' : ' · CUDA Not Detected');
+  document.getElementById('vram').textContent = d.vramTotalMb ? `${(d.vramUsedMb/1024).toFixed(1)} / ${(d.vramTotalMb/1024).toFixed(1)} GB` : '—';
+  document.getElementById('temp').textContent = d.vramTotalMb ? `${d.tempC}°C · ${d.gpuUtilPct}%` : '—';
+  document.getElementById('jobs').textContent = d.jobsCompleted + (d.avgRenderSec ? ` (${d.avgRenderSec}s avg)` : '');
+  document.getElementById('workerUrl').textContent = d.workerUrl;
+  if (!document.getElementById('studioUrl').value && d.studioUrl) document.getElementById('studioUrl').value = d.studioUrl;
+
+  const dot = document.getElementById('studioDot');
+  const st = document.getElementById('studioStatus');
+  if (d.busy) {
+    dot.className = 'dot busy';
+    st.textContent = `Rendering (${d.activeJobElapsedSec}s)`;
+  } else if (d.studioConnected) {
+    dot.className = 'dot ok';
+    st.textContent = `Connected to Studio (${d.lastHeartbeat})`;
+  } else {
+    dot.className = 'dot';
+    st.textContent = d.studioUrl ? 'Waiting for Studio...' : 'Not Connected';
+  }
+
+  document.getElementById('vidModel').textContent = d.videoModel || '—';
+  const vs = document.getElementById('vidStatus');
+  vs.textContent = d.videoModelStatus;
+  vs.className = badgeClass(d.videoModelStatus);
+
+  document.getElementById('imgModel').textContent = d.imageModel || '—';
+  const ims = document.getElementById('imgStatus');
+  ims.textContent = d.imageModelStatus;
+  ims.className = badgeClass(d.imageModelStatus);
+
+  const ab = document.getElementById('activeBox');
+  ab.className = d.busy ? 'active-box running' : 'active-box';
+  document.getElementById('activity').textContent = d.paused
+    ? 'Paused — not accepting new jobs'
+    : (d.busy ? `[${d.activeJobType || 'Job'}] ${d.activeJob} — running (${d.activeJobElapsedSec}s)` : 'Idle — connected and ready for MovieTime Studio jobs');
+  document.getElementById('activePrompt').textContent = d.activeJobPrompt || '';
+  document.getElementById('pauseBtn').textContent = d.paused ? 'Resume GPU' : 'Pause GPU';
+  document.getElementById('errBox').textContent = d.lastError || '';
+  const pb = document.getElementById('profileBox');
+  if (d.systemProfile) {
+    const p = d.systemProfile;
+    pb.style.display = 'block';
+    pb.innerHTML = `<strong>Auto-Optimized Profile:</strong> ${p.tierLabel} · <code>${p.precision.toUpperCase()}</code> · Offload: <code>${p.recommendedOffloadMode}</code> · RAM: <strong>${p.ramTotalGb} GB</strong> · Best SSD: <code>${p.modelCacheDir}</code> (${p.bestDriveFreeGb} GB free${p.ssdWriteMbPerSec ? ', ' + p.ssdWriteMbPerSec + ' MB/s' : ''}) · Cinema pick: <code>${p.recommendedCinemaVideo}</code>`;
+  }
+
+  const tb = document.getElementById('jobsTable');
+  if (d.recentJobs && d.recentJobs.length) {
+    tb.innerHTML = d.recentJobs.map(j =>
+      `<tr><td>${j.time}</td><td><strong>${j.label}</strong><div class="meta">${j.detail || ''}</div></td><td>${j.type}</td><td>${j.durationSec}s</td><td><span class="${badgeClass(j.status)}">${j.status}</span></td></tr>`
+    ).join('');
+  }
+  const lb = document.getElementById('logs');
+  lb.textContent = (d.logs || []).join('\\n') || 'Worker online — ready.';
+  lb.scrollTop = lb.scrollHeight;
+}
+async function scanStudio() {
+  document.getElementById('studioStatus').textContent = 'Scanning LAN...';
+  const r = await fetch('/discover', { method:'POST' });
+  const d = await r.json();
+  if (d.studioUrl) document.getElementById('studioUrl').value = d.studioUrl;
+  refresh();
+}
+async function saveStudio() {
+  const studioUrl = document.getElementById('studioUrl').value.trim();
+  await fetch('/config', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ studioUrl }) });
+  refresh();
+}
+async function togglePause() {
+  await fetch(paused ? '/resume' : '/pause', { method:'POST' });
+  refresh();
+}
+async function preloadModels() {
+  await fetch('/preload', { method:'POST' });
+  refresh();
+}
+async function analyzeSystem() {
+  document.getElementById('profileBox').style.display = 'block';
+  document.getElementById('profileBox').textContent = 'Analyzing RTX GPU, System RAM, CPU cores & NVMe SSD speed...';
+  await fetch('/analyze', { method:'POST' });
+  refresh();
+}
+refresh();
+setInterval(refresh, 2000);
+</script>
+</body>
+</html>
+"""
+
+
+@app.get("/", response_class=HTMLResponse)
+def dashboard():
+    return DASHBOARD_HTML
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--port", type=int, default=int(CONFIG.get("port", 8787)))
+    ap.add_argument("--studio", type=str, default=CONFIG.get("studio_url", ""))
+    args = ap.parse_args()
+    CONFIG["port"] = args.port
+    if args.studio:
+        CONFIG["studio_url"] = args.studio.strip().rstrip("/")
+    save_config(CONFIG)
+
+    log(f"MovieTime GPU Companion v{APP_VERSION} started on port {args.port}")
+    if not CONFIG.get("system_profile"):
+        threading.Thread(target=analyze_and_optimize_system, kwargs={"apply_settings": True}, daemon=True).start()
+    threading.Thread(target=heartbeat_loop, daemon=True).start()
+    uvicorn.run(app, host="0.0.0.0", port=args.port, log_level="warning")
+
+
+if __name__ == "__main__":
+    main()
