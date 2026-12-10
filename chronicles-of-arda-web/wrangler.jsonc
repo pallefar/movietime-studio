@@ -4,6 +4,10 @@
   "main": "cloudflare/worker.js",
   "compatibility_date": "2026-12-10",
   "workers_dev": true,
+  "routes": [
+    { "pattern": "chroniclesofarda.com", "custom_domain": true },
+    { "pattern": "www.chroniclesofarda.com", "custom_domain": true }
+  ],
   "observability": {
     "enabled": true,
     "traces": {

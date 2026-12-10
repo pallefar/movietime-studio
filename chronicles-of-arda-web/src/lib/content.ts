@@ -4,7 +4,7 @@ export const SITE = {
   url: process.env.NEXT_PUBLIC_SITE_URL || "https://chroniclesofarda.com",
   youtubeChannel: "https://www.youtube.com/@ChroniclesOfArdaTV",
   youtubeSubscribe: "https://www.youtube.com/@ChroniclesOfArdaTV?sub_confirmation=1",
-  shopifyStore: process.env.NEXT_PUBLIC_SHOP_URL || "https://4hvdmj-rr.myshopify.com",
+  shopifyStore: process.env.NEXT_PUBLIC_SHOP_URL || "https://shop.chroniclesofarda.com",
   playlistUrl: "https://www.youtube.com/playlist?list=PLZKDzNUQJEVY",
 };
 
