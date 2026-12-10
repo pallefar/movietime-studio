@@ -317,19 +317,19 @@ export function InteractiveArdaMap() {
             </text>
 
             <text
-              x="258"
-              y="322"
+              x="242"
+              y="346"
               fill="#A89574"
               stroke="#0A0907"
               strokeWidth="3"
               style={{ paintOrder: "stroke" }}
-              fontSize="10.5"
+              fontSize="10"
               fontFamily="Georgia, serif"
               fontStyle="italic"
-              letterSpacing="3"
+              letterSpacing="2.6"
               opacity="0.86"
             >
-              BELEGAER · THE GREAT SEA
+              BELEGAER SEA
             </text>
 
             {/* Authentic Cartographer's Compass Rose (Bottom Left) */}
