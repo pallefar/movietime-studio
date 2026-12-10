@@ -337,7 +337,7 @@ def render_overlay_png(
                 sb = d.textbbox((0, 0), f"— {quote_source}", font=f_src)
                 d.text(((w - (sb[2] - sb[0])) // 2, cy + 20), f"— {quote_source}", fill=gold_hi, font=f_src)
 
-        cta_txt = cta_badge or "CHRONICLESOFARDA.COM · FREE ART BOOK ▼"
+        cta_txt = (cta_badge or "CHRONICLESOFARDA.COM · FREE ART BOOK").replace("▼", "").strip()
         f_cta = load_font(32, "bold")
         cb = d.textbbox((0, 0), cta_txt, font=f_cta)
         d.text(((w - (cb[2] - cb[0])) // 2, h - 220), cta_txt, fill=gold_hi, font=f_cta)
