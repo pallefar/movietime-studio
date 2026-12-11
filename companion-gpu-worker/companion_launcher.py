@@ -355,8 +355,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
 
 
 def launch_worker(open_ui: bool = True):
-    """Launch worker in a restart-aware loop so 1-click self-updates restart seamlessly."""
+    """Launch worker in a crash-proof & update-aware loop so crashes or updates auto-restart and resume downloads!"""
     first = True
+    crash_times: list[float] = []
     while True:
         if open_ui and first:
             open_browser_when_ready(f"http://127.0.0.1:{PORT}", "/health", timeout_sec=35.0)
@@ -365,12 +366,23 @@ def launch_worker(open_ui: bool = True):
         log(f"Launching worker on http://127.0.0.1:{PORT} ...")
         code = subprocess.call(cmd)
         if code == 42:
-            log("[Launcher] Companion updated — restarting cleanly...")
+            log("[Launcher] Companion updated — restarting cleanly (active downloads will auto-resume)...")
+            crash_times.clear()
             time.sleep(1.0)
             continue
-        if code != 0:
-            log(f"[Launcher] Worker exited with code {code}. Check {LOG_FILE}")
-        break
+        if code == 0:
+            log("[Launcher] Worker stopped cleanly.")
+            break
+        # Unexpected crash (CUDA OOM, driver TDR, network crash, etc.) — auto-restart with crash-loop protection!
+        now = time.time()
+        crash_times = [t for t in crash_times if now - t < 60.0]
+        crash_times.append(now)
+        if len(crash_times) >= 5:
+            log(f"[Launcher] Worker exited with code {code} 5 times within 60s — halting auto-restart. Check {LOG_FILE}")
+            break
+        wait_s = min(15.0, 2.5 * len(crash_times))
+        log(f"[Launcher] Worker crashed with exit code {code} — auto-restarting in {wait_s:.1f}s (interrupted downloads will resume automatically)...")
+        time.sleep(wait_s)
 
 
 def find_running_companion_port(preferred: int = 8789) -> int | None:

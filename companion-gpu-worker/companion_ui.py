@@ -957,6 +957,7 @@ function fmtEta(sec) {
 
 function renderDownloadTelemetry(d) {
   const active = Array.isArray(d.activeDownloads) ? d.activeDownloads : [];
+  const resumable = Array.isArray(d.resumableDownloads) ? d.resumableDownloads : [];
   const hist = Array.isArray(d.downloadHistory) ? d.downloadHistory : [];
   const bar = document.getElementById('dlStatusBar');
   const navBtn = document.getElementById('dlNavBtn');
@@ -967,6 +968,9 @@ function renderDownloadTelemetry(d) {
     navBtn.style.display = 'inline-flex';
     const primary = active[0];
     const avgPct = Math.round(active.reduce((a, x) => a + (x.percent || 0), 0) / active.length);
+    const stallNote = (primary.stalledSec && primary.stalledSec >= 20)
+      ? ` · STALLED ${primary.stalledSec}s (auto-resume at ${primary.stallTimeoutSec || 120}s)`
+      : ` · Attempt ${primary.attempt || 1}/${primary.maxAttempts || 8} · Auto-Resume ON`;
     document.getElementById('dlBarTitle').textContent = active.length > 1
       ? `${primary.name} (+${active.length - 1} more downloading)`
       : primary.name;
@@ -974,8 +978,12 @@ function renderDownloadTelemetry(d) {
       `${primary.percent || 0}% · ${primary.downloadedGb || 0} / ${primary.totalGb || '?'} GB · ${primary.speedMbps || 0} MB/s · ETA ${fmtEta(primary.etaSec)}`;
     document.getElementById('dlBarFill').style.width = Math.max(2, Math.min(100, primary.percent || 2)) + '%';
     document.getElementById('dlBarFile').textContent =
-      `File: ${primary.currentFile || 'Streaming shards...'} · Source: ${primary.source || 'Companion'} · Click bar to open live download inspector ↗`;
+      `File: ${primary.currentFile || 'Streaming shards...'}${stallNote} · Click bar to inspect / Force Resume ↗`;
     navTxt.textContent = `Downloading (${avgPct}%)`;
+  } else if (resumable.length) {
+    bar.classList.remove('show');
+    navBtn.style.display = 'inline-flex';
+    navTxt.textContent = `Resume (${resumable.length})`;
   } else {
     bar.classList.remove('show');
     if (hist.length) {
@@ -991,6 +999,26 @@ function renderDownloadTelemetry(d) {
   }
 }
 
+async function forceResumeDownload(modelId) {
+  showToast('Resuming ' + (modelId ? modelId.split('/').pop() : 'all interrupted downloads') + ' from exact byte offset...');
+  await fetch('/models/download/resume', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify(modelId ? { modelId } : { all: true }),
+  });
+  refresh();
+}
+
+async function pauseDownload(modelId) {
+  showToast('Pausing ' + modelId.split('/').pop() + ' (keeping partial weights on disk for resume)...');
+  await fetch('/models/download/cancel', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({ modelId }),
+  });
+  refresh();
+}
+
 function openDownloadsModal() {
   document.getElementById('dlModal').classList.add('show');
   if (lastHealth) renderDownloadsModalBody(lastHealth);
@@ -1001,30 +1029,58 @@ function closeDownloadsModal() {
 
 function renderDownloadsModalBody(d) {
   const active = Array.isArray(d.activeDownloads) ? d.activeDownloads : [];
+  const resumable = Array.isArray(d.resumableDownloads) ? d.resumableDownloads : [];
   const hist = Array.isArray(d.downloadHistory) ? d.downloadHistory : [];
   const body = document.getElementById('dlModalBody');
   let html = '';
 
   if (active.length) {
-    html += active.map(x => `
+    html += active.map(x => {
+      const stalledBadge = (x.stalledSec && x.stalledSec >= 20)
+        ? `<span class="tag err">STALLED ${x.stalledSec}s · AUTO-RESUME AT ${x.stallTimeoutSec || 120}s</span>`
+        : `<span class="tag ok">AUTO-RESUME ON · ATTEMPT ${x.attempt || 1}/${x.maxAttempts || 8}</span>`;
+      return `
       <div class="guide-box" style="border-color:rgba(245,158,11,0.45)">
         <div class="row" style="justify-content:space-between;margin-bottom:6px">
           <strong style="color:#FFF;font-size:13.5px">${escHtml(x.name)}</strong>
-          <span class="tag run">${x.percent || 0}% · ${x.speedMbps || 0} MB/s</span>
+          <span class="row" style="gap:6px">${stalledBadge}<span class="tag run">${x.percent || 0}% · ${x.speedMbps || 0} MB/s</span></span>
         </div>
-        <div class="meta" style="margin-bottom:8px"><code>${escHtml(x.modelId)}</code> · Triggered via ${escHtml(x.source || 'Companion')}</div>
+        <div class="meta" style="margin-bottom:8px"><code>${escHtml(x.modelId)}</code> · Source: ${escHtml(x.source || 'Companion')}${x.resumes ? ' · Auto-resumes: <strong>' + x.resumes + '</strong>' : ''}${x.xetFallback ? ' · <span style="color:#E2BE78">HTTP Fallback Mode</span>' : ''}</div>
         <div class="dl-track" style="margin-bottom:8px"><div class="dl-fill" style="width:${Math.max(2, x.percent || 2)}%"></div></div>
         <div class="kv-grid" style="margin-top:8px">
           <div class="kv"><div class="k">Transferred</div><div class="v">${x.downloadedGb || 0} / ${x.totalGb || '?'} GB</div></div>
           <div class="kv"><div class="k">Speed &amp; ETA</div><div class="v">${x.speedMbps || 0} MB/s · ${fmtEta(x.etaSec)}</div></div>
-          <div class="kv"><div class="k">Active File</div><div class="v" style="font-size:11px">${escHtml(x.currentFile || 'Streaming...')}</div></div>
+          <div class="kv"><div class="k">Active File / Watchdog</div><div class="v" style="font-size:11px">${escHtml(x.currentFile || 'Streaming...')}</div></div>
           <div class="kv"><div class="k">Files / Elapsed</div><div class="v">${x.filesDone || 0}${x.filesTotal ? ' / ' + x.filesTotal : ''} files · ${Math.round(x.elapsedSec || 0)}s</div></div>
         </div>
-        <div class="meta" style="margin-top:8px;font-size:11px">Cache Path: <code>${escHtml(x.cachePath || '')}</code></div>
-      </div>
-    `).join('');
+        <div class="row" style="justify-content:space-between;margin-top:10px">
+          <span class="meta" style="font-size:10.8px">Path: <code>${escHtml(x.cachePath || '')}</code></span>
+          <div class="row" style="gap:6px">
+            <button class="btn accent sm" onclick="forceResumeDownload('${escHtml(x.modelId)}')">Force Restart / Resume</button>
+            <button class="btn ghost sm" onclick="pauseDownload('${escHtml(x.modelId)}')">Pause (Keep Bytes)</button>
+          </div>
+        </div>
+      </div>`;
+    }).join('');
   } else {
-    html += `<div class="guide-box"><strong style="color:#FFF">No active model downloads right now.</strong><div class="meta" style="margin-top:4px">Start any download from <strong>AI Models &amp; Engines</strong> or <strong>Cloud Studio → GPU Fleet</strong> and live GB / MB/s / ETA progress will appear here automatically.</div></div>`;
+    html += `<div class="guide-box"><strong style="color:#FFF">No active model downloads right now.</strong><div class="meta" style="margin-top:4px">All downloads run in an isolated crash-proof &amp; stall-detecting process — if your Wi-Fi stalls (120s) or the app restarts, downloads resume automatically from the exact byte offset!</div></div>`;
+  }
+
+  if (resumable.length) {
+    html += `<div class="guide-box" style="border-color:rgba(226,190,120,0.48);background:rgba(226,190,120,0.06)">
+      <div class="row" style="justify-content:space-between;margin-bottom:8px">
+        <strong style="color:#E2BE78;font-size:12.8px">Interrupted / Paused Downloads Ready to Resume (${resumable.length})</strong>
+        <button class="btn accent sm" onclick="forceResumeDownload('')">Resume All Interrupted</button>
+      </div>` +
+      resumable.map(r => `
+        <div class="row" style="justify-content:space-between;padding:7px 0;border-top:1px solid rgba(255,255,255,0.07)">
+          <div>
+            <strong style="color:#FFF;font-size:12.2px">${escHtml(r.name)}</strong>
+            <div class="meta"><code>${escHtml(r.modelId)}</code> · ${r.downloadedGb || 0}/${r.totalGb || '?'} GB saved · <span class="tag run">${escHtml(r.status)}</span></div>
+            ${r.lastError ? `<div class="meta" style="color:#FCA5A5;font-size:10.6px;margin-top:2px">${escHtml(r.lastError)}</div>` : ''}
+          </div>
+          <button class="btn accent sm" onclick="forceResumeDownload('${escHtml(r.modelId)}')">Resume ↗</button>
+        </div>`).join('') + `</div>`;
   }
 
   if (hist.length) {

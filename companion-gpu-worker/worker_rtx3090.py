@@ -37,7 +37,7 @@ import uvicorn
 
 from companion_ui import PRO_DASHBOARD_HTML
 
-APP_VERSION = "2.7.0"
+APP_VERSION = "2.8.0"
 IS_MAC = platform.system() == "Darwin"
 IS_APPLE_SILICON = IS_MAC and platform.machine().lower() in ("arm64", "aarch64")
 CONFIG_PATH = Path(__file__).parent / "companion_config.json"
@@ -515,6 +515,84 @@ MODEL_CATALOG = [
 DOWNLOADING_MODELS: set[str] = set()
 DOWNLOAD_PROGRESS: dict[str, dict] = {}
 DOWNLOAD_HISTORY: list[dict] = []
+DOWNLOAD_QUEUE_PATH = Path(__file__).parent / "download_queue_state.json"
+DOWNLOAD_STATE_LOCK = threading.Lock()
+DOWNLOAD_PROCS: dict[str, subprocess.Popen] = {}
+DOWNLOAD_CANCEL_FLAGS: set[str] = set()
+DOWNLOAD_FORCE_RESTART_FLAGS: set[str] = set()
+
+
+def load_download_queue_state() -> dict[str, dict]:
+    with DOWNLOAD_STATE_LOCK:
+        if DOWNLOAD_QUEUE_PATH.exists():
+            try:
+                data = json.loads(DOWNLOAD_QUEUE_PATH.read_text(encoding="utf-8"))
+                if isinstance(data, dict):
+                    return data
+            except Exception:
+                pass
+        return {}
+
+
+def save_download_queue_entry(rid: str, patch: dict):
+    with DOWNLOAD_STATE_LOCK:
+        cur = {}
+        if DOWNLOAD_QUEUE_PATH.exists():
+            try:
+                raw = json.loads(DOWNLOAD_QUEUE_PATH.read_text(encoding="utf-8"))
+                if isinstance(raw, dict):
+                    cur = raw
+            except Exception:
+                cur = {}
+        rec = dict(cur.get(rid) or {"modelId": rid, "createdAt": time.strftime("%Y-%m-%d %H:%M:%S")})
+        rec.update(patch)
+        rec["updatedAt"] = time.strftime("%Y-%m-%d %H:%M:%S")
+        cur[rid] = rec
+        tmp = DOWNLOAD_QUEUE_PATH.with_suffix(".tmp")
+        tmp.write_text(json.dumps(cur, indent=2), encoding="utf-8")
+        os.replace(tmp, DOWNLOAD_QUEUE_PATH)
+
+
+def get_resumable_downloads(models: Optional[list[dict]] = None) -> list[dict]:
+    """List interrupted, paused, errored, or partial (.incomplete) downloads ready for 1-click byte-exact resume."""
+    qstate = load_download_queue_state()
+    out: dict[str, dict] = {}
+    for rid, rec in qstate.items():
+        if rid in DOWNLOADING_MODELS:
+            continue
+        st = str(rec.get("status") or "")
+        if st in ("downloading", "queued", "stalled_retrying", "paused", "error"):
+            entry = find_catalog_entry(rid)
+            out[rid] = {
+                "modelId": rid,
+                "name": entry.get("name", rid),
+                "status": "interrupted" if st in ("downloading", "queued", "stalled_retrying") else st,
+                "downloadedGb": rec.get("downloadedGb", 0.0),
+                "totalGb": rec.get("totalGb", entry.get("sizeGb", 0.0)),
+                "attempts": rec.get("attempts", 0),
+                "lastError": rec.get("lastError", ""),
+                "updatedAt": rec.get("updatedAt", ""),
+                "source": rec.get("source", "Saved Queue"),
+            }
+    if models:
+        for m in models:
+            rid = m["id"]
+            if rid in DOWNLOADING_MODELS or rid in out:
+                continue
+            rd = m.get("readiness") or {}
+            if rd.get("state") == "partial" and (m.get("incompleteFiles", 0) > 0 or float(m.get("diskSizeGb") or 0) > 0.05):
+                out[rid] = {
+                    "modelId": rid,
+                    "name": m.get("name", rid),
+                    "status": "partial",
+                    "downloadedGb": m.get("diskSizeGb", 0.0),
+                    "totalGb": m.get("sizeGb", 0.0),
+                    "attempts": 0,
+                    "lastError": (rd.get("issues") or ["Incomplete model files on disk"])[0],
+                    "updatedAt": m.get("lastModified", ""),
+                    "source": "Disk Audit",
+                }
+    return list(out.values())
 
 
 def find_catalog_entry(repo_id: str) -> dict:
@@ -1041,25 +1119,82 @@ def is_model_cached(repo_id: str) -> bool:
     return int(cinfo.get("incompleteFiles") or 0) == 0 and int(cinfo.get("weightFiles") or 0) > 0 and float(cinfo.get("diskSizeGb") or 0.0) >= max(0.3, exp_gb * 0.40)
 
 
-def run_tracked_model_download(rid: str, source_label: str = "Manual") -> dict:
-    """Download a HuggingFace model with live GB/MBs/ETA/file progress telemetry."""
+def _measure_multi_repo_bytes(repo_ids: list[str]) -> tuple[int, str, int]:
+    total = 0
+    latest_name = ""
+    latest_mtime = 0.0
+    fcnt = 0
+    for rid in repo_ids:
+        d = get_hf_repo_cache_dir(rid)
+        if not d.exists():
+            continue
+        try:
+            for p in d.rglob("*"):
+                if p.is_file():
+                    try:
+                        st = p.stat()
+                        total += st.st_size
+                        fcnt += 1
+                        if st.st_mtime >= latest_mtime:
+                            latest_mtime = st.st_mtime
+                            latest_name = p.name
+                    except OSError:
+                        pass
+        except Exception:
+            pass
+    return total, latest_name, fcnt
+
+
+def _terminate_proc_safely(proc: Optional[subprocess.Popen]):
+    if not proc or proc.poll() is not None:
+        return
+    try:
+        proc.terminate()
+        proc.wait(timeout=5)
+    except Exception:
+        try:
+            proc.kill()
+            proc.wait(timeout=3)
+        except Exception:
+            pass
+
+
+def run_tracked_model_download(
+    rid: str,
+    source_label: str = "Manual",
+    max_attempts: int = 8,
+    stall_timeout_sec: int = 120,
+) -> dict:
+    """Crash-proof, stall-detecting, byte-exact resumable HuggingFace model downloader (primary + companion repos)."""
+    import sys as _sys
+
     entry = find_catalog_entry(rid)
-    est_total = int(float(entry.get("sizeGb") or 10.0) * (1024 ** 3))
+    comp_defs = list(entry.get("companionRepos") or [])
+    all_repos = [rid] + [c["id"] for c in comp_defs]
+    est_total = int(
+        (float(entry.get("sizeGb") or 10.0) + sum(float(c.get("sizeGb") or 0.0) for c in comp_defs)) * (1024 ** 3)
+    )
     files_total = 0
     try:
         from huggingface_hub import HfApi
-        mi = HfApi().model_info(rid, files_metadata=True)
-        siblings = getattr(mi, "siblings", None) or []
-        sizes = [int(getattr(s, "size", 0) or 0) for s in siblings]
-        if sum(sizes) > 0:
-            est_total = sum(sizes)
-            files_total = len(siblings)
+        api = HfApi()
+        tot_meta = 0
+        for r_item in all_repos:
+            mi = api.model_info(r_item, files_metadata=True)
+            siblings = getattr(mi, "siblings", None) or []
+            tot_meta += sum(int(getattr(s, "size", 0) or 0) for s in siblings)
+            files_total += len(siblings)
+        if tot_meta > 0:
+            est_total = tot_meta
     except Exception:
         pass
 
     cache_dir = get_hf_repo_cache_dir(rid)
     t0 = time.time()
-    init_bytes, _, _ = measure_dir_bytes(cache_dir)
+    init_bytes, _, _ = _measure_multi_repo_bytes(all_repos)
+    DOWNLOAD_CANCEL_FLAGS.discard(rid)
+    DOWNLOAD_FORCE_RESTART_FLAGS.discard(rid)
+
     prog = {
         "modelId": rid,
         "name": entry.get("name", rid),
@@ -1073,82 +1208,262 @@ def run_tracked_model_download(rid: str, source_label: str = "Manual") -> dict:
         "percent": min(99.0, round((init_bytes / max(est_total, init_bytes, 1)) * 100.0, 1)),
         "speedMbps": 0.0,
         "etaSec": None,
-        "currentFile": "Resolving HuggingFace files...",
+        "currentFile": "Resolving HuggingFace files (byte-exact resume enabled)...",
         "filesDone": 0,
         "filesTotal": files_total,
         "cachePath": str(cache_dir),
         "startedAt": time.strftime("%H:%M:%S"),
         "elapsedSec": 0.0,
+        "attempt": 1,
+        "maxAttempts": max_attempts,
+        "resumes": 0,
+        "stalledSec": 0,
+        "stallTimeoutSec": stall_timeout_sec,
+        "xetFallback": False,
         "error": None,
     }
     DOWNLOADING_MODELS.add(rid)
     DOWNLOAD_PROGRESS[rid] = prog
-    stop_evt = threading.Event()
+    save_download_queue_entry(rid, {
+        "status": "downloading",
+        "source": source_label,
+        "downloadedGb": prog["downloadedGb"],
+        "totalGb": prog["totalGb"],
+        "attempts": 1,
+        "lastError": "",
+    })
 
-    def _monitor():
-        prev_bytes = init_bytes
-        prev_t = t0
-        smooth_speed = 0.0
-        while not stop_evt.is_set():
-            now = time.time()
-            cur_bytes, cur_file, fcnt = measure_dir_bytes(cache_dir)
-            dt = max(0.25, now - prev_t)
-            inst_mbps = max(0.0, (cur_bytes - prev_bytes) / (1024 * 1024) / dt)
-            smooth_speed = inst_mbps if smooth_speed == 0.0 else (0.65 * smooth_speed + 0.35 * inst_mbps)
-            prev_bytes, prev_t = cur_bytes, now
-            tot = max(prog["totalBytes"], cur_bytes, 1)
-            pct = min(99.5, round((cur_bytes / tot) * 100.0, 1))
-            rem_mb = max(0.0, (tot - cur_bytes) / (1024 * 1024))
-            eta = int(rem_mb / smooth_speed) if smooth_speed > 0.2 else None
-            prog.update({
-                "downloadedBytes": cur_bytes,
-                "totalBytes": tot,
-                "downloadedGb": round(cur_bytes / (1024 ** 3), 2),
-                "totalGb": round(tot / (1024 ** 3), 2),
-                "percent": pct,
-                "speedMbps": round(smooth_speed, 1),
-                "etaSec": eta,
-                "currentFile": cur_file or "Streaming weights...",
-                "filesDone": fcnt,
-                "elapsedSec": round(now - t0, 1),
-            })
-            stop_evt.wait(1.5)
-
-    mon = threading.Thread(target=_monitor, daemon=True)
-    mon.start()
+    last_err = ""
+    resumes = 0
     try:
-        from huggingface_hub import snapshot_download
-        snapshot_download(repo_id=rid)
-        # Automatically fetch any required companion repos (e.g., Gemma-3 for LTX-2.3 MLX, Vocos 24kHz for F5-TTS)!
-        for cdef in entry.get("companionRepos") or []:
-            cid = cdef["id"]
-            prog["currentFile"] = f"Fetching required companion model: {cid} ({cdef.get('role', '')})..."
-            log(f"[{rid}] Ensuring required companion repo: {cid} ...")
-            snapshot_download(repo_id=cid)
-        stop_evt.set()
-        mon.join(timeout=2)
-        final_bytes, _, fcnt = measure_dir_bytes(cache_dir)
-        elapsed = round(time.time() - t0, 1)
-        prog.update({
-            "status": "completed",
-            "downloadedBytes": final_bytes,
-            "totalBytes": max(final_bytes, prog["totalBytes"]),
-            "downloadedGb": round(final_bytes / (1024 ** 3), 2),
-            "totalGb": round(max(final_bytes, prog["totalBytes"]) / (1024 ** 3), 2),
-            "percent": 100.0,
-            "speedMbps": round((max(0, final_bytes - init_bytes) / (1024 * 1024)) / max(elapsed, 0.5), 1),
-            "etaSec": 0,
-            "currentFile": "Verified primary + companion files on disk",
-            "filesDone": fcnt,
-            "elapsedSec": elapsed,
-            "finishedAt": time.strftime("%H:%M:%S"),
-        })
-        DOWNLOAD_HISTORY.insert(0, dict(prog))
-        del DOWNLOAD_HISTORY[15:]
-        return prog
+        for attempt in range(1, max_attempts + 1):
+            if rid in DOWNLOAD_CANCEL_FLAGS:
+                break
+            use_xet_fallback = attempt >= 2
+            prog.update({
+                "attempt": attempt,
+                "resumes": resumes,
+                "stalledSec": 0,
+                "xetFallback": use_xet_fallback,
+                "status": "downloading",
+            })
+            save_download_queue_entry(rid, {
+                "status": "downloading",
+                "source": source_label,
+                "downloadedGb": prog["downloadedGb"],
+                "totalGb": prog["totalGb"],
+                "attempts": attempt,
+                "resumes": resumes,
+            })
+
+            attempt_ok = True
+            attempt_stalled = False
+            attempt_forced_restart = False
+            attempt_err = ""
+
+            for repo_idx, target_repo in enumerate(all_repos):
+                if rid in DOWNLOAD_CANCEL_FLAGS:
+                    attempt_ok = False
+                    break
+                repo_role = "Primary model" if repo_idx == 0 else f"Companion repo ({comp_defs[repo_idx - 1].get('role', '')})"
+                prog["currentFile"] = (
+                    f"{repo_role}: {target_repo} (attempt {attempt}/{max_attempts}"
+                    + (", standard HTTP resume" if use_xet_fallback else "")
+                    + ")"
+                )
+                if repo_idx > 0:
+                    log(f"[{rid}] Ensuring required companion repo: {target_repo} (attempt {attempt}/{max_attempts})...")
+
+                dl_code = (
+                    "import os, sys; "
+                    "from huggingface_hub import snapshot_download; "
+                    "rid = sys.argv[1]; "
+                    "snapshot_download(repo_id=rid, max_workers=4, etag_timeout=30)"
+                )
+                sub_env = dict(os.environ)
+                sub_env["HF_HUB_DOWNLOAD_TIMEOUT"] = "60"
+                sub_env["HF_HUB_ETAG_TIMEOUT"] = "30"
+                if get_hf_token():
+                    sub_env["HF_TOKEN"] = get_hf_token()
+                if use_xet_fallback:
+                    sub_env["HF_HUB_DISABLE_XET"] = "1"
+                    sub_env["HF_HUB_ENABLE_HF_TRANSFER"] = "0"
+
+                proc = subprocess.Popen(
+                    [_sys.executable, "-c", dl_code, target_repo],
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.PIPE,
+                    text=True,
+                    env=sub_env,
+                )
+                DOWNLOAD_PROCS[rid] = proc
+
+                prev_bytes, _, prev_fcnt = _measure_multi_repo_bytes(all_repos)
+                prev_t = time.time()
+                last_progress_t = prev_t
+                smooth_speed = 0.0
+                last_persist_t = prev_t
+
+                while proc.poll() is None:
+                    time.sleep(1.5)
+                    now = time.time()
+                    cur_bytes, cur_file, fcnt = _measure_multi_repo_bytes(all_repos)
+                    dt = max(0.25, now - prev_t)
+                    delta = max(0, cur_bytes - prev_bytes)
+                    if delta > 4096 or fcnt > prev_fcnt:
+                        last_progress_t = now
+                    inst_mbps = (delta / (1024 * 1024)) / dt
+                    smooth_speed = inst_mbps if smooth_speed == 0.0 else (0.65 * smooth_speed + 0.35 * inst_mbps)
+                    prev_bytes, prev_fcnt, prev_t = cur_bytes, fcnt, now
+                    stalled_sec = int(max(0.0, now - last_progress_t))
+                    tot = max(prog["totalBytes"], cur_bytes, 1)
+                    pct = min(99.5, round((cur_bytes / tot) * 100.0, 1))
+                    rem_mb = max(0.0, (tot - cur_bytes) / (1024 * 1024))
+                    eta = int(rem_mb / smooth_speed) if smooth_speed > 0.2 else None
+                    prog.update({
+                        "downloadedBytes": cur_bytes,
+                        "totalBytes": tot,
+                        "downloadedGb": round(cur_bytes / (1024 ** 3), 2),
+                        "totalGb": round(tot / (1024 ** 3), 2),
+                        "percent": pct,
+                        "speedMbps": round(smooth_speed, 1),
+                        "etaSec": eta,
+                        "currentFile": (f"[Stalled {stalled_sec}s · auto-resume at {stall_timeout_sec}s] " if stalled_sec >= 20 else "")
+                        + (cur_file or f"Streaming {target_repo}..."),
+                        "filesDone": fcnt,
+                        "elapsedSec": round(now - t0, 1),
+                        "stalledSec": stalled_sec,
+                    })
+                    if now - last_persist_t >= 10.0:
+                        last_persist_t = now
+                        save_download_queue_entry(rid, {
+                            "status": "downloading",
+                            "downloadedGb": prog["downloadedGb"],
+                            "totalGb": prog["totalGb"],
+                            "attempts": attempt,
+                            "resumes": resumes,
+                        })
+
+                    if rid in DOWNLOAD_CANCEL_FLAGS:
+                        log(f"[Download] Pausing {rid} by user request (preserving {prog['downloadedGb']} GB on disk for resume)...")
+                        _terminate_proc_safely(proc)
+                        attempt_ok = False
+                        break
+
+                    if rid in DOWNLOAD_FORCE_RESTART_FLAGS:
+                        DOWNLOAD_FORCE_RESTART_FLAGS.discard(rid)
+                        log(f"[Download] Manual force-resume triggered for {rid} at {prog['downloadedGb']}/{prog['totalGb']} GB...")
+                        _terminate_proc_safely(proc)
+                        attempt_ok = False
+                        attempt_forced_restart = True
+                        break
+
+                    if stalled_sec >= stall_timeout_sec:
+                        log(
+                            f"[Download Watchdog] {rid} stalled for {stalled_sec}s at {prog['downloadedGb']}/{prog['totalGb']} GB "
+                            f"— terminating hung socket & auto-resuming from byte offset (attempt {attempt + 1}/{max_attempts})!"
+                        )
+                        _terminate_proc_safely(proc)
+                        attempt_ok = False
+                        attempt_stalled = True
+                        attempt_err = f"Socket stalled for {stalled_sec}s at {prog['downloadedGb']} GB — auto-resumed"
+                        break
+
+                DOWNLOAD_PROCS.pop(rid, None)
+                if not attempt_ok:
+                    break
+                rc = proc.returncode
+                if rc != 0:
+                    err_txt = ""
+                    try:
+                        err_txt = (proc.stderr.read() or "").strip()
+                    except Exception:
+                        pass
+                    last_line = err_txt.splitlines()[-1] if err_txt else f"Downloader exited with code {rc}"
+                    attempt_ok = False
+                    attempt_err = last_line[:240]
+                    # Do not retry fatal 401/403 gated repo auth errors endlessly
+                    if any(k in err_txt.lower() for k in ("401 client error", "403 client error", "gated repo", "cannot access gated")):
+                        last_err = f"Gated HuggingFace repo — add your HF Token in AI Models & Engines ({attempt_err})"
+                        raise RuntimeError(last_err)
+                    break
+
+            if rid in DOWNLOAD_CANCEL_FLAGS:
+                elapsed = round(time.time() - t0, 1)
+                prog.update({
+                    "status": "paused",
+                    "elapsedSec": elapsed,
+                    "currentFile": f"Paused at {prog['downloadedGb']} GB — click Resume to continue from exact byte",
+                    "finishedAt": time.strftime("%H:%M:%S"),
+                })
+                save_download_queue_entry(rid, {
+                    "status": "paused",
+                    "downloadedGb": prog["downloadedGb"],
+                    "totalGb": prog["totalGb"],
+                    "attempts": attempt,
+                    "resumes": resumes,
+                    "lastError": "Paused by user — partial weights preserved",
+                })
+                return prog
+
+            if attempt_ok:
+                final_bytes, _, fcnt = _measure_multi_repo_bytes(all_repos)
+                elapsed = round(time.time() - t0, 1)
+                prog.update({
+                    "status": "completed",
+                    "downloadedBytes": final_bytes,
+                    "totalBytes": max(final_bytes, prog["totalBytes"]),
+                    "downloadedGb": round(final_bytes / (1024 ** 3), 2),
+                    "totalGb": round(max(final_bytes, prog["totalBytes"]) / (1024 ** 3), 2),
+                    "percent": 100.0,
+                    "speedMbps": round((max(0, final_bytes - init_bytes) / (1024 * 1024)) / max(elapsed, 0.5), 1),
+                    "etaSec": 0,
+                    "stalledSec": 0,
+                    "resumes": resumes,
+                    "currentFile": "Verified primary + companion files on disk",
+                    "filesDone": fcnt,
+                    "elapsedSec": elapsed,
+                    "finishedAt": time.strftime("%H:%M:%S"),
+                })
+                save_download_queue_entry(rid, {
+                    "status": "completed",
+                    "downloadedGb": prog["downloadedGb"],
+                    "totalGb": prog["totalGb"],
+                    "attempts": attempt,
+                    "resumes": resumes,
+                    "lastError": "",
+                })
+                DOWNLOAD_HISTORY.insert(0, dict(prog))
+                del DOWNLOAD_HISTORY[15:]
+                return prog
+
+            # Failed or stalled on this attempt -> preserve bytes & auto-resume!
+            resumes += 1
+            last_err = attempt_err or "Download interrupted"
+            if attempt >= max_attempts:
+                raise RuntimeError(f"Download failed after {max_attempts} resumable attempts: {last_err}")
+            backoff = 2 if attempt_forced_restart else min(30, 5 * attempt)
+            prog.update({
+                "status": "stalled_retrying",
+                "resumes": resumes,
+                "currentFile": f"{'Restarting' if attempt_forced_restart else 'Auto-resuming'} in {backoff}s (attempt {attempt + 1}/{max_attempts}, keeping {prog['downloadedGb']} GB)...",
+            })
+            save_download_queue_entry(rid, {
+                "status": "stalled_retrying",
+                "downloadedGb": prog["downloadedGb"],
+                "totalGb": prog["totalGb"],
+                "attempts": attempt,
+                "resumes": resumes,
+                "lastError": last_err,
+            })
+            log(f"[Download Auto-Resume] {rid} ({'stall' if attempt_stalled else 'retry'}): resuming in {backoff}s from {prog['downloadedGb']} GB...")
+            for _ in range(backoff):
+                if rid in DOWNLOAD_CANCEL_FLAGS:
+                    break
+                time.sleep(1)
+
+        raise RuntimeError(last_err or "Download did not complete")
     except Exception as e:
-        stop_evt.set()
-        mon.join(timeout=2)
         elapsed = round(time.time() - t0, 1)
         prog.update({
             "status": "error",
@@ -1156,13 +1471,49 @@ def run_tracked_model_download(rid: str, source_label: str = "Manual") -> dict:
             "error": str(e),
             "finishedAt": time.strftime("%H:%M:%S"),
         })
+        save_download_queue_entry(rid, {
+            "status": "error",
+            "downloadedGb": prog["downloadedGb"],
+            "totalGb": prog["totalGb"],
+            "attempts": prog.get("attempt", 1),
+            "resumes": resumes,
+            "lastError": str(e)[:240],
+        })
         DOWNLOAD_HISTORY.insert(0, dict(prog))
         del DOWNLOAD_HISTORY[15:]
         raise
     finally:
+        DOWNLOAD_PROCS.pop(rid, None)
+        DOWNLOAD_CANCEL_FLAGS.discard(rid)
+        DOWNLOAD_FORCE_RESTART_FLAGS.discard(rid)
         DOWNLOADING_MODELS.discard(rid)
         DOWNLOAD_PROGRESS.pop(rid, None)
+        try:
+            run_startup_preflight_check()
+        except Exception:
+            pass
         send_heartbeat_once()
+
+
+def resume_interrupted_downloads_on_startup():
+    """Automatically resume any model downloads that were active when Companion crashed, updated, or rebooted."""
+    time.sleep(2.5)
+    qstate = load_download_queue_state()
+    to_resume = [
+        (rid, rec)
+        for rid, rec in qstate.items()
+        if str(rec.get("status") or "") in ("downloading", "queued", "stalled_retrying")
+        and rid not in DOWNLOADING_MODELS
+    ]
+    if not to_resume:
+        return
+    log(f"[Crash/Restart Recovery] Found {len(to_resume)} interrupted model download(s) — auto-resuming from exact byte offset!")
+    for rid, rec in to_resume:
+        try:
+            download_model(ModelDownloadRequest(modelId=rid))
+            log(f"[Crash/Restart Recovery] Auto-resumed {rid} (previously at {rec.get('downloadedGb', 0)} GB)")
+        except Exception as e:
+            log(f"[Crash/Restart Recovery] Could not auto-resume {rid}: {e}")
 
 
 def active_catalog() -> list[dict]:
@@ -2136,6 +2487,7 @@ def build_health_payload() -> dict:
         "preflight": STATE.get("preflight"),
         "hasHfToken": bool(get_hf_token()),
         "activeDownloads": list(DOWNLOAD_PROGRESS.values()),
+        "resumableDownloads": get_resumable_downloads(models_now),
         "downloadHistory": DOWNLOAD_HISTORY[:10],
         "systemProfile": CONFIG.get("system_profile"),
         "lastError": STATE["lastError"],
@@ -3082,6 +3434,48 @@ def download_model(req: ModelDownloadRequest):
     return {"ok": True, "status": "downloading", "modelId": rid}
 
 
+class DownloadControlRequest(BaseModel):
+    modelId: Optional[str] = None
+    all: bool = False
+
+
+@app.post("/models/download/resume")
+def resume_model_download(req: DownloadControlRequest):
+    """Force-restart a stalled active download (killing hung socket) OR resume paused/interrupted downloads from exact byte offset!"""
+    if req.all:
+        items = get_resumable_downloads(get_models_status())
+        resumed = []
+        for it in items:
+            rid = it["modelId"]
+            if rid not in DOWNLOADING_MODELS:
+                download_model(ModelDownloadRequest(modelId=rid))
+                resumed.append(rid)
+        return {"ok": True, "resumed": resumed}
+
+    rid = (req.modelId or "").strip()
+    if not rid:
+        raise HTTPException(status_code=400, detail="Missing modelId")
+    if rid in DOWNLOADING_MODELS:
+        DOWNLOAD_FORCE_RESTART_FLAGS.add(rid)
+        log(f"[Download Control] Force-restarting active socket for {rid} (keeping all downloaded bytes)...")
+        return {"ok": True, "status": "restarting", "modelId": rid}
+    return download_model(ModelDownloadRequest(modelId=rid))
+
+
+@app.post("/models/download/cancel")
+def cancel_model_download(req: DownloadControlRequest):
+    """Pause/cancel an active download cleanly while keeping partial .incomplete blobs on disk for later resume."""
+    rid = (req.modelId or "").strip()
+    if not rid:
+        raise HTTPException(status_code=400, detail="Missing modelId")
+    if rid in DOWNLOADING_MODELS:
+        DOWNLOAD_CANCEL_FLAGS.add(rid)
+        _terminate_proc_safely(DOWNLOAD_PROCS.get(rid))
+        return {"ok": True, "status": "pausing", "modelId": rid}
+    save_download_queue_entry(rid, {"status": "paused", "lastError": "Paused by user"})
+    return {"ok": True, "status": "paused", "modelId": rid}
+
+
 @app.post("/models/select")
 def select_model(req: ModelSelectRequest):
     global _video_pipe, _video_pipe_key, _image_pipe
@@ -3944,6 +4338,7 @@ def main():
     if get_hf_token():
         os.environ["HF_TOKEN"] = get_hf_token()
     threading.Thread(target=run_startup_preflight_check, daemon=True).start()
+    threading.Thread(target=resume_interrupted_downloads_on_startup, daemon=True).start()
     if not CONFIG.get("system_profile"):
         threading.Thread(target=analyze_and_optimize_system, kwargs={"apply_settings": True}, daemon=True).start()
     threading.Thread(target=heartbeat_loop, daemon=True).start()

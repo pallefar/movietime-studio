@@ -561,7 +561,7 @@ export function renderStudioDashboardHtml(adminEmail: string, mustChangePassword
       <div class="stat"><label>Online GPU Fleet</label><strong id="st-workers">0</strong><div class="sub" id="st-workers-sub">Mac M5 Max + Windows RTX 3090</div></div>
       <div class="stat"><label>Active Render Queue</label><strong id="st-jobs">0</strong><div class="sub" id="st-jobs-sub">Pull-queue ready ($0 GPU cloud fees)</div></div>
       <div class="stat"><label>Cloudflare R2 Vault</label><strong id="st-media">0</strong><div class="sub" id="st-media-sub">movietime-studio-media · $0 egress</div></div>
-      <div class="stat"><label>Published Links &amp; Channels</label><strong id="st-links">0</strong><div class="sub" id="st-comp">Companion v2.7.0</div></div>
+      <div class="stat"><label>Published Links &amp; Channels</label><strong id="st-links">0</strong><div class="sub" id="st-comp">Companion v2.8.0</div></div>
     </div>
 
     <div class="card">
@@ -1485,7 +1485,7 @@ async function loadAll() {
   document.getElementById('st-jobs').textContent = activeJobsCount;
   document.getElementById('st-media').textContent = (d.media || []).length;
   document.getElementById('st-links').textContent = (d.publishedLinks || []).length;
-  document.getElementById('st-comp').textContent = 'Companion v' + (d.companionVersion || '2.7.0');
+  document.getElementById('st-comp').textContent = 'Companion v' + (d.companionVersion || '2.8.0');
 
   window.__links = d.publishedLinks || [];
   window.__cast = d.castProfiles || [];
@@ -2814,8 +2814,11 @@ function renderCloudDlModalBody() {
   if (active.length) {
     html += active.map(x => {
       const hasPct = typeof x.percent === 'number';
+      const stallBadge = (x.stalledSec && x.stalledSec >= 20)
+        ? ' <span class="tag err">STALLED ' + x.stalledSec + 's · AUTO-RESUME</span>'
+        : (x.attempt ? ' <span class="tag ok">ATTEMPT ' + x.attempt + '/' + (x.maxAttempts || 8) + '</span>' : '');
       return '<div class="sub-box" style="border-color:rgba(245,158,11,0.45)">' +
-        '<div class="row" style="justify-content:space-between;margin-bottom:6px"><strong style="color:#FFF">' + x.name + '</strong><span class="tag run">' + (hasPct ? (x.percent + '% · ' + (x.speedMbps || 0) + ' MB/s') : 'ACTIVE') + '</span></div>' +
+        '<div class="row" style="justify-content:space-between;margin-bottom:6px"><strong style="color:#FFF">' + x.name + '</strong><span>' + stallBadge + ' <span class="tag run">' + (hasPct ? (x.percent + '% · ' + (x.speedMbps || 0) + ' MB/s') : 'ACTIVE') + '</span></span></div>' +
         '<div class="meta" style="margin-bottom:8px">Node: <strong style="color:#E2BE78">' + x.workerName + '</strong> · <code>' + x.modelId + '</code></div>' +
         '<div class="dl-track" style="margin-bottom:8px"><div class="dl-fill" style="width:' + (hasPct ? Math.max(3, x.percent) : 30) + '%"></div></div>' +
         '<div class="meta">Transferred: <strong style="color:#FFF">' + (x.downloadedGb != null ? (x.downloadedGb + ' / ' + (x.totalGb || '?') + ' GB') : 'Streaming...') + '</strong>' +
