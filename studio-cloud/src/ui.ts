@@ -561,7 +561,7 @@ export function renderStudioDashboardHtml(adminEmail: string, mustChangePassword
       <div class="stat"><label>Online GPU Fleet</label><strong id="st-workers">0</strong><div class="sub" id="st-workers-sub">Mac M5 Max + Windows RTX 3090</div></div>
       <div class="stat"><label>Active Render Queue</label><strong id="st-jobs">0</strong><div class="sub" id="st-jobs-sub">Pull-queue ready ($0 GPU cloud fees)</div></div>
       <div class="stat"><label>Cloudflare R2 Vault</label><strong id="st-media">0</strong><div class="sub" id="st-media-sub">movietime-studio-media · $0 egress</div></div>
-      <div class="stat"><label>Published Links &amp; Channels</label><strong id="st-links">0</strong><div class="sub" id="st-comp">Companion v2.5.0</div></div>
+      <div class="stat"><label>Published Links &amp; Channels</label><strong id="st-links">0</strong><div class="sub" id="st-comp">Companion v2.6.0</div></div>
     </div>
 
     <div class="card">
@@ -1099,8 +1099,9 @@ export function renderStudioDashboardHtml(adminEmail: string, mustChangePassword
             <div style="flex:1">
               <label class="fld">Job Type</label>
               <select id="jType">
-                <option value="image">Keyframe Image (PNG -> R2)</option>
-                <option value="video">Cinema Video Shot (MP4 -> R2)</option>
+                <option value="image">Keyframe Image (Text-to-Image -> PNG)</option>
+                <option value="video">Cinema Video Shot (Image-to-Video -> MP4)</option>
+                <option value="t2v">Pure Text-to-Video Shot (T2V, No Keyframe -> MP4)</option>
               </select>
             </div>
             <div style="flex:1">
@@ -1441,7 +1442,7 @@ async function loadAll() {
   document.getElementById('st-jobs').textContent = activeJobsCount;
   document.getElementById('st-media').textContent = (d.media || []).length;
   document.getElementById('st-links').textContent = (d.publishedLinks || []).length;
-  document.getElementById('st-comp').textContent = 'Companion v' + (d.companionVersion || '2.5.0');
+  document.getElementById('st-comp').textContent = 'Companion v' + (d.companionVersion || '2.6.0');
 
   window.__links = d.publishedLinks || [];
   window.__cast = d.castProfiles || [];
@@ -1510,12 +1511,17 @@ async function loadAll() {
             : (m.downloading
                 ? '<span class="tag run" style="cursor:pointer" onclick="openCloudDlModal()">DL ' + (dp ? (dp.percent + '%') : '...') + '</span>'
                 : (rd.state === 'partial'
-                    ? '<span class="tag err">INCOMPLETE</span>'
+                    ? '<span class="tag err">' + (rd.label || 'MISSING FILES') + '</span>'
                     : (rd.state === 'needs_deps'
                         ? '<span class="tag run">' + (rd.label || 'NEEDS DEPS') + '</span>'
                         : (m.verifiedReady ? '<span class="tag ok">VERIFIED</span>' : (m.downloaded ? '<span class="tag gold">CACHED</span>' : '<span class="tag wait">REMOTE</span>')))));
           const dlMini = (m.downloading && dp)
             ? '<div style="margin-top:5px;cursor:pointer" onclick="openCloudDlModal()"><div class="dl-track"><div class="dl-fill" style="width:' + Math.max(3, dp.percent || 3) + '%"></div></div><div class="meta" style="font-size:10.5px;color:#E2BE78;margin-top:2px">' + dp.downloadedGb + '/' + dp.totalGb + ' GB · ' + dp.speedMbps + ' MB/s</div></div>'
+            : '';
+          const cList = Array.isArray(rd.components) ? rd.components : [];
+          const cpList = Array.isArray(rd.companions) ? rd.companions : [];
+          const compMini = (cList.length || cpList.length)
+            ? '<div class="meta" style="font-size:10.4px;margin-top:2px">' + (cList.length ? ('Files: ' + cList.filter(x => x.ok).length + '/' + cList.length) : '') + (rd.shardsExpected ? (' · Shards: ' + rd.shardsPresent + '/' + rd.shardsExpected) : '') + (cpList.length ? (' · Companion: ' + cpList.map(x => (x.ok ? '✓' : '✗') + x.id.split('/').pop()).join(', ')) : '') + '</div>'
             : '';
           const issueMini = (!m.downloading && rd.issues && rd.issues.length)
             ? '<div class="meta" style="font-size:10.5px;color:#FCA5A5;margin-top:2px">⚠ ' + rd.issues[0] + '</div>'
@@ -1523,21 +1529,21 @@ async function loadAll() {
           const btn = m.downloading
             ? '<button class="btn accent sm" onclick="openCloudDlModal()">Inspect</button>'
             : (rd.state === 'partial'
-                ? '<div class="row" style="gap:5px"><button class="btn accent sm" onclick="remoteModelAction(\\'' + w.backend + '\\',\\'download_model\\',\\'' + m.id + '\\',\\'' + m.kind + '\\')">Repair DL</button><button class="btn ghost sm" onclick="openCloudModelModal(' + wi + ',' + mi + ')">Info</button></div>'
+                ? '<div class="row" style="gap:5px"><button class="btn accent sm" onclick="remoteModelAction(\\'' + w.backend + '\\',\\'download_model\\',\\'' + m.id + '\\',\\'' + m.kind + '\\')">Fetch Missing</button><button class="btn ghost sm" onclick="openCloudModelModal(' + wi + ',' + mi + ')">Files</button></div>'
                 : (rd.state === 'needs_deps'
-                    ? '<div class="row" style="gap:5px"><button class="btn accent sm" onclick="remoteModelAction(\\'' + w.backend + '\\',\\'install_deps\\',\\'diffusers,tiktoken,sentencepiece,protobuf,einops\\',\\'deps\\')">Fix Deps</button><button class="btn ghost sm" onclick="openCloudModelModal(' + wi + ',' + mi + ')">Info</button></div>'
+                    ? '<div class="row" style="gap:5px"><button class="btn accent sm" onclick="remoteModelAction(\\'' + w.backend + '\\',\\'install_deps\\',\\'diffusers,tiktoken,sentencepiece,protobuf,einops,soundfile,onnxruntime\\',\\'deps\\')">Fix Deps</button><button class="btn ghost sm" onclick="openCloudModelModal(' + wi + ',' + mi + ')">Info</button></div>'
                     : (m.active
-                        ? '<button class="btn ghost sm" onclick="openCloudModelModal(' + wi + ',' + mi + ')">Guide</button>'
+                        ? '<button class="btn ghost sm" onclick="openCloudModelModal(' + wi + ',' + mi + ')">Files</button>'
                         : ((m.verifiedReady || m.downloaded)
-                            ? '<div class="row" style="gap:5px"><button class="btn accent sm" onclick="remoteModelAction(\\'' + w.backend + '\\',\\'select_model\\',\\'' + m.id + '\\',\\'' + m.kind + '\\')">Use</button><button class="btn ghost sm" onclick="openCloudModelModal(' + wi + ',' + mi + ')">Guide</button></div>'
-                            : '<div class="row" style="gap:5px"><button class="btn ghost sm" onclick="remoteModelAction(\\'' + w.backend + '\\',\\'download_model\\',\\'' + m.id + '\\',\\'' + m.kind + '\\')">DL (' + m.sizeGb + 'GB)</button><button class="btn ghost sm" onclick="openCloudModelModal(' + wi + ',' + mi + ')">Info</button></div>'))));
+                            ? '<div class="row" style="gap:5px"><button class="btn accent sm" onclick="remoteModelAction(\\'' + w.backend + '\\',\\'select_model\\',\\'' + m.id + '\\',\\'' + m.kind + '\\')">Use</button><button class="btn ghost sm" onclick="openCloudModelModal(' + wi + ',' + mi + ')">Files</button></div>'
+                            : '<div class="row" style="gap:5px"><button class="btn ghost sm" onclick="remoteModelAction(\\'' + w.backend + '\\',\\'download_model\\',\\'' + m.id + '\\',\\'' + m.kind + '\\')">DL (' + m.sizeGb + 'GB)</button><button class="btn ghost sm" onclick="openCloudModelModal(' + wi + ',' + mi + ')">Files</button></div>'))));
           const diskMeta = m.diskSizeGb > 0
             ? (m.diskSizeGb + ' GB on disk' + (m.weightFiles ? ' · ' + m.weightFiles + ' weights' : (m.nbFiles ? ' · ' + m.nbFiles + ' files' : '')))
             : ('~' + m.sizeGb + ' GB · ' + (m.vramGb || '?') + 'GB VRAM');
           return '<tr><td><strong style="cursor:pointer;color:#FFF" onclick="openCloudModelModal(' + wi + ',' + mi + ')">' + m.name + '</strong>' +
             '<div class="meta"><code>' + m.id + '</code> · ' + diskMeta + '</div>' +
             (m.bestFor ? '<div class="meta" style="font-size:10.8px;margin-top:2px;color:#B4BCCB">' + m.bestFor.slice(0, 95) + '</div>' : '') +
-            issueMini + dlMini + '</td><td>' + m.kind + '</td><td>' + st + '</td><td>' + btn + '</td></tr>';
+            compMini + issueMini + dlMini + '</td><td><span class="tag wait">' + (m.modalityLabel || m.kind) + '</span></td><td>' + st + '</td><td>' + btn + '</td></tr>';
         }).join('');
         return '<div class="sub-box">' +
           '<div class="row" style="justify-content:space-between"><strong style="color:#FFF"><span class="dot ' + (w.busy ? 'busy' : (on ? 'on' : '')) + '"></span>' + w.worker_name + '</strong><span class="tag ' + (on ? 'ok' : 'wait') + '">' + (w.busy ? (w.active_job || 'Working') : (on ? 'Online' : 'Offline')) + '</span></div>' +
@@ -2603,8 +2609,19 @@ function openCloudModelModal(wi, mi) {
             ? '<button class="btn accent" onclick="remoteModelAction(\\'' + w.backend + '\\',\\'select_model\\',\\'' + m.id + '\\',\\'' + m.kind + '\\');closeCloudModelModal()">Activate on ' + w.worker_name + '</button>'
             : '<button class="btn accent" onclick="remoteModelAction(\\'' + w.backend + '\\',\\'download_model\\',\\'' + m.id + '\\',\\'' + m.kind + '\\');closeCloudModelModal();openCloudDlModal()">Download to ' + w.worker_name + ' (' + m.sizeGb + ' GB)</button>'));
 
+  const rd = m.readiness || {};
+  const comps = Array.isArray(rd.components) ? rd.components : [];
+  const companions = Array.isArray(rd.companions) ? rd.companions : [];
+  const compHtml = comps.length
+    ? '<div class="sub-box"><div style="font-weight:700;color:#E2BE78;font-size:11.5px;text-transform:uppercase;margin-bottom:6px">Required Sub-Files &amp; Components (' + comps.filter(c => c.ok).length + '/' + comps.length + ')</div><div class="row" style="gap:6px">' + comps.map(c => '<span class="tag ' + (c.ok ? 'ok' : 'err') + '">' + (c.ok ? '✓ ' : '✗ ') + c.name + '</span>').join('') + '</div>' + (rd.shardsExpected ? '<div class="meta" style="margin-top:7px">Shard Manifest: <strong>' + rd.shardsPresent + '/' + rd.shardsExpected + ' shards present</strong></div>' : '') + '</div>'
+    : '';
+  const companionHtml = companions.length
+    ? '<div class="sub-box" style="border-color:rgba(226,190,120,0.34)"><div style="font-weight:700;color:#E2BE78;font-size:11.5px;text-transform:uppercase;margin-bottom:6px">Required Companion Repos (Auto-Downloaded Together)</div>' + companions.map(cp => '<div class="row" style="justify-content:space-between;padding:4px 0"><span><code>' + cp.id + '</code> <span class="meta">(' + (cp.role || '') + ')</span></span><span class="tag ' + (cp.ok ? 'ok' : 'err') + '">' + (cp.ok ? '✓ VERIFIED' : '✗ MISSING') + '</span></div>').join('') + '</div>'
+    : '';
+
   document.getElementById('cmBody').innerHTML =
-    '<div class="row" style="justify-content:space-between">' + st + '<span class="meta">Kind: <strong style="color:#FFF">' + m.kind.toUpperCase() + '</strong> · Tier: <strong style="color:#E2BE78">' + (m.tier || '') + '</strong></span></div>' +
+    '<div class="row" style="justify-content:space-between">' + st + '<span class="meta">Modality: <strong style="color:#FFF">' + (m.modalityLabel || m.kind.toUpperCase()) + '</strong> · Tier: <strong style="color:#E2BE78">' + (m.tier || '') + '</strong></span></div>' +
+    compHtml + companionHtml +
     '<div class="grid2">' +
       '<div class="sub-box"><div class="meta">Disk &amp; Cache</div><strong style="color:#FFF;font-size:13px">' + diskInfo + '</strong></div>' +
       '<div class="sub-box"><div class="meta">Memory &amp; Offload</div><strong style="color:#FFF;font-size:13px">' + (m.vramGb || '?') + ' GB VRAM · ' + (m.offload || 'auto') + '</strong></div>' +

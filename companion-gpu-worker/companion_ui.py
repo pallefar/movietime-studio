@@ -610,9 +610,17 @@ PRO_DASHBOARD_HTML = r"""<!doctype html>
             </div>
           </div>
         </div>
-        <div class="meta" style="margin-bottom:14px">Every model runs a live 5-point readiness audit (<strong>weight files &amp; size</strong>, <strong>zero .incomplete shards</strong>, <strong>config JSON</strong>, <strong>Python packages like tiktoken/sentencepiece/protobuf</strong>, and <strong>diffusers pipeline support</strong>). Click <strong>Details / How to Use</strong> for full setup instructions.</div>
+        <div class="meta" style="margin-bottom:12px">Every model runs a live <strong>7-point file &amp; dependency audit</strong>: required sub-components (<code>transformer</code>, <code>vae</code>, <code>text_encoder</code>, <code>image_encoder</code>, <code>voices</code>), <code>*.index.json</code> shard completeness, required companion repos (e.g. Gemma-3 text encoder, Vocos 24kHz vocoder), zero <code>.incomplete</code> blobs, Python packages &amp; pipeline support.</div>
+        <div class="row" id="modelModFilter" style="gap:6px;margin-bottom:14px">
+          <button class="btn accent sm" onclick="setModelFilter('all', this)">All Models</button>
+          <button class="btn ghost sm" onclick="setModelFilter('t2i', this)">Text-to-Image (T2I)</button>
+          <button class="btn ghost sm" onclick="setModelFilter('i2v', this)">Image-to-Video (I2V)</button>
+          <button class="btn ghost sm" onclick="setModelFilter('t2v', this)">Text-to-Video (T2V)</button>
+          <button class="btn ghost sm" onclick="setModelFilter('voice', this)">Voice / TTS</button>
+          <button class="btn ghost sm" onclick="setModelFilter('audio', this)">Audio &amp; Subtitles</button>
+        </div>
         <table>
-          <thead><tr><th>Model &amp; Best Use</th><th>Kind</th><th>Disk / Weights</th><th>Readiness</th><th>Action</th></tr></thead>
+          <thead><tr><th>Model, Sub-Files &amp; Best Use</th><th>Modality</th><th>Disk / Shards</th><th>Readiness</th><th>Action</th></tr></thead>
           <tbody id="modelsTable"><tr><td colspan="5" class="meta">Loading catalog...</td></tr></tbody>
         </table>
       </div>
@@ -769,6 +777,27 @@ let lastDebug = null;
 let allGallery = [];
 let updateBannerDismissed = false;
 let selectedCompWf = 'series';
+let activeModelModFilter = 'all';
+function setModelFilter(mod, btn) {
+  activeModelModFilter = mod;
+  document.querySelectorAll('#modelModFilter button').forEach(b => { b.className = 'btn ghost sm'; });
+  if (btn) btn.className = 'btn accent sm';
+  _csig['models'] = '';
+  if (lastHealth) renderModelsTable(lastHealth.models || []);
+}
+function modalityMatches(m, flt) {
+  if (flt === 'all') return true;
+  const mod = m.modality || m.kind || '';
+  if (flt === 'i2v') return mod === 'i2v' || mod === 'i2v_t2v';
+  if (flt === 't2v') return mod === 't2v' || mod === 'i2v_t2v';
+  return mod === flt;
+}
+function modalityBadgeHtml(m) {
+  const mod = m.modality || m.kind || '';
+  const lbl = m.modalityLabel || mod.toUpperCase();
+  const cls = mod === 'voice' ? 'ok' : (mod === 'audio' ? 'gold' : (mod === 't2v' ? 'run' : (mod === 'i2v' || mod === 'i2v_t2v' ? 'gold' : 'wait')));
+  return `<span class="tag ${cls}">${escHtml(lbl)}</span>`;
+}
 const _csig = {};
 function setCompIfChanged(k, sig, fn) {
   if (_csig[k] === sig) return;
@@ -876,9 +905,17 @@ function renderCompWizard(d) {
       ? '<span class="tag ok">ALL READY (' + t.readyCount + '/' + t.totalCount + ')</span>'
       : '<span class="tag run">' + t.readyCount + '/' + t.totalCount + ' READY · ' + t.missingGb + ' GB TO INSTALL</span>';
     const modRows = (t.models || []).map(m => {
-      const mTag = m.verifiedReady ? '<span class="tag ok">VERIFIED</span>' : (m.downloading ? '<span class="tag run">DL...</span>' : (m.state === 'partial' ? '<span class="tag err">INCOMPLETE</span>' : (m.state === 'needs_deps' ? '<span class="tag run">NEEDS DEPS</span>' : '<span class="tag wait">' + m.sizeGb + ' GB</span>')));
+      const mTag = m.verifiedReady
+        ? '<span class="tag ok">VERIFIED</span>'
+        : (m.downloading
+            ? '<span class="tag run">DL...</span>'
+            : (m.state === 'partial'
+                ? `<span class="tag err">${escHtml(m.label || 'MISSING FILES')}</span>`
+                : (m.state === 'needs_deps'
+                    ? '<span class="tag run">NEEDS DEPS</span>'
+                    : '<span class="tag wait">' + m.sizeGb + ' GB</span>')));
       return `<div class="row" style="justify-content:space-between;padding:7px 0;border-bottom:1px solid rgba(255,255,255,0.06)">
-        <div><strong style="color:#FFF;font-size:12px">${escHtml(m.name)}</strong><div class="meta"><code>${escHtml(m.id)}</code> · ${escHtml(m.kind)}</div></div>
+        <div><div class="row" style="gap:6px"><strong style="color:#FFF;font-size:12px">${escHtml(m.name)}</strong>${modalityBadgeHtml(m)}</div><div class="meta"><code>${escHtml(m.id)}</code>${m.missingFilesCount && m.state === 'partial' ? ' · <span style="color:#FCA5A5">' + m.missingFilesCount + ' missing file(s)/companion(s)</span>' : ''}</div></div>
         ${mTag}
       </div>`;
     }).join('');
@@ -1029,10 +1066,20 @@ function openModelDetailModal(idx) {
 
   const issuesHtml = (rd.issues && rd.issues.length)
     ? `<div class="guide-box" style="border-color:rgba(248,113,113,0.45);background:rgba(248,113,113,0.08)">
-        <div style="font-weight:700;color:#FCA5A5;margin-bottom:5px;font-size:12px;text-transform:uppercase">Integrity / Readiness Issues Found</div>
+        <div style="font-weight:700;color:#FCA5A5;margin-bottom:5px;font-size:12px;text-transform:uppercase">Missing Files / Integrity Issues Found</div>
         <ul style="margin:0;padding-left:18px;color:#FECACA;font-size:12.4px">${rd.issues.map(i => `<li>${escHtml(i)}</li>`).join('')}</ul>
        </div>`
-    : (m.verifiedReady ? `<div class="guide-box" style="border-color:rgba(34,197,94,0.38);background:rgba(34,197,94,0.07)"><strong style="color:#4ADE80">5-Point Verification Passed</strong> <span class="meta">· Pipeline: <code>${escHtml(rd.pipelineClass || 'Ready')}</code> · All weight shards, config JSON &amp; Python packages verified.</span></div>` : '');
+    : (m.verifiedReady ? `<div class="guide-box" style="border-color:rgba(34,197,94,0.38);background:rgba(34,197,94,0.07)"><strong style="color:#4ADE80">7-Point Verification Passed</strong> <span class="meta">· Pipeline: <code>${escHtml(rd.pipelineClass || 'Ready')}</code> · Every sub-component, shard manifest, companion repo &amp; Python package verified.</span></div>` : '');
+
+  const comps = Array.isArray(rd.components) ? rd.components : [];
+  const compPills = comps.length
+    ? `<div class="guide-box"><div style="font-weight:700;color:#E2BE78;margin-bottom:7px;font-size:11.5px;text-transform:uppercase;letter-spacing:0.06em">Required Model Sub-Files &amp; Components (${comps.filter(c => c.ok).length}/${comps.length})</div><div class="row" style="gap:6px">${comps.map(c => `<span class="tag ${c.ok ? 'ok' : 'err'}">${c.ok ? '✓' : '✗'} ${escHtml(c.name)}</span>`).join('')}</div>${rd.shardsExpected ? `<div class="meta" style="margin-top:8px">Shard Manifest: <strong style="color:${(rd.missingShards||[]).length ? '#FCA5A5' : '#4ADE80'}">${rd.shardsPresent || 0}/${rd.shardsExpected} shards present</strong></div>` : ''}</div>`
+    : '';
+
+  const companions = Array.isArray(rd.companions) ? rd.companions : [];
+  const companionHtml = companions.length
+    ? `<div class="guide-box" style="border-color:rgba(226,190,120,0.34)"><div style="font-weight:700;color:#E2BE78;margin-bottom:7px;font-size:11.5px;text-transform:uppercase;letter-spacing:0.06em">Required Companion / Auxiliary Model Repos (Auto-Downloaded Together)</div>${companions.map(cp => `<div class="row" style="justify-content:space-between;padding:5px 0;border-bottom:1px solid rgba(255,255,255,0.06)"><div><code style="color:#FFF">${escHtml(cp.id)}</code><div class="meta">${escHtml(cp.role)} · ${cp.diskSizeGb > 0 ? (cp.diskSizeGb + ' GB on disk') : ('~' + cp.sizeGb + ' GB')}</div></div><span class="tag ${cp.ok ? 'ok' : 'err'}">${cp.ok ? '✓ VERIFIED' : '✗ MISSING'}</span></div>`).join('')}</div>`
+    : '';
 
   let actionBtns = '';
   if (m.downloading) {
@@ -1040,18 +1087,20 @@ function openModelDetailModal(idx) {
   } else if (rd.state === 'needs_deps') {
     actionBtns = `<button class="btn ember" onclick="installMissingDeps(true);closeModelDetailModal()">Install / Upgrade Missing Packages Now</button>`;
   } else if (rd.state === 'partial') {
-    actionBtns = `<button class="btn ember" onclick="downloadModel('${m.id}');closeModelDetailModal();openDownloadsModal()">Resume / Repair Download (${m.sizeGb} GB)</button>`;
+    actionBtns = `<button class="btn ember" onclick="downloadModel('${m.id}');closeModelDetailModal();openDownloadsModal()">Fetch Missing Files &amp; Companions</button>`;
   } else if (m.active) {
-    actionBtns = `<span class="tag ok" style="padding:7px 12px">Currently Active for ${escHtml(m.kind.toUpperCase())} Renders</span>`;
+    actionBtns = `<span class="tag ok" style="padding:7px 12px">Currently Active for ${escHtml(m.modalityLabel || m.kind.toUpperCase())}</span>`;
   } else if (m.verifiedReady || m.downloaded) {
     actionBtns = `<button class="btn accent" onclick="selectModel('${m.kind}','${m.id}');closeModelDetailModal()">Activate This Model Now</button>`;
   } else {
-    actionBtns = `<button class="btn accent" onclick="downloadModel('${m.id}');closeModelDetailModal();openDownloadsModal()">Download Now (${m.sizeGb} GB) &amp; Track Progress</button>`;
+    actionBtns = `<button class="btn accent" onclick="downloadModel('${m.id}');closeModelDetailModal();openDownloadsModal()">Download All Required Files (~${m.sizeGb} GB)</button>`;
   }
 
   document.getElementById('mdBody').innerHTML = `
-    <div class="row" style="justify-content:space-between">${statusTagHtml}<span class="meta">Kind: <strong style="color:#FFF">${escHtml(m.kind.toUpperCase())}</strong> · Tier: <strong style="color:#E2BE78">${escHtml(m.tier)}</strong></span></div>
+    <div class="row" style="justify-content:space-between">${statusTagHtml}<span class="row" style="gap:6px">${modalityBadgeHtml(m)}<span class="meta">Tier: <strong style="color:#E2BE78">${escHtml(m.tier)}</strong></span></span></div>
     ${issuesHtml}
+    ${compPills}
+    ${companionHtml}
     <div class="kv-grid">
       <div class="kv"><div class="k">Disk &amp; Cache Status</div><div class="v">${escHtml(diskStr)}</div></div>
       <div class="kv"><div class="k">Memory &amp; Offload Tier</div><div class="v">${m.vramGb} GB VRAM · ${escHtml(m.offload || 'auto')}</div></div>
@@ -1183,55 +1232,8 @@ async function refresh() {
       }
     }
 
-    const mt = document.getElementById('modelsTable');
-    setCompIfChanged('models', JSON.stringify(d.models || []), () => {
-      if (d.models && d.models.length) {
-        mt.innerHTML = d.models.map((m, idx) => {
-          const dp = m.downloadProgress;
-          const rd = m.readiness || {};
-          const stTag = m.active && m.verifiedReady
-            ? '<span class="tag ok">ACTIVE · READY</span>'
-            : (m.downloading
-                ? `<span class="tag run" style="cursor:pointer" onclick="openDownloadsModal()">DL ${dp ? (dp.percent + '%') : '...'}</span>`
-                : (rd.state === 'partial'
-                    ? '<span class="tag err">INCOMPLETE</span>'
-                    : (rd.state === 'needs_deps'
-                        ? `<span class="tag run">${escHtml(rd.label || 'NEEDS DEPS')}</span>`
-                        : (m.verifiedReady ? '<span class="tag ok">VERIFIED READY</span>' : '<span class="tag wait">AVAILABLE</span>'))));
-          const dlInline = (m.downloading && dp)
-            ? `<div style="margin-top:6px;max-width:260px;cursor:pointer" onclick="openDownloadsModal()"><div class="dl-track"><div class="dl-fill" style="width:${Math.max(3, dp.percent || 3)}%"></div></div><div class="meta" style="font-size:10.5px;margin-top:3px;color:#E2BE78">${dp.downloadedGb}/${dp.totalGb} GB · ${dp.speedMbps} MB/s · ETA ${fmtEta(dp.etaSec)}</div></div>`
-            : '';
-          const issueNote = (!m.downloading && rd.issues && rd.issues.length)
-            ? `<div class="meta" style="color:#FCA5A5;font-size:10.8px;margin-top:3px">⚠ ${escHtml(rd.issues[0])}</div>`
-            : '';
-          const act = m.downloading
-            ? `<button class="btn accent sm" onclick="openDownloadsModal()">Inspect DL</button>`
-            : (rd.state === 'partial'
-                ? `<div class="row" style="gap:6px"><button class="btn ember sm" onclick="downloadModel('${m.id}');openDownloadsModal()">Repair DL</button><button class="btn ghost sm" onclick="openModelDetailModal(${idx})">Details</button></div>`
-                : (rd.state === 'needs_deps'
-                    ? `<div class="row" style="gap:6px"><button class="btn accent sm" onclick="installMissingDeps(true)">Fix Deps</button><button class="btn ghost sm" onclick="openModelDetailModal(${idx})">Details</button></div>`
-                    : (m.active
-                        ? `<button class="btn ghost sm" onclick="openModelDetailModal(${idx})">How to Use</button>`
-                        : (m.verifiedReady
-                            ? `<div class="row" style="gap:6px"><button class="btn accent sm" onclick="selectModel('${m.kind}','${m.id}')">Use Model</button><button class="btn ghost sm" onclick="openModelDetailModal(${idx})">Guide</button></div>`
-                            : `<div class="row" style="gap:6px"><button class="btn ghost sm" onclick="downloadModel('${m.id}');openDownloadsModal()">Download (${m.sizeGb} GB)</button><button class="btn ghost sm" onclick="openModelDetailModal(${idx})">Details</button></div>`))));
-          const diskTxt = m.diskSizeGb > 0
-            ? `<strong style="color:#FFF">${m.diskSizeGb} GB</strong><div class="meta">${m.weightFiles || 0} weights · ${m.nbFiles || '—'} files${m.incompleteFiles ? ' · <span style="color:#F87171">' + m.incompleteFiles + ' partial</span>' : ''}</div>`
-            : `${m.sizeGb} GB<div class="meta">${m.vramGb}GB VRAM · ${escHtml(m.offload || 'auto')}</div>`;
-          return `<tr>
-            <td>
-              <strong style="cursor:pointer;color:#FFF" onclick="openModelDetailModal(${idx})">${escHtml(m.name)}</strong>
-              <div class="meta"><code>${escHtml(m.id)}</code>${m.usageTag ? ' · <span style="color:#E2BE78">' + escHtml(m.usageTag) + '</span>' : ''}</div>
-              <div class="meta" style="font-size:11px;margin-top:3px">${escHtml(m.bestFor || '')}</div>
-              ${issueNote}${dlInline}
-            </td>
-            <td><span class="tag wait">${escHtml(m.kind)}</span><div class="meta" style="margin-top:4px;font-size:10.5px">${escHtml(m.speedEstimate || '')}</div></td>
-            <td>${diskTxt}</td>
-            <td>${stTag}</td>
-            <td>${act}</td>
-          </tr>`;
-        }).join('');
-      }
+    setCompIfChanged('models', activeModelModFilter + '|' + JSON.stringify(d.models || []), () => {
+      renderModelsTable(d.models || []);
     });
 
     setCompIfChanged('wiz', JSON.stringify(d.qualityTiers || []), () => renderCompWizard(d));
@@ -1244,6 +1246,65 @@ async function refresh() {
   } catch {
     // Restarting after self-update
   }
+}
+
+function renderModelsTable(allModels) {
+  const mt = document.getElementById('modelsTable');
+  if (!mt) return;
+  const rows = [];
+  allModels.forEach((m, idx) => {
+    if (!modalityMatches(m, activeModelModFilter)) return;
+    const dp = m.downloadProgress;
+    const rd = m.readiness || {};
+    const stTag = m.active && m.verifiedReady
+      ? '<span class="tag ok">ACTIVE · READY</span>'
+      : (m.downloading
+          ? `<span class="tag run" style="cursor:pointer" onclick="openDownloadsModal()">DL ${dp ? (dp.percent + '%') : '...'}</span>`
+          : (rd.state === 'partial'
+              ? `<span class="tag err">${escHtml(rd.label || 'MISSING FILES')}</span>`
+              : (rd.state === 'needs_deps'
+                  ? `<span class="tag run">${escHtml(rd.label || 'NEEDS DEPS')}</span>`
+                  : (m.verifiedReady ? '<span class="tag ok">VERIFIED READY</span>' : '<span class="tag wait">AVAILABLE</span>'))));
+    const dlInline = (m.downloading && dp)
+      ? `<div style="margin-top:6px;max-width:260px;cursor:pointer" onclick="openDownloadsModal()"><div class="dl-track"><div class="dl-fill" style="width:${Math.max(3, dp.percent || 3)}%"></div></div><div class="meta" style="font-size:10.5px;margin-top:3px;color:#E2BE78">${dp.downloadedGb}/${dp.totalGb} GB · ${dp.speedMbps} MB/s · ETA ${fmtEta(dp.etaSec)}</div></div>`
+      : '';
+    const comps = Array.isArray(rd.components) ? rd.components : [];
+    const compOk = comps.filter(c => c.ok).length;
+    const companions = Array.isArray(rd.companions) ? rd.companions : [];
+    const compSummary = (comps.length || companions.length)
+      ? `<div class="meta" style="font-size:10.6px;margin-top:3px">${comps.length ? `Files: <strong style="color:${compOk === comps.length ? '#4ADE80' : '#FCA5A5'}">${compOk}/${comps.length} parts</strong>` : ''}${rd.shardsExpected ? ` · Shards: <strong style="color:${(rd.missingShards||[]).length ? '#FCA5A5' : '#4ADE80'}">${rd.shardsPresent}/${rd.shardsExpected}</strong>` : ''}${companions.length ? ` · Companion: <strong style="color:${companions.every(c => c.ok) ? '#4ADE80' : '#F59E0B'}">${companions.map(c => (c.ok ? '✓ ' : '✗ ') + c.id.split('/').pop()).join(', ')}</strong>` : ''}</div>`
+      : '';
+    const issueNote = (!m.downloading && rd.issues && rd.issues.length)
+      ? `<div class="meta" style="color:#FCA5A5;font-size:10.8px;margin-top:3px">⚠ ${escHtml(rd.issues[0])}</div>`
+      : '';
+    const act = m.downloading
+      ? `<button class="btn accent sm" onclick="openDownloadsModal()">Inspect DL</button>`
+      : (rd.state === 'partial'
+          ? `<div class="row" style="gap:6px"><button class="btn ember sm" onclick="downloadModel('${m.id}');openDownloadsModal()">Fetch Missing</button><button class="btn ghost sm" onclick="openModelDetailModal(${idx})">Checklist</button></div>`
+          : (rd.state === 'needs_deps'
+              ? `<div class="row" style="gap:6px"><button class="btn accent sm" onclick="installMissingDeps(true)">Fix Deps</button><button class="btn ghost sm" onclick="openModelDetailModal(${idx})">Checklist</button></div>`
+              : (m.active
+                  ? `<button class="btn ghost sm" onclick="openModelDetailModal(${idx})">Checklist &amp; Guide</button>`
+                  : (m.verifiedReady
+                      ? `<div class="row" style="gap:6px"><button class="btn accent sm" onclick="selectModel('${m.kind}','${m.id}')">Use Model</button><button class="btn ghost sm" onclick="openModelDetailModal(${idx})">Checklist</button></div>`
+                      : `<div class="row" style="gap:6px"><button class="btn ghost sm" onclick="downloadModel('${m.id}');openDownloadsModal()">Download (${m.sizeGb} GB)</button><button class="btn ghost sm" onclick="openModelDetailModal(${idx})">Files</button></div>`))));
+    const diskTxt = m.diskSizeGb > 0
+      ? `<strong style="color:#FFF">${m.diskSizeGb} GB</strong><div class="meta">${m.weightFiles || 0} weights · ${m.nbFiles || '—'} files${m.incompleteFiles ? ' · <span style="color:#F87171">' + m.incompleteFiles + ' partial</span>' : ''}</div>`
+      : `${m.sizeGb} GB<div class="meta">${m.vramGb}GB VRAM · ${escHtml(m.offload || 'auto')}</div>`;
+    rows.push(`<tr>
+      <td>
+        <strong style="cursor:pointer;color:#FFF" onclick="openModelDetailModal(${idx})">${escHtml(m.name)}</strong>
+        <div class="meta"><code>${escHtml(m.id)}</code>${m.usageTag ? ' · <span style="color:#E2BE78">' + escHtml(m.usageTag) + '</span>' : ''}</div>
+        <div class="meta" style="font-size:11px;margin-top:3px">${escHtml(m.bestFor || '')}</div>
+        ${compSummary}${issueNote}${dlInline}
+      </td>
+      <td>${modalityBadgeHtml(m)}<div class="meta" style="margin-top:4px;font-size:10.5px">${escHtml(m.speedEstimate || '')}</div></td>
+      <td>${diskTxt}</td>
+      <td>${stTag}</td>
+      <td>${act}</td>
+    </tr>`);
+  });
+  mt.innerHTML = rows.length ? rows.join('') : '<tr><td colspan="5" class="meta">No models in this modality filter on this machine.</td></tr>';
 }
 
 async function loadGallery() {

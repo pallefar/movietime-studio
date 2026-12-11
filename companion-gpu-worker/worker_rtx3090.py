@@ -37,7 +37,7 @@ import uvicorn
 
 from companion_ui import PRO_DASHBOARD_HTML
 
-APP_VERSION = "2.5.0"
+APP_VERSION = "2.6.0"
 IS_MAC = platform.system() == "Darwin"
 IS_APPLE_SILICON = IS_MAC and platform.machine().lower() in ("arm64", "aarch64")
 CONFIG_PATH = Path(__file__).parent / "companion_config.json"
@@ -46,57 +46,58 @@ OUTPUTS_DIR.mkdir(parents=True, exist_ok=True)
 DEFAULT_CACHE_DIR = str((Path(__file__).parent / "models_cache").resolve())
 DEFAULT_OFFLOAD_DIR = str((Path(__file__).parent / "ssd_offload").resolve())
 
+MODALITY_LABELS = {
+    "t2i": "Text-to-Image",
+    "i2v": "Image-to-Video",
+    "t2v": "Text-to-Video",
+    "i2v_t2v": "I2V + T2V",
+    "voice": "Voice / TTS",
+    "audio": "Audio / Subs",
+}
+
 MAC_MODEL_CATALOG = [
     {
         "id": "dgrauet/ltx-2.3-mlx-q4",
         "name": "LTX-2.3 4-Bit MLX (Native Apple Silicon Cinema)",
         "kind": "video",
+        "modality": "i2v_t2v",
         "vramGb": 14,
         "sizeGb": 11.2,
         "tier": "Series Fast (MLX)",
         "offload": "unified",
-        "bestFor": "The Silmarillion Illustrated Series (Parts I–XII) & daily motion beats on Apple Silicon.",
-        "howToUse": "Active by default on Mac M5 Max. Automatically renders I2V video beats when Local Studio or Cloud Studio dispatches 'apple_mlx_mps' video jobs.",
-        "recommendedSettings": "768×448 · 24 fps · 5.0s clips · Distilled 4-bit MLX",
+        "requiredComponents": [
+            "config.json",
+            "transformer-distilled.safetensors|transformer-dev.safetensors",
+            "vae_decoder.safetensors",
+            "vae_encoder.safetensors",
+            "connector.safetensors",
+            "audio_vae.safetensors",
+            "vocoder.safetensors",
+        ],
+        "companionRepos": [
+            {
+                "id": "mlx-community/gemma-3-12b-it-4bit",
+                "role": "Gemma-3 12B Text Encoder (Required by LTX-2.3 MLX)",
+                "sizeGb": 6.8,
+                "requiredComponents": ["config.json", "tokenizer.json|tokenizer.model"],
+            }
+        ],
+        "bestFor": "The Silmarillion Illustrated Series (Parts I–XII) & daily I2V / T2V motion beats on Apple Silicon.",
+        "howToUse": "Active by default on Mac M5 Max. Automatically renders both Image-to-Video (I2V) and pure Text-to-Video (T2V) when Local Studio or Cloud Studio dispatches 'apple_mlx_mps' video jobs.",
+        "recommendedSettings": "768×448 · 24 fps · 5.0s clips · Distilled 4-bit MLX + Gemma-3 Text Encoder",
         "speedEstimate": "~22–35s per 5s shot on M5 Max",
         "usageTag": "Series Canon Motion Engine",
-    },
-    {
-        "id": "MiniMaxAI/MiniMax-H3",
-        "name": "MiniMax H3 (Metal SSD-Streaming Cinema)",
-        "kind": "video",
-        "vramGb": 24,
-        "sizeGb": 34.0,
-        "tier": "Phase 3 H3 Cinema",
-        "offload": "ssd_tiered",
-        "bestFor": "Phase 3 Feature Movie hero shots, synchronized video+audio scenes & dramatic close-ups.",
-        "howToUse": "Download once (34 GB), click Activate, then dispatch Cinema Video jobs from Cloud Studio -> Render Queue or AI Director Chat.",
-        "recommendedSettings": "1280×720 · 24 fps · SSD-tiered unified memory",
-        "speedEstimate": "~2–4 min per hero shot",
-        "usageTag": "Phase 3 Feature Film",
-    },
-    {
-        "id": "Lightricks/LTX-Video-0.9.7-distilled",
-        "name": "LTX-Video Distilled (PyTorch MPS)",
-        "kind": "video",
-        "vramGb": 14,
-        "sizeGb": 9.5,
-        "tier": "MPS Fallback",
-        "offload": "unified",
-        "bestFor": "Cross-platform PyTorch fallback when native MLX binary is unavailable.",
-        "howToUse": "Optional fallback — on Apple Silicon keep LTX-2.3 4-Bit MLX active for 3x faster native renders.",
-        "recommendedSettings": "768×512 · 20 steps · PyTorch MPS",
-        "speedEstimate": "~60–90s per 5s shot",
-        "usageTag": "Fallback Video Engine",
     },
     {
         "id": "Tongyi-MAI/Z-Image-Turbo",
         "name": "Z-Image-Turbo 4-Bit MLX (Fast Keyframes)",
         "kind": "image",
+        "modality": "t2i",
         "vramGb": 8,
         "sizeGb": 5.8,
         "tier": "Series Fast (MLX)",
         "offload": "unified",
+        "requiredComponents": ["transformer", "vae", "text_encoder", "tokenizer"],
         "bestFor": "Rapid storyboards, Silmarillion series keyframes & batch concept exploration.",
         "howToUse": "Active by default on Mac. Used automatically by Local Studio & Cloud Storyboard 'Re-Render Keyframe' jobs.",
         "recommendedSettings": "1024×576 (16:9) or 1024×1024 · 8 steps · 4-bit MLX",
@@ -104,116 +105,285 @@ MAC_MODEL_CATALOG = [
         "usageTag": "Series Canon Keyframe Engine",
     },
     {
+        "id": "hexgrad/Kokoro-82M",
+        "name": "Kokoro-82M Neural Narrator (Voices + Model)",
+        "kind": "voice",
+        "modality": "voice",
+        "vramGb": 1,
+        "sizeGb": 0.35,
+        "tier": "Series Fast ($0 Voice)",
+        "offload": "cpu",
+        "requiredComponents": ["kokoro-v1.0.onnx|kokoro-v1_0.pth", "voices-v1.0.bin|voices"],
+        "bestFor": "Zero-cost British/US/ES/PT/FR/DE documentary narration & viral Short voiceovers (bm_george, bf_emma, am_michael).",
+        "howToUse": "Verifies BOTH the neural voice weights AND the multi-speaker voicepack file (voices-v1.0.bin or voices/*.pt). Used automatically by Explainer Studio & Podcast dubbing.",
+        "recommendedSettings": "24 kHz WAV -> -14 LUFS Broadcast Master",
+        "speedEstimate": "~10x real-time on CPU ($0)",
+        "usageTag": "Local Neural Voice Engine",
+    },
+    {
         "id": "black-forest-labs/FLUX.1-schnell",
         "name": "FLUX.1-schnell (Photoreal Stills)",
         "kind": "image",
+        "modality": "t2i",
         "vramGb": 16,
         "sizeGb": 23.0,
         "tier": "High Quality",
         "offload": "unified",
+        "requiredComponents": ["model_index.json", "transformer", "vae", "text_encoder", "text_encoder_2", "tokenizer", "tokenizer_2", "scheduler"],
         "bestFor": "High-CTR YouTube thumbnails, Explainer Cast portraits & painterly oil plates.",
-        "howToUse": "Download once -> in Cloud Studio 'Cast & Characters' (Explainer HD tab) select FLUX.1-schnell in Model Override (never alters Locked Series Canon).",
+        "howToUse": "Download once (includes CLIP-L + T5-XXL text encoders + VAE + Transformer) -> select in Cloud Studio 'Cast & Characters' (Explainer HD tab).",
         "recommendedSettings": "1024×1024 (Cast) or 1280×720 (Thumbnails) · 4–8 steps",
         "speedEstimate": "~12–20s per image on M5 Max",
         "usageTag": "Explainer Cast & Thumbnails",
     },
+    {
+        "id": "SWivid/F5-TTS",
+        "name": "F5-TTS Expressive Voice Cloning (+ Vocos Vocoder)",
+        "kind": "voice",
+        "modality": "voice",
+        "vramGb": 4,
+        "sizeGb": 1.4,
+        "tier": "Explainer HD Voice",
+        "offload": "unified",
+        "requiredComponents": ["F5TTS_v1_Base|F5TTS_Base"],
+        "companionRepos": [
+            {
+                "id": "charactr/vocos-mel-24khz",
+                "role": "Vocos 24kHz Neural Vocoder (Required for Waveform Audio)",
+                "sizeGb": 0.06,
+                "requiredComponents": ["config.yaml|config.json", "pytorch_model.bin|model.safetensors"],
+            }
+        ],
+        "bestFor": "Zero-shot custom character voice cloning & expressive dramatic narration ($0 local alternative to ElevenLabs).",
+        "howToUse": "Companion automatically verifies & downloads BOTH the F5-TTS diffusion checkpoint AND the required charactr/vocos-mel-24khz vocoder companion files.",
+        "recommendedSettings": "10s clean reference voice clip -> 24 kHz cloned audio",
+        "speedEstimate": "~3x real-time on Apple Silicon / RTX",
+        "usageTag": "Zero-Shot Voice Cloning",
+    },
+    {
+        "id": "openai/whisper-large-v3-turbo",
+        "name": "Whisper Large-v3-Turbo (Subtitles & Timing)",
+        "kind": "audio",
+        "modality": "audio",
+        "vramGb": 4,
+        "sizeGb": 1.6,
+        "tier": "Explainer HD Audio",
+        "offload": "unified",
+        "requiredComponents": ["config.json", "model.safetensors", "tokenizer.json|vocab.json", "preprocessor_config.json"],
+        "bestFor": "Word-level subtitle sync, auto-chapter timestamps & multilingual caption verification.",
+        "howToUse": "Download once to unlock millisecond-accurate subtitles and automated YouTube chapter generation for long-form episodes & Shorts.",
+        "recommendedSettings": "FP16 / BF16 · Word timestamps enabled",
+        "speedEstimate": "~20x real-time transcription",
+        "usageTag": "Subtitles & Auto-Chapters",
+    },
+    {
+        "id": "MiniMaxAI/MiniMax-H3",
+        "name": "MiniMax H3 (Metal SSD-Streaming Cinema)",
+        "kind": "video",
+        "modality": "i2v_t2v",
+        "vramGb": 24,
+        "sizeGb": 34.0,
+        "tier": "Phase 3 H3 Cinema",
+        "offload": "ssd_tiered",
+        "requiredComponents": ["config.json|model_index.json"],
+        "bestFor": "Phase 3 Feature Movie hero shots, synchronized video+audio scenes & dramatic close-ups.",
+        "howToUse": "Download once (34 GB), click Activate, then dispatch Cinema Video jobs from Cloud Studio -> Render Queue or AI Director Chat.",
+        "recommendedSettings": "1280×720 · 24 fps · SSD-tiered unified memory",
+        "speedEstimate": "~2–4 min per hero shot",
+        "usageTag": "Phase 3 Feature Film",
+    },
+    {
+        "id": "facebook/musicgen-medium",
+        "name": "MusicGen Medium (Local Cinema Score & SFX)",
+        "kind": "audio",
+        "modality": "audio",
+        "vramGb": 6,
+        "sizeGb": 3.5,
+        "tier": "Cinema Audio",
+        "offload": "unified",
+        "requiredComponents": ["config.json", "model.safetensors|pytorch_model.bin", "preprocessor_config.json", "tokenizer.json|spiece.model"],
+        "bestFor": "Custom royalty-free orchestral beds, harp motifs, dark Mordor drones & atmospheric transitions.",
+        "howToUse": "Generates original copyright-safe background music stems locally ($0) to layer beneath Kokoro or ElevenLabs narration.",
+        "recommendedSettings": "32 kHz stereo · 15–30s seamless score stems",
+        "speedEstimate": "~25s per 15s orchestral stem",
+        "usageTag": "Royalty-Free Cinema Score",
+    },
+    {
+        "id": "Lightricks/LTX-Video-0.9.7-distilled",
+        "name": "LTX-Video Distilled (PyTorch MPS Fallback)",
+        "kind": "video",
+        "modality": "i2v_t2v",
+        "vramGb": 14,
+        "sizeGb": 9.5,
+        "tier": "MPS Fallback",
+        "offload": "unified",
+        "requiredComponents": ["model_index.json", "transformer", "vae", "text_encoder", "tokenizer", "scheduler"],
+        "bestFor": "Cross-platform PyTorch I2V/T2V fallback when native MLX binary is unavailable.",
+        "howToUse": "Optional fallback — on Apple Silicon keep LTX-2.3 4-Bit MLX active for 3x faster native renders.",
+        "recommendedSettings": "768×512 · 20 steps · PyTorch MPS",
+        "speedEstimate": "~60–90s per 5s shot",
+        "usageTag": "Fallback Video Engine",
+    },
 ]
 
 MODEL_CATALOG = [
-    # Video models (fit on RTX 3090 24GB VRAM via 3-tier VRAM + RAM + NVMe SSD offloading)
+    # --- IMAGE-TO-VIDEO (I2V) & DUAL I2V+T2V MODELS ---
     {
         "id": "Lightricks/LTX-Video-0.9.7-distilled",
-        "name": "LTX-Video Distilled (Fast Series)",
+        "name": "LTX-Video Distilled (Fast I2V + T2V)",
         "kind": "video",
+        "modality": "i2v_t2v",
         "vramGb": 12,
         "sizeGb": 9.5,
         "tier": "Series Fast",
         "offload": "vram",
-        "bestFor": "Fast animated series episodes, rapid camera motion previews & high-throughput Shorts.",
-        "howToUse": "Fits 100% inside RTX 3090 24GB VRAM! Click Activate -> dispatch Video jobs targeting 'Windows Desktop (RTX 3090 CUDA)' in Cloud Studio.",
+        "requiredComponents": ["model_index.json", "transformer", "vae", "text_encoder", "tokenizer", "scheduler"],
+        "bestFor": "Fast animated series episodes, rapid camera motion previews & high-throughput Shorts (supports both Image-to-Video & Text-to-Video).",
+        "howToUse": "Fits 100% inside RTX 3090 24GB VRAM! Needs transformer + VAE + T5-XXL text_encoder + tokenizer. Dispatch I2V or T2V jobs from Cloud Studio.",
         "recommendedSettings": "768×512 · 20 steps · BF16 full VRAM",
         "speedEstimate": "~15–25s per 5s clip on RTX 3090",
         "usageTag": "Fast RTX Series Motion",
     },
     {
-        "id": "MiniMaxAI/MiniMax-H3",
-        "name": "MiniMax H3 (Cinema Video+Audio+Ref2VA)",
-        "kind": "video",
-        "vramGb": 24,
-        "sizeGb": 34.0,
-        "tier": "Phase 3 H3 Cinema",
-        "offload": "ssd_tiered",
-        "bestFor": "Flagship Phase 3 Feature Film shots with cinema lighting, acting & Ref2VA consistency.",
-        "howToUse": "Uses 3-tier RTX 3090 VRAM + System RAM + NVMe SSD streaming. Download -> Activate -> dispatch Movie hero shots from Cloud Studio Render Queue.",
-        "recommendedSettings": "1280×720 · 24 fps · 3-tier SSD Offload",
-        "speedEstimate": "~90–180s per hero shot on RTX 3090",
-        "usageTag": "Phase 3 Cinema Flagship",
-    },
-    {
-        "id": "THUDM/CogVideoX-5b-I2V",
-        "name": "CogVideoX 5B I2V (Atmospheric)",
-        "kind": "video",
-        "vramGb": 16,
-        "sizeGb": 14.0,
-        "tier": "High Quality",
-        "offload": "ram_offload",
-        "bestFor": "Moody landscapes, atmospheric battle fog, sweeping Valinor vistas & Sleep Marathon loops.",
-        "howToUse": "Download -> Activate -> select a keyframe from R2 Media Vault as Input R2 Key in Render Queue -> Cinema Video Shot.",
-        "recommendedSettings": "720×480 · 24–30 steps · BF16 + CPU Offload",
-        "speedEstimate": "~45–75s per 5s clip on RTX 3090",
-        "usageTag": "Atmospheric World-Building",
-    },
-    {
         "id": "Wan-AI/Wan2.1-I2V-14B-480P-Diffusers",
-        "name": "Wan 2.1 14B I2V 480p (Cinema Faces)",
+        "name": "Wan 2.1 14B I2V 480p (Cinema Faces & Acting)",
         "kind": "video",
+        "modality": "i2v",
         "vramGb": 18,
         "sizeGb": 28.0,
-        "tier": "Phase 3 Movie",
+        "tier": "Explainer HD",
         "offload": "ram_offload",
-        "bestFor": "Expressive character acting, close-up dialogue & high-fidelity facial motion for Explainers.",
-        "howToUse": "Download -> Activate -> pair with a FLUX.1-dev Explainer Cast portrait as Input Keyframe in Cloud Studio Render Queue.",
+        "requiredComponents": ["model_index.json", "transformer", "vae", "text_encoder", "image_encoder", "image_processor", "tokenizer", "scheduler"],
+        "bestFor": "Expressive character acting, close-up dialogue & high-fidelity facial motion from FLUX keyframes.",
+        "howToUse": "Requires CLIP Vision image_encoder + image_processor + UMT5 text_encoder + multi-shard transformer. Pair with a FLUX.1-dev portrait as Input Keyframe.",
         "recommendedSettings": "832×480 · 25 steps · BF16 + RAM Offload",
         "speedEstimate": "~70–110s per 5s clip on RTX 3090",
         "usageTag": "Character Acting & Close-Ups",
     },
     {
         "id": "Wan-AI/Wan2.1-I2V-14B-720P-Diffusers",
-        "name": "Wan 2.1 14B I2V 720p (Feature HD)",
+        "name": "Wan 2.1 14B I2V 720p (Feature HD Master)",
         "kind": "video",
+        "modality": "i2v",
         "vramGb": 22,
         "sizeGb": 28.0,
         "tier": "Phase 3 Movie",
         "offload": "ssd_tiered",
-        "bestFor": "Native 720p widescreen cinema master shots for trailers, openings & Phase 3 Feature Film.",
-        "howToUse": "Download -> Activate -> use for hero trailer beats and opening hooks where maximum crispness wins YouTube CTR & retention.",
+        "requiredComponents": ["model_index.json", "transformer", "vae", "text_encoder", "image_encoder", "image_processor", "tokenizer", "scheduler"],
+        "bestFor": "Native 720p widescreen Image-to-Video master shots for trailers, openings & Phase 3 Feature Film.",
+        "howToUse": "Verifies all transformer shards + CLIP Vision image_encoder + UMT5 text_encoder + VAE. Ideal for hero trailer beats & opening hooks.",
         "recommendedSettings": "1280×720 · 25 steps · BF16 + SSD Tiered Offload",
         "speedEstimate": "~120–190s per 5s HD clip on RTX 3090",
         "usageTag": "720p Feature Cinema Master",
     },
     {
-        "id": "hunyuanvideo-community/HunyuanVideo",
-        "name": "HunyuanVideo 13B (Hollywood Lighting)",
+        "id": "THUDM/CogVideoX-5b-I2V",
+        "name": "CogVideoX 5B I2V (Atmospheric Motion)",
         "kind": "video",
+        "modality": "i2v",
+        "vramGb": 16,
+        "sizeGb": 14.0,
+        "tier": "High Quality",
+        "offload": "ram_offload",
+        "requiredComponents": ["model_index.json", "transformer", "vae", "text_encoder", "tokenizer", "scheduler"],
+        "bestFor": "Moody landscapes, atmospheric battle fog, sweeping Valinor vistas & Sleep Marathon loops from keyframes.",
+        "howToUse": "Needs transformer + 3D VAE + T5 text_encoder + tokenizer. Select a keyframe from R2 Media Vault as Input R2 Key in Render Queue.",
+        "recommendedSettings": "720×480 · 24–30 steps · BF16 + CPU Offload",
+        "speedEstimate": "~45–75s per 5s clip on RTX 3090",
+        "usageTag": "Atmospheric I2V",
+    },
+    # --- TEXT-TO-VIDEO (T2V) MODELS (PURE PROMPT -> VIDEO, NO KEYFRAME NEEDED) ---
+    {
+        "id": "Wan-AI/Wan2.1-T2V-1.3B-Diffusers",
+        "name": "Wan 2.1 1.3B T2V (Fast Text-to-Video B-Roll)",
+        "kind": "video",
+        "modality": "t2v",
+        "vramGb": 8,
+        "sizeGb": 5.4,
+        "tier": "Explainer Fast T2V",
+        "offload": "vram",
+        "requiredComponents": ["model_index.json", "transformer", "vae", "text_encoder", "tokenizer", "scheduler"],
+        "bestFor": "Ultra-fast pure Text-to-Video establishing shots, B-roll cutaways & viral Shorts directly from a text prompt (no keyframe required).",
+        "howToUse": "Fits easily in 8 GB VRAM! Activate or select in Workflow Lab -> dispatch 'Text-to-Video Shot (Pure T2V)' in Cloud Studio Render Queue.",
+        "recommendedSettings": "832×480 · 25 steps · Full RTX VRAM",
+        "speedEstimate": "~25–40s per 5s T2V clip on RTX 3090",
+        "usageTag": "Fast Pure Text-to-Video",
+    },
+    {
+        "id": "Wan-AI/Wan2.1-T2V-14B-Diffusers",
+        "name": "Wan 2.1 14B T2V (Cinema Text-to-Video)",
+        "kind": "video",
+        "modality": "t2v",
+        "vramGb": 20,
+        "sizeGb": 28.0,
+        "tier": "Phase 3 T2V",
+        "offload": "ssd_tiered",
+        "requiredComponents": ["model_index.json", "transformer", "vae", "text_encoder", "tokenizer", "scheduler"],
+        "bestFor": "High-motion pure Text-to-Video cinema sequences, complex fluid/fire physics & sweeping aerials without pre-rendering stills.",
+        "howToUse": "Verifies all 14B transformer shards + UMT5 text_encoder + VAE. Dispatch via Cloud Studio -> Render Queue -> Text-to-Video (T2V).",
+        "recommendedSettings": "832×480 or 1280×720 · 28 steps · BF16 + Offload",
+        "speedEstimate": "~95–150s per 5s T2V clip on RTX 3090",
+        "usageTag": "Cinema Text-to-Video",
+    },
+    {
+        "id": "THUDM/CogVideoX-5b",
+        "name": "CogVideoX 5B T2V (Atmospheric Text-to-Video)",
+        "kind": "video",
+        "modality": "t2v",
+        "vramGb": 16,
+        "sizeGb": 13.5,
+        "tier": "High Quality T2V",
+        "offload": "ram_offload",
+        "requiredComponents": ["model_index.json", "transformer", "vae", "text_encoder", "tokenizer", "scheduler"],
+        "bestFor": "Pure Text-to-Video atmospheric worlds, drifting mist, starlight & fantasy environments.",
+        "howToUse": "Separate weights from CogVideoX-5b-I2V! Use this one for pure Text-to-Video prompts without an input image.",
+        "recommendedSettings": "720×480 · 25–30 steps · BF16 + CPU Offload",
+        "speedEstimate": "~45–70s per 5s T2V clip on RTX 3090",
+        "usageTag": "Atmospheric T2V",
+    },
+    {
+        "id": "hunyuanvideo-community/HunyuanVideo",
+        "name": "HunyuanVideo 13B T2V (Hollywood Lighting)",
+        "kind": "video",
+        "modality": "t2v",
         "vramGb": 22,
         "sizeGb": 26.0,
         "tier": "Phase 3 Movie",
         "offload": "ssd_tiered",
-        "bestFor": "Epic lighting, fire/volumetric effects (Balrogs, Silmarils, Gondolin siege) & dramatic T2V.",
-        "howToUse": "Download -> Activate -> dispatch epic spectacle shots via Cloud Studio Render Queue targeting Windows RTX 3090.",
+        "requiredComponents": ["model_index.json", "transformer", "vae", "text_encoder", "text_encoder_2", "tokenizer", "tokenizer_2", "scheduler"],
+        "bestFor": "Epic lighting, fire/volumetric VFX (Balrogs, Silmarils, Gondolin siege) & dramatic pure Text-to-Video.",
+        "howToUse": "Requires BOTH LLaVA-Llama-3 text_encoder (~16 GB) AND CLIP text_encoder_2 + transformer + VAE. Dispatch epic T2V shots from Cloud Studio.",
         "recommendedSettings": "960×544 or 1280×720 · 30 steps · SSD Tiered",
         "speedEstimate": "~110–170s per clip on RTX 3090",
-        "usageTag": "VFX & Volumetric Spectacle",
+        "usageTag": "VFX & Volumetric T2V",
     },
-    # Image / Keyframe models
+    {
+        "id": "MiniMaxAI/MiniMax-H3",
+        "name": "MiniMax H3 (Cinema Video+Audio+Ref2VA)",
+        "kind": "video",
+        "modality": "i2v_t2v",
+        "vramGb": 24,
+        "sizeGb": 34.0,
+        "tier": "Phase 3 H3 Cinema",
+        "offload": "ssd_tiered",
+        "requiredComponents": ["config.json|model_index.json"],
+        "bestFor": "Flagship Phase 3 Feature Film shots with cinema lighting, acting & Ref2VA consistency.",
+        "howToUse": "Uses 3-tier RTX 3090 VRAM + System RAM + NVMe SSD streaming. Download -> Activate -> dispatch Movie hero shots from Cloud Studio.",
+        "recommendedSettings": "1280×720 · 24 fps · 3-tier SSD Offload",
+        "speedEstimate": "~90–180s per hero shot on RTX 3090",
+        "usageTag": "Phase 3 Cinema Flagship",
+    },
+    # --- TEXT-TO-IMAGE (T2I) KEYFRAME & CAST MODELS ---
     {
         "id": "Tongyi-MAI/Z-Image-Turbo",
         "name": "Z-Image-Turbo (2s Keyframes)",
         "kind": "image",
+        "modality": "t2i",
         "vramGb": 10,
         "sizeGb": 6.5,
         "tier": "Series Fast",
         "offload": "vram",
+        "requiredComponents": ["transformer", "vae", "text_encoder", "tokenizer"],
         "bestFor": "Ultra-fast 2-second storyboard keyframes & high-volume daily series rendering.",
         "howToUse": "Runs entirely inside RTX 3090 VRAM (~2s/frame). Best for fast storyboarding & automated Shot QA retries.",
         "recommendedSettings": "1024×576 or 1280×720 · 8 steps · Full VRAM",
@@ -224,12 +394,14 @@ MODEL_CATALOG = [
         "id": "black-forest-labs/FLUX.1-schnell",
         "name": "FLUX.1-schnell (Photoreal Stills)",
         "kind": "image",
+        "modality": "t2i",
         "vramGb": 16,
         "sizeGb": 23.0,
         "tier": "High Quality",
         "offload": "ram_offload",
+        "requiredComponents": ["model_index.json", "transformer", "vae", "text_encoder", "text_encoder_2", "tokenizer", "tokenizer_2", "scheduler"],
         "bestFor": "Fast photoreal Explainer Cast portraits, viral thumbnails & 3-angle character sheets.",
-        "howToUse": "Download -> in Cloud Studio 'Cast & Characters' pick 'Explainer & Doc Cast' -> choose FLUX.1-schnell in Model Override (Series Canon stays 100% locked!).",
+        "howToUse": "Checks ALL 8 FLUX components (transformer + VAE + CLIP-L + T5-XXL text_encoder_2 + tokenizers + scheduler). Pick in Cast Studio Model Override.",
         "recommendedSettings": "1024×1024 (Cast) or 1280×720 · 4–8 steps · BF16",
         "speedEstimate": "~6–10s per portrait on RTX 3090",
         "usageTag": "Fast Photoreal Explainer Cast",
@@ -238,12 +410,14 @@ MODEL_CATALOG = [
         "id": "black-forest-labs/FLUX.1-dev",
         "name": "FLUX.1-dev (Feature Film Master)",
         "kind": "image",
+        "modality": "t2i",
         "vramGb": 20,
         "sizeGb": 23.0,
         "tier": "Phase 3 Movie",
         "offload": "ram_offload",
-        "bestFor": "Museum-grade character portraits, 3-angle turnarounds, book covers & Phase 3 hero keyframes.",
-        "howToUse": "Download -> in Cloud Studio 'Cast & Characters' select FLUX.1-dev + '3-Angle Turnaround' -> click Regenerate on RTX 3090 (protected from Series Canon!).",
+        "requiredComponents": ["model_index.json", "transformer", "vae", "text_encoder", "text_encoder_2", "tokenizer", "tokenizer_2", "scheduler"],
+        "bestFor": "Museum-grade character portraits, 3-angle turnarounds, book covers & Phase 3 hero keyframes (requires HF Token).",
+        "howToUse": "Gated HuggingFace repo — save your HF Token above first! Verifies transformer + VAE + CLIP-L + T5-XXL shards before rendering.",
         "recommendedSettings": "1024×1024 · 20–28 steps · BF16 + CPU Offload",
         "speedEstimate": "~16–24s per master portrait on RTX 3090",
         "usageTag": "Master Cast & Cinema Keyframes",
@@ -252,15 +426,90 @@ MODEL_CATALOG = [
         "id": "stabilityai/stable-diffusion-xl-base-1.0",
         "name": "SDXL 1.0 Base (Painterly Fantasy)",
         "kind": "image",
+        "modality": "t2i",
         "vramGb": 8,
         "sizeGb": 6.9,
         "tier": "Classic",
         "offload": "vram",
+        "requiredComponents": ["model_index.json", "unet", "vae", "text_encoder", "text_encoder_2", "tokenizer", "tokenizer_2", "scheduler"],
         "bestFor": "Classic oil-painted Tolkien illustration aesthetics, parchment maps & fast concept drafts.",
-        "howToUse": "Lightweight 6.9 GB model. Download -> select in Cast Studio Model Override or Activate for painterly fantasy scenes.",
+        "howToUse": "Lightweight 6.9 GB model verifying UNet + VAE + dual CLIP encoders. Activate or pick in Cast Studio Model Override.",
         "recommendedSettings": "1024×1024 or 1280×768 · 25 steps · Full VRAM",
         "speedEstimate": "~4–6s per frame on RTX 3090",
         "usageTag": "Classic Painterly Fantasy",
+    },
+    # --- LOCAL VOICE / TTS & AUDIO / SUBTITLES MODELS ($0 ALTERNATIVE TO PAID APIS) ---
+    {
+        "id": "hexgrad/Kokoro-82M",
+        "name": "Kokoro-82M Neural Narrator (Weights + Voicepacks)",
+        "kind": "voice",
+        "modality": "voice",
+        "vramGb": 1,
+        "sizeGb": 0.35,
+        "tier": "Series Fast ($0 Voice)",
+        "offload": "vram",
+        "requiredComponents": ["kokoro-v1_0.pth|kokoro-v1.0.onnx", "voices|voices-v1.0.bin"],
+        "bestFor": "Zero-cost multi-voice documentary narration & viral Short voiceovers (EN/ES/PT/FR/DE).",
+        "howToUse": "Checks BOTH the Kokoro neural model AND voicepack files (voices/*.pt or voices-v1.0.bin). Runs locally at $0/min.",
+        "recommendedSettings": "24 kHz WAV -> -14 LUFS Broadcast Master",
+        "speedEstimate": "~20x real-time on RTX 3090 / CPU",
+        "usageTag": "Local Neural Voice Engine",
+    },
+    {
+        "id": "SWivid/F5-TTS",
+        "name": "F5-TTS Voice Cloning (+ Vocos 24kHz Vocoder)",
+        "kind": "voice",
+        "modality": "voice",
+        "vramGb": 4,
+        "sizeGb": 1.4,
+        "tier": "Explainer HD Voice",
+        "offload": "vram",
+        "requiredComponents": ["F5TTS_v1_Base|F5TTS_Base"],
+        "companionRepos": [
+            {
+                "id": "charactr/vocos-mel-24khz",
+                "role": "Vocos 24kHz Neural Vocoder (Required for Waveform Synthesis)",
+                "sizeGb": 0.06,
+                "requiredComponents": ["config.yaml|config.json", "pytorch_model.bin|model.safetensors"],
+            }
+        ],
+        "bestFor": "Zero-shot custom voice cloning & dramatic expressive narration ($0 local alternative to ElevenLabs).",
+        "howToUse": "Downloads & verifies BOTH SWivid/F5-TTS AND its required companion vocoder repo (charactr/vocos-mel-24khz) automatically.",
+        "recommendedSettings": "10s clean reference clip -> 24 kHz cloned voice",
+        "speedEstimate": "~8x real-time on RTX 3090",
+        "usageTag": "Zero-Shot Voice Cloning",
+    },
+    {
+        "id": "openai/whisper-large-v3-turbo",
+        "name": "Whisper Large-v3-Turbo (Word-Level Subtitles)",
+        "kind": "audio",
+        "modality": "audio",
+        "vramGb": 4,
+        "sizeGb": 1.6,
+        "tier": "Explainer HD Audio",
+        "offload": "vram",
+        "requiredComponents": ["config.json", "model.safetensors", "tokenizer.json|vocab.json", "preprocessor_config.json"],
+        "bestFor": "Millisecond word-level captions, YouTube auto-chapters & multi-language subtitle alignment.",
+        "howToUse": "Verifies model.safetensors + config + tokenizer + mel preprocessor so subtitle generation never stalls mid-pipeline.",
+        "recommendedSettings": "BF16 CUDA · Word-level timestamps",
+        "speedEstimate": "~40x real-time on RTX 3090",
+        "usageTag": "Subtitles & Auto-Chapters",
+    },
+    {
+        "id": "facebook/musicgen-medium",
+        "name": "MusicGen Medium (Local Cinema Score & SFX)",
+        "kind": "audio",
+        "modality": "audio",
+        "vramGb": 6,
+        "sizeGb": 3.5,
+        "tier": "Cinema Audio",
+        "offload": "vram",
+        "requiredComponents": ["config.json", "model.safetensors|pytorch_model.bin", "preprocessor_config.json", "tokenizer.json|spiece.model"],
+        "bestFor": "Royalty-free orchestral fantasy score beds, battle drums & ambient foley stems ($0 local).",
+        "howToUse": "Verifies weights + audio encoder + text tokenizer so local background score synthesis runs cleanly.",
+        "recommendedSettings": "32 kHz stereo · 15–30s loops",
+        "speedEstimate": "~12s per 15s stem on RTX 3090",
+        "usageTag": "Royalty-Free Cinema Score",
     },
 ]
 DOWNLOADING_MODELS: set[str] = set()
@@ -301,7 +550,7 @@ def get_hf_repo_cache_dir(repo_id: str) -> Path:
 
 
 def inspect_repo_folder(repo_dir: Path) -> dict:
-    """Deep-inspect a HuggingFace cache repo directory for .incomplete shards, actual weight files & config."""
+    """Deep-inspect a model cache directory for .incomplete shards, weight files, config, sub-components & *.index.json shard completeness."""
     total_bytes = 0
     nb_files = 0
     incomplete_files = 0
@@ -309,6 +558,10 @@ def inspect_repo_folder(repo_dir: Path) -> dict:
     has_config = False
     latest_mtime = 0.0
     snapshot_dir = ""
+    shards_expected = 0
+    shards_present = 0
+    missing_shards: list[str] = []
+    scan_root: Optional[Path] = None
 
     blobs_dir = repo_dir / "blobs"
     if blobs_dir.exists():
@@ -328,40 +581,76 @@ def inspect_repo_folder(repo_dir: Path) -> dict:
     if snaps_dir.exists():
         snaps = sorted([p for p in snaps_dir.iterdir() if p.is_dir()], key=lambda x: x.stat().st_mtime, reverse=True)
         if snaps:
-            snap = snaps[0]
-            snapshot_dir = str(snap)
-            for p in snap.rglob("*"):
-                if p.is_file() or p.is_symlink():
-                    nm = p.name.lower()
-                    if nm in ("model_index.json", "config.json"):
-                        has_config = True
-                    if nm.endswith((".safetensors", ".bin", ".gguf", ".npz", ".pt", ".pth", ".ckpt")):
-                        weight_files += 1
-                    if not blobs_dir.exists():
-                        try:
-                            st = p.stat()
-                            total_bytes += st.st_size
-                            nb_files += 1
-                            latest_mtime = max(latest_mtime, st.st_mtime)
-                        except OSError:
-                            pass
-    elif not blobs_dir.exists() and repo_dir.exists():
-        for p in repo_dir.rglob("*"):
-            if p.is_file():
+            scan_root = snaps[0]
+            snapshot_dir = str(scan_root)
+    elif repo_dir.exists():
+        scan_root = repo_dir
+        snapshot_dir = str(repo_dir)
+
+    if scan_root and scan_root.exists():
+        for p in scan_root.rglob("*"):
+            if p.is_file() or p.is_symlink():
                 nm = p.name.lower()
-                if nm in ("model_index.json", "config.json"):
+                if nm in ("model_index.json", "config.json", "config.yaml"):
                     has_config = True
-                if nm.endswith((".safetensors", ".bin", ".gguf", ".npz", ".pt", ".pth", ".ckpt")):
+                if nm.endswith((".safetensors", ".bin", ".gguf", ".npz", ".pt", ".pth", ".ckpt", ".onnx")):
                     weight_files += 1
                 if nm.endswith(".incomplete"):
                     incomplete_files += 1
-                try:
-                    st = p.stat()
-                    total_bytes += st.st_size
-                    nb_files += 1
-                    latest_mtime = max(latest_mtime, st.st_mtime)
-                except OSError:
-                    pass
+                if nm.endswith(".index.json"):
+                    try:
+                        import re as _re
+                        idx_data = json.loads(p.read_text(encoding="utf-8", errors="ignore"))
+                        wmap = idx_data.get("weight_map") if isinstance(idx_data, dict) else None
+                        if isinstance(wmap, dict) and wmap:
+                            req_files = sorted(set(str(v) for v in wmap.values() if v))
+                            rel_parent = p.parent.relative_to(scan_root)
+                            present_here = []
+                            missing_here = []
+                            for sf in req_files:
+                                sp = p.parent / sf
+                                ok_shard = False
+                                try:
+                                    ok_shard = sp.exists() and sp.stat().st_size > 0
+                                except OSError:
+                                    ok_shard = False
+                                if ok_shard:
+                                    present_here.append(sf)
+                                else:
+                                    missing_here.append(str(rel_parent / sf) if str(rel_parent) != "." else sf)
+                            # Handle quantized MLX repos (e.g. mlx-community/gemma-3-12b-it-4bit) that ship a stale pre-quant index.json
+                            # while containing a complete self-consistent N-of-N numbered safetensors shard set on disk!
+                            if not present_here and missing_here:
+                                local_sf = sorted(
+                                    f.name for f in p.parent.iterdir()
+                                    if (f.is_file() or f.is_symlink()) and f.name.endswith(".safetensors") and f.stat().st_size > 0
+                                )
+                                groups: dict[str, tuple[int, set[int]]] = {}
+                                for lnm in local_sf:
+                                    mm = _re.match(r"^(.+)-(\d+)-of-(\d+)\.safetensors$", lnm)
+                                    if mm:
+                                        pref, idx_n, tot_n = mm.group(1), int(mm.group(2)), int(mm.group(3))
+                                        tot_prev, sset = groups.get(pref, (tot_n, set()))
+                                        sset.add(idx_n)
+                                        groups[pref] = (tot_prev, sset)
+                                if groups and all(len(sset) == tot_n and tot_n > 0 for tot_n, sset in groups.values()):
+                                    tot_local = sum(tot_n for tot_n, _ in groups.values())
+                                    shards_expected += tot_local
+                                    shards_present += tot_local
+                                    continue
+                            shards_expected += len(req_files)
+                            shards_present += len(present_here)
+                            missing_shards.extend(missing_here)
+                    except Exception:
+                        pass
+                if not blobs_dir.exists():
+                    try:
+                        st = p.stat()
+                        total_bytes += st.st_size
+                        nb_files += 1
+                        latest_mtime = max(latest_mtime, st.st_mtime)
+                    except OSError:
+                        pass
 
     return {
         "diskSizeGb": round(total_bytes / (1024 ** 3), 2),
@@ -370,9 +659,47 @@ def inspect_repo_folder(repo_dir: Path) -> dict:
         "weightFiles": weight_files,
         "hasConfig": has_config,
         "snapshotDir": snapshot_dir,
+        "shardsExpected": shards_expected,
+        "shardsPresent": shards_present,
+        "missingShards": missing_shards[:12],
         "cachePath": str(repo_dir),
         "lastModified": time.strftime("%Y-%m-%d %H:%M", time.localtime(latest_mtime)) if latest_mtime else "",
     }
+
+
+def check_required_components(snapshot_dir: str, required_components: list[str]) -> tuple[list[dict], list[str]]:
+    """Verify every required sub-folder or weight file exists & is non-empty inside a model snapshot."""
+    if not required_components:
+        return [], []
+    root = Path(snapshot_dir) if snapshot_dir else None
+    results: list[dict] = []
+    missing: list[str] = []
+    for spec in required_components:
+        alts = [a.strip() for a in str(spec).split("|") if a.strip()]
+        found_alt = ""
+        if root and root.exists():
+            for alt in alts:
+                cand = root / alt
+                if cand.is_dir():
+                    try:
+                        if any(f.is_file() or f.is_symlink() for f in cand.rglob("*")):
+                            found_alt = alt
+                            break
+                    except OSError:
+                        pass
+                elif cand.is_file() or cand.is_symlink():
+                    try:
+                        if cand.stat().st_size > 0:
+                            found_alt = alt
+                            break
+                    except OSError:
+                        pass
+        ok = bool(found_alt)
+        disp = found_alt if ok else alts[0]
+        results.append({"name": disp, "spec": spec, "ok": ok})
+        if not ok:
+            missing.append(alts[0])
+    return results, missing
 
 
 def measure_dir_bytes(path: Path) -> tuple[int, str, int]:
@@ -489,17 +816,34 @@ def audit_runtime_dependencies() -> dict:
     }
 
 
-def check_diffusers_pipeline_support(repo_id: str, kind: str) -> tuple[bool, str, str]:
-    """Check whether installed diffusers supports loading this exact model repo."""
+def check_diffusers_pipeline_support(repo_id: str, kind: str, modality: str = "") -> tuple[bool, str, str]:
+    """Check whether installed runtime supports loading this exact model repo (T2I, I2V, T2V, Voice, Audio)."""
+    low = repo_id.lower()
+    if kind == "voice":
+        if "kokoro" in low:
+            ws_kokoro = Path(__file__).parent.parent / "local_engines/kokoro-venv/bin/python3"
+            has_rt = ws_kokoro.exists() or importlib.util.find_spec("kokoro_onnx") is not None or importlib.util.find_spec("kokoro") is not None or importlib.util.find_spec("onnxruntime") is not None
+            return (has_rt, "Kokoro-82M Neural TTS", "" if has_rt else "Install kokoro-onnx or onnxruntime for local Kokoro voice")
+        if "f5-tts" in low:
+            has_f5 = importlib.util.find_spec("f5_tts") is not None or importlib.util.find_spec("soundfile") is not None
+            return (has_f5, "F5-TTS + Vocos 24kHz", "" if has_f5 else "Install f5-tts & soundfile for local voice cloning")
+        return (True, "Local Voice Pipeline", "")
+    if kind == "audio":
+        if "whisper" in low:
+            ok = importlib.util.find_spec("transformers") is not None or importlib.util.find_spec("mlx_whisper") is not None or importlib.util.find_spec("faster_whisper") is not None
+            return (ok, "Whisper-v3-Turbo ASR", "" if ok else "Install transformers or faster-whisper for subtitles")
+        if "musicgen" in low:
+            ok = importlib.util.find_spec("transformers") is not None
+            return (ok, "MusicGen Audio Pipeline", "" if ok else "Install transformers & scipy for local MusicGen score")
+        return (True, "Local Audio Pipeline", "")
+
     if IS_APPLE_SILICON:
         mlx = detect_mac_mlx_engines()
         if repo_id == "dgrauet/ltx-2.3-mlx-q4":
-            return (bool(mlx.get("ltxMlxBin")), "ltx-2-mlx (Native MLX)", "" if mlx.get("ltxMlxBin") else "ltx-2-mlx binary not found")
+            return (bool(mlx.get("ltxMlxBin")), "ltx-2-mlx (Native MLX I2V+T2V)", "" if mlx.get("ltxMlxBin") else "ltx-2-mlx binary not found")
         if repo_id == "Tongyi-MAI/Z-Image-Turbo" and mlx.get("mfluxBin"):
-            return (True, "mflux (Native MLX)", "")
-    low = repo_id.lower()
+            return (True, "mflux (Native MLX T2I)", "")
     if "minimax-h3" in low:
-        # Check if snapshot has model_index.json compatible with diffusers or requires external H3 runner
         cdir = get_hf_repo_cache_dir(repo_id)
         info = inspect_repo_folder(cdir) if cdir.exists() else {}
         if info.get("snapshotDir") and (Path(info["snapshotDir"]) / "model_index.json").exists():
@@ -512,28 +856,43 @@ def check_diffusers_pipeline_support(repo_id: str, kind: str) -> tuple[bool, str
         import diffusers
         if "flux" in low:
             ok = hasattr(diffusers, "FluxPipeline")
-            return (ok, "FluxPipeline", "" if ok else "Upgrade diffusers for FluxPipeline")
+            return (ok, "FluxPipeline (T2I)", "" if ok else "Upgrade diffusers for FluxPipeline")
         if "ltx" in low:
-            ok = hasattr(diffusers, "LTXImageToVideoPipeline")
-            return (ok, "LTXImageToVideoPipeline", "" if ok else "Upgrade diffusers for LTXImageToVideoPipeline")
+            ok = hasattr(diffusers, "LTXImageToVideoPipeline") and hasattr(diffusers, "LTXPipeline")
+            return (ok, "LTXImageToVideoPipeline + LTXPipeline (I2V+T2V)", "" if ok else "Upgrade diffusers for LTX I2V+T2V pipelines")
         if "cogvideo" in low:
+            if modality == "t2v" or "i2v" not in low:
+                ok = hasattr(diffusers, "CogVideoXPipeline")
+                return (ok, "CogVideoXPipeline (T2V)", "" if ok else "Upgrade diffusers for CogVideoXPipeline")
             ok = hasattr(diffusers, "CogVideoXImageToVideoPipeline")
-            return (ok, "CogVideoXImageToVideoPipeline", "" if ok else "Upgrade diffusers for CogVideoXImageToVideoPipeline")
+            return (ok, "CogVideoXImageToVideoPipeline (I2V)", "" if ok else "Upgrade diffusers for CogVideoXImageToVideoPipeline")
         if "wan2" in low or "wan-ai" in low:
+            if modality == "t2v" or "t2v" in low:
+                ok = hasattr(diffusers, "WanPipeline")
+                return (ok, "WanPipeline (T2V)", "" if ok else "Upgrade diffusers (>=0.33) for WanPipeline T2V")
             ok = hasattr(diffusers, "WanImageToVideoPipeline")
-            return (ok, "WanImageToVideoPipeline", "" if ok else "Upgrade diffusers (>=0.33) for WanImageToVideoPipeline")
+            return (ok, "WanImageToVideoPipeline (I2V)", "" if ok else "Upgrade diffusers (>=0.33) for WanImageToVideoPipeline I2V")
         if "hunyuan" in low:
             ok = hasattr(diffusers, "HunyuanVideoPipeline")
-            return (ok, "HunyuanVideoPipeline", "" if ok else "Upgrade diffusers (>=0.32) for HunyuanVideoPipeline")
+            return (ok, "HunyuanVideoPipeline (T2V)", "" if ok else "Upgrade diffusers (>=0.32) for HunyuanVideoPipeline")
         if "z-image" in low:
             ok = hasattr(diffusers, "ZImagePipeline") or hasattr(diffusers, "AutoPipelineForText2Image")
-            return (ok, "ZImagePipeline / AutoPipeline", "")
+            return (ok, "ZImagePipeline / AutoPipeline (T2I)", "")
         return (True, "AutoPipelineForText2Image" if kind == "image" else "DiffusionPipeline", "")
     except Exception as e:
         return (False, "diffusers", f"diffusers import error: {e}")
 
 
 def model_required_deps(repo_id: str, kind: str) -> list[tuple[str, str]]:
+    if kind == "voice":
+        if "kokoro" in repo_id.lower():
+            ws_kokoro = Path(__file__).parent.parent / "local_engines/kokoro-venv/bin/python3"
+            if ws_kokoro.exists():
+                return [("numpy", "numpy")]
+            return [("onnxruntime", "onnxruntime"), ("soundfile", "soundfile"), ("numpy", "numpy")]
+        return [("soundfile", "soundfile"), ("numpy", "numpy")]
+    if kind == "audio":
+        return [("transformers", "transformers"), ("safetensors", "safetensors"), ("numpy", "numpy")]
     if IS_APPLE_SILICON and repo_id in ("dgrauet/ltx-2.3-mlx-q4", "Tongyi-MAI/Z-Image-Turbo"):
         return [("numpy", "numpy"), ("PIL", "pillow")]
     base = [("diffusers", "diffusers"), ("transformers", "transformers"), ("accelerate", "accelerate"), ("safetensors", "safetensors")]
@@ -545,31 +904,87 @@ def model_required_deps(repo_id: str, kind: str) -> list[tuple[str, str]]:
     return base
 
 
-def audit_model_readiness(entry: dict, cinfo: Optional[dict], mlx: dict) -> dict:
-    """True 5-point verification: incomplete blobs, weight files/size, config, pip deps & diffusers pipeline class."""
+def audit_model_readiness(entry: dict, cinfo: Optional[dict], mlx: dict, cache_map: Optional[dict[str, dict]] = None) -> dict:
+    """True 7-point verification: incomplete blobs, *.index.json shard completeness, required sub-components (transformer/vae/text_encoder/image_encoder/voices), companion repos (Gemma-3/Vocos), disk size, pip deps & pipeline class."""
     rid = entry["id"]
     kind = entry.get("kind", "image")
+    modality = entry.get("modality") or ("t2i" if kind == "image" else ("i2v_t2v" if kind == "video" else kind))
     exp_gb = float(entry.get("sizeGb") or 5.0)
+    req_comps = list(entry.get("requiredComponents") or [])
+    comp_defs = list(entry.get("companionRepos") or [])
+
     if rid in DOWNLOADING_MODELS:
-        return {"state": "downloading", "ready": False, "label": "DOWNLOADING", "missingDeps": [], "issues": [], "pipelineClass": ""}
+        return {
+            "state": "downloading", "ready": False, "label": "DOWNLOADING",
+            "missingDeps": [], "missingComponents": [], "missingShards": [], "missingCompanions": [],
+            "components": [], "companions": [], "shardsExpected": 0, "shardsPresent": 0,
+            "issues": [], "pipelineClass": "",
+        }
     if not cinfo or (int(cinfo.get("nbFiles") or 0) == 0 and float(cinfo.get("diskSizeGb") or 0.0) == 0.0):
-        return {"state": "not_downloaded", "ready": False, "label": "NOT DOWNLOADED", "missingDeps": [], "issues": [], "pipelineClass": ""}
+        return {
+            "state": "not_downloaded", "ready": False, "label": "NOT DOWNLOADED",
+            "missingDeps": [], "missingComponents": req_comps, "missingShards": [],
+            "missingCompanions": [c["id"] for c in comp_defs],
+            "components": [{"name": s.split("|")[0], "spec": s, "ok": False} for s in req_comps],
+            "companions": [{"id": c["id"], "role": c.get("role", ""), "sizeGb": c.get("sizeGb", 0), "ok": False, "diskSizeGb": 0.0} for c in comp_defs],
+            "shardsExpected": 0, "shardsPresent": 0,
+            "issues": [], "pipelineClass": "",
+        }
 
     issues: list[str] = []
     inc = int(cinfo.get("incompleteFiles") or 0)
     wcnt = int(cinfo.get("weightFiles") or 0)
     dgb = float(cinfo.get("diskSizeGb") or 0.0)
     has_cfg = bool(cinfo.get("hasConfig"))
+    shards_exp = int(cinfo.get("shardsExpected") or 0)
+    shards_pres = int(cinfo.get("shardsPresent") or 0)
+    missing_shards = list(cinfo.get("missingShards") or [])
 
+    min_gb = max(0.05, exp_gb * 0.40)
     if inc > 0:
-        issues.append(f"{inc} incomplete download shard(s) on disk — click Resume/Re-Download")
+        issues.append(f"{inc} incomplete download blob(s) on disk — click Fetch Missing Files")
     if wcnt == 0:
-        issues.append("No .safetensors / .bin weight files found (metadata-only or gated HF repo)")
-    elif dgb < max(0.3, exp_gb * 0.40):
-        issues.append(f"Only {dgb:.2f} GB on disk (expected ~{exp_gb:.1f} GB — incomplete or gated HF token needed)")
-    if not has_cfg:
+        issues.append("No weight files (.safetensors/.onnx/.pth/.bin) found (metadata-only or gated HF repo)")
+    elif dgb < min_gb:
+        issues.append(f"Only {dgb:.2f} GB on disk (expected ~{exp_gb:.2f} GB — incomplete or gated HF token needed)")
+    if not has_cfg and kind not in ("voice",) and not (IS_APPLE_SILICON and rid == "Tongyi-MAI/Z-Image-Turbo"):
         issues.append("Missing model_index.json / config.json in snapshot")
+    if missing_shards:
+        issues.append(f"Missing {len(missing_shards)}/{shards_exp} required weight shard(s): {', '.join(missing_shards[:3])}")
 
+    # 3. Sub-component verification (transformer, vae, text_encoder, text_encoder_2, image_encoder, voices, etc.)
+    comp_checks, missing_comps = check_required_components(cinfo.get("snapshotDir") or cinfo.get("cachePath") or "", req_comps)
+    if missing_comps:
+        issues.append(f"Missing model sub-files: {', '.join(missing_comps)}")
+
+    # 4. Companion / auxiliary HuggingFace repo verification (e.g. Gemma-3 for LTX-2.3 MLX, Vocos for F5-TTS)
+    companions_out: list[dict] = []
+    missing_companions: list[str] = []
+    cmap = cache_map if cache_map is not None else get_model_cache_map()
+    for cdef in comp_defs:
+        cid = cdef["id"]
+        ci = cmap.get(cid)
+        c_inc = int((ci or {}).get("incompleteFiles") or 0)
+        c_w = int((ci or {}).get("weightFiles") or 0)
+        c_gb = float((ci or {}).get("diskSizeGb") or 0.0)
+        c_msh = list((ci or {}).get("missingShards") or [])
+        c_exp_gb = float(cdef.get("sizeGb") or 0.05)
+        _, c_mcomp = check_required_components((ci or {}).get("snapshotDir") or "", list(cdef.get("requiredComponents") or []))
+        c_ok = bool(ci) and c_inc == 0 and c_w > 0 and c_gb >= max(0.02, c_exp_gb * 0.40) and not c_msh and not c_mcomp
+        companions_out.append({
+            "id": cid,
+            "role": cdef.get("role", "Companion Model"),
+            "sizeGb": c_exp_gb,
+            "diskSizeGb": c_gb,
+            "ok": c_ok,
+            "missingShards": c_msh,
+            "missingComponents": c_mcomp,
+        })
+        if not c_ok:
+            missing_companions.append(cid)
+            issues.append(f"Missing companion model: {cid} ({cdef.get('role', 'required auxiliary weights')})")
+
+    # 5. Python package dependencies
     missing_pip: list[str] = []
     for mod, pip_name in model_required_deps(rid, kind):
         try:
@@ -580,42 +995,41 @@ def audit_model_readiness(entry: dict, cinfo: Optional[dict], mlx: dict) -> dict
     if missing_pip:
         issues.append(f"Missing Python packages: {', '.join(missing_pip)}")
 
-    pipe_ok, pipe_cls, pipe_err = check_diffusers_pipeline_support(rid, kind)
+    # 6. Diffusers / runtime pipeline class check
+    pipe_ok, pipe_cls, pipe_err = check_diffusers_pipeline_support(rid, kind, modality)
     if not pipe_ok and pipe_err:
         issues.append(pipe_err)
 
-    if inc > 0 or wcnt == 0 or dgb < max(0.3, exp_gb * 0.40) or not has_cfg:
-        return {
-            "state": "partial",
-            "ready": False,
-            "label": "INCOMPLETE",
-            "missingDeps": missing_pip,
-            "incompleteFiles": inc,
-            "weightFiles": wcnt,
-            "pipelineClass": pipe_cls,
-            "issues": issues,
-        }
-    if missing_pip or not pipe_ok:
-        return {
-            "state": "needs_deps",
-            "ready": False,
-            "label": "NEEDS PACKAGES" if missing_pip else "UPGRADE DIFFUSERS",
-            "missingDeps": missing_pip,
-            "incompleteFiles": inc,
-            "weightFiles": wcnt,
-            "pipelineClass": pipe_cls,
-            "issues": issues,
-        }
-    return {
-        "state": "ready",
-        "ready": True,
-        "label": "VERIFIED READY",
-        "missingDeps": [],
-        "incompleteFiles": 0,
+    has_file_gaps = (
+        inc > 0
+        or wcnt == 0
+        or dgb < min_gb
+        or bool(missing_shards)
+        or bool(missing_comps)
+        or bool(missing_companions)
+        or (not has_cfg and kind not in ("voice",) and not (IS_APPLE_SILICON and rid == "Tongyi-MAI/Z-Image-Turbo"))
+    )
+
+    base_out = {
+        "missingDeps": missing_pip,
+        "missingComponents": missing_comps,
+        "missingShards": missing_shards,
+        "missingCompanions": missing_companions,
+        "components": comp_checks,
+        "companions": companions_out,
+        "shardsExpected": shards_exp,
+        "shardsPresent": shards_pres,
+        "incompleteFiles": inc,
         "weightFiles": wcnt,
         "pipelineClass": pipe_cls,
-        "issues": [],
+        "issues": issues,
     }
+    if has_file_gaps:
+        lbl = "MISSING COMPANION" if (missing_companions and not missing_comps and not missing_shards and inc == 0) else ("MISSING FILES" if (missing_comps or missing_shards) else "INCOMPLETE")
+        return {"state": "partial", "ready": False, "label": lbl, **base_out}
+    if missing_pip or not pipe_ok:
+        return {"state": "needs_deps", "ready": False, "label": "NEEDS PACKAGES" if missing_pip else "UPGRADE DIFFUSERS", **base_out}
+    return {"state": "ready", "ready": True, "label": "VERIFIED READY", **base_out}
 
 
 def is_model_cached(repo_id: str) -> bool:
@@ -705,6 +1119,12 @@ def run_tracked_model_download(rid: str, source_label: str = "Manual") -> dict:
     try:
         from huggingface_hub import snapshot_download
         snapshot_download(repo_id=rid)
+        # Automatically fetch any required companion repos (e.g., Gemma-3 for LTX-2.3 MLX, Vocos 24kHz for F5-TTS)!
+        for cdef in entry.get("companionRepos") or []:
+            cid = cdef["id"]
+            prog["currentFile"] = f"Fetching required companion model: {cid} ({cdef.get('role', '')})..."
+            log(f"[{rid}] Ensuring required companion repo: {cid} ...")
+            snapshot_download(repo_id=cid)
         stop_evt.set()
         mon.join(timeout=2)
         final_bytes, _, fcnt = measure_dir_bytes(cache_dir)
@@ -718,7 +1138,7 @@ def run_tracked_model_download(rid: str, source_label: str = "Manual") -> dict:
             "percent": 100.0,
             "speedMbps": round((max(0, final_bytes - init_bytes) / (1024 * 1024)) / max(elapsed, 0.5), 1),
             "etaSec": 0,
-            "currentFile": "Verified & ready on disk",
+            "currentFile": "Verified primary + companion files on disk",
             "filesDone": fcnt,
             "elapsedSec": elapsed,
             "finishedAt": time.strftime("%H:%M:%S"),
@@ -789,28 +1209,37 @@ def detect_mac_mlx_engines() -> dict:
 def get_models_status() -> list[dict]:
     active_vid = CONFIG.get("video_model")
     active_img = CONFIG.get("image_model")
+    active_voice = CONFIG.get("voice_model") or "hexgrad/Kokoro-82M"
+    active_audio = CONFIG.get("audio_model") or "openai/whisper-large-v3-turbo"
     mlx = detect_mac_mlx_engines() if IS_APPLE_SILICON else {}
     cache_map = get_model_cache_map()
+    ws = Path(__file__).parent.parent.resolve()
     out = []
     for m in active_catalog():
         rid = m["id"]
         cinfo = cache_map.get(rid)
         if IS_APPLE_SILICON and rid == "Tongyi-MAI/Z-Image-Turbo" and mlx.get("zImageQ4Dir"):
             if not cinfo:
-                zbytes, _, zcnt = measure_dir_bytes(Path(mlx["zImageQ4Dir"]))
-                cinfo = {
-                    "diskSizeGb": round(zbytes / (1024 ** 3), 2),
-                    "nbFiles": zcnt,
-                    "incompleteFiles": 0,
-                    "weightFiles": max(1, zcnt),
-                    "hasConfig": True,
-                    "cachePath": mlx["zImageQ4Dir"],
-                    "lastModified": "Local MLX Q4",
-                }
-        readiness = audit_model_readiness(m, cinfo, mlx)
+                cinfo = inspect_repo_folder(Path(mlx["zImageQ4Dir"]))
+                cinfo["lastModified"] = "Local MLX Q4"
+        if rid == "hexgrad/Kokoro-82M" and not cinfo:
+            for kdir in (ws / "local_engines/kokoro-models", Path(__file__).parent / "models_cache/kokoro-models"):
+                if kdir.exists() and any(kdir.iterdir()):
+                    cinfo = inspect_repo_folder(kdir)
+                    cinfo["hasConfig"] = True
+                    break
+        readiness = audit_model_readiness(m, cinfo, mlx, cache_map=cache_map)
         cached = bool(cinfo) and readiness["state"] in ("ready", "needs_deps")
+        mod_code = m.get("modality") or ("t2i" if m["kind"] == "image" else ("i2v_t2v" if m["kind"] == "video" else m["kind"]))
+        is_act = (
+            rid == active_vid if m["kind"] == "video"
+            else (rid == active_img if m["kind"] == "image"
+                  else (rid == active_voice if m["kind"] == "voice" else rid == active_audio))
+        )
         out.append({
             **m,
+            "modality": mod_code,
+            "modalityLabel": MODALITY_LABELS.get(mod_code, m["kind"].upper()),
             "downloaded": cached,
             "verifiedReady": readiness["ready"],
             "readiness": readiness,
@@ -822,7 +1251,7 @@ def get_models_status() -> list[dict]:
             "incompleteFiles": cinfo.get("incompleteFiles", 0) if cinfo else 0,
             "cachePath": cinfo["cachePath"] if cinfo else str(get_hf_repo_cache_dir(rid)),
             "lastModified": cinfo["lastModified"] if cinfo else "",
-            "active": (rid == active_vid if m["kind"] == "video" else rid == active_img),
+            "active": is_act,
         })
     return out
 
@@ -1257,6 +1686,7 @@ STATE = {
 }
 
 _video_pipe = None
+_video_pipe_key = None
 _image_pipe = None
 
 
@@ -1291,25 +1721,35 @@ def active_torch_device() -> str:
     return "cpu"
 
 
-def get_video_pipeline():
-    global _video_pipe
-    if _video_pipe is not None:
+def get_video_pipeline(is_t2v: bool = False):
+    global _video_pipe, _video_pipe_key
+    model_id = CONFIG.get("video_model", "Lightricks/LTX-Video-0.9.7-distilled")
+    want_key = (model_id, bool(is_t2v))
+    if _video_pipe is not None and _video_pipe_key == want_key:
         return _video_pipe
     import torch
     import diffusers
 
-    model_id = CONFIG.get("video_model", "Lightricks/LTX-Video-0.9.7-distilled")
+    _video_pipe = None
+    try:
+        if torch.cuda.is_available():
+            torch.cuda.empty_cache()
+    except Exception:
+        pass
     dev = active_torch_device()
-    STATE["videoModelStatus"] = f"loading ({model_id})"
-    log(f"Loading {dev.upper()} video model: {model_id} ...")
+    mode_lbl = "T2V" if is_t2v else "I2V"
+    STATE["videoModelStatus"] = f"loading ({model_id} · {mode_lbl})"
+    log(f"Loading {dev.upper()} {mode_lbl} video model: {model_id} ...")
     dtype = torch.bfloat16 if (dev == "cuda" and torch.cuda.is_bf16_supported()) or dev == "mps" else torch.float16
     low = model_id.lower()
-    if "ltx" in low and hasattr(diffusers, "LTXImageToVideoPipeline"):
-        cls = diffusers.LTXImageToVideoPipeline
-    elif "cogvideo" in low and hasattr(diffusers, "CogVideoXImageToVideoPipeline"):
-        cls = diffusers.CogVideoXImageToVideoPipeline
-    elif ("wan2" in low or "wan-ai" in low) and hasattr(diffusers, "WanImageToVideoPipeline"):
-        cls = diffusers.WanImageToVideoPipeline
+    if "ltx" in low:
+        cls = diffusers.LTXPipeline if (is_t2v and hasattr(diffusers, "LTXPipeline")) else getattr(diffusers, "LTXImageToVideoPipeline", diffusers.DiffusionPipeline)
+    elif "cogvideo" in low:
+        use_t2v = is_t2v or ("i2v" not in low)
+        cls = diffusers.CogVideoXPipeline if (use_t2v and hasattr(diffusers, "CogVideoXPipeline")) else getattr(diffusers, "CogVideoXImageToVideoPipeline", diffusers.DiffusionPipeline)
+    elif "wan2" in low or "wan-ai" in low:
+        use_t2v = is_t2v or ("t2v" in low)
+        cls = diffusers.WanPipeline if (use_t2v and hasattr(diffusers, "WanPipeline")) else getattr(diffusers, "WanImageToVideoPipeline", diffusers.DiffusionPipeline)
     elif "hunyuan" in low and hasattr(diffusers, "HunyuanVideoPipeline"):
         cls = diffusers.HunyuanVideoPipeline
     else:
@@ -1324,8 +1764,9 @@ def get_video_pipeline():
     else:
         pipe.to(dev)
     _video_pipe = pipe
+    _video_pipe_key = want_key
     STATE["videoModelStatus"] = "ready"
-    log(f"Video model ready on {dev.upper()} via {cls.__name__} ({dtype})!")
+    log(f"Video {mode_lbl} model ready on {dev.upper()} via {cls.__name__} ({dtype})!")
     return _video_pipe
 
 
@@ -1419,7 +1860,8 @@ class RenderImageRequest(BaseModel):
 
 class RenderVideoRequest(BaseModel):
     prompt: str
-    keyframeBase64: str
+    keyframeBase64: str = ""
+    mode: Optional[str] = None  # "i2v" or "t2v" (auto-detected if keyframeBase64 is empty)
     durationSec: float = 5.0
     width: int = 768
     height: int = 512
@@ -1523,55 +1965,66 @@ def run_startup_preflight_check() -> dict:
 
 
 def get_quality_tiers_status(models: Optional[list[dict]] = None) -> list[dict]:
-    """Hardware Quality Tiers for Companion Model Provisioner (creative workflows live inside MovieTime Studio!)."""
+    """Hardware Quality Tiers for Companion Model Provisioner covering T2I + I2V + T2V + Voice + Audio."""
     mods = models if models is not None else get_models_status()
     by_id = {m["id"]: m for m in mods}
     tier_defs = (
         [
             {
                 "id": "tier1_fast",
-                "name": "Tier 1 · Fast Series & Rapid Beats",
-                "badge": "$0 Native MLX",
-                "desc": "Required on Mac for fast daily Silmarillion chapters, storyboards & instant keyframes.",
-                "modelIds": ["dgrauet/ltx-2.3-mlx-q4", "Tongyi-MAI/Z-Image-Turbo"],
+                "name": "Tier 1 · Fast Series, Keyframes & Neural Voice",
+                "badge": "$0 Native MLX + Voice",
+                "desc": "Core Mac stack: I2V+T2V motion (with Gemma-3 encoder), 2s keyframes, and Kokoro-82M multi-voice narrator.",
+                "modelIds": ["dgrauet/ltx-2.3-mlx-q4", "Tongyi-MAI/Z-Image-Turbo", "hexgrad/Kokoro-82M"],
             },
             {
                 "id": "tier2_explainer",
-                "name": "Tier 2 · High-Quality Explainers & Cast Stills",
+                "name": "Tier 2 · Explainer HD (Stills · Voice Clone · Subtitles)",
                 "badge": "$0 Unified GPU",
-                "desc": "Photoreal thumbnails, Explainer Cast portraits & painterly oil concept plates.",
-                "modelIds": ["black-forest-labs/FLUX.1-schnell"],
+                "desc": "Photoreal thumbnails & Explainer Cast stills, F5-TTS voice cloning (+ Vocos vocoder) & Whisper-v3-Turbo subtitles.",
+                "modelIds": ["black-forest-labs/FLUX.1-schnell", "SWivid/F5-TTS", "openai/whisper-large-v3-turbo"],
             },
             {
                 "id": "tier3_cinema",
-                "name": "Tier 3 · Feature Cinema (Optional Heavyweight)",
-                "badge": "34 GB SSD-Tiered",
-                "desc": "Optional local cinema video weights — or mix-and-match with RTX 3090 / Kling / Seedance in Studio.",
-                "modelIds": ["MiniMaxAI/MiniMax-H3"],
+                "name": "Tier 3 · Feature Cinema & Original Score (Optional)",
+                "badge": "SSD-Tiered Cinema",
+                "desc": "Heavyweight cinema video + local MusicGen orchestral score (or mix-and-match with RTX 3090 / Kling / Seedance in Studio).",
+                "modelIds": ["MiniMaxAI/MiniMax-H3", "facebook/musicgen-medium"],
             },
         ]
         if IS_APPLE_SILICON
         else [
             {
                 "id": "tier1_fast",
-                "name": "Tier 1 · Fast Series & Rapid Keyframes",
+                "name": "Tier 1 · Fast Series (T2I + I2V/T2V + Voice)",
                 "badge": "$0 Full RTX VRAM",
-                "desc": "Fits 100% inside RTX 3090 24GB VRAM — fastest daily series motion & 2s keyframes.",
-                "modelIds": ["Lightricks/LTX-Video-0.9.7-distilled", "Tongyi-MAI/Z-Image-Turbo"],
+                "desc": "Fits 100% inside RTX 3090 24GB VRAM — fast I2V+T2V motion, 2s keyframes & Kokoro-82M local narrator.",
+                "modelIds": ["Lightricks/LTX-Video-0.9.7-distilled", "Tongyi-MAI/Z-Image-Turbo", "hexgrad/Kokoro-82M"],
             },
             {
                 "id": "tier2_explainer",
-                "name": "Tier 2 · Explainer HD, Cast Portraits & Atmospheric Video",
+                "name": "Tier 2 · Explainer HD (I2V · Fast T2V · Voice Clone · Subs)",
                 "badge": "$0 RTX + RAM Offload",
-                "desc": "High-CTR explainer visuals, photoreal cast turnarounds, atmospheric fog & character acting.",
-                "modelIds": ["black-forest-labs/FLUX.1-schnell", "THUDM/CogVideoX-5b-I2V", "Wan-AI/Wan2.1-I2V-14B-480P-Diffusers"],
+                "desc": "Photoreal cast stills, Wan 2.1 I2V character acting, Wan 2.1 Fast T2V B-roll, F5-TTS (+ Vocos) & Whisper subtitles.",
+                "modelIds": [
+                    "black-forest-labs/FLUX.1-schnell",
+                    "Wan-AI/Wan2.1-I2V-14B-480P-Diffusers",
+                    "Wan-AI/Wan2.1-T2V-1.3B-Diffusers",
+                    "SWivid/F5-TTS",
+                    "openai/whisper-large-v3-turbo",
+                ],
             },
             {
                 "id": "tier3_cinema",
-                "name": "Tier 3 · Phase 3 Feature Film Master",
+                "name": "Tier 3 · Phase 3 Feature Film (Master T2I · 720p I2V · Epic T2V · Score)",
                 "badge": "$0 3-Tier VRAM+RAM+NVMe",
-                "desc": "Maximum local cinema fidelity (FLUX.1-dev master stills + Wan 2.1 720p + HunyuanVideo 13B).",
-                "modelIds": ["black-forest-labs/FLUX.1-dev", "Wan-AI/Wan2.1-I2V-14B-720P-Diffusers", "hunyuanvideo-community/HunyuanVideo"],
+                "desc": "Maximum local cinema fidelity: FLUX.1-dev master stills, Wan 2.1 720p I2V, HunyuanVideo 13B T2V & MusicGen score.",
+                "modelIds": [
+                    "black-forest-labs/FLUX.1-dev",
+                    "Wan-AI/Wan2.1-I2V-14B-720P-Diffusers",
+                    "hunyuanvideo-community/HunyuanVideo",
+                    "facebook/musicgen-medium",
+                ],
             },
         ]
     )
@@ -1591,9 +2044,15 @@ def get_quality_tiers_status(models: Optional[list[dict]] = None) -> list[dict]:
                     "id": m["id"],
                     "name": m["name"],
                     "kind": m["kind"],
+                    "modality": m.get("modality", m["kind"]),
+                    "modalityLabel": m.get("modalityLabel", m["kind"].upper()),
                     "sizeGb": m["sizeGb"],
                     "verifiedReady": m.get("verifiedReady", False),
                     "state": (m.get("readiness") or {}).get("state", "not_downloaded"),
+                    "label": (m.get("readiness") or {}).get("label", ""),
+                    "missingFilesCount": len((m.get("readiness") or {}).get("missingComponents") or [])
+                    + len((m.get("readiness") or {}).get("missingShards") or [])
+                    + len((m.get("readiness") or {}).get("missingCompanions") or []),
                     "downloading": m.get("downloading", False),
                 }
                 for m in items
@@ -1979,9 +2438,9 @@ def cloud_pull_once():
                 "qaIssues": qa["issues"],
                 "modelUsed": model_used,
             }
-        elif jtype == "video":
-            kf_b64 = params.get("keyframeBase64", "")
-            in_key = job.get("input_r2_key")
+        elif jtype in ("video", "t2v"):
+            kf_b64 = "" if jtype == "t2v" else params.get("keyframeBase64", "")
+            in_key = None if jtype == "t2v" else job.get("input_r2_key")
             if not kf_b64 and in_key:
                 kreq = urllib.request.Request(f"{studio_url}/api/r2/object/{in_key}", headers=cloud_headers("application/octet-stream"))
                 with urllib.request.urlopen(kreq, timeout=60) as kresp:
@@ -1989,6 +2448,7 @@ def cloud_pull_once():
             resp_obj = render_video(RenderVideoRequest(
                 prompt=prompt,
                 keyframeBase64=kf_b64,
+                mode="t2v" if (jtype == "t2v" or not kf_b64) else "i2v",
                 durationSec=float(params.get("durationSec", 5.0)),
                 width=int(params.get("width", 768)),
                 height=int(params.get("height", 448)),
@@ -2561,14 +3021,15 @@ def download_model(req: ModelDownloadRequest):
 
 @app.post("/models/select")
 def select_model(req: ModelSelectRequest):
-    global _video_pipe, _image_pipe
+    global _video_pipe, _video_pipe_key, _image_pipe
     kind = req.kind.strip().lower()
     rid = req.modelId.strip()
-    if kind not in ("video", "image") or not rid:
+    if kind not in ("video", "image", "voice", "audio") or not rid:
         raise HTTPException(status_code=400, detail="Invalid kind or modelId")
     if kind == "video":
         if CONFIG.get("video_model") != rid:
             _video_pipe = None
+            _video_pipe_key = None
             STATE["videoModelStatus"] = "not_loaded"
             try:
                 import torch
@@ -2576,7 +3037,7 @@ def select_model(req: ModelSelectRequest):
             except Exception:
                 pass
         CONFIG["video_model"] = rid
-    else:
+    elif kind == "image":
         if CONFIG.get("image_model") != rid:
             _image_pipe = None
             STATE["imageModelStatus"] = "not_loaded"
@@ -2586,6 +3047,10 @@ def select_model(req: ModelSelectRequest):
             except Exception:
                 pass
         CONFIG["image_model"] = rid
+    elif kind == "voice":
+        CONFIG["voice_model"] = rid
+    else:
+        CONFIG["audio_model"] = rid
     save_config(CONFIG)
     log(f"Switched active {kind} model -> {rid}")
     send_heartbeat_once()
@@ -2885,15 +3350,20 @@ def render_video(req: RenderVideoRequest):
     try:
         num_frames = max(25, int(round(req.durationSec * req.fps)))
         num_frames = ((num_frames - 1) // 8) * 8 + 1
-        img_bytes = base64.b64decode(req.keyframeBase64)
+        has_kf = bool((req.keyframeBase64 or "").strip()) and (req.mode or "").lower() != "t2v"
+        is_t2v = not has_kf
+        img_bytes = base64.b64decode(req.keyframeBase64) if has_kf else b""
         mlx = detect_mac_mlx_engines() if IS_APPLE_SILICON else {}
 
         if IS_APPLE_SILICON and mlx.get("ltxMlxBin"):
-            with tempfile.NamedTemporaryFile(suffix=".png", delete=False) as tf_img, \
-                 tempfile.NamedTemporaryFile(suffix=".mp4", delete=False) as tf_out:
-                kf_path, out_path = tf_img.name, tf_out.name
+            kf_path = ""
+            with tempfile.NamedTemporaryFile(suffix=".mp4", delete=False) as tf_out:
+                out_path = tf_out.name
+            if has_kf:
+                with tempfile.NamedTemporaryFile(suffix=".png", delete=False) as tf_img:
+                    kf_path = tf_img.name
+                    Path(kf_path).write_bytes(img_bytes)
             try:
-                Path(kf_path).write_bytes(img_bytes)
                 repo = CONFIG.get("video_model") or "dgrauet/ltx-2.3-mlx-q4"
                 cmd = [
                     mlx["ltxMlxBin"], "generate",
@@ -2902,14 +3372,15 @@ def render_video(req: RenderVideoRequest):
                     "-W", str(req.width), "-H", str(req.height),
                     "-f", str(num_frames), "--frame-rate", str(req.fps),
                     "--seed", str(req.seed if req.seed is not None else 42),
-                    "--image", kf_path, "0", "1.0", "guide",
-                    "-o", out_path,
                 ]
+                if kf_path:
+                    cmd.extend(["--image", kf_path, "0", "1.0", "guide"])
+                cmd.extend(["-o", out_path])
                 subprocess.check_call(cmd, env=build_safe_subprocess_env(str(Path(mlx["ltxMlxBin"]).parent), repo))
                 mp4_bytes = Path(out_path).read_bytes()
             finally:
                 for p in (kf_path, out_path):
-                    if os.path.exists(p):
+                    if p and os.path.exists(p):
                         os.remove(p)
         else:
             import torch
@@ -2917,8 +3388,8 @@ def render_video(req: RenderVideoRequest):
             from diffusers.utils import export_to_video
 
             dev = active_torch_device()
-            pipe = get_video_pipeline()
-            init_img = Image.open(io.BytesIO(img_bytes)).convert("RGB").resize((req.width, req.height))
+            pipe = get_video_pipeline(is_t2v=is_t2v)
+            init_img = Image.open(io.BytesIO(img_bytes)).convert("RGB").resize((req.width, req.height)) if has_kf else None
             gen_dev = "cpu" if dev == "cuda" else dev
             gen = torch.Generator(gen_dev).manual_seed(req.seed) if req.seed is not None else None
             vid_low = str(CONFIG.get("video_model") or "").lower()
@@ -2928,7 +3399,6 @@ def render_video(req: RenderVideoRequest):
             elif "wan" in vid_low:
                 nf = min(81, ((max(17, nf) - 1) // 4) * 4 + 1)
             call_kwargs = {
-                "image": init_img,
                 "prompt": req.prompt,
                 "negative_prompt": "worst quality, blurry, jittery, distorted faces, watermark, text",
                 "width": req.width,
@@ -2937,6 +3407,8 @@ def render_video(req: RenderVideoRequest):
                 "num_inference_steps": req.steps,
                 "generator": gen,
             }
+            if init_img is not None:
+                call_kwargs["image"] = init_img
             sig_params = inspect.signature(pipe.__call__).parameters
             filtered = {k: v for k, v in call_kwargs.items() if k in sig_params}
             frames = pipe(**filtered).frames[0]

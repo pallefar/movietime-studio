@@ -37,7 +37,7 @@ EXTRA_AI_PACKAGES = [
     "fastapi", "uvicorn", "pydantic", "pillow", "psutil", "numpy",
     "huggingface_hub", "safetensors", "diffusers", "transformers", "accelerate",
     "tiktoken", "sentencepiece", "protobuf", "einops", "ftfy", "scipy",
-    "imageio[ffmpeg]", "imageio-ffmpeg", "av",
+    "imageio[ffmpeg]", "imageio-ffmpeg", "av", "soundfile", "onnxruntime",
 ]
 
 
@@ -55,6 +55,7 @@ def ensure_missing_runtime_packages():
             "tiktoken": "tiktoken", "sentencepiece": "sentencepiece", "google.protobuf": "protobuf",
             "einops": "einops", "ftfy": "ftfy", "scipy": "scipy",
             "imageio": "imageio[ffmpeg]", "imageio_ffmpeg": "imageio-ffmpeg", "av": "av",
+            "soundfile": "soundfile", "onnxruntime": "onnxruntime",
         }
     )
     code = (
