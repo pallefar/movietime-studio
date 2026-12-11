@@ -31,7 +31,46 @@ IS_WIN = os.name == "nt"
 IS_MAC = platform.system() == "Darwin"
 IS_APPLE_SILICON = IS_MAC and platform.machine().lower() in ("arm64", "aarch64")
 VENV_PY = VENV_DIR / ("Scripts/python.exe" if IS_WIN else "bin/python")
-DEPS_MARKER = VENV_DIR / (".deps_installed_mac_v3" if IS_MAC else ".deps_installed_win_v2")
+DEPS_MARKER = VENV_DIR / (".deps_installed_mac_v4" if IS_MAC else ".deps_installed_win_v4")
+
+EXTRA_AI_PACKAGES = [
+    "fastapi", "uvicorn", "pydantic", "pillow", "psutil", "numpy",
+    "huggingface_hub", "safetensors", "diffusers", "transformers", "accelerate",
+    "tiktoken", "sentencepiece", "protobuf", "einops", "ftfy", "scipy",
+    "imageio[ffmpeg]", "imageio-ffmpeg", "av",
+]
+
+
+def ensure_missing_runtime_packages():
+    """Fast (<0.5s) self-healing check on every launch — installs ONLY missing packages (e.g. tiktoken) without touching PyTorch!"""
+    if not VENV_PY.exists():
+        return
+    check_map = (
+        {"fastapi": "fastapi", "uvicorn": "uvicorn", "PIL": "pillow", "psutil": "psutil", "huggingface_hub": "huggingface_hub", "numpy": "numpy"}
+        if MAC_NATIVE_MLX
+        else {
+            "fastapi": "fastapi", "uvicorn": "uvicorn", "PIL": "pillow", "psutil": "psutil", "numpy": "numpy",
+            "huggingface_hub": "huggingface_hub", "safetensors": "safetensors",
+            "diffusers": "diffusers", "transformers": "transformers", "accelerate": "accelerate",
+            "tiktoken": "tiktoken", "sentencepiece": "sentencepiece", "google.protobuf": "protobuf",
+            "einops": "einops", "ftfy": "ftfy", "scipy": "scipy",
+            "imageio": "imageio[ffmpeg]", "imageio_ffmpeg": "imageio-ffmpeg", "av": "av",
+        }
+    )
+    code = (
+        "import importlib.util, json; "
+        f"m = {json.dumps(check_map)}; "
+        "print(json.dumps([pip for mod, pip in m.items() if importlib.util.find_spec(mod) is None]))"
+    )
+    try:
+        out = subprocess.check_output([str(VENV_PY), "-c", code], text=True, timeout=20).strip()
+        missing = json.loads(out) if out else []
+        if missing:
+            log(f"Installing missing Python runtime packages ({', '.join(missing)})...")
+            run_streamed([str(VENV_PY), "-m", "pip", "install", *missing])
+            log("All missing Python runtime packages installed cleanly!")
+    except Exception as e:
+        log(f"[WARN] Could not auto-verify runtime packages: {e}")
 
 
 def find_open_port(preferred: int = 8789) -> int:
@@ -183,29 +222,24 @@ def installer_thread():
                 run_streamed([str(VENV_PY), "-m", "pip", "install", "torch", "torchvision"])
                 set_step("torch", "done", 70)
                 set_step("deps", "running", 78)
-                INSTALL_STATE["phase"] = "Installing FastAPI, Diffusers, Transformers & video tools..."
-                run_streamed([
-                    str(VENV_PY), "-m", "pip", "install",
-                    "fastapi", "uvicorn", "pydantic", "pillow", "psutil",
-                    "diffusers", "transformers", "accelerate", "sentencepiece",
-                    "huggingface_hub", "imageio[ffmpeg]",
-                ])
+                INSTALL_STATE["phase"] = "Installing FastAPI, Diffusers, Transformers, tiktoken & video tools..."
+                run_streamed([str(VENV_PY), "-m", "pip", "install", *EXTRA_AI_PACKAGES])
             else:
-                INSTALL_STATE["phase"] = "Downloading & installing PyTorch CUDA 12.4 (2–4 min on first run)..."
-                run_streamed([
-                    str(VENV_PY), "-m", "pip", "install",
-                    "torch", "torchvision",
-                    "--index-url", "https://download.pytorch.org/whl/cu124",
-                ])
+                # Only install PyTorch CUDA if torch is not already installed in .venv!
+                has_torch = subprocess.call([str(VENV_PY), "-c", "import torch; assert torch.cuda.is_available()"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) == 0
+                if not has_torch:
+                    INSTALL_STATE["phase"] = "Downloading & installing PyTorch CUDA 12.4 (2–4 min on first run)..."
+                    run_streamed([
+                        str(VENV_PY), "-m", "pip", "install",
+                        "torch", "torchvision",
+                        "--index-url", "https://download.pytorch.org/whl/cu124",
+                    ])
+                else:
+                    log("PyTorch CUDA already installed in .venv — reusing!")
                 set_step("torch", "done", 70)
                 set_step("deps", "running", 78)
-                INSTALL_STATE["phase"] = "Installing FastAPI, Diffusers, Transformers & video tools..."
-                run_streamed([
-                    str(VENV_PY), "-m", "pip", "install",
-                    "fastapi", "uvicorn", "pydantic", "pillow", "psutil",
-                    "diffusers", "transformers", "accelerate", "sentencepiece",
-                    "huggingface_hub", "imageio[ffmpeg]",
-                ])
+                INSTALL_STATE["phase"] = "Installing Diffusers, Transformers, tiktoken, sentencepiece, protobuf & video tools..."
+                run_streamed([str(VENV_PY), "-m", "pip", "install", *EXTRA_AI_PACKAGES])
 
             DEPS_MARKER.write_text("ok", encoding="utf-8")
             set_step("deps", "done", 92)
@@ -364,6 +398,7 @@ def main():
                 webbrowser.open(url)
             return
     if DEPS_MARKER.exists() and VENV_PY.exists():
+        ensure_missing_runtime_packages()
         launch_worker(open_ui=not no_browser)
         return
 

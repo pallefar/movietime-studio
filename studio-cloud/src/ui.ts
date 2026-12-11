@@ -280,6 +280,25 @@ export function renderStudioDashboardHtml(adminEmail: string, mustChangePassword
   .dl-bar:hover { border-color:var(--gold); transform:translateY(-1px); }
   .dl-track { height:7px; border-radius:999px; background:rgba(255,255,255,0.09); overflow:hidden; width:100%; }
   .dl-fill { height:100%; border-radius:999px; background:linear-gradient(90deg, #F59E0B, #E2BE78, #4ADE80); transition:width 0.5s ease; }
+  .toast-wrap { position:fixed; right:22px; bottom:22px; z-index:120; display:flex; flex-direction:column; gap:8px; pointer-events:none; }
+  .toast {
+    pointer-events:auto; min-width:260px; max-width:440px; padding:11px 15px; border-radius:11px;
+    font-size:12.4px; font-weight:500; background:rgba(18,21,30,0.96); backdrop-filter:blur(12px);
+    border:1px solid rgba(226,190,120,0.45); color:#FFF; box-shadow:0 14px 36px rgba(0,0,0,0.55);
+  }
+  .toast.err { border-color:rgba(248,113,113,0.58); color:#FECACA; }
+  .cmd-item {
+    display:flex; align-items:center; justify-content:space-between; gap:10px; width:100%;
+    padding:10px 13px; border-radius:10px; border:1px solid transparent;
+    background:rgba(255,255,255,0.03); color:#EAECEF; cursor:pointer; text-align:left; font-size:12.8px;
+  }
+  .cmd-item:hover { background:rgba(226,190,120,0.14); border-color:rgba(226,190,120,0.34); color:#FFF; }
+  .brand-hero {
+    display:flex; align-items:center; justify-content:space-between; gap:16px; flex-wrap:wrap;
+    padding:18px 22px; border-radius:15px;
+    background:linear-gradient(135deg, rgba(226,190,120,0.14) 0%, rgba(18,21,30,0.96) 55%, rgba(224,90,63,0.1) 100%);
+    border:1px solid rgba(226,190,120,0.35); box-shadow:0 14px 36px rgba(0,0,0,0.34);
+  }
 </style>
 </head>
 <body>
@@ -312,6 +331,7 @@ export function renderStudioDashboardHtml(adminEmail: string, mustChangePassword
         <button class="btn ghost sm" onclick="openBrandModal(false)" title="Edit Active Brand & Export Blueprint">Brand</button>
         <button class="btn accent sm" onclick="openBrandModal(true)" title="Launch a New Channel / Brand / Website">+ Channel</button>
       </div>
+      <button class="btn ghost sm" onclick="openCloudCmd()" title="Quick Jump & Actions (Cmd/Ctrl+K)">⌘K Jump</button>
       <button class="btn ghost sm" id="cloudDlNavBtn" onclick="openCloudDlModal()" style="display:none"><span class="dot busy"></span><span id="cloudDlNavTxt">Downloads</span></button>
       <span class="meta">${safeEmail}</span>
       <button class="btn ghost sm" onclick="loadAll()">Sync</button>
@@ -382,6 +402,19 @@ export function renderStudioDashboardHtml(adminEmail: string, mustChangePassword
   </div>
 </div>
 
+<div id="cloudCmdModal" onclick="if(event.target===this)closeCloudCmd()" style="display:none;position:fixed;inset:0;z-index:98;background:rgba(5,6,9,0.82);backdrop-filter:blur(10px);align-items:center;justify-content:center;padding:24px">
+  <div style="width:100%;max-width:560px;background:linear-gradient(180deg,#161A24,#0E1017);border:1px solid rgba(226,190,120,0.42);border-radius:18px;padding:22px 24px;box-shadow:0 28px 70px rgba(0,0,0,0.68)">
+    <div class="row" style="justify-content:space-between;margin-bottom:10px">
+      <strong style="color:#E2BE78;font-size:12px;letter-spacing:0.08em;text-transform:uppercase">Studio Command Palette (⌘K)</strong>
+      <button class="btn ghost sm" onclick="closeCloudCmd()">ESC</button>
+    </div>
+    <input id="cloudCmdSearch" oninput="filterCloudCmd()" placeholder="Jump to tab, switch brand, open Workflow Lab, launch new channel..." />
+    <div id="cloudCmdList" style="display:flex;flex-direction:column;gap:6px;margin-top:12px;max-height:360px;overflow-y:auto"></div>
+  </div>
+</div>
+
+<div class="toast-wrap" id="cloudToastWrap"></div>
+
 <div id="firstLoginModal" style="display:${mustChangePassword ? "flex" : "none"};position:fixed;inset:0;z-index:99;background:rgba(5,6,9,0.82);backdrop-filter:blur(10px);align-items:center;justify-content:center;padding:24px">
   <div style="width:100%;max-width:440px;background:linear-gradient(180deg,#161A24,#0E1017);border:1px solid rgba(226,190,120,0.4);border-radius:20px;padding:30px;box-shadow:0 28px 70px rgba(0,0,0,0.65)">
     <div class="pill" style="margin-bottom:14px">One-Time Login Security Check</div>
@@ -435,6 +468,15 @@ export function renderStudioDashboardHtml(adminEmail: string, mustChangePassword
 
   <!-- TAB 1: OVERVIEW & PUBLISHED EMPIRE LINKS -->
   <section id="tab-overview" class="tab active">
+    <div class="brand-hero" id="brandHeroBox">
+      <div>
+        <div class="row" style="gap:8px;margin-bottom:5px"><span class="tag gold" id="bhNiche">CINEMA BRAND</span><span class="tag ok" id="bhStats">LIVE</span></div>
+        <div style="font-family:Georgia,serif;font-size:22px;color:#FFF" id="bhName">Chronicles of Arda</div>
+        <div class="meta" id="bhTagline" style="margin-top:4px">Loading brand workspace...</div>
+      </div>
+      <div class="row" id="bhLinks"></div>
+    </div>
+
     <div class="grid4">
       <div class="stat"><label>Online GPU Fleet</label><strong id="st-workers">0</strong><div class="sub" id="st-workers-sub">Mac M5 Max + Windows RTX 3090</div></div>
       <div class="stat"><label>Active Render Queue</label><strong id="st-jobs">0</strong><div class="sub" id="st-jobs-sub">Pull-queue ready ($0 GPU cloud fees)</div></div>
@@ -1107,6 +1149,14 @@ function showBanner(msg, ok = true) {
   b.textContent = msg;
   b.style.display = 'block';
   setTimeout(() => { b.style.display = 'none'; }, 5000);
+  const tw = document.getElementById('cloudToastWrap');
+  if (tw) {
+    const t = document.createElement('div');
+    t.className = 'toast' + (ok ? '' : ' err');
+    t.textContent = msg;
+    tw.appendChild(t);
+    setTimeout(() => t.remove(), 4500);
+  }
 }
 function showTab(name, btn) {
   document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
@@ -1178,6 +1228,29 @@ function syncBrandAndWorkflowSelectors(brands, activeBrand, wfProfiles) {
     const bsig = brands.map(b => b.id + ':' + b.name).join('|') + '|' + (activeBrand?.id || '');
     setIfChanged('brandSelect', bsig, () => {
       bs.innerHTML = brands.map(b => '<option value="' + b.id + '" ' + (b.id === activeBrand?.id ? 'selected' : '') + '>' + b.name + '</option>').join('');
+    });
+  }
+  if (activeBrand) {
+    const bhsig = JSON.stringify([activeBrand.id, activeBrand.name, activeBrand.tagline, activeBrand.niche, activeBrand.analytics, activeBrand.website_url, activeBrand.shopify_url]);
+    setIfChanged('brandHero', bhsig, () => {
+      const a = activeBrand.analytics || {};
+      const nEl = document.getElementById('bhName');
+      if (nEl) nEl.textContent = activeBrand.name;
+      const ni = document.getElementById('bhNiche');
+      if (ni) ni.textContent = (activeBrand.niche || 'CINEMA EMPIRE').toUpperCase();
+      const st = document.getElementById('bhStats');
+      if (st) st.textContent = a.totalViews ? (Number(a.totalViews).toLocaleString() + ' Views · ' + (a.videoCount || 0) + ' Videos') : 'ACTIVE WORKSPACE';
+      const tl = document.getElementById('bhTagline');
+      if (tl) tl.textContent = (activeBrand.tagline || '') + (a.bestShortDuration ? (' · Winning Signal: ' + a.bestShortDuration) : '');
+      const lnks = document.getElementById('bhLinks');
+      if (lnks) {
+        const pills = [];
+        if (activeBrand.youtube_handle) pills.push('<a class="btn ghost sm" href="https://www.youtube.com/' + encodeURIComponent(activeBrand.youtube_handle) + '" target="_blank">YouTube ↗</a>');
+        if (activeBrand.website_url) pills.push('<a class="btn ghost sm" href="' + activeBrand.website_url + '" target="_blank">Website ↗</a>');
+        if (activeBrand.shopify_url) pills.push('<a class="btn ghost sm" href="' + activeBrand.shopify_url + '" target="_blank">Shopify ↗</a>');
+        pills.push('<button class="btn accent sm" onclick="exportBrandBlueprint()">Blueprint JSON ↗</button>');
+        lnks.innerHTML = pills.join('');
+      }
     });
   }
   const wfs = window.__wfProfiles || [];
@@ -1319,48 +1392,65 @@ async function loadAll() {
   window.__workers = workers;
   window.__jobs = d.jobs || [];
   renderCloudDownloadBar(workers, d.jobs || []);
-  const fleetSig = JSON.stringify(workers.map(w => [w.worker_id, w.version, w.busy, w.paused, w.active_job, isOnline(w.last_seen_at), w.vram_used_mb, (w.models || []).map(m => [m.id, m.downloaded, m.downloading, m.active, m.diskSizeGb, m.downloadProgress?.percent])]));
+  const fleetSig = JSON.stringify(workers.map(w => [w.worker_id, w.version, w.busy, w.paused, w.active_job, isOnline(w.last_seen_at), w.vram_used_mb, w.dependencyAudit?.ok, (w.dependencyAudit?.missingPip || []).join(','), (w.models || []).map(m => [m.id, m.downloaded, m.verifiedReady, m.readiness?.state, m.downloading, m.active, m.diskSizeGb, m.downloadProgress?.percent])]));
   setIfChanged('fleet', fleetSig, () => {
     const fg = document.getElementById('fleetGrid');
     if (!workers.length) {
-      fg.innerHTML = '<div class="meta">No GPU workers have checked in yet. Sign into Companion v2.2.0 on your Mac or Windows Desktop.</div>';
+      fg.innerHTML = '<div class="meta">No GPU workers have checked in yet. Sign into Companion v2.4.0 on your Mac or Windows Desktop.</div>';
     } else {
       fg.innerHTML = workers.map((w, wi) => {
         const on = isOnline(w.last_seen_at);
         const mem = w.vram_total_mb ? ((w.vram_used_mb/1024).toFixed(1) + ' / ' + (w.vram_total_mb/1024).toFixed(1) + ' GB') : (w.ram_total_gb + ' GB RAM');
         const models = Array.isArray(w.models) ? w.models : [];
-        const cachedCnt = models.filter(m => m.downloaded).length;
+        const readyCnt = models.filter(m => m.verifiedReady || (!m.readiness && m.downloaded)).length;
+        const da = w.dependencyAudit;
+        const depWarn = (da && !da.ok && da.missingPip && da.missingPip.length)
+          ? '<div style="margin-top:10px;padding:9px 12px;border-radius:10px;background:rgba(248,113,113,0.12);border:1px solid rgba(248,113,113,0.38)" class="row"><div class="meta" style="flex:1;color:#FCA5A5"><strong>Missing Python Packages:</strong> <code>' + da.missingPip.join(', ') + '</code></div><button class="btn accent sm" onclick="remoteModelAction(\\'' + w.backend + '\\',\\'install_deps\\',\\'' + da.missingPip.join(',') + '\\',\\'deps\\')">Install Packages Remotely</button></div>'
+          : (da && da.ok ? '<div class="meta" style="margin-top:6px;color:#4ADE80">✓ All Python packages verified (' + (da.diffusersVersion ? 'diffusers ' + da.diffusersVersion : 'OK') + ')</div>' : '');
         const modelRows = models.map((m, mi) => {
           const dp = m.downloadProgress;
-          const st = m.active
-            ? '<span class="tag ok">ACTIVE</span>'
+          const rd = m.readiness || {};
+          const st = (m.active && (m.verifiedReady || !m.readiness))
+            ? '<span class="tag ok">ACTIVE · READY</span>'
             : (m.downloading
                 ? '<span class="tag run" style="cursor:pointer" onclick="openCloudDlModal()">DL ' + (dp ? (dp.percent + '%') : '...') + '</span>'
-                : (m.downloaded ? '<span class="tag gold">CACHED</span>' : '<span class="tag wait">REMOTE</span>'));
+                : (rd.state === 'partial'
+                    ? '<span class="tag err">INCOMPLETE</span>'
+                    : (rd.state === 'needs_deps'
+                        ? '<span class="tag run">' + (rd.label || 'NEEDS DEPS') + '</span>'
+                        : (m.verifiedReady ? '<span class="tag ok">VERIFIED</span>' : (m.downloaded ? '<span class="tag gold">CACHED</span>' : '<span class="tag wait">REMOTE</span>')))));
           const dlMini = (m.downloading && dp)
             ? '<div style="margin-top:5px;cursor:pointer" onclick="openCloudDlModal()"><div class="dl-track"><div class="dl-fill" style="width:' + Math.max(3, dp.percent || 3) + '%"></div></div><div class="meta" style="font-size:10.5px;color:#E2BE78;margin-top:2px">' + dp.downloadedGb + '/' + dp.totalGb + ' GB · ' + dp.speedMbps + ' MB/s</div></div>'
             : '';
-          const btn = m.active
-            ? '<button class="btn ghost sm" onclick="openCloudModelModal(' + wi + ',' + mi + ')">Guide</button>'
-            : (m.downloading
-                ? '<button class="btn accent sm" onclick="openCloudDlModal()">Inspect</button>'
-                : (m.downloaded
-                    ? '<div class="row" style="gap:5px"><button class="btn accent sm" onclick="remoteModelAction(\\'' + w.backend + '\\',\\'select_model\\',\\'' + m.id + '\\',\\'' + m.kind + '\\')">Use</button><button class="btn ghost sm" onclick="openCloudModelModal(' + wi + ',' + mi + ')">Guide</button></div>'
-                    : '<div class="row" style="gap:5px"><button class="btn ghost sm" onclick="remoteModelAction(\\'' + w.backend + '\\',\\'download_model\\',\\'' + m.id + '\\',\\'' + m.kind + '\\')">DL (' + m.sizeGb + 'GB)</button><button class="btn ghost sm" onclick="openCloudModelModal(' + wi + ',' + mi + ')">Info</button></div>'));
-          const diskMeta = m.downloaded
-            ? ((m.diskSizeGb || m.sizeGb) + ' GB on disk' + (m.nbFiles ? ' · ' + m.nbFiles + ' files' : ''))
+          const issueMini = (!m.downloading && rd.issues && rd.issues.length)
+            ? '<div class="meta" style="font-size:10.5px;color:#FCA5A5;margin-top:2px">⚠ ' + rd.issues[0] + '</div>'
+            : '';
+          const btn = m.downloading
+            ? '<button class="btn accent sm" onclick="openCloudDlModal()">Inspect</button>'
+            : (rd.state === 'partial'
+                ? '<div class="row" style="gap:5px"><button class="btn accent sm" onclick="remoteModelAction(\\'' + w.backend + '\\',\\'download_model\\',\\'' + m.id + '\\',\\'' + m.kind + '\\')">Repair DL</button><button class="btn ghost sm" onclick="openCloudModelModal(' + wi + ',' + mi + ')">Info</button></div>'
+                : (rd.state === 'needs_deps'
+                    ? '<div class="row" style="gap:5px"><button class="btn accent sm" onclick="remoteModelAction(\\'' + w.backend + '\\',\\'install_deps\\',\\'diffusers,tiktoken,sentencepiece,protobuf,einops\\',\\'deps\\')">Fix Deps</button><button class="btn ghost sm" onclick="openCloudModelModal(' + wi + ',' + mi + ')">Info</button></div>'
+                    : (m.active
+                        ? '<button class="btn ghost sm" onclick="openCloudModelModal(' + wi + ',' + mi + ')">Guide</button>'
+                        : ((m.verifiedReady || m.downloaded)
+                            ? '<div class="row" style="gap:5px"><button class="btn accent sm" onclick="remoteModelAction(\\'' + w.backend + '\\',\\'select_model\\',\\'' + m.id + '\\',\\'' + m.kind + '\\')">Use</button><button class="btn ghost sm" onclick="openCloudModelModal(' + wi + ',' + mi + ')">Guide</button></div>'
+                            : '<div class="row" style="gap:5px"><button class="btn ghost sm" onclick="remoteModelAction(\\'' + w.backend + '\\',\\'download_model\\',\\'' + m.id + '\\',\\'' + m.kind + '\\')">DL (' + m.sizeGb + 'GB)</button><button class="btn ghost sm" onclick="openCloudModelModal(' + wi + ',' + mi + ')">Info</button></div>'))));
+          const diskMeta = m.diskSizeGb > 0
+            ? (m.diskSizeGb + ' GB on disk' + (m.weightFiles ? ' · ' + m.weightFiles + ' weights' : (m.nbFiles ? ' · ' + m.nbFiles + ' files' : '')))
             : ('~' + m.sizeGb + ' GB · ' + (m.vramGb || '?') + 'GB VRAM');
           return '<tr><td><strong style="cursor:pointer;color:#FFF" onclick="openCloudModelModal(' + wi + ',' + mi + ')">' + m.name + '</strong>' +
             '<div class="meta"><code>' + m.id + '</code> · ' + diskMeta + '</div>' +
             (m.bestFor ? '<div class="meta" style="font-size:10.8px;margin-top:2px;color:#B4BCCB">' + m.bestFor.slice(0, 95) + '</div>' : '') +
-            dlMini + '</td><td>' + m.kind + '</td><td>' + st + '</td><td>' + btn + '</td></tr>';
+            issueMini + dlMini + '</td><td>' + m.kind + '</td><td>' + st + '</td><td>' + btn + '</td></tr>';
         }).join('');
         return '<div class="sub-box">' +
           '<div class="row" style="justify-content:space-between"><strong style="color:#FFF"><span class="dot ' + (w.busy ? 'busy' : (on ? 'on' : '')) + '"></span>' + w.worker_name + '</strong><span class="tag ' + (on ? 'ok' : 'wait') + '">' + (w.busy ? (w.active_job || 'Working') : (on ? 'Online' : 'Offline')) + '</span></div>' +
           '<div class="meta" style="margin:6px 0">' + w.gpu_name + ' · <code>' + w.backend + '</code> · v' + w.version + ' · Local Studio: <strong>' + (w.studioConnected ? 'Synced' : 'Cloud Only') + '</strong></div>' +
-          '<div class="meta">Memory: <strong style="color:#FFF">' + mem + '</strong> · SSD Free: <strong style="color:#FFF">' + (w.ssdFreeGb || '—') + ' GB</strong> · Models Cached: <strong style="color:#E2BE78">' + cachedCnt + '/' + models.length + '</strong></div>' +
+          '<div class="meta">Memory: <strong style="color:#FFF">' + mem + '</strong> · SSD Free: <strong style="color:#FFF">' + (w.ssdFreeGb || '—') + ' GB</strong> · Verified Ready: <strong style="color:#4ADE80">' + readyCnt + '/' + models.length + '</strong></div>' +
           '<div class="meta" style="margin-top:5px">Active Video: <code>' + (w.video_model || '—') + '</code> · Image: <code>' + (w.image_model || '—') + '</code></div>' +
-          (models.length ? '<div style="margin-top:12px;max-height:310px;overflow-y:auto;border:1px solid var(--border);border-radius:10px;background:#090B10"><table><thead><tr><th>Model &amp; Usage</th><th>Kind</th><th>Status</th><th>Action</th></tr></thead><tbody>' + modelRows + '</tbody></table></div>' : '') +
+          depWarn +
+          (models.length ? '<div style="margin-top:12px;max-height:310px;overflow-y:auto;border:1px solid var(--border);border-radius:10px;background:#090B10"><table><thead><tr><th>Model &amp; Readiness</th><th>Kind</th><th>Status</th><th>Action</th></tr></thead><tbody>' + modelRows + '</tbody></table></div>' : '') +
           '<div class="row" style="margin-top:12px">' +
           '<button class="btn ghost sm" onclick="toggleWorkerPause(\\'' + w.worker_id + '\\',' + (w.paused ? 'false' : 'true') + ')">' + (w.paused ? 'Resume Node' : 'Pause Node') + '</button>' +
           '<button class="btn ghost sm" onclick="openCloudDlModal()">Download Queue</button>' +
@@ -2593,6 +2683,46 @@ async function logout() {
   await fetch('/api/auth/logout', { method: 'POST' });
   location.href = '/login';
 }
+
+function getCloudCommands() {
+  const cmds = [
+    { label: 'Workflow Lab & 3-Agent AI Council (A/B Bake-Off + Greenlight)', tag: 'LAB', fn: () => showTab('lab', document.querySelectorAll('#tabs button')[5]) },
+    { label: 'GPU Fleet, Model Integrity Audit & Remote Downloads', tag: 'GPU', fn: () => showTab('fleet', document.querySelectorAll('#tabs button')[7]) },
+    { label: 'Cast & Characters Vault (Locked Series vs Explainer HD)', tag: 'CAST', fn: () => showTab('cast', document.querySelectorAll('#tabs button')[2]) },
+    { label: 'Storyboard & Vision QA Grid', tag: 'QA', fn: () => showTab('storyboard', document.querySelectorAll('#tabs button')[3]) },
+    { label: 'Explainer & Documentary Builder', tag: 'EXP', fn: () => showTab('explainers', document.querySelectorAll('#tabs button')[4]) },
+    { label: 'AI Director Chat', tag: 'AI', fn: () => showTab('ai', document.querySelectorAll('#tabs button')[1]) },
+    { label: 'R2 Cinema Vault & 1-Click YouTube Publish', tag: 'R2', fn: () => showTab('media', document.querySelectorAll('#tabs button')[9]) },
+    { label: 'Open Live Fleet Downloads Modal', tag: 'DL', fn: () => openCloudDlModal() },
+    { label: 'Launch New Channel / Brand Workspace (+ Channel)', tag: 'BRAND', fn: () => openBrandModal(true) },
+    { label: 'Export Active Brand Empire Blueprint JSON', tag: 'JSON', fn: () => exportBrandBlueprint() },
+  ];
+  (window.__brands || []).forEach(b => {
+    cmds.push({ label: 'Switch Active Brand -> ' + b.name, tag: 'SWITCH', fn: () => switchBrand(b.id) });
+  });
+  return cmds;
+}
+function openCloudCmd() {
+  document.getElementById('cloudCmdModal').style.display = 'flex';
+  const inp = document.getElementById('cloudCmdSearch');
+  inp.value = '';
+  filterCloudCmd();
+  setTimeout(() => inp.focus(), 40);
+}
+function closeCloudCmd() { document.getElementById('cloudCmdModal').style.display = 'none'; }
+function filterCloudCmd() {
+  const q = (document.getElementById('cloudCmdSearch')?.value || '').trim().toLowerCase();
+  const all = getCloudCommands();
+  window.__cmdCache = all.filter(c => !q || c.label.toLowerCase().includes(q));
+  document.getElementById('cloudCmdList').innerHTML = window.__cmdCache.map((c, i) =>
+    '<button class="cmd-item" onclick="execCloudCmd(' + i + ')"><span>' + c.label + '</span><span class="tag gold">' + c.tag + '</span></button>'
+  ).join('') || '<div class="meta">No matching studio command.</div>';
+}
+function execCloudCmd(i) { closeCloudCmd(); window.__cmdCache?.[i]?.fn(); }
+document.addEventListener('keydown', (e) => {
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); openCloudCmd(); }
+  if (e.key === 'Escape') { closeCloudCmd(); closeCloudDlModal(); closeCloudModelModal(); closeBrandModal(); closeYtPubModal(); }
+});
 
 loadAll();
 </script>

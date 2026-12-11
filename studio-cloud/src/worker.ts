@@ -706,6 +706,7 @@ ${itemsXml}
             lanIp: w.lanIp ? String(w.lanIp) : "",
             ssdFreeGb: Number(w.ssdFreeGb || 0),
             models: Array.isArray(w.models) ? w.models : [],
+            dependencyAudit: w.dependencyAudit || null,
             activeDownloads: Array.isArray(w.activeDownloads) ? w.activeDownloads : [],
             downloadHistory: Array.isArray(w.downloadHistory) ? w.downloadHistory : [],
           })
@@ -1278,6 +1279,7 @@ ${itemsXml}
         return {
           ...w,
           models: Array.isArray(meta.models) ? meta.models : [],
+          dependencyAudit: meta.dependencyAudit || null,
           activeDownloads: Array.isArray(meta.activeDownloads) ? meta.activeDownloads : [],
           downloadHistory: Array.isArray(meta.downloadHistory) ? meta.downloadHistory : [],
           mlxReady: Boolean(meta.mlxReady),
@@ -1446,6 +1448,7 @@ ${itemsXml}
           "character_portrait",
           "youtube_publish",
           "ab_video_combo",
+          "install_deps",
         ].includes(jobType)
       ) {
         return json({ ok: false, error: "Invalid jobType" }, 400);

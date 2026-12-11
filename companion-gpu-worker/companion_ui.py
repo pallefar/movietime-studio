@@ -339,6 +339,39 @@ PRO_DASHBOARD_HTML = r"""<!doctype html>
     background: rgba(7,8,11,0.58); border: 1px solid var(--border);
     border-radius: 11px; padding: 13px 15px; line-height: 1.6;
   }
+  .pf-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px; }
+  .pf-item {
+    background: rgba(7,8,11,0.6); border: 1px solid var(--border); border-radius: 11px;
+    padding: 11px 13px; display: flex; flex-direction: column; gap: 4px;
+    transition: border-color 0.16s;
+  }
+  .pf-item.ok { border-color: rgba(34,197,94,0.28); }
+  .pf-item.warn { border-color: rgba(245,158,11,0.38); }
+  .pf-item.err { border-color: rgba(248,113,113,0.45); background: rgba(248,113,113,0.06); }
+  .toast-wrap {
+    position: fixed; right: 22px; bottom: 22px; z-index: 120;
+    display: flex; flex-direction: column; gap: 8px; pointer-events: none;
+  }
+  .toast {
+    pointer-events: auto; min-width: 260px; max-width: 420px;
+    padding: 11px 15px; border-radius: 11px; font-size: 12.4px; font-weight: 500;
+    background: rgba(18,21,30,0.96); backdrop-filter: blur(12px);
+    border: 1px solid rgba(226,190,120,0.45); color: #FFF;
+    box-shadow: 0 14px 36px rgba(0,0,0,0.55); animation: toastIn 0.2s ease-out;
+  }
+  .toast.err { border-color: rgba(248,113,113,0.55); color: #FECACA; }
+  @keyframes toastIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+  .cmd-list { display: flex; flex-direction: column; gap: 6px; margin-top: 12px; max-height: 360px; overflow-y: auto; }
+  .cmd-item {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    padding: 10px 13px; border-radius: 10px; border: 1px solid transparent;
+    background: rgba(255,255,255,0.03); color: #EAECEF; cursor: pointer; text-align: left; font-size: 12.8px;
+  }
+  .cmd-item:hover { background: rgba(226,190,120,0.14); border-color: rgba(226,190,120,0.34); color: #FFF; }
+  kbd {
+    font-family: ui-monospace, Consolas, monospace; font-size: 10px; padding: 2px 6px;
+    border-radius: 5px; background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.14); color: var(--ink-soft);
+  }
 
   @media (max-width: 920px) {
     body { flex-direction: column; }
@@ -394,6 +427,7 @@ PRO_DASHBOARD_HTML = r"""<!doctype html>
       <span class="tag ok" id="stateBadge">ONLINE · READY</span>
     </div>
     <div class="row">
+      <button class="btn ghost sm" onclick="openCmdPalette()" title="Quick Actions & Search (Cmd/Ctrl+K)">⌘K Quick Actions</button>
       <button class="btn ghost sm" id="dlNavBtn" onclick="openDownloadsModal()" style="display:none">
         <span class="dot busy" style="margin-right:2px"></span>
         <span id="dlNavTxt">Downloads</span>
@@ -467,6 +501,20 @@ PRO_DASHBOARD_HTML = r"""<!doctype html>
           <label>Node LAN Endpoint</label>
           <strong id="workerUrl" style="font-size:14.5px">—</strong>
           <div class="sub">Local LAN + Cloudflare Pull-Queue</div>
+        </div>
+      </div>
+
+      <div class="card" id="preflightCard">
+        <h2>
+          <span>Automatic Startup Preflight &amp; Model Integrity Check</span>
+          <div class="row">
+            <span class="meta" id="pfCheckedAt">Checking on startup...</span>
+            <button class="btn ghost sm" onclick="verifyAllModels()">Re-Run Check</button>
+            <button class="btn ghost sm" onclick="runQuickGpuTest()">1-Click GPU Smoke Test</button>
+          </div>
+        </h2>
+        <div class="pf-grid" id="pfGrid">
+          <div class="pf-item"><strong style="font-size:12px;color:#FFF">Running Startup Self-Check...</strong><div class="meta">Auditing GPU, Python deps (tiktoken/protobuf), FFmpeg &amp; model shards...</div></div>
         </div>
       </div>
 
@@ -544,15 +592,29 @@ PRO_DASHBOARD_HTML = r"""<!doctype html>
     <section id="view-models" class="view">
       <div class="card">
         <h2>
-          <span>Local AI Model Catalog, Disk Telemetry &amp; Usage Guides</span>
+          <span>Local AI Model Catalog, Integrity Audit &amp; Usage Guides</span>
           <div class="row">
+            <button class="btn ghost sm" onclick="verifyAllModels()">Verify Files &amp; Deps</button>
             <button class="btn ghost sm" onclick="openDownloadsModal()">Download Manager</button>
             <button class="btn accent sm" onclick="preloadModels()">Pre-Load Active Models</button>
           </div>
         </h2>
-        <div class="meta" style="margin-bottom:14px">Click <strong>Details &amp; How to Use</strong> on any model to see exact disk usage, cache path, VRAM/SSD strategy, recommended settings, and where to trigger it inside MovieTime Studio.</div>
+        <div id="depAuditBox" class="guide-box" style="margin-bottom:14px;display:none"></div>
+        <div class="guide-box" style="margin-bottom:14px">
+          <div class="row" style="justify-content:space-between;gap:10px">
+            <div style="flex:1">
+              <strong style="color:#FFF;font-size:12.6px">HuggingFace Access Token (for Gated Models like <code>FLUX.1-dev</code>)</strong>
+              <div class="meta" id="hfTokStatus" style="margin-top:2px">Saved securely in <code>companion_secrets.json</code> (never synced to Git).</div>
+            </div>
+            <div class="row" style="gap:7px">
+              <input id="hfTokInput" type="password" placeholder="hf_..." style="width:220px;padding:7px 10px;font-size:12px" />
+              <button class="btn ghost sm" onclick="saveHfToken()">Save HF Token</button>
+            </div>
+          </div>
+        </div>
+        <div class="meta" style="margin-bottom:14px">Every model runs a live 5-point readiness audit (<strong>weight files &amp; size</strong>, <strong>zero .incomplete shards</strong>, <strong>config JSON</strong>, <strong>Python packages like tiktoken/sentencepiece/protobuf</strong>, and <strong>diffusers pipeline support</strong>). Click <strong>Details / How to Use</strong> for full setup instructions.</div>
         <table>
-          <thead><tr><th>Model &amp; Best Use</th><th>Kind</th><th>Disk / VRAM</th><th>Status</th><th>Action</th></tr></thead>
+          <thead><tr><th>Model &amp; Best Use</th><th>Kind</th><th>Disk / Weights</th><th>Readiness</th><th>Action</th></tr></thead>
           <tbody id="modelsTable"><tr><td colspan="5" class="meta">Loading catalog...</td></tr></tbody>
         </table>
       </div>
@@ -673,6 +735,34 @@ PRO_DASHBOARD_HTML = r"""<!doctype html>
     <div id="mdBody" style="display:flex;flex-direction:column;gap:12px"></div>
   </div>
 </div>
+
+<!-- COMMAND PALETTE (Cmd/Ctrl+K) -->
+<div class="modal-back" id="cmdModal" onclick="if(event.target===this)closeCmdPalette()">
+  <div class="modal-box" style="max-width:560px">
+    <div class="row" style="justify-content:space-between;margin-bottom:10px">
+      <strong style="color:#E2BE78;font-size:12px;letter-spacing:0.08em;text-transform:uppercase">Quick Command Palette</strong>
+      <kbd>ESC</kbd>
+    </div>
+    <input id="cmdSearch" oninput="filterCmdPalette()" placeholder="Type a command (Verify Models, Install tiktoken, Gallery, Downloads, Cloud Studio)..." style="width:100%" />
+    <div class="cmd-list" id="cmdList"></div>
+  </div>
+</div>
+
+<!-- CINEMA LIGHTBOX MODAL -->
+<div class="modal-back" id="lightboxModal" onclick="if(event.target===this)closeLightbox()">
+  <div class="modal-box" style="max-width:960px">
+    <div class="row" style="justify-content:space-between;margin-bottom:12px">
+      <strong id="lbTitle" style="color:#FFF;font-size:15px">Preview</strong>
+      <div class="row">
+        <a id="lbOpenBtn" href="#" target="_blank" class="btn ghost sm">Open Raw ↗</a>
+        <button class="btn ghost sm" onclick="closeLightbox()">Close ✕</button>
+      </div>
+    </div>
+    <div id="lbMedia" style="background:#050608;border-radius:12px;overflow:hidden;display:flex;align-items:center;justify-content:center;max-height:70vh"></div>
+  </div>
+</div>
+
+<div class="toast-wrap" id="toastWrap"></div>
 
 <script>
 let paused = false;
@@ -899,20 +989,38 @@ function openModelDetailModal(idx) {
   document.getElementById('mdTitle').textContent = m.name;
   document.getElementById('mdRepoId').textContent = m.id;
 
+  const rd = m.readiness || {};
   const statusTagHtml = m.active
     ? '<span class="tag ok">ACTIVE ENGINE</span>'
-    : (m.downloading ? '<span class="tag run">DOWNLOADING NOW</span>' : (m.downloaded ? '<span class="tag gold">CACHED ON DISK</span>' : '<span class="tag wait">NOT DOWNLOADED YET</span>'));
+    : (m.downloading
+        ? '<span class="tag run">DOWNLOADING NOW</span>'
+        : (rd.state === 'partial'
+            ? '<span class="tag err">INCOMPLETE / PARTIAL</span>'
+            : (rd.state === 'needs_deps'
+                ? '<span class="tag run">' + escHtml(rd.label || 'NEEDS PACKAGES') + '</span>'
+                : (m.verifiedReady ? '<span class="tag ok">VERIFIED READY</span>' : '<span class="tag wait">NOT DOWNLOADED YET</span>'))));
 
-  const diskStr = m.downloaded
-    ? `${m.diskSizeGb || m.sizeGb} GB on disk (${m.nbFiles || '—'} files${m.lastModified ? ' · ' + m.lastModified : ''})`
+  const diskStr = m.diskSizeGb > 0
+    ? `${m.diskSizeGb} GB on disk (${m.weightFiles || 0} weights · ${m.nbFiles || '—'} files${m.incompleteFiles ? ' · ' + m.incompleteFiles + ' incomplete!' : ''}${m.lastModified ? ' · ' + m.lastModified : ''})`
     : `~${m.sizeGb} GB download size (not cached yet)`;
+
+  const issuesHtml = (rd.issues && rd.issues.length)
+    ? `<div class="guide-box" style="border-color:rgba(248,113,113,0.45);background:rgba(248,113,113,0.08)">
+        <div style="font-weight:700;color:#FCA5A5;margin-bottom:5px;font-size:12px;text-transform:uppercase">Integrity / Readiness Issues Found</div>
+        <ul style="margin:0;padding-left:18px;color:#FECACA;font-size:12.4px">${rd.issues.map(i => `<li>${escHtml(i)}</li>`).join('')}</ul>
+       </div>`
+    : (m.verifiedReady ? `<div class="guide-box" style="border-color:rgba(34,197,94,0.38);background:rgba(34,197,94,0.07)"><strong style="color:#4ADE80">5-Point Verification Passed</strong> <span class="meta">· Pipeline: <code>${escHtml(rd.pipelineClass || 'Ready')}</code> · All weight shards, config JSON &amp; Python packages verified.</span></div>` : '');
 
   let actionBtns = '';
   if (m.downloading) {
     actionBtns = `<button class="btn accent" onclick="closeModelDetailModal();openDownloadsModal()">Watch Live Download Progress ↗</button>`;
+  } else if (rd.state === 'needs_deps') {
+    actionBtns = `<button class="btn ember" onclick="installMissingDeps(true);closeModelDetailModal()">Install / Upgrade Missing Packages Now</button>`;
+  } else if (rd.state === 'partial') {
+    actionBtns = `<button class="btn ember" onclick="downloadModel('${m.id}');closeModelDetailModal();openDownloadsModal()">Resume / Repair Download (${m.sizeGb} GB)</button>`;
   } else if (m.active) {
     actionBtns = `<span class="tag ok" style="padding:7px 12px">Currently Active for ${escHtml(m.kind.toUpperCase())} Renders</span>`;
-  } else if (m.downloaded) {
+  } else if (m.verifiedReady || m.downloaded) {
     actionBtns = `<button class="btn accent" onclick="selectModel('${m.kind}','${m.id}');closeModelDetailModal()">Activate This Model Now</button>`;
   } else {
     actionBtns = `<button class="btn accent" onclick="downloadModel('${m.id}');closeModelDetailModal();openDownloadsModal()">Download Now (${m.sizeGb} GB) &amp; Track Progress</button>`;
@@ -920,6 +1028,7 @@ function openModelDetailModal(idx) {
 
   document.getElementById('mdBody').innerHTML = `
     <div class="row" style="justify-content:space-between">${statusTagHtml}<span class="meta">Kind: <strong style="color:#FFF">${escHtml(m.kind.toUpperCase())}</strong> · Tier: <strong style="color:#E2BE78">${escHtml(m.tier)}</strong></span></div>
+    ${issuesHtml}
     <div class="kv-grid">
       <div class="kv"><div class="k">Disk &amp; Cache Status</div><div class="v">${escHtml(diskStr)}</div></div>
       <div class="kv"><div class="k">Memory &amp; Offload Tier</div><div class="v">${m.vramGb} GB VRAM · ${escHtml(m.offload || 'auto')}</div></div>
@@ -963,6 +1072,7 @@ async function refresh() {
     // Automatic update banner whenever a newer release exists!
     if (d.updateInfo) renderUpdateBanner(d.updateInfo, false);
     renderDownloadTelemetry(d);
+    renderPreflight(d.preflight, d.hasHfToken);
 
     // Telemetry
     document.getElementById('memLabel').textContent = d.isAppleSilicon ? 'Unified GPU Memory' : 'RTX VRAM Telemetry';
@@ -1033,35 +1143,64 @@ async function refresh() {
       }
     });
 
+    const da = d.dependencyAudit;
+    const depBox = document.getElementById('depAuditBox');
+    if (da && depBox) {
+      depBox.style.display = 'block';
+      if (da.installing) {
+        depBox.style.borderColor = 'rgba(245,158,11,0.5)';
+        depBox.innerHTML = `<div class="row" style="justify-content:space-between"><strong style="color:#E2BE78">Installing missing Python packages (tiktoken, sentencepiece, protobuf, etc.)...</strong><span class="tag run">INSTALLING</span></div><div class="meta" style="margin-top:4px">Watch Diagnostics &amp; Logs — Companion will automatically refresh readiness once pip completes.</div>`;
+      } else if (!da.ok && da.missingPip && da.missingPip.length) {
+        depBox.style.borderColor = 'rgba(248,113,113,0.45)';
+        depBox.innerHTML = `<div class="row" style="justify-content:space-between"><div><strong style="color:#FCA5A5">Missing Python Packages Detected:</strong> <code>${escHtml(da.missingPip.join(', '))}</code><div class="meta" style="margin-top:4px">Required by FLUX.1, LTX-Video, CogVideoX, Wan 2.1 &amp; video export. Click once to install cleanly into your Companion venv.</div></div><button class="btn accent sm" onclick="installMissingDeps(false)">Install Missing Packages Now</button></div>`;
+      } else {
+        depBox.style.borderColor = 'rgba(34,197,94,0.34)';
+        const readyCnt = (d.models || []).filter(m => m.verifiedReady).length;
+        depBox.innerHTML = `<div class="row" style="justify-content:space-between"><div><span class="tag ok">ALL PACKAGES READY</span> <strong style="color:#FFF;margin-left:8px">${readyCnt} / ${(d.models || []).length} models verified ready on disk</strong> <span class="meta" style="margin-left:8px">${da.diffusersVersion ? 'diffusers ' + escHtml(da.diffusersVersion) : ''}${da.torchVersion ? ' · torch ' + escHtml(da.torchVersion) : ''}</span></div><button class="btn ghost sm" onclick="installMissingDeps(true)">Upgrade Diffusers &amp; Tokenizers</button></div>`;
+      }
+    }
+
     const mt = document.getElementById('modelsTable');
     setCompIfChanged('models', JSON.stringify(d.models || []), () => {
       if (d.models && d.models.length) {
         mt.innerHTML = d.models.map((m, idx) => {
           const dp = m.downloadProgress;
-          const stTag = m.active
-            ? '<span class="tag ok">ACTIVE</span>'
+          const rd = m.readiness || {};
+          const stTag = m.active && m.verifiedReady
+            ? '<span class="tag ok">ACTIVE · READY</span>'
             : (m.downloading
                 ? `<span class="tag run" style="cursor:pointer" onclick="openDownloadsModal()">DL ${dp ? (dp.percent + '%') : '...'}</span>`
-                : (m.downloaded ? '<span class="tag gold">CACHED</span>' : '<span class="tag wait">AVAILABLE</span>'));
+                : (rd.state === 'partial'
+                    ? '<span class="tag err">INCOMPLETE</span>'
+                    : (rd.state === 'needs_deps'
+                        ? `<span class="tag run">${escHtml(rd.label || 'NEEDS DEPS')}</span>`
+                        : (m.verifiedReady ? '<span class="tag ok">VERIFIED READY</span>' : '<span class="tag wait">AVAILABLE</span>'))));
           const dlInline = (m.downloading && dp)
             ? `<div style="margin-top:6px;max-width:260px;cursor:pointer" onclick="openDownloadsModal()"><div class="dl-track"><div class="dl-fill" style="width:${Math.max(3, dp.percent || 3)}%"></div></div><div class="meta" style="font-size:10.5px;margin-top:3px;color:#E2BE78">${dp.downloadedGb}/${dp.totalGb} GB · ${dp.speedMbps} MB/s · ETA ${fmtEta(dp.etaSec)}</div></div>`
             : '';
-          const act = m.active
-            ? `<button class="btn ghost sm" onclick="openModelDetailModal(${idx})">How to Use</button>`
-            : (m.downloading
-                ? `<button class="btn accent sm" onclick="openDownloadsModal()">Inspect DL</button>`
-                : (m.downloaded
-                    ? `<div class="row" style="gap:6px"><button class="btn accent sm" onclick="selectModel('${m.kind}','${m.id}')">Use Model</button><button class="btn ghost sm" onclick="openModelDetailModal(${idx})">Guide</button></div>`
-                    : `<div class="row" style="gap:6px"><button class="btn ghost sm" onclick="downloadModel('${m.id}');openDownloadsModal()">Download (${m.sizeGb} GB)</button><button class="btn ghost sm" onclick="openModelDetailModal(${idx})">Details</button></div>`));
-          const diskTxt = m.downloaded
-            ? `<strong style="color:#FFF">${m.diskSizeGb || m.sizeGb} GB</strong><div class="meta">${m.nbFiles || '—'} files · ${m.vramGb}GB VRAM</div>`
+          const issueNote = (!m.downloading && rd.issues && rd.issues.length)
+            ? `<div class="meta" style="color:#FCA5A5;font-size:10.8px;margin-top:3px">⚠ ${escHtml(rd.issues[0])}</div>`
+            : '';
+          const act = m.downloading
+            ? `<button class="btn accent sm" onclick="openDownloadsModal()">Inspect DL</button>`
+            : (rd.state === 'partial'
+                ? `<div class="row" style="gap:6px"><button class="btn ember sm" onclick="downloadModel('${m.id}');openDownloadsModal()">Repair DL</button><button class="btn ghost sm" onclick="openModelDetailModal(${idx})">Details</button></div>`
+                : (rd.state === 'needs_deps'
+                    ? `<div class="row" style="gap:6px"><button class="btn accent sm" onclick="installMissingDeps(true)">Fix Deps</button><button class="btn ghost sm" onclick="openModelDetailModal(${idx})">Details</button></div>`
+                    : (m.active
+                        ? `<button class="btn ghost sm" onclick="openModelDetailModal(${idx})">How to Use</button>`
+                        : (m.verifiedReady
+                            ? `<div class="row" style="gap:6px"><button class="btn accent sm" onclick="selectModel('${m.kind}','${m.id}')">Use Model</button><button class="btn ghost sm" onclick="openModelDetailModal(${idx})">Guide</button></div>`
+                            : `<div class="row" style="gap:6px"><button class="btn ghost sm" onclick="downloadModel('${m.id}');openDownloadsModal()">Download (${m.sizeGb} GB)</button><button class="btn ghost sm" onclick="openModelDetailModal(${idx})">Details</button></div>`))));
+          const diskTxt = m.diskSizeGb > 0
+            ? `<strong style="color:#FFF">${m.diskSizeGb} GB</strong><div class="meta">${m.weightFiles || 0} weights · ${m.nbFiles || '—'} files${m.incompleteFiles ? ' · <span style="color:#F87171">' + m.incompleteFiles + ' partial</span>' : ''}</div>`
             : `${m.sizeGb} GB<div class="meta">${m.vramGb}GB VRAM · ${escHtml(m.offload || 'auto')}</div>`;
           return `<tr>
             <td>
               <strong style="cursor:pointer;color:#FFF" onclick="openModelDetailModal(${idx})">${escHtml(m.name)}</strong>
               <div class="meta"><code>${escHtml(m.id)}</code>${m.usageTag ? ' · <span style="color:#E2BE78">' + escHtml(m.usageTag) + '</span>' : ''}</div>
               <div class="meta" style="font-size:11px;margin-top:3px">${escHtml(m.bestFor || '')}</div>
-              ${dlInline}
+              ${issueNote}${dlInline}
             </td>
             <td><span class="tag wait">${escHtml(m.kind)}</span><div class="meta" style="margin-top:4px;font-size:10.5px">${escHtml(m.speedEstimate || '')}</div></td>
             <td>${diskTxt}</td>
@@ -1104,10 +1243,10 @@ function renderGallery() {
     grid.innerHTML = '<div class="meta">No generated items match this filter yet.</div>';
     return;
   }
-  grid.innerHTML = items.map(it => {
+  grid.innerHTML = items.map((it, gi) => {
     const mediaEl = it.isVideo
       ? `<video controls preload="none" src="${it.localUrl}"></video>`
-      : `<a href="${it.localUrl}" target="_blank"><img loading="lazy" src="${it.localUrl}" alt="" /></a>`;
+      : `<img loading="lazy" style="cursor:zoom-in" onclick="openLightbox(${gi})" src="${it.localUrl}" alt="" />`;
     const cloudBtn = it.cloudUrl ? `<a class="btn accent sm" href="${it.cloudUrl}" target="_blank">Cloud R2 ↗</a>` : '';
     return `<div class="media-card">
       <div class="media-thumb">${mediaEl}<span class="media-badge">${escHtml(it.category)}</span></div>
@@ -1115,7 +1254,7 @@ function renderGallery() {
         <div class="media-title" title="${escHtml(it.title)}">${escHtml(it.title)}</div>
         <div class="meta">${it.sizeMb} MB · ${escHtml(it.modifiedAt)}</div>
         <div class="media-links">
-          <a class="btn ghost sm" href="${it.localUrl}" target="_blank">Open ↗</a>
+          <button class="btn ghost sm" onclick="openLightbox(${gi})">Lightbox</button>
           <a class="btn ghost sm" href="${it.localUrl}" download="${escHtml(it.filename)}">Download</a>
           ${cloudBtn}
         </div>
@@ -1295,6 +1434,118 @@ async function selectModel(kind, modelId) {
   await fetch('/models/select', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ kind, modelId }) });
   refresh();
 }
+async function verifyAllModels() {
+  showToast('Running 6-Point Startup Preflight & Model Integrity Audit...');
+  const r = await fetch('/models/verify', { method: 'POST' });
+  const d = await r.json();
+  showToast(`Verified: ${d.preflight?.readyModels ?? 0}/${d.preflight?.totalModels ?? 0} models ready on disk!`);
+  refresh();
+}
+async function installMissingDeps(upgradeDiffusers) {
+  showToast('Installing missing Python AI packages (tiktoken, sentencepiece, protobuf, etc.)...');
+  await fetch('/deps/install?upgrade_diffusers=' + (upgradeDiffusers ? 'true' : 'false'), { method: 'POST' });
+  refresh();
+}
+async function saveHfToken() {
+  const inp = document.getElementById('hfTokInput');
+  const tok = (inp?.value || '').trim();
+  if (!tok.startsWith('hf_')) { showToast('HuggingFace token must start with hf_', true); return; }
+  const r = await fetch('/hf/token', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ token: tok }) });
+  if (!r.ok) { showToast('Could not save HF token', true); return; }
+  inp.value = '';
+  showToast('Saved HuggingFace token — gated models like FLUX.1-dev unlocked!');
+  refresh();
+}
+async function runQuickGpuTest() {
+  const r = await fetch('/test-render', { method: 'POST' });
+  const d = await r.json();
+  if (!r.ok) { showToast(d.detail || 'GPU is currently busy or paused', true); return; }
+  showToast(d.message || 'Started 1-click GPU smoke test!');
+  refresh();
+}
+function showToast(msg, isErr = false) {
+  const wrap = document.getElementById('toastWrap');
+  if (!wrap) return;
+  const el = document.createElement('div');
+  el.className = 'toast' + (isErr ? ' err' : '');
+  el.textContent = msg;
+  wrap.appendChild(el);
+  setTimeout(() => { el.remove(); }, 4200);
+}
+function renderPreflight(pf, hasHfTok) {
+  const hfSt = document.getElementById('hfTokStatus');
+  if (hfSt) hfSt.innerHTML = hasHfTok
+    ? '<span style="color:#4ADE80">✓ HuggingFace Token Saved</span> — gated models like <code>FLUX.1-dev</code> are unlocked.'
+    : 'Optional — paste an <code>hf_...</code> read token from huggingface.co/settings/tokens to download gated models like <code>FLUX.1-dev</code>.';
+  if (!pf || !pf.checks) return;
+  setCompIfChanged('preflight', JSON.stringify(pf), () => {
+    const at = document.getElementById('pfCheckedAt');
+    if (at) at.textContent = 'Checked at ' + pf.checkedAt;
+    const grid = document.getElementById('pfGrid');
+    if (!grid) return;
+    grid.innerHTML = pf.checks.map(c => {
+      const tagCls = c.severity === 'ok' ? 'ok' : (c.severity === 'err' ? 'err' : (c.severity === 'warn' ? 'run' : 'wait'));
+      const tagLbl = c.severity === 'ok' ? 'READY' : (c.severity === 'err' ? 'ACTION NEEDED' : (c.severity === 'warn' ? 'CHECK' : 'OPTIONAL'));
+      let btn = '';
+      if (c.action === 'install_deps') btn = `<button class="btn accent sm" style="margin-top:6px" onclick="installMissingDeps(false)">Fix Packages Now</button>`;
+      else if (c.action === 'models') btn = `<button class="btn ghost sm" style="margin-top:6px" onclick="switchView('models', document.querySelectorAll('#sideNav button')[3])">Inspect Models ↗</button>`;
+      else if (c.action === 'hf_token') btn = `<button class="btn ghost sm" style="margin-top:6px" onclick="switchView('models', document.querySelectorAll('#sideNav button')[3])">Add HF Token</button>`;
+      return `<div class="pf-item ${c.severity}">
+        <div class="row" style="justify-content:space-between"><strong style="font-size:12px;color:#FFF">${escHtml(c.title)}</strong><span class="tag ${tagCls}">${tagLbl}</span></div>
+        <div class="meta" style="font-size:11.2px;line-height:1.45">${escHtml(c.detail)}</div>
+        ${btn}
+      </div>`;
+    }).join('');
+  });
+}
+function openLightbox(idx) {
+  const flt = document.getElementById('galFilter').value;
+  const items = allGallery.filter(it => flt === 'all' || it.category === flt);
+  const it = items[idx];
+  if (!it) return;
+  document.getElementById('lbTitle').textContent = it.title + ' (' + it.sizeMb + ' MB)';
+  document.getElementById('lbOpenBtn').href = it.localUrl;
+  document.getElementById('lbMedia').innerHTML = it.isVideo
+    ? `<video controls autoplay src="${it.localUrl}" style="max-width:100%;max-height:68vh"></video>`
+    : `<img src="${it.localUrl}" style="max-width:100%;max-height:68vh;object-fit:contain" />`;
+  document.getElementById('lightboxModal').classList.add('show');
+}
+function closeLightbox() {
+  document.getElementById('lightboxModal').classList.remove('show');
+  document.getElementById('lbMedia').innerHTML = '';
+}
+const COMP_COMMANDS = [
+  { label: 'Run 6-Point Startup Preflight & Verify All Models', kbd: 'VERIFY', fn: () => verifyAllModels() },
+  { label: 'Install / Fix Missing Python Packages (tiktoken, sentencepiece, protobuf)', kbd: 'PIP', fn: () => installMissingDeps(false) },
+  { label: 'Run 1-Click GPU Smoke Test Render', kbd: 'TEST', fn: () => runQuickGpuTest() },
+  { label: 'Open Live Download Manager Modal', kbd: 'DL', fn: () => openDownloadsModal() },
+  { label: 'Jump to AI Models & Integrity Audit', kbd: '4', fn: () => switchView('models', document.querySelectorAll('#sideNav button')[3]) },
+  { label: 'Jump to Cinema Gallery', kbd: '3', fn: () => switchView('gallery', document.querySelectorAll('#sideNav button')[2]) },
+  { label: 'Jump to Setup Wizard', kbd: '2', fn: () => switchView('wizard', document.querySelectorAll('#sideNav button')[1]) },
+  { label: 'Jump to Studio & Cloud Sync', kbd: '5', fn: () => switchView('connection', document.querySelectorAll('#sideNav button')[4]) },
+  { label: 'Open Online Cloud Studio (studio.chroniclesofarda.com)', kbd: 'WEB', fn: () => window.open('https://studio.chroniclesofarda.com', '_blank') },
+  { label: 'Check Companion Updates & What\'s New', kbd: 'UPD', fn: () => checkAndPromptUpdate() },
+];
+function openCmdPalette() {
+  document.getElementById('cmdModal').classList.add('show');
+  const inp = document.getElementById('cmdSearch');
+  inp.value = '';
+  filterCmdPalette();
+  setTimeout(() => inp.focus(), 40);
+}
+function closeCmdPalette() { document.getElementById('cmdModal').classList.remove('show'); }
+function filterCmdPalette() {
+  const q = (document.getElementById('cmdSearch')?.value || '').trim().toLowerCase();
+  const hits = COMP_COMMANDS.filter(c => !q || c.label.toLowerCase().includes(q));
+  document.getElementById('cmdList').innerHTML = hits.map((c, i) =>
+    `<button class="cmd-item" onclick="execCompCmd(${COMP_COMMANDS.indexOf(c)})"><span>${escHtml(c.label)}</span><kbd>${c.kbd}</kbd></button>`
+  ).join('') || '<div class="meta">No matching command.</div>';
+}
+function execCompCmd(idx) { closeCmdPalette(); COMP_COMMANDS[idx]?.fn(); }
+document.addEventListener('keydown', (e) => {
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); openCmdPalette(); }
+  if (e.key === 'Escape') { closeCmdPalette(); closeDownloadsModal(); closeModelDetailModal(); closeLightbox(); }
+});
 
 refresh();
 loadGallery();

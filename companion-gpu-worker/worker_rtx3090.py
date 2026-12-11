@@ -10,6 +10,9 @@ Live web UI on http://localhost:8787 showing:
 """
 import argparse
 import base64
+import importlib
+import importlib.util
+import inspect
 import io
 import json
 import os
@@ -34,7 +37,7 @@ import uvicorn
 
 from companion_ui import PRO_DASHBOARD_HTML
 
-APP_VERSION = "2.3.0"
+APP_VERSION = "2.4.0"
 IS_MAC = platform.system() == "Darwin"
 IS_APPLE_SILICON = IS_MAC and platform.machine().lower() in ("arm64", "aarch64")
 CONFIG_PATH = Path(__file__).parent / "companion_config.json"
@@ -272,9 +275,104 @@ def find_catalog_entry(repo_id: str) -> dict:
     return {"id": repo_id, "name": repo_id.split("/")[-1], "kind": "model", "sizeGb": 10.0, "tier": "Custom"}
 
 
+def get_hf_hub_dirs() -> list[Path]:
+    dirs: list[Path] = []
+    for cand in (
+        os.environ.get("HF_HUB_CACHE"),
+        os.path.join(os.environ.get("HF_HOME", ""), "hub") if os.environ.get("HF_HOME") else "",
+        os.path.join(CONFIG.get("model_cache_dir", ""), "hub") if "CONFIG" in globals() and CONFIG.get("model_cache_dir") else "",
+        CONFIG.get("model_cache_dir", "") if "CONFIG" in globals() else "",
+        str(Path.home() / ".cache/huggingface/hub"),
+    ):
+        if cand:
+            p = Path(cand)
+            if p not in dirs:
+                dirs.append(p)
+    return dirs
+
+
 def get_hf_repo_cache_dir(repo_id: str) -> Path:
+    folder = f"models--{repo_id.replace('/', '--')}"
+    for d in get_hf_hub_dirs():
+        if (d / folder).exists():
+            return d / folder
     hub_dir = Path(os.environ.get("HF_HUB_CACHE") or (Path.home() / ".cache/huggingface/hub"))
-    return hub_dir / f"models--{repo_id.replace('/', '--')}"
+    return hub_dir / folder
+
+
+def inspect_repo_folder(repo_dir: Path) -> dict:
+    """Deep-inspect a HuggingFace cache repo directory for .incomplete shards, actual weight files & config."""
+    total_bytes = 0
+    nb_files = 0
+    incomplete_files = 0
+    weight_files = 0
+    has_config = False
+    latest_mtime = 0.0
+    snapshot_dir = ""
+
+    blobs_dir = repo_dir / "blobs"
+    if blobs_dir.exists():
+        for p in blobs_dir.iterdir():
+            if p.is_file():
+                try:
+                    st = p.stat()
+                    total_bytes += st.st_size
+                    nb_files += 1
+                    latest_mtime = max(latest_mtime, st.st_mtime)
+                    if p.name.endswith(".incomplete"):
+                        incomplete_files += 1
+                except OSError:
+                    pass
+
+    snaps_dir = repo_dir / "snapshots"
+    if snaps_dir.exists():
+        snaps = sorted([p for p in snaps_dir.iterdir() if p.is_dir()], key=lambda x: x.stat().st_mtime, reverse=True)
+        if snaps:
+            snap = snaps[0]
+            snapshot_dir = str(snap)
+            for p in snap.rglob("*"):
+                if p.is_file() or p.is_symlink():
+                    nm = p.name.lower()
+                    if nm in ("model_index.json", "config.json"):
+                        has_config = True
+                    if nm.endswith((".safetensors", ".bin", ".gguf", ".npz", ".pt", ".pth", ".ckpt")):
+                        weight_files += 1
+                    if not blobs_dir.exists():
+                        try:
+                            st = p.stat()
+                            total_bytes += st.st_size
+                            nb_files += 1
+                            latest_mtime = max(latest_mtime, st.st_mtime)
+                        except OSError:
+                            pass
+    elif not blobs_dir.exists() and repo_dir.exists():
+        for p in repo_dir.rglob("*"):
+            if p.is_file():
+                nm = p.name.lower()
+                if nm in ("model_index.json", "config.json"):
+                    has_config = True
+                if nm.endswith((".safetensors", ".bin", ".gguf", ".npz", ".pt", ".pth", ".ckpt")):
+                    weight_files += 1
+                if nm.endswith(".incomplete"):
+                    incomplete_files += 1
+                try:
+                    st = p.stat()
+                    total_bytes += st.st_size
+                    nb_files += 1
+                    latest_mtime = max(latest_mtime, st.st_mtime)
+                except OSError:
+                    pass
+
+    return {
+        "diskSizeGb": round(total_bytes / (1024 ** 3), 2),
+        "nbFiles": nb_files,
+        "incompleteFiles": incomplete_files,
+        "weightFiles": weight_files,
+        "hasConfig": has_config,
+        "snapshotDir": snapshot_dir,
+        "cachePath": str(repo_dir),
+        "lastModified": time.strftime("%Y-%m-%d %H:%M", time.localtime(latest_mtime)) if latest_mtime else "",
+    }
 
 
 def measure_dir_bytes(path: Path) -> tuple[int, str, int]:
@@ -303,23 +401,230 @@ def measure_dir_bytes(path: Path) -> tuple[int, str, int]:
 
 def get_model_cache_map() -> dict[str, dict]:
     out: dict[str, dict] = {}
+    # 1. Standard huggingface_hub scan across all known hub roots
+    for hub_d in get_hf_hub_dirs():
+        if not hub_d.exists():
+            continue
+        try:
+            for child in hub_d.iterdir():
+                if child.is_dir() and child.name.startswith("models--"):
+                    rid = child.name[len("models--"):].replace("--", "/", 1)
+                    info = inspect_repo_folder(child)
+                    prev = out.get(rid)
+                    if not prev or info["diskSizeGb"] > prev["diskSizeGb"]:
+                        out[rid] = info
+        except Exception:
+            pass
     try:
         from huggingface_hub import scan_cache_dir
         info = scan_cache_dir()
         for r in info.repos:
-            out[r.repo_id] = {
-                "diskSizeGb": round(r.size_on_disk / (1024 ** 3), 2),
-                "nbFiles": int(r.nb_files),
-                "cachePath": str(r.repo_path),
-                "lastModified": time.strftime("%Y-%m-%d %H:%M", time.localtime(r.last_modified)) if r.last_modified else "",
-            }
+            if r.repo_id not in out:
+                out[r.repo_id] = inspect_repo_folder(Path(r.repo_path))
     except Exception:
         pass
     return out
 
 
+RUNTIME_DEPS_SPEC = [
+    ("tiktoken", "tiktoken"),
+    ("sentencepiece", "sentencepiece"),
+    ("google.protobuf", "protobuf"),
+    ("einops", "einops"),
+    ("ftfy", "ftfy"),
+    ("scipy", "scipy"),
+    ("safetensors", "safetensors"),
+    ("imageio", "imageio[ffmpeg]"),
+    ("imageio_ffmpeg", "imageio-ffmpeg"),
+    ("av", "av"),
+    ("numpy", "numpy"),
+    ("diffusers", "diffusers"),
+    ("transformers", "transformers"),
+    ("accelerate", "accelerate"),
+]
+
+
+def audit_runtime_dependencies() -> dict:
+    """Fast (<20ms) audit of Python packages needed by FLUX, LTX, Wan 2.1, CogVideoX, Hunyuan & video export."""
+    installed: list[str] = []
+    missing_mods: list[str] = []
+    missing_pip: list[str] = []
+    specs = (
+        [("numpy", "numpy"), ("PIL", "pillow"), ("huggingface_hub", "huggingface_hub")]
+        if IS_APPLE_SILICON
+        else RUNTIME_DEPS_SPEC
+    )
+    for mod, pip_name in specs:
+        try:
+            ok = importlib.util.find_spec(mod) is not None
+        except Exception:
+            ok = False
+        if ok:
+            installed.append(pip_name)
+        else:
+            missing_mods.append(mod)
+            missing_pip.append(pip_name)
+    diffusers_ver = ""
+    torch_ver = ""
+    try:
+        import importlib.metadata as _md
+        try:
+            diffusers_ver = _md.version("diffusers")
+        except Exception:
+            pass
+        try:
+            torch_ver = _md.version("torch")
+        except Exception:
+            pass
+    except Exception:
+        pass
+    return {
+        "ok": len(missing_pip) == 0,
+        "installed": installed,
+        "missing": missing_mods,
+        "missingPip": missing_pip,
+        "diffusersVersion": diffusers_ver,
+        "torchVersion": torch_ver,
+        "installing": bool(STATE.get("depsInstalling")) if "STATE" in globals() else False,
+    }
+
+
+def check_diffusers_pipeline_support(repo_id: str, kind: str) -> tuple[bool, str, str]:
+    """Check whether installed diffusers supports loading this exact model repo."""
+    if IS_APPLE_SILICON:
+        mlx = detect_mac_mlx_engines()
+        if repo_id == "dgrauet/ltx-2.3-mlx-q4":
+            return (bool(mlx.get("ltxMlxBin")), "ltx-2-mlx (Native MLX)", "" if mlx.get("ltxMlxBin") else "ltx-2-mlx binary not found")
+        if repo_id == "Tongyi-MAI/Z-Image-Turbo" and mlx.get("mfluxBin"):
+            return (True, "mflux (Native MLX)", "")
+    low = repo_id.lower()
+    if "minimax-h3" in low:
+        # Check if snapshot has model_index.json compatible with diffusers or requires external H3 runner
+        cdir = get_hf_repo_cache_dir(repo_id)
+        info = inspect_repo_folder(cdir) if cdir.exists() else {}
+        if info.get("snapshotDir") and (Path(info["snapshotDir"]) / "model_index.json").exists():
+            return (True, "DiffusionPipeline (H3)", "")
+        return (False, "MiniMax-H3 Custom Runner", "MiniMax-H3 requires custom H3 runner or diffusers model_index.json (not standard diffusers weights)")
+
+    if importlib.util.find_spec("diffusers") is None:
+        return (False, "diffusers", "diffusers package not installed")
+    try:
+        import diffusers
+        if "flux" in low:
+            ok = hasattr(diffusers, "FluxPipeline")
+            return (ok, "FluxPipeline", "" if ok else "Upgrade diffusers for FluxPipeline")
+        if "ltx" in low:
+            ok = hasattr(diffusers, "LTXImageToVideoPipeline")
+            return (ok, "LTXImageToVideoPipeline", "" if ok else "Upgrade diffusers for LTXImageToVideoPipeline")
+        if "cogvideo" in low:
+            ok = hasattr(diffusers, "CogVideoXImageToVideoPipeline")
+            return (ok, "CogVideoXImageToVideoPipeline", "" if ok else "Upgrade diffusers for CogVideoXImageToVideoPipeline")
+        if "wan2" in low or "wan-ai" in low:
+            ok = hasattr(diffusers, "WanImageToVideoPipeline")
+            return (ok, "WanImageToVideoPipeline", "" if ok else "Upgrade diffusers (>=0.33) for WanImageToVideoPipeline")
+        if "hunyuan" in low:
+            ok = hasattr(diffusers, "HunyuanVideoPipeline")
+            return (ok, "HunyuanVideoPipeline", "" if ok else "Upgrade diffusers (>=0.32) for HunyuanVideoPipeline")
+        if "z-image" in low:
+            ok = hasattr(diffusers, "ZImagePipeline") or hasattr(diffusers, "AutoPipelineForText2Image")
+            return (ok, "ZImagePipeline / AutoPipeline", "")
+        return (True, "AutoPipelineForText2Image" if kind == "image" else "DiffusionPipeline", "")
+    except Exception as e:
+        return (False, "diffusers", f"diffusers import error: {e}")
+
+
+def model_required_deps(repo_id: str, kind: str) -> list[tuple[str, str]]:
+    if IS_APPLE_SILICON and repo_id in ("dgrauet/ltx-2.3-mlx-q4", "Tongyi-MAI/Z-Image-Turbo"):
+        return [("numpy", "numpy"), ("PIL", "pillow")]
+    base = [("diffusers", "diffusers"), ("transformers", "transformers"), ("accelerate", "accelerate"), ("safetensors", "safetensors")]
+    low = repo_id.lower()
+    if "flux" in low or "ltx" in low or "wan" in low or "cogvideo" in low or "hunyuan" in low:
+        base.extend([("tiktoken", "tiktoken"), ("sentencepiece", "sentencepiece"), ("google.protobuf", "protobuf"), ("einops", "einops")])
+    if kind == "video":
+        base.extend([("imageio", "imageio[ffmpeg]"), ("imageio_ffmpeg", "imageio-ffmpeg"), ("av", "av")])
+    return base
+
+
+def audit_model_readiness(entry: dict, cinfo: Optional[dict], mlx: dict) -> dict:
+    """True 5-point verification: incomplete blobs, weight files/size, config, pip deps & diffusers pipeline class."""
+    rid = entry["id"]
+    kind = entry.get("kind", "image")
+    exp_gb = float(entry.get("sizeGb") or 5.0)
+    if rid in DOWNLOADING_MODELS:
+        return {"state": "downloading", "ready": False, "label": "DOWNLOADING", "missingDeps": [], "issues": [], "pipelineClass": ""}
+    if not cinfo:
+        return {"state": "not_downloaded", "ready": False, "label": "NOT DOWNLOADED", "missingDeps": [], "issues": [], "pipelineClass": ""}
+
+    issues: list[str] = []
+    inc = int(cinfo.get("incompleteFiles") or 0)
+    wcnt = int(cinfo.get("weightFiles") or 0)
+    dgb = float(cinfo.get("diskSizeGb") or 0.0)
+    has_cfg = bool(cinfo.get("hasConfig"))
+
+    if inc > 0:
+        issues.append(f"{inc} incomplete download shard(s) on disk — click Resume/Re-Download")
+    if wcnt == 0:
+        issues.append("No .safetensors / .bin weight files found (metadata-only or gated HF repo)")
+    elif dgb < max(0.3, exp_gb * 0.40):
+        issues.append(f"Only {dgb:.2f} GB on disk (expected ~{exp_gb:.1f} GB — incomplete or gated HF token needed)")
+    if not has_cfg:
+        issues.append("Missing model_index.json / config.json in snapshot")
+
+    missing_pip: list[str] = []
+    for mod, pip_name in model_required_deps(rid, kind):
+        try:
+            if importlib.util.find_spec(mod) is None:
+                missing_pip.append(pip_name)
+        except Exception:
+            missing_pip.append(pip_name)
+    if missing_pip:
+        issues.append(f"Missing Python packages: {', '.join(missing_pip)}")
+
+    pipe_ok, pipe_cls, pipe_err = check_diffusers_pipeline_support(rid, kind)
+    if not pipe_ok and pipe_err:
+        issues.append(pipe_err)
+
+    if inc > 0 or wcnt == 0 or dgb < max(0.3, exp_gb * 0.40) or not has_cfg:
+        return {
+            "state": "partial",
+            "ready": False,
+            "label": "INCOMPLETE",
+            "missingDeps": missing_pip,
+            "incompleteFiles": inc,
+            "weightFiles": wcnt,
+            "pipelineClass": pipe_cls,
+            "issues": issues,
+        }
+    if missing_pip or not pipe_ok:
+        return {
+            "state": "needs_deps",
+            "ready": False,
+            "label": "NEEDS PACKAGES" if missing_pip else "UPGRADE DIFFUSERS",
+            "missingDeps": missing_pip,
+            "incompleteFiles": inc,
+            "weightFiles": wcnt,
+            "pipelineClass": pipe_cls,
+            "issues": issues,
+        }
+    return {
+        "state": "ready",
+        "ready": True,
+        "label": "VERIFIED READY",
+        "missingDeps": [],
+        "incompleteFiles": 0,
+        "weightFiles": wcnt,
+        "pipelineClass": pipe_cls,
+        "issues": [],
+    }
+
+
 def is_model_cached(repo_id: str) -> bool:
-    return repo_id in get_model_cache_map()
+    cinfo = get_model_cache_map().get(repo_id)
+    if not cinfo:
+        return False
+    entry = find_catalog_entry(repo_id)
+    exp_gb = float(entry.get("sizeGb") or 2.0)
+    return int(cinfo.get("incompleteFiles") or 0) == 0 and int(cinfo.get("weightFiles") or 0) > 0 and float(cinfo.get("diskSizeGb") or 0.0) >= max(0.3, exp_gb * 0.40)
 
 
 def run_tracked_model_download(rid: str, source_label: str = "Manual") -> dict:
@@ -490,24 +795,31 @@ def get_models_status() -> list[dict]:
     for m in active_catalog():
         rid = m["id"]
         cinfo = cache_map.get(rid)
-        cached = bool(cinfo)
         if IS_APPLE_SILICON and rid == "Tongyi-MAI/Z-Image-Turbo" and mlx.get("zImageQ4Dir"):
-            cached = True
             if not cinfo:
                 zbytes, _, zcnt = measure_dir_bytes(Path(mlx["zImageQ4Dir"]))
                 cinfo = {
                     "diskSizeGb": round(zbytes / (1024 ** 3), 2),
                     "nbFiles": zcnt,
+                    "incompleteFiles": 0,
+                    "weightFiles": max(1, zcnt),
+                    "hasConfig": True,
                     "cachePath": mlx["zImageQ4Dir"],
                     "lastModified": "Local MLX Q4",
                 }
+        readiness = audit_model_readiness(m, cinfo, mlx)
+        cached = bool(cinfo) and readiness["state"] in ("ready", "needs_deps")
         out.append({
             **m,
             "downloaded": cached,
+            "verifiedReady": readiness["ready"],
+            "readiness": readiness,
             "downloading": rid in DOWNLOADING_MODELS,
             "downloadProgress": DOWNLOAD_PROGRESS.get(rid),
             "diskSizeGb": cinfo["diskSizeGb"] if cinfo else 0.0,
             "nbFiles": cinfo["nbFiles"] if cinfo else 0,
+            "weightFiles": cinfo.get("weightFiles", 0) if cinfo else 0,
+            "incompleteFiles": cinfo.get("incompleteFiles", 0) if cinfo else 0,
             "cachePath": cinfo["cachePath"] if cinfo else str(get_hf_repo_cache_dir(rid)),
             "lastModified": cinfo["lastModified"] if cinfo else "",
             "active": (rid == active_vid if m["kind"] == "video" else rid == active_img),
@@ -532,8 +844,51 @@ def get_worker_token() -> str:
     return (CONFIG.get("worker_token") or "").strip()
 
 
+def get_hf_token() -> str:
+    env_tok = (os.environ.get("HF_TOKEN") or os.environ.get("HUGGING_FACE_HUB_TOKEN") or "").strip()
+    if env_tok:
+        return env_tok
+    if SECRETS_PATH.exists():
+        try:
+            s = json.loads(SECRETS_PATH.read_text(encoding="utf-8"))
+            if s.get("hf_token"):
+                return str(s["hf_token"]).strip()
+        except Exception:
+            pass
+    hf_file = Path.home() / ".cache/huggingface/token"
+    if hf_file.exists():
+        try:
+            return hf_file.read_text(encoding="utf-8").strip()
+        except Exception:
+            pass
+    return ""
+
+
+def save_hf_token(token: str):
+    cur = {}
+    if SECRETS_PATH.exists():
+        try:
+            cur = json.loads(SECRETS_PATH.read_text(encoding="utf-8"))
+        except Exception:
+            cur = {}
+    cur["hf_token"] = token.strip()
+    SECRETS_PATH.write_text(json.dumps(cur, indent=2), encoding="utf-8")
+    os.environ["HF_TOKEN"] = token.strip()
+    try:
+        os.chmod(SECRETS_PATH, 0o600)
+    except Exception:
+        pass
+
+
 def save_worker_token(token: str):
-    SECRETS_PATH.write_text(json.dumps({"worker_token": token.strip()}, indent=2), encoding="utf-8")
+    cur = {}
+    if SECRETS_PATH.exists():
+        try:
+            cur = json.loads(SECRETS_PATH.read_text(encoding="utf-8"))
+        except Exception:
+            cur = {}
+    cur["worker_token"] = token.strip()
+    SECRETS_PATH.write_text(json.dumps(cur, indent=2), encoding="utf-8")
     try:
         os.chmod(SECRETS_PATH, 0o600)
     except Exception:
@@ -897,6 +1252,8 @@ STATE = {
     "lastError": None,
     "videoModelStatus": "not_loaded",
     "imageModelStatus": "not_loaded",
+    "depsInstalling": False,
+    "preflight": None,
 }
 
 _video_pipe = None
@@ -939,22 +1296,36 @@ def get_video_pipeline():
     if _video_pipe is not None:
         return _video_pipe
     import torch
-    from diffusers import LTXImageToVideoPipeline
+    import diffusers
 
     model_id = CONFIG.get("video_model", "Lightricks/LTX-Video-0.9.7-distilled")
     dev = active_torch_device()
-    STATE["videoModelStatus"] = f"downloading/loading ({model_id})"
+    STATE["videoModelStatus"] = f"loading ({model_id})"
     log(f"Loading {dev.upper()} video model: {model_id} ...")
     dtype = torch.bfloat16 if (dev == "cuda" and torch.cuda.is_bf16_supported()) or dev == "mps" else torch.float16
-    os.environ["HF_HOME"] = CONFIG.get("model_cache_dir") or DEFAULT_CACHE_DIR
-    pipe = LTXImageToVideoPipeline.from_pretrained(model_id, torch_dtype=dtype, low_cpu_mem_usage=True)
+    low = model_id.lower()
+    if "ltx" in low and hasattr(diffusers, "LTXImageToVideoPipeline"):
+        cls = diffusers.LTXImageToVideoPipeline
+    elif "cogvideo" in low and hasattr(diffusers, "CogVideoXImageToVideoPipeline"):
+        cls = diffusers.CogVideoXImageToVideoPipeline
+    elif ("wan2" in low or "wan-ai" in low) and hasattr(diffusers, "WanImageToVideoPipeline"):
+        cls = diffusers.WanImageToVideoPipeline
+    elif "hunyuan" in low and hasattr(diffusers, "HunyuanVideoPipeline"):
+        cls = diffusers.HunyuanVideoPipeline
+    else:
+        cls = diffusers.DiffusionPipeline
+
+    kwargs = {"torch_dtype": dtype, "low_cpu_mem_usage": True}
+    if "minimax" in low:
+        kwargs["trust_remote_code"] = True
+    pipe = cls.from_pretrained(model_id, **kwargs)
     if dev == "cuda":
         apply_tiered_offload(pipe, model_id)
     else:
         pipe.to(dev)
     _video_pipe = pipe
     STATE["videoModelStatus"] = "ready"
-    log(f"Video model ready on {dev.upper()} ({dtype})!")
+    log(f"Video model ready on {dev.upper()} via {cls.__name__} ({dtype})!")
     return _video_pipe
 
 
@@ -963,23 +1334,52 @@ def get_image_pipeline():
     if _image_pipe is not None:
         return _image_pipe
     import torch
-    from diffusers import AutoPipelineForText2Image
+    import diffusers
 
     model_id = CONFIG.get("image_model", "Tongyi-MAI/Z-Image-Turbo")
     dev = active_torch_device()
-    STATE["imageModelStatus"] = f"downloading/loading ({model_id})"
+    STATE["imageModelStatus"] = f"loading ({model_id})"
     log(f"Loading {dev.upper()} image model: {model_id} ...")
     dtype = torch.bfloat16 if (dev == "cuda" and torch.cuda.is_bf16_supported()) or dev == "mps" else torch.float16
-    os.environ["HF_HOME"] = CONFIG.get("model_cache_dir") or DEFAULT_CACHE_DIR
-    pipe = AutoPipelineForText2Image.from_pretrained(model_id, torch_dtype=dtype, low_cpu_mem_usage=True)
+    low = model_id.lower()
+    if "flux" in low and hasattr(diffusers, "FluxPipeline"):
+        cls = diffusers.FluxPipeline
+    elif "z-image" in low and hasattr(diffusers, "ZImagePipeline"):
+        cls = diffusers.ZImagePipeline
+    else:
+        cls = diffusers.AutoPipelineForText2Image
+    pipe = cls.from_pretrained(model_id, torch_dtype=dtype, low_cpu_mem_usage=True)
     if dev == "cuda":
         apply_tiered_offload(pipe, model_id)
     else:
         pipe.to(dev)
     _image_pipe = pipe
     STATE["imageModelStatus"] = "ready"
-    log(f"Image model ready on {dev.upper()} ({dtype})!")
+    log(f"Image model ready on {dev.upper()} via {cls.__name__} ({dtype})!")
     return _image_pipe
+
+
+def install_missing_deps_sync(extra_packages: Optional[list[str]] = None) -> dict:
+    """Install any missing Python runtime packages (tiktoken, sentencepiece, protobuf, einops, av, etc.) into this venv."""
+    import sys as _sys
+    audit = audit_runtime_dependencies()
+    pkgs = list(dict.fromkeys((audit.get("missingPip") or []) + (extra_packages or [])))
+    if not pkgs:
+        return {"ok": True, "installed": [], "message": "All required Python packages are already installed!"}
+    STATE["depsInstalling"] = True
+    log(f"Installing missing Python packages: {', '.join(pkgs)} ...")
+    try:
+        subprocess.check_call([_sys.executable, "-m", "pip", "install", "--upgrade", *pkgs], timeout=600)
+        log(f"Successfully installed: {', '.join(pkgs)}!")
+        send_heartbeat_once()
+        return {"ok": True, "installed": pkgs, "audit": audit_runtime_dependencies()}
+    except Exception as e:
+        STATE["lastError"] = f"Package install error: {e}"
+        log(f"ERROR installing packages: {e}")
+        return {"ok": False, "error": str(e), "packages": pkgs}
+    finally:
+        STATE["depsInstalling"] = False
+        send_heartbeat_once()
 
 
 app = FastAPI(title="MovieTime GPU Companion", version=APP_VERSION)
@@ -1026,6 +1426,99 @@ class RenderVideoRequest(BaseModel):
     steps: int = 20
     seed: Optional[int] = None
     jobLabel: Optional[str] = None
+
+
+def run_startup_preflight_check() -> dict:
+    """Comprehensive 6-point startup check executed automatically when Companion opens."""
+    gpu = query_gpu_telemetry()
+    sys_mem = query_system_memory_and_ssd()
+    dep = audit_runtime_dependencies()
+    models = get_models_status()
+    mlx = detect_mac_mlx_engines() if IS_APPLE_SILICON else {}
+    ws_ffmpeg = Path(__file__).parent.parent / "node_modules/ffmpeg-static/ffmpeg"
+    ffmpeg_ok = ws_ffmpeg.exists() or bool(shutil.which("ffmpeg"))
+    hf_tok = get_hf_token()
+    if hf_tok:
+        os.environ["HF_TOKEN"] = hf_tok
+
+    ready_models = [m for m in models if m.get("verifiedReady")]
+    partial_models = [m for m in models if (m.get("readiness") or {}).get("state") == "partial"]
+    needs_dep_models = [m for m in models if (m.get("readiness") or {}).get("state") == "needs_deps"]
+    ssd_free = float(sys_mem.get("ssdFreeGb") or 0.0)
+    gpu_ok = bool(IS_APPLE_SILICON or gpu.get("vramTotalMb", 0) > 0)
+
+    checks = [
+        {
+            "id": "gpu",
+            "title": "GPU & Compute",
+            "ok": gpu_ok,
+            "severity": "ok" if gpu_ok else "err",
+            "detail": f"{gpu.get('gpuName', 'GPU')} · {'Native MLX' if (IS_APPLE_SILICON and mlx.get('ltxMlxBin')) else ('CUDA' if not IS_APPLE_SILICON else 'MPS')}",
+        },
+        {
+            "id": "deps",
+            "title": "Python AI Packages",
+            "ok": bool(dep.get("ok")),
+            "severity": "ok" if dep.get("ok") else "err",
+            "detail": (
+                f"All packages verified ({dep.get('diffusersVersion') or 'MLX'})"
+                if dep.get("ok")
+                else f"Missing: {', '.join(dep.get('missingPip') or [])}"
+            ),
+            "action": "install_deps" if not dep.get("ok") else None,
+        },
+        {
+            "id": "models",
+            "title": "Model Files Integrity",
+            "ok": len(ready_models) > 0 and len(partial_models) == 0,
+            "severity": "ok" if (len(ready_models) > 0 and len(partial_models) == 0) else ("warn" if len(ready_models) > 0 else "err"),
+            "detail": f"{len(ready_models)}/{len(models)} verified ready"
+            + (f" · {len(partial_models)} incomplete!" if partial_models else "")
+            + (f" · {len(needs_dep_models)} need packages" if needs_dep_models else ""),
+            "action": "models" if (partial_models or needs_dep_models or not ready_models) else None,
+        },
+        {
+            "id": "ffmpeg",
+            "title": "FFmpeg & Filmstrips",
+            "ok": ffmpeg_ok,
+            "severity": "ok" if ffmpeg_ok else "warn",
+            "detail": "FFmpeg ready for MP4 export & 4-frame filmstrips" if ffmpeg_ok else "FFmpeg not on PATH (install ffmpeg for 4-frame filmstrips)",
+        },
+        {
+            "id": "storage",
+            "title": "SSD Cache Space",
+            "ok": ssd_free >= 30.0,
+            "severity": "ok" if ssd_free >= 30.0 else "warn",
+            "detail": f"{ssd_free:.1f} GB free on cache drive",
+        },
+        {
+            "id": "hf_token",
+            "title": "HuggingFace Token",
+            "ok": bool(hf_tok),
+            "severity": "ok" if hf_tok else "info",
+            "detail": "Saved (gated models like FLUX.1-dev unlocked)" if hf_tok else "Optional — add HF token to download gated FLUX.1-dev",
+            "action": "hf_token" if not hf_tok else None,
+        },
+    ]
+
+    overall_ok = all(c["severity"] != "err" for c in checks)
+    report = {
+        "checkedAt": time.strftime("%H:%M:%S"),
+        "overallOk": overall_ok,
+        "readyModels": len(ready_models),
+        "totalModels": len(models),
+        "partialModels": len(partial_models),
+        "missingDeps": dep.get("missingPip") or [],
+        "hasHfToken": bool(hf_tok),
+        "checks": checks,
+    }
+    STATE["preflight"] = report
+    log(
+        f"[Startup Preflight] {len(ready_models)}/{len(models)} models verified ready | "
+        f"Missing deps: {', '.join(dep.get('missingPip') or ['None'])} | "
+        f"Partial: {len(partial_models)} | FFmpeg: {'OK' if ffmpeg_ok else 'Missing'}"
+    )
+    return report
 
 
 def build_health_payload() -> dict:
@@ -1082,6 +1575,9 @@ def build_health_payload() -> dict:
         "videoModelStatus": "mlx_ready" if (IS_APPLE_SILICON and mlx_engines.get("ltxMlxBin")) else STATE["videoModelStatus"],
         "imageModelStatus": "mlx_ready" if (IS_APPLE_SILICON and mlx_engines.get("mfluxBin")) else STATE["imageModelStatus"],
         "models": get_models_status(),
+        "dependencyAudit": audit_runtime_dependencies(),
+        "preflight": STATE.get("preflight"),
+        "hasHfToken": bool(get_hf_token()),
         "activeDownloads": list(DOWNLOAD_PROGRESS.values()),
         "downloadHistory": DOWNLOAD_HISTORY[:10],
         "systemProfile": CONFIG.get("system_profile"),
@@ -1578,6 +2074,12 @@ def cloud_pull_once():
                 raise RuntimeError("Missing modelId for download_model job")
             run_tracked_model_download(mid, source_label="Cloud Studio")
             r2_key = f"models/{mid}"
+        elif jtype == "install_deps":
+            extra = params.get("packages") if isinstance(params.get("packages"), list) else None
+            res = install_missing_deps_sync(extra)
+            if not res.get("ok"):
+                raise RuntimeError(res.get("error") or "Package install failed")
+            r2_key = "deps/installed"
         elif jtype == "select_model":
             mid = str(params.get("modelId") or prompt).strip()
             kind = str(params.get("kind") or "video").strip().lower()
@@ -1805,7 +2307,62 @@ def run_system_analysis():
 
 @app.get("/models")
 def list_models():
-    return {"ok": True, "models": get_models_status()}
+    return {"ok": True, "models": get_models_status(), "dependencyAudit": audit_runtime_dependencies()}
+
+
+@app.post("/models/verify")
+def verify_all_models():
+    report = run_startup_preflight_check()
+    send_heartbeat_once()
+    return {"ok": True, "preflight": report, "models": get_models_status(), "dependencyAudit": audit_runtime_dependencies()}
+
+
+class HfTokenRequest(BaseModel):
+    token: str
+
+
+@app.post("/hf/token")
+def set_hf_token(req: HfTokenRequest):
+    tok = (req.token or "").strip()
+    if not tok.startswith("hf_"):
+        raise HTTPException(status_code=400, detail="HuggingFace tokens start with 'hf_'")
+    save_hf_token(tok)
+    log("Saved HuggingFace token securely (gated models like FLUX.1-dev unlocked).")
+    run_startup_preflight_check()
+    return {"ok": True, "hasHfToken": True}
+
+
+@app.post("/test-render")
+def quick_smoke_render():
+    """1-click GPU smoke test using active image model (512x512, 4 steps) to confirm model actually generates!"""
+    if STATE["busy"] or STATE["paused"]:
+        raise HTTPException(status_code=409, detail="Worker is busy or paused")
+    def _run():
+        try:
+            render_image(RenderImageRequest(
+                prompt="65mm mythic fantasy cinema test frame: golden twilight over an ancient mountain citadel, volumetric light beams, zero text",
+                width=768,
+                height=512,
+                steps=4,
+                seed=42,
+                jobLabel=f"GPU Smoke Test ({str(CONFIG.get('image_model','')).split('/')[-1]})",
+            ))
+        except Exception as e:
+            log(f"[Quick GPU Test Error] {e}")
+    threading.Thread(target=_run, daemon=True).start()
+    return {"ok": True, "message": "Started 1-click GPU smoke render — check Active Pipeline & Cinema Gallery!"}
+
+
+@app.post("/deps/install")
+def trigger_install_deps(upgrade_diffusers: bool = False):
+    if STATE.get("depsInstalling"):
+        return {"ok": True, "status": "already_installing"}
+    extra = ["diffusers", "transformers", "accelerate", "tiktoken", "sentencepiece", "protobuf", "einops", "ftfy", "scipy", "imageio[ffmpeg]", "imageio-ffmpeg", "av"] if upgrade_diffusers else None
+    def _bg():
+        install_missing_deps_sync(extra)
+        run_startup_preflight_check()
+    threading.Thread(target=_bg, daemon=True).start()
+    return {"ok": True, "status": "installing"}
 
 
 @app.post("/models/download")
@@ -2058,14 +2615,23 @@ def render_image(req: RenderImageRequest):
             import torch
             dev = active_torch_device()
             pipe = get_image_pipeline()
-            gen = torch.Generator(dev).manual_seed(req.seed) if req.seed is not None else None
-            img = pipe(
-                prompt=req.prompt,
-                width=req.width,
-                height=req.height,
-                num_inference_steps=req.steps,
-                generator=gen,
-            ).images[0]
+            gen_dev = "cpu" if dev == "cuda" else dev
+            gen = torch.Generator(gen_dev).manual_seed(req.seed) if req.seed is not None else None
+            mid_low = str(CONFIG.get("image_model") or "").lower()
+            call_kwargs = {
+                "prompt": req.prompt,
+                "width": req.width,
+                "height": req.height,
+                "num_inference_steps": req.steps,
+                "generator": gen,
+            }
+            if "schnell" in mid_low or "z-image" in mid_low:
+                call_kwargs["guidance_scale"] = 0.0
+            elif "flux.1-dev" in mid_low:
+                call_kwargs["guidance_scale"] = 3.5
+            sig_params = inspect.signature(pipe.__call__).parameters
+            filtered = {k: v for k, v in call_kwargs.items() if k in sig_params}
+            img = pipe(**filtered).images[0]
             buf = io.BytesIO()
             img.save(buf, format="PNG")
             png_bytes = buf.getvalue()
@@ -2146,17 +2712,27 @@ def render_video(req: RenderVideoRequest):
             dev = active_torch_device()
             pipe = get_video_pipeline()
             init_img = Image.open(io.BytesIO(img_bytes)).convert("RGB").resize((req.width, req.height))
-            gen = torch.Generator(dev).manual_seed(req.seed) if req.seed is not None else None
-            frames = pipe(
-                image=init_img,
-                prompt=req.prompt,
-                negative_prompt="worst quality, blurry, jittery, distorted faces, watermark, text",
-                width=req.width,
-                height=req.height,
-                num_frames=num_frames,
-                num_inference_steps=req.steps,
-                generator=gen,
-            ).frames[0]
+            gen_dev = "cpu" if dev == "cuda" else dev
+            gen = torch.Generator(gen_dev).manual_seed(req.seed) if req.seed is not None else None
+            vid_low = str(CONFIG.get("video_model") or "").lower()
+            nf = num_frames
+            if "cogvideo" in vid_low:
+                nf = min(49, ((max(17, nf) - 1) // 8) * 8 + 1)
+            elif "wan" in vid_low:
+                nf = min(81, ((max(17, nf) - 1) // 4) * 4 + 1)
+            call_kwargs = {
+                "image": init_img,
+                "prompt": req.prompt,
+                "negative_prompt": "worst quality, blurry, jittery, distorted faces, watermark, text",
+                "width": req.width,
+                "height": req.height,
+                "num_frames": nf,
+                "num_inference_steps": req.steps,
+                "generator": gen,
+            }
+            sig_params = inspect.signature(pipe.__call__).parameters
+            filtered = {k: v for k, v in call_kwargs.items() if k in sig_params}
+            frames = pipe(**filtered).frames[0]
             with tempfile.NamedTemporaryFile(suffix=".mp4", delete=False) as tmp:
                 out_path = tmp.name
             try:
@@ -2622,6 +3198,9 @@ def main():
     save_config(CONFIG)
 
     log(f"MovieTime GPU Companion v{APP_VERSION} started on port {args.port}")
+    if get_hf_token():
+        os.environ["HF_TOKEN"] = get_hf_token()
+    threading.Thread(target=run_startup_preflight_check, daemon=True).start()
     if not CONFIG.get("system_profile"):
         threading.Thread(target=analyze_and_optimize_system, kwargs={"apply_settings": True}, daemon=True).start()
     threading.Thread(target=heartbeat_loop, daemon=True).start()
