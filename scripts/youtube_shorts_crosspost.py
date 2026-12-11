@@ -181,19 +181,55 @@ KNOWN_SHORTS_MAP = [
     },
     {
         "key": "tom_bombadil_ring_unpub",
-        "yt_ids": [],
+        "yt_ids": ["ZWZb2W5n-ZM"],
         "mp4": "global_shorts_kit/en/en_short04_tom_bombadil_ring.mp4",
-        "title": "Why the One Ring Has ZERO Power Over Tom Bombadil",
+        "title": "Why the One Ring Had ZERO Power Over Tom Bombadil",
         "debate": "Who do YOU think Tom Bombadil truly is? Drop your best Tolkien theory below!",
         "episode_slug": "part1a",
         "already_posted": [],
     },
     {
         "key": "elvish_01_elen_sila",
-        "yt_ids": [],
+        "yt_ids": ["OYVpzTyeuds"],
         "mp4": "viral_templates_elvish_shorts/elvish01_elen_sila_quenya.mp4",
-        "title": "Speak Real Quenya Elvish in 30 Seconds: 'Elen síla lúmenn' omentielvo'",
-        "debate": "Want to learn real Elvish? Practice free at chroniclesofarda.com/languages — comment your favorite Elvish word!",
+        "title": "What 'Elen Síla Lúmenn' Omentielvo' ACTUALLY Means in Real Elvish",
+        "debate": "Can you pronounce 'Elen síla lúmenn' omentielvo' on the first try? Practice free at chroniclesofarda.com/languages!",
+        "episode_slug": "languages",
+        "already_posted": [],
+    },
+    {
+        "key": "elvish_02_aure_entuluva",
+        "yt_ids": ["lYGwPPPxjwE"],
+        "mp4": "viral_templates_elvish_shorts/elvish02_aure_entuluva_hurin.mp4",
+        "title": "The Most Badass Elvish Battle Cry Tolkien Ever Wrote: 'Aurë Entuluva!'",
+        "debate": "Is Húrin's 70-troll last stand the greatest moment in fantasy literature? Comment YES or NO!",
+        "episode_slug": "languages",
+        "already_posted": [],
+    },
+    {
+        "key": "elvish_03_elbereth",
+        "yt_ids": ["qpvWeYcv89E"],
+        "mp4": "viral_templates_elvish_shorts/elvish03_elbereth_gilthoniel.mp4",
+        "title": "Why the Nazgûl Literally Fled From These 3 Elvish Words ('A Elbereth Gilthoniel')",
+        "debate": "Did you know Elbereth is Varda, Queen of the Stars who terrified Morgoth? Comment YES or NO!",
+        "episode_slug": "languages",
+        "already_posted": [],
+    },
+    {
+        "key": "elvish_04_baruk_khazad",
+        "yt_ids": ["pBT2XEf2Bik"],
+        "mp4": "viral_templates_elvish_shorts/elvish04_baruk_khazad_dwarvish.mp4",
+        "title": "The Secret Dwarvish War Cry No Outsider Was Allowed to Learn ('Baruk Khazâd!')",
+        "debate": "Should the Dwarves have shared Khuzdul with the Elves? Comment YES or NO!",
+        "episode_slug": "languages",
+        "already_posted": [],
+    },
+    {
+        "key": "elvish_05_mellon",
+        "yt_ids": ["w70mEAG-JMA"],
+        "mp4": "viral_templates_elvish_shorts/elvish05_mellon_moria_riddle.mp4",
+        "title": "Why 'Mellon' Wasn't Even a Password — The Sindarin Secret of Moria",
+        "debate": "Did you know Celebrimbor carved the Doors of Durin during the Golden Age of Elf-Dwarf friendship?",
         "episode_slug": "languages",
         "already_posted": [],
     },
@@ -260,8 +296,9 @@ def get_bluesky_creds():
     return handle, app_pw, base_url
 
 
-def post_bluesky_batch(limit: int):
+def post_bluesky_batch(limit: int, require_review: bool = True):
     from social_auto_poster import post_via_bluesky
+    from video_preupload_qa_gate import check_before_upload
 
     ledger = sync_ledger()
     handle, app_pw, base_url = get_bluesky_creds()
@@ -278,6 +315,11 @@ def post_bluesky_batch(limit: int):
             print(f"SKIP {k}: MP4 missing")
             continue
         mp4_abs = os.path.join(BASE_REL, entry["mp4_rel"])
+        if require_review:
+            gate = check_before_upload(mp4_abs, title=entry["title"], platform="bluesky", auto_stage_unlisted=False)
+            if not gate["canPublishPublic"]:
+                print(f"HOLD [{k}] awaiting human review ({gate['reviewStatus']}) | QA sheet: {gate['filmstripPath']}")
+                continue
         ep_slug = entry["episode_slug"]
         link = f"https://chroniclesofarda.com/go/bsky/{ep_slug}"
         caption = (

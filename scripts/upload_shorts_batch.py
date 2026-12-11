@@ -70,11 +70,18 @@ def main():
         TOKEN.write_text(creds.to_json(), encoding="utf-8")
     yt = build("youtube", "v3", credentials=creds)
 
+    from video_preupload_qa_gate import check_before_upload, record_draft_url
+
     for folder, sp in batch:
         mp4 = folder / sp["file"]
         if not mp4.exists():
             continue
         title = f"{sp['hook'].replace(chr(10), ' ')} #Shorts #Tolkien #TheSilmarillion"[:100]
+        gate = check_before_upload(mp4, title=title, platform="youtube")
+        if gate["recommendedPrivacy"] == "block":
+            print(f"BLOCKED BY PRE-UPLOAD QA GATE [{sp['strategy']}] {sp['file']}: {gate['issues']}", flush=True)
+            continue
+        effective_privacy = "public" if (args.privacy == "public" and gate["canPublishPublic"]) else "unlisted"
         desc = (
             f"▶️ WATCH THE FULL ILLUSTRATED FILM:\nhttps://youtu.be/{sp['target']}\n"
             f"🎧 Available in 15 languages on Chronicles of Arda!"
@@ -92,14 +99,18 @@ def main():
                     "defaultLanguage": "en-GB",
                     "defaultAudioLanguage": "en-GB",
                 },
-                "status": {"privacyStatus": args.privacy, "selfDeclaredMadeForKids": False},
+                "status": {"privacyStatus": effective_privacy, "embeddable": True, "selfDeclaredMadeForKids": False},
             },
             media_body=MediaFileUpload(str(mp4), mimetype="video/mp4", resumable=True),
         ).execute()
         vid = resp["id"]
-        state[sp["id"]] = {"videoId": vid, "strategy": sp["strategy"], "target": sp["target"], "file": sp["file"]}
+        state[sp["id"]] = {"videoId": vid, "strategy": sp["strategy"], "target": sp["target"], "file": sp["file"], "privacy": effective_privacy, "reviewStatus": gate["reviewStatus"]}
         STATE_FILE.write_text(json.dumps(state, indent=2), encoding="utf-8")
-        print(f"Uploaded [{sp['strategy']}] {sp['file']} -> https://youtube.com/shorts/{vid} (Related -> {sp['target']})", flush=True)
+        if effective_privacy != "public":
+            record_draft_url(mp4, f"https://youtube.com/shorts/{vid}")
+            print(f"STAGED FOR REVIEW (UNLISTED) [{sp['strategy']}] {sp['file']} -> https://youtube.com/shorts/{vid} | QA sheet: {gate['filmstripPath']}", flush=True)
+        else:
+            print(f"Uploaded (APPROVED PUBLIC) [{sp['strategy']}] {sp['file']} -> https://youtube.com/shorts/{vid} (Related -> {sp['target']})", flush=True)
 
 
 if __name__ == "__main__":

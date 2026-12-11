@@ -212,11 +212,18 @@ def main():
     )
 
     sent_long = 0
+    from video_preupload_qa_gate import check_before_upload, record_draft_url
+
     for key, mp4_p, thumb_p, srt_p, title, desc, tags, debate_q in LONG_FORM_QUEUE:
         if sent_long >= max_long:
             break
         if key in state or not mp4_p.exists():
             continue
+        gate = check_before_upload(mp4_p, title=title, platform="youtube")
+        if gate["recommendedPrivacy"] == "block":
+            print(f"BLOCKED BY PRE-UPLOAD QA GATE [{key}] ({gate['reviewStatus']}): {gate['issues']}", flush=True)
+            continue
+        privacy = gate["recommendedPrivacy"]  # 'public' ONLY if approved; 'unlisted' review draft otherwise!
         resp = yt.videos().insert(
             part="snippet,status",
             body={
@@ -228,20 +235,25 @@ def main():
                     "defaultLanguage": "en-GB",
                     "defaultAudioLanguage": "en-GB",
                 },
-                "status": {"privacyStatus": "public", "selfDeclaredMadeForKids": False},
+                "status": {"privacyStatus": privacy, "embeddable": True, "selfDeclaredMadeForKids": False},
             },
             media_body=MediaFileUpload(str(mp4_p), mimetype="video/mp4", resumable=True),
         ).execute()
         vid = resp["id"]
-        state[key] = vid
+        state[key] = {"videoId": vid, "privacy": privacy, "reviewStatus": gate["reviewStatus"]}
         STATE_F.write_text(json.dumps(state, indent=2))
-        print(f"PUBLISHED LONG-FORM [{key}]: https://youtu.be/{vid}", flush=True)
+        if privacy != "public":
+            record_draft_url(mp4_p, f"https://youtu.be/{vid}")
+            print(f"STAGED FOR HUMAN REVIEW (UNLISTED) [{key}]: https://youtu.be/{vid} | QA filmstrip: {gate['filmstripPath']}", flush=True)
+        else:
+            print(f"PUBLISHED LONG-FORM (APPROVED) [{key}]: https://youtu.be/{vid}", flush=True)
         if thumb_p and thumb_p.exists():
             yt.thumbnails().set(videoId=vid, media_body=MediaFileUpload(str(thumb_p), mimetype="image/jpeg")).execute()
             print(f"  -> Applied viral thumbnail: {thumb_p.name}", flush=True)
         if srt_p and srt_p.exists():
             upload_srt(vid, srt_p, "en")
-        post_top_comment(vid, build_pinned_debate(debate_q))
+        if privacy == "public":
+            post_top_comment(vid, build_pinned_debate(debate_q))
         sent_long += 1
 
     sent_shorts = 0
@@ -250,6 +262,11 @@ def main():
             break
         if key in state or not mp4_p.exists():
             continue
+        gate = check_before_upload(mp4_p, title=title, platform="youtube")
+        if gate["recommendedPrivacy"] == "block":
+            print(f"BLOCKED BY PRE-UPLOAD QA GATE [{key}] ({gate['reviewStatus']}): {gate['issues']}", flush=True)
+            continue
+        privacy = gate["recommendedPrivacy"]  # 'public' ONLY if approved; 'unlisted' review draft otherwise!
         desc = (
             f"▶️ WATCH THE FULL ILLUSTRATED FILM: https://youtu.be/{target_vid}"
             + SHORT_CTA
@@ -266,14 +283,18 @@ def main():
                     "defaultLanguage": lang,
                     "defaultAudioLanguage": lang,
                 },
-                "status": {"privacyStatus": "public", "selfDeclaredMadeForKids": False},
+                "status": {"privacyStatus": privacy, "embeddable": True, "selfDeclaredMadeForKids": False},
             },
             media_body=MediaFileUpload(str(mp4_p), mimetype="video/mp4", resumable=True),
         ).execute()
         vid = resp["id"]
-        state[key] = {"videoId": vid, "target": target_vid, "lang": lang}
+        state[key] = {"videoId": vid, "target": target_vid, "lang": lang, "privacy": privacy, "reviewStatus": gate["reviewStatus"]}
         STATE_F.write_text(json.dumps(state, indent=2))
-        print(f"PUBLISHED SHORT [{key}] ({lang}): https://youtube.com/shorts/{vid} (Related -> {target_vid})", flush=True)
+        if privacy != "public":
+            record_draft_url(mp4_p, f"https://youtube.com/shorts/{vid}")
+            print(f"STAGED SHORT FOR REVIEW (UNLISTED) [{key}] ({lang}): https://youtube.com/shorts/{vid} | QA filmstrip: {gate['filmstripPath']}", flush=True)
+        else:
+            print(f"PUBLISHED SHORT (APPROVED) [{key}] ({lang}): https://youtube.com/shorts/{vid} (Related -> {target_vid})", flush=True)
         sent_shorts += 1
 
     # Auto-sync newly published YouTube URLs & repurpose top Shorts across TikTok, IG, X, FB, Pinterest & Bluesky!
