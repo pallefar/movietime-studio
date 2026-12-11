@@ -362,6 +362,7 @@ INSERT OR IGNORE INTO api_providers (
   ('x_api', 'social', 'X / Twitter API v2 (Auto 2-Tweet Video Thread + Reply Link)', 'https://api.x.com/2', 'tweets-v2', '', '$0 Free Tier (500 posts/mo)', 'https://developer.x.com/en/portal/dashboard', 0),
   ('meta_graph', 'social', 'Meta Graph API (Instagram Reels + Facebook Reels Auto-Publish)', 'https://graph.facebook.com/v21.0', 'reels-publish', '', '$0.00 FREE API', 'https://developers.facebook.com/apps/', 0),
   ('tiktok_api', 'social', 'TikTok Content Posting API v2 (Direct R2 Video Pull)', 'https://open.tiktokapis.com/v2', 'inbox-video-pull', '', '$0.00 FREE API', 'https://developers.tiktok.com/', 0),
+  ('pinterest_api', 'social', 'Pinterest API v5 (Video/Idea Pins + Live Follower Sync)', 'https://api.pinterest.com/v5', 'pins-v5', '', '$0.00 FREE API', 'https://developers.pinterest.com/apps/', 0),
   ('social_webhook', 'social', 'Make.com / n8n / Postiz / Zapier Webhook Auto-Syndicator', 'https://hook.eu2.make.com/your-webhook', 'webhook-json', '', '$0–$9/mo', 'https://www.make.com/', 0);
 
 -- Multi-Platform Social Profiles & Proven Paid Promotion Campaigns (v2.7.0)

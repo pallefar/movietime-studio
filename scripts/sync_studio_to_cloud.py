@@ -39,6 +39,7 @@ BUNDLE_FILES = [
     "companion_launcher.py",
     "cloud_video_api_bridge.py",
     "social_auto_poster.py",
+    "social_profile_sync.py",
     "update_companion.py",
     "start_companion.bat",
     "start_mac.command",

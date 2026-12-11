@@ -561,7 +561,7 @@ export function renderStudioDashboardHtml(adminEmail: string, mustChangePassword
       <div class="stat"><label>Online GPU Fleet</label><strong id="st-workers">0</strong><div class="sub" id="st-workers-sub">Mac M5 Max + Windows RTX 3090</div></div>
       <div class="stat"><label>Active Render Queue</label><strong id="st-jobs">0</strong><div class="sub" id="st-jobs-sub">Pull-queue ready ($0 GPU cloud fees)</div></div>
       <div class="stat"><label>Cloudflare R2 Vault</label><strong id="st-media">0</strong><div class="sub" id="st-media-sub">movietime-studio-media · $0 egress</div></div>
-      <div class="stat"><label>Published Links &amp; Channels</label><strong id="st-links">0</strong><div class="sub" id="st-comp">Companion v2.8.0</div></div>
+      <div class="stat"><label>Published Links &amp; Channels</label><strong id="st-links">0</strong><div class="sub" id="st-comp">Companion v2.9.0</div></div>
     </div>
 
     <div class="card">
@@ -1185,6 +1185,7 @@ export function renderStudioDashboardHtml(adminEmail: string, mustChangePassword
           <a href="/public/media/branding/social/x_header_1500x500.jpg" target="_blank" class="btn ghost sm">X Header ↗</a>
           <a href="/public/media/branding/social/fb_cover_1640x924.jpg" target="_blank" class="btn ghost sm">FB Cover ↗</a>
           <a href="/public/media/branding/social/pinterest_banner_1600x900.jpg" target="_blank" class="btn ghost sm">Pinterest Banner ↗</a>
+          <button class="btn ghost sm" onclick="syncSocialProfile('', true, true)">Sync All Connected Profiles</button>
           <button class="btn accent sm" onclick="triggerRepurposeShorts()">Repurpose &amp; Queue All Shorts (Zero GPU)</button>
         </div>
       </h2>
@@ -1217,6 +1218,7 @@ export function renderStudioDashboardHtml(adminEmail: string, mustChangePassword
             <option value="Pinterest">Pinterest Video/Art Pins</option>
             <option value="Bluesky">Bluesky (Free API)</option>
           </select>
+          <button class="btn ghost sm" onclick="dispatchAutoPostBatch()">Auto-Post Today's Batch (All Connected APIs)</button>
           <button class="btn accent sm" onclick="triggerRepurposeShorts()">+ Scan &amp; Repurpose Shorts</button>
         </div>
       </h2>
@@ -1485,7 +1487,7 @@ async function loadAll() {
   document.getElementById('st-jobs').textContent = activeJobsCount;
   document.getElementById('st-media').textContent = (d.media || []).length;
   document.getElementById('st-links').textContent = (d.publishedLinks || []).length;
-  document.getElementById('st-comp').textContent = 'Companion v' + (d.companionVersion || '2.8.0');
+  document.getElementById('st-comp').textContent = 'Companion v' + (d.companionVersion || '2.9.0');
 
   window.__links = d.publishedLinks || [];
   window.__cast = d.castProfiles || [];
@@ -1692,6 +1694,7 @@ function renderSocialProfiles() {
         (p.notes ? '<div class="meta" style="font-size:11px;margin-bottom:9px">💡 ' + p.notes + '</div>' : '') +
         '<div class="row" style="gap:6px">' +
           '<button class="btn accent sm" onclick="saveSocialProfile(' + idx + ')">Save Status</button>' +
+          '<button class="btn ghost sm" onclick="syncSocialProfile(\\'' + p.id + '\\', true, false)">Push Bio/Art &amp; Sync API</button>' +
           '<button class="btn ghost sm" onclick="copyProfileBio(' + idx + ')">Copy Bio</button>' +
           '<button class="btn ghost sm" onclick="copyProfileUtm(' + idx + ')">Copy UTM Link</button>' +
         '</div></div>';
@@ -1858,6 +1861,30 @@ async function dispatchSocialAutoPost(syndId) {
   const d = await r.json();
   if (!r.ok) { showBanner(d.error || 'Could not dispatch Auto-Post', false); return; }
   showBanner('Dispatched Auto-Post via ' + d.provider + ' (' + d.id.slice(0, 8) + ') — ensure your API key is saved in API Hub & Mix-Match!');
+  loadAll();
+}
+
+async function syncSocialProfile(profileId, pushUpdates, syncAll) {
+  const r = await fetch('/api/promotion/sync-profile', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ brandId: getActiveBrandId(), profileId, pushUpdates: Boolean(pushUpdates), syncAll: Boolean(syncAll) }),
+  });
+  const d = await r.json();
+  if (!r.ok) { showBanner(d.error || 'Could not queue profile sync', false); return; }
+  showBanner('Queued ' + d.queued + ' bi-directional social profile sync job(s) — Companion will push Bio/Avatar/Banner & pull live follower counts!');
+  loadAll();
+}
+
+async function dispatchAutoPostBatch() {
+  const r = await fetch('/api/promotion/autopost-batch', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ limitPerPlatform: 1 }),
+  });
+  const d = await r.json();
+  if (!r.ok) { showBanner(d.error || 'Batch auto-post failed', false); return; }
+  showBanner('Dispatched ' + d.dispatchedCount + ' cross-platform Auto-Post job(s) (1 per platform) to Companion!');
   loadAll();
 }
 

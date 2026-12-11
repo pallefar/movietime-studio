@@ -37,7 +37,7 @@ import uvicorn
 
 from companion_ui import PRO_DASHBOARD_HTML
 
-APP_VERSION = "2.8.0"
+APP_VERSION = "2.9.0"
 IS_MAC = platform.system() == "Darwin"
 IS_APPLE_SILICON = IS_MAC and platform.machine().lower() in ("arm64", "aarch64")
 CONFIG_PATH = Path(__file__).parent / "companion_config.json"
@@ -3128,6 +3128,53 @@ def cloud_pull_once():
                     break
             r2_key = str(job.get("input_r2_key") or "promotion/posted")
             extra_complete = {"postUrl": post_url}
+        elif jtype == "social_sync_profile":
+            prov = str(params.get("provider") or "social_gateway").strip()
+            resolved_prov = prov
+            creds = fetch_cloud_provider_creds(studio_url, resolved_prov)
+            if not creds or not (creds.get("apiKey") or (resolved_prov == "social_webhook" and creds.get("baseUrl"))):
+                for alt in ("social_gateway", "social_webhook"):
+                    if alt == resolved_prov:
+                        continue
+                    ac = fetch_cloud_provider_creds(studio_url, alt)
+                    if ac and (ac.get("apiKey") or ac.get("baseUrl")):
+                        resolved_prov = alt
+                        creds = ac
+                        break
+            if not creds or not (creds.get("apiKey") or (resolved_prov == "social_webhook" and creds.get("baseUrl"))):
+                raise RuntimeError(f"Connect '{prov}' (or Ayrshare / Webhook) in Cloud Studio -> API Hub & Mix-Match to sync profiles!")
+            local_sync = Path(__file__).parent.resolve() / "social_profile_sync.py"
+            ws = Path(__file__).parent.parent.resolve()
+            sync_script = local_sync if local_sync.exists() else (ws / "scripts/social_profile_sync.py")
+            import sys as _sys
+            s_env = dict(os.environ)
+            s_env["SOCIAL_API_KEY"] = str(creds.get("apiKey") or "")
+            s_env["SOCIAL_API_SECRET"] = str(creds.get("apiSecret") or "")
+            cmd = [
+                _sys.executable, str(sync_script),
+                "--provider", resolved_prov,
+                "--platform", str(params.get("platform") or "Bluesky"),
+                "--display-name", str(params.get("displayName") or "Chronicles of Arda"),
+                "--bio", str(params.get("bio") or prompt),
+                "--link-url", str(params.get("linkUrl") or ""),
+                "--avatar-url", str(params.get("avatarUrl") or ""),
+                "--banner-url", str(params.get("bannerUrl") or ""),
+                "--base-url", str(creds.get("baseUrl") or ""),
+                "--account-id", str(creds.get("defaultVoiceOrAvatar") or ""),
+            ]
+            if params.get("pushUpdates"):
+                cmd.append("--push")
+            out = subprocess.check_output(cmd, env=s_env, text=True, timeout=120)
+            sync_res = {}
+            for ln in reversed(out.splitlines()):
+                if ln.startswith("SOCIAL_SYNC_RESULT:"):
+                    try:
+                        sync_res = json.loads(ln[len("SOCIAL_SYNC_RESULT:"):])
+                    except Exception:
+                        pass
+                    break
+            r2_key = "branding/social/social_avatar_1080x1080.jpg"
+            extra_complete = {"syncResult": sync_res}
         else:
             raise RuntimeError(f"Unsupported cloud job type: {jtype}")
 

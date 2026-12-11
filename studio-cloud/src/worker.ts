@@ -973,6 +973,30 @@ ${itemsXml}
               .bind(postUrl, syndId)
               .run();
           }
+        } else if (jobRow?.job_type === "social_sync_profile") {
+          let sp: Record<string, unknown> = {};
+          try { sp = JSON.parse(String(jobRow.params_json || "{}")); } catch { sp = {}; }
+          const profileId = String(sp.profileId || "").trim();
+          const syncRes = (body as Record<string, unknown>).syncResult as Record<string, unknown> | undefined;
+          if (profileId && syncRes) {
+            await env.DB.prepare(
+              `UPDATE social_profiles
+               SET handle = COALESCE(NULLIF(?, ''), handle),
+                   profile_url = COALESCE(NULLIF(?, ''), profile_url),
+                   followers = COALESCE(?, followers),
+                   status = COALESCE(NULLIF(?, ''), status),
+                   updated_at = datetime('now')
+               WHERE id = ?`
+            )
+              .bind(
+                String(syncRes.handle || ""),
+                String(syncRes.profileUrl || ""),
+                typeof syncRes.followers === "number" ? syncRes.followers : null,
+                String(syncRes.status || "api_connected"),
+                profileId
+              )
+              .run();
+          }
         }
 
         // Sync completion into Model Combination A/B Lab variant (+ 4-frame video filmstrip + Closed-Loop Auto-Evolution!)
@@ -1461,6 +1485,74 @@ ${itemsXml}
           });
           ok = r.ok;
           msg = r.ok ? "Connected to Runway Gen-4 API!" : `HTTP ${r.status} — verify Runway API key`;
+        } else if (pid === "bluesky_atproto") {
+          const ident = String(p.default_voice_or_avatar || key).trim();
+          const pw = sec || key;
+          const r = await fetch(`${base || "https://bsky.social"}/xrpc/com.atproto.server.createSession`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ identifier: ident, password: pw }),
+          });
+          ok = r.ok;
+          if (r.ok) {
+            const j = (await r.json()) as { handle?: string; did?: string };
+            msg = `Connected to Bluesky (@${j.handle || ident} · FREE Auto-Post & Profile Sync Ready!)`;
+          } else {
+            msg = `HTTP ${r.status} — set Bluesky Handle in Account ID & App Password in Secret Key`;
+          }
+        } else if (pid === "social_gateway") {
+          const r = await fetch(`${base || "https://app.ayrshare.com/api"}/user`, {
+            headers: { Authorization: `Bearer ${key}` },
+          });
+          ok = r.ok;
+          if (r.ok) {
+            const j = (await r.json()) as { activeSocialAccounts?: string[] };
+            const plats = (j.activeSocialAccounts || []).join(", ") || "ready to link accounts";
+            msg = `Connected to Ayrshare Unified API (${plats})`;
+          } else {
+            msg = `HTTP ${r.status} — verify Ayrshare API key`;
+          }
+        } else if (pid === "x_api") {
+          const r = await fetch(`${base || "https://api.x.com/2"}/users/me?user.fields=public_metrics`, {
+            headers: { Authorization: `Bearer ${key}` },
+          });
+          ok = r.ok;
+          if (r.ok) {
+            const j = (await r.json()) as { data?: { username?: string } };
+            msg = `Connected to X API v2 (@${j.data?.username || "verified"})!`;
+          } else {
+            msg = `HTTP ${r.status} — verify X OAuth 2.0 User Access Token`;
+          }
+        } else if (pid === "meta_graph") {
+          const r = await fetch(`${base || "https://graph.facebook.com/v21.0"}/me?fields=id,name&access_token=${encodeURIComponent(key)}`);
+          ok = r.ok;
+          if (r.ok) {
+            const j = (await r.json()) as { name?: string };
+            msg = `Connected to Meta Graph API (${j.name || "verified"})!`;
+          } else {
+            msg = `HTTP ${r.status} — verify Meta Page / Instagram Long-Lived Token`;
+          }
+        } else if (pid === "tiktok_api") {
+          const r = await fetch(`${base || "https://open.tiktokapis.com/v2"}/user/info/?fields=display_name,follower_count`, {
+            headers: { Authorization: `Bearer ${key}` },
+          });
+          ok = r.ok;
+          msg = r.ok ? "Connected to TikTok Content Posting API v2!" : `HTTP ${r.status} — verify TikTok OAuth Access Token`;
+        } else if (pid === "pinterest_api") {
+          const r = await fetch(`${base || "https://api.pinterest.com/v5"}/user_account`, {
+            headers: { Authorization: `Bearer ${key}` },
+          });
+          ok = r.ok;
+          if (r.ok) {
+            const j = (await r.json()) as { username?: string };
+            msg = `Connected to Pinterest API v5 (@${j.username || "verified"})!`;
+          } else {
+            msg = `HTTP ${r.status} — verify Pinterest OAuth Access Token`;
+          }
+        } else if (pid === "social_webhook") {
+          const targetUrl = base || key;
+          ok = targetUrl.startsWith("https://") && !targetUrl.includes("your-webhook");
+          msg = ok ? `Webhook URL saved (${targetUrl.slice(0, 48)}...) — ready to dispatch!` : "Enter your real Make.com / n8n / Postiz HTTPS webhook URL";
         } else {
           const r = await fetch(`${base}/models`, { headers: { "x-api-key": key, Authorization: `Bearer ${key}` } });
           ok = r.status !== 401 && r.status !== 403;
@@ -1483,7 +1575,9 @@ ${itemsXml}
       const pid = (url.searchParams.get("provider") || "").trim();
       const lookupId = pid.startsWith("fal_") ? "fal_gateway" : pid;
       const p = await env.DB.prepare("SELECT * FROM api_providers WHERE provider_id = ?").bind(lookupId).first<Record<string, unknown>>();
-      if (!p || !p.api_key) return json({ ok: false, error: `Provider '${lookupId}' has no API key configured in Cloud Studio API Hub.` }, 404);
+      if (!p || (!p.api_key && !(lookupId === "social_webhook" && p.base_url))) {
+        return json({ ok: false, error: `Provider '${lookupId}' has no API key configured in Cloud Studio API Hub.` }, 404);
+      }
       return json({
         ok: true,
         providerId: lookupId,
@@ -1846,7 +1940,9 @@ ${itemsXml}
               ? "meta_graph"
               : plat.toLowerCase().includes("tiktok")
                 ? "tiktok_api"
-                : "social_gateway";
+                : plat.toLowerCase().includes("pinterest")
+                  ? "pinterest_api"
+                  : "social_gateway";
       const provider = (b.provider || "").trim() || defaultProv;
       const r2Key = String(item.r2_key || "");
       const mediaUrl = r2Key ? `${url.origin}/public/media/${encodeURI(r2Key)}` : "";
@@ -1873,6 +1969,114 @@ ${itemsXml}
         )
         .run();
       return json({ ok: true, id: jid, provider, mediaUrl }, 201);
+    }
+
+    if (pathname === "/api/promotion/sync-profile" && request.method === "POST") {
+      const b = (await request.json().catch(() => ({}))) as { profileId?: string; brandId?: string; pushUpdates?: boolean; syncAll?: boolean };
+      const brand = await resolveBrand(env, b.brandId);
+      const rows = b.syncAll
+        ? (await env.DB.prepare("SELECT * FROM social_profiles WHERE brand_id = ?").bind(brand.id).all<Record<string, unknown>>()).results || []
+        : (
+            await env.DB.prepare("SELECT * FROM social_profiles WHERE id = ?")
+              .bind((b.profileId || "").trim())
+              .all<Record<string, unknown>>()
+          ).results || [];
+      if (!rows.length) return json({ ok: false, error: "Social profile not found" }, 404);
+
+      const jobIds: string[] = [];
+      for (const prof of rows) {
+        const plat = String(prof.platform || "");
+        if (plat.toLowerCase().includes("reddit")) continue;
+        const provider = plat.toLowerCase().includes("bluesky")
+          ? "bluesky_atproto"
+          : plat.toLowerCase().includes("x ") || plat.toLowerCase() === "x"
+            ? "x_api"
+            : plat.toLowerCase().includes("instagram") || plat.toLowerCase().includes("facebook")
+              ? "meta_graph"
+              : plat.toLowerCase().includes("tiktok")
+                ? "tiktok_api"
+                : plat.toLowerCase().includes("pinterest")
+                  ? "pinterest_api"
+                  : "social_gateway";
+        const jid = crypto.randomUUID();
+        await env.DB.prepare(
+          `INSERT INTO render_jobs (id, project_id, job_type, target_backend, priority, label, prompt, params_json)
+           VALUES (?, ?, 'social_sync_profile', 'any', 19, ?, ?, ?)`
+        )
+          .bind(
+            jid,
+            brand.project_id,
+            `[Profile Sync ${plat}] ${b.pushUpdates ? "Push Bio & Art + Pull Stats" : "Pull Live Stats"}`,
+            String(prof.bio || ""),
+            JSON.stringify({
+              profileId: prof.id,
+              provider,
+              platform: plat,
+              displayName: brand.name,
+              bio: prof.bio || "",
+              linkUrl: prof.link_in_bio_url || "",
+              avatarUrl: `${url.origin}/public/media/branding/social/social_avatar_1080x1080.jpg`,
+              bannerUrl: `${url.origin}/public/media/branding/social/x_header_1500x500.jpg`,
+              pushUpdates: Boolean(b.pushUpdates),
+            })
+          )
+          .run();
+        jobIds.push(jid);
+      }
+      return json({ ok: true, queued: jobIds.length, jobIds }, 201);
+    }
+
+    if (pathname === "/api/promotion/autopost-batch" && request.method === "POST") {
+      const b = (await request.json().catch(() => ({}))) as { limitPerPlatform?: number };
+      const lim = Math.max(1, Math.min(3, Number(b.limitPerPlatform || 1)));
+      const readyItems = (
+        await env.DB.prepare("SELECT * FROM syndication_queue WHERE status = 'ready' ORDER BY created_at DESC LIMIT 80").all<Record<string, unknown>>()
+      ).results || [];
+      const seenPerPlat: Record<string, number> = {};
+      const dispatched: string[] = [];
+      for (const item of readyItems) {
+        const plat = String(item.platform || "");
+        const cnt = seenPerPlat[plat] || 0;
+        if (cnt >= lim) continue;
+        seenPerPlat[plat] = cnt + 1;
+        const provider = plat.toLowerCase().includes("bluesky")
+          ? "bluesky_atproto"
+          : plat.toLowerCase().includes("x ") || plat.toLowerCase() === "x"
+            ? "x_api"
+            : plat.toLowerCase().includes("instagram") || plat.toLowerCase().includes("facebook")
+              ? "meta_graph"
+              : plat.toLowerCase().includes("tiktok")
+                ? "tiktok_api"
+                : plat.toLowerCase().includes("pinterest")
+                  ? "pinterest_api"
+                  : "social_gateway";
+        const r2Key = String(item.r2_key || "");
+        const mediaUrl = r2Key ? `${url.origin}/public/media/${encodeURI(r2Key)}` : "";
+        const jid = crypto.randomUUID();
+        await env.DB.prepare(
+          `INSERT INTO render_jobs (id, project_id, job_type, target_backend, priority, label, prompt, params_json, input_r2_key)
+           VALUES (?, '5c5af5a5-878c-466f-b648-4421502771f7', 'social_publish', 'any', 20, ?, ?, ?, ?)`
+        )
+          .bind(
+            jid,
+            `[Batch Auto-Post ${plat}] ${String(item.title || "").slice(0, 65)}`,
+            String(item.caption || ""),
+            JSON.stringify({
+              syndicationId: item.id,
+              provider,
+              platform: plat,
+              title: item.title,
+              caption: item.caption,
+              hashtags: item.hashtags,
+              mediaUrl,
+              linkUrl: item.external_url || "https://chroniclesofarda.com/links",
+            }),
+            r2Key || null
+          )
+          .run();
+        dispatched.push(jid);
+      }
+      return json({ ok: true, dispatchedCount: dispatched.length, jobIds: dispatched }, 201);
     }
 
     // 12. Enqueue New Pull-Queue Render Job
@@ -1905,6 +2109,7 @@ ${itemsXml}
           "install_deps",
           "repurpose_social",
           "social_publish",
+          "social_sync_profile",
         ].includes(jobType)
       ) {
         return json({ ok: false, error: "Invalid jobType" }, 400);

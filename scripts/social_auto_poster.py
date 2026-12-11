@@ -137,6 +137,36 @@ def post_via_tiktok(access_token: str, base_url: str, title: str, video_url: str
     return {"ok": True, "provider": "tiktok_api", "publishId": (res.get("data") or {}).get("publish_id", ""), "postUrl": "https://www.tiktok.com/creator-center/content"}
 
 
+def post_via_pinterest(access_token: str, board_id: str, base_url: str, title: str, caption: str, media_url: str, link_url: str) -> dict:
+    base = (base_url or "https://api.pinterest.com/v5").rstrip("/")
+    if not board_id:
+        boards = http_json(f"{base}/boards?page_size=5", {"Authorization": f"Bearer {access_token}"}, method="GET")
+        items = boards.get("items") or []
+        if items:
+            board_id = str(items[0].get("id") or "")
+    if not board_id:
+        raise RuntimeError("Create a Pinterest board (or set Board ID in API Hub -> Account/Voice/Avatar ID) first.")
+    media_source = (
+        {"source_type": "image_url", "url": media_url}
+        if media_url.lower().endswith((".jpg", ".jpeg", ".png"))
+        else {"source_type": "image_url", "url": "https://studio.chroniclesofarda.com/public/media/branding/social/pinterest_banner_1600x900.jpg"}
+    )
+    res = http_json(
+        f"{base}/pins",
+        {"Authorization": f"Bearer {access_token}"},
+        {
+            "board_id": board_id,
+            "title": (title or "Chronicles of Arda")[:98],
+            "description": caption[:490],
+            "link": link_url or "https://chroniclesofarda.com/links?utm_source=pinterest",
+            "media_source": media_source,
+        },
+        method="POST",
+    )
+    pid = res.get("id") or ""
+    return {"ok": True, "provider": "pinterest_api", "postUrl": f"https://www.pinterest.com/pin/{pid}/" if pid else "https://www.pinterest.com/"}
+
+
 def post_via_webhook(webhook_url: str, api_key: str, payload: dict) -> dict:
     hdrs = {"Authorization": f"Bearer {api_key}"} if api_key else {}
     res = http_json(webhook_url, hdrs, payload)
@@ -171,6 +201,8 @@ def main():
         out = post_via_meta_reels(api_key, args.account_id, args.base_url, args.platform, full_caption, args.media_url)
     elif prov == "tiktok_api":
         out = post_via_tiktok(api_key, args.base_url, args.title, args.media_url)
+    elif prov == "pinterest_api":
+        out = post_via_pinterest(api_key, args.account_id, args.base_url, args.title, full_caption, args.media_url, args.link_url)
     elif prov == "social_webhook":
         out = post_via_webhook(
             args.base_url or api_key,
