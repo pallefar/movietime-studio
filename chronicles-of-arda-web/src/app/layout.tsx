@@ -65,7 +65,17 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     name: SITE.name,
     url: SITE.url,
     description: SITE.tagline,
-    sameAs: [SITE.youtubeChannel, SITE.shopifyStore],
+    sameAs: [
+      SITE.youtubeChannel,
+      SITE.shopifyStore,
+      "https://www.instagram.com/chroniclesofardatv/",
+      "https://www.facebook.com/ChroniclesOfArdaTV/",
+      "https://www.tiktok.com/@chroniclesofardatv",
+      "https://x.com/ChroniclesArda",
+      "https://bsky.app/profile/chroniclesofardatv.bsky.social",
+      "https://www.pinterest.com/chroniclesofardatv/",
+      "https://www.reddit.com/r/ChroniclesOfArdaTV/",
+    ],
   };
 
   return (
@@ -164,6 +174,15 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
                   <li><Link href="/free-guide" className="transition hover:text-[#E7CA88]">Free 17-Page Collector&apos;s Art Book</Link></li>
                   <li><Link href="/membership" className="transition hover:text-[#E7CA88]">Inner Circle &amp; Member Vault</Link></li>
                   <li><a href={SITE.shopifyStore} target="_blank" rel="noreferrer" className="transition hover:text-[#E7CA88]">Official Shop (shop.chroniclesofarda.com)</a></li>
+                  <li className="pt-1 text-[11px] text-[#B6AC9A]">
+                    <a href="https://www.instagram.com/chroniclesofardatv/" target="_blank" rel="noreferrer" className="hover:text-[#E7CA88]">IG</a> ·{" "}
+                    <a href="https://www.facebook.com/ChroniclesOfArdaTV/" target="_blank" rel="noreferrer" className="hover:text-[#E7CA88]">FB</a> ·{" "}
+                    <a href="https://www.tiktok.com/@chroniclesofardatv" target="_blank" rel="noreferrer" className="hover:text-[#E7CA88]">TikTok</a> ·{" "}
+                    <a href="https://x.com/ChroniclesArda" target="_blank" rel="noreferrer" className="hover:text-[#E7CA88]">X</a> ·{" "}
+                    <a href="https://bsky.app/profile/chroniclesofardatv.bsky.social" target="_blank" rel="noreferrer" className="hover:text-[#E7CA88]">Bluesky</a> ·{" "}
+                    <a href="https://www.pinterest.com/chroniclesofardatv/" target="_blank" rel="noreferrer" className="hover:text-[#E7CA88]">Pinterest</a> ·{" "}
+                    <a href="https://www.reddit.com/r/ChroniclesOfArdaTV/" target="_blank" rel="noreferrer" className="hover:text-[#E7CA88]">Reddit</a>
+                  </li>
                 </ul>
               </div>
             </div>

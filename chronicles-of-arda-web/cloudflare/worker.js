@@ -363,6 +363,8 @@ async function handleGiveaway(request, env, url) {
     const weights = {
       subscribe: 5,
       comment_yt: 4,
+      comment_ig: 3,
+      comment_fb: 3,
       comment_tiktok: 3,
       comment_x: 3,
       comment_bsky: 3,
