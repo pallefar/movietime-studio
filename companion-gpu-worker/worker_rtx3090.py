@@ -37,7 +37,7 @@ import uvicorn
 
 from companion_ui import PRO_DASHBOARD_HTML
 
-APP_VERSION = "2.10.1"
+APP_VERSION = "2.10.2"
 IS_MAC = platform.system() == "Darwin"
 IS_APPLE_SILICON = IS_MAC and platform.machine().lower() in ("arm64", "aarch64")
 CONFIG_PATH = Path(__file__).parent / "companion_config.json"
@@ -1482,13 +1482,16 @@ def run_tracked_model_download(
                     "import os, sys; "
                     "from huggingface_hub import snapshot_download; "
                     "rid = sys.argv[1]; "
-                    "snapshot_download(repo_id=rid, max_workers=4, etag_timeout=30)"
+                    "tok = (os.environ.get('HF_TOKEN') or os.environ.get('HUGGING_FACE_HUB_TOKEN') or '').strip() or None; "
+                    "snapshot_download(repo_id=rid, token=tok, max_workers=4, etag_timeout=30)"
                 )
                 sub_env = dict(os.environ)
                 sub_env["HF_HUB_DOWNLOAD_TIMEOUT"] = "60"
                 sub_env["HF_HUB_ETAG_TIMEOUT"] = "30"
-                if get_hf_token():
-                    sub_env["HF_TOKEN"] = get_hf_token()
+                hf_tok_now = get_hf_token()
+                if hf_tok_now:
+                    sub_env["HF_TOKEN"] = hf_tok_now
+                    sub_env["HUGGING_FACE_HUB_TOKEN"] = hf_tok_now
                 if use_xet_fallback:
                     sub_env["HF_HUB_DISABLE_XET"] = "1"
                     sub_env["HF_HUB_ENABLE_HF_TRANSFER"] = "0"
@@ -1586,9 +1589,10 @@ def run_tracked_model_download(
                     last_line = err_txt.splitlines()[-1] if err_txt else f"Downloader exited with code {rc}"
                     attempt_ok = False
                     attempt_err = last_line[:240]
-                    # Do not retry fatal 401/403 gated repo auth errors endlessly
-                    if any(k in err_txt.lower() for k in ("401 client error", "403 client error", "gated repo", "cannot access gated")):
-                        last_err = f"Gated HuggingFace repo — add your HF Token in AI Models & Engines ({attempt_err})"
+                    # Do not retry fatal 401/403 gated repo auth errors endlessly — explain EXACT fix!
+                    if any(k in err_txt.lower() for k in ("401 client error", "403 client error", "gated repo", "cannot access gated", "repository not found")):
+                        diag = test_hf_token_access(get_hf_token(), target_repo)
+                        last_err = diag.get("message") or f"Gated HuggingFace repo ({attempt_err})"
                         raise RuntimeError(last_err)
                     break
 
@@ -1829,9 +1833,7 @@ def get_worker_token() -> str:
 
 
 def get_hf_token() -> str:
-    env_tok = (os.environ.get("HF_TOKEN") or os.environ.get("HUGGING_FACE_HUB_TOKEN") or "").strip()
-    if env_tok:
-        return env_tok
+    # Prefer token explicitly saved in Companion UI (companion_secrets.json) over any stale system env var!
     if SECRETS_PATH.exists():
         try:
             s = json.loads(SECRETS_PATH.read_text(encoding="utf-8"))
@@ -1839,6 +1841,9 @@ def get_hf_token() -> str:
                 return str(s["hf_token"]).strip()
         except Exception:
             pass
+    env_tok = (os.environ.get("HF_TOKEN") or os.environ.get("HUGGING_FACE_HUB_TOKEN") or "").strip()
+    if env_tok:
+        return env_tok
     hf_file = Path.home() / ".cache/huggingface/token"
     if hf_file.exists():
         try:
@@ -1849,19 +1854,100 @@ def get_hf_token() -> str:
 
 
 def save_hf_token(token: str):
+    tok = token.strip()
     cur = {}
     if SECRETS_PATH.exists():
         try:
             cur = json.loads(SECRETS_PATH.read_text(encoding="utf-8"))
         except Exception:
             cur = {}
-    cur["hf_token"] = token.strip()
+    cur["hf_token"] = tok
     SECRETS_PATH.write_text(json.dumps(cur, indent=2), encoding="utf-8")
-    os.environ["HF_TOKEN"] = token.strip()
+    os.environ["HF_TOKEN"] = tok
+    os.environ["HUGGING_FACE_HUB_TOKEN"] = tok
+    # Also persist to standard ~/.cache/huggingface/token so diffusers & huggingface_hub subprocesses always see it!
+    try:
+        hf_tok_path = Path.home() / ".cache/huggingface/token"
+        hf_tok_path.parent.mkdir(parents=True, exist_ok=True)
+        hf_tok_path.write_text(tok, encoding="utf-8")
+    except Exception:
+        pass
     try:
         os.chmod(SECRETS_PATH, 0o600)
     except Exception:
         pass
+
+
+def test_hf_token_access(token: str, repo_id: str = "black-forest-labs/FLUX.1-dev") -> dict:
+    """Verify HF token validity (/api/whoami-v2) AND live gated repo access (FLUX.1-dev) with exact actionable reason."""
+    tok = (token or "").strip()
+    if not tok:
+        return {
+            "ok": False,
+            "tokenValid": False,
+            "gatedOk": False,
+            "message": "No HuggingFace token saved yet. Create a 'Read' token at huggingface.co/settings/tokens.",
+        }
+    hdrs = {"Authorization": f"Bearer {tok}", "User-Agent": f"MovieTime-Companion/{APP_VERSION}"}
+    username = ""
+    token_role = ""
+    try:
+        req = urllib.request.Request("https://huggingface.co/api/whoami-v2", headers=hdrs)
+        with urllib.request.urlopen(req, timeout=10) as r:
+            who = json.loads(r.read().decode("utf-8"))
+        username = str(who.get("name") or who.get("fullname") or "")
+        auth_info = who.get("auth") or {}
+        tok_meta = auth_info.get("accessToken") or {}
+        token_role = str(tok_meta.get("role") or auth_info.get("type") or "")
+    except urllib.error.HTTPError as e:
+        if e.code == 401:
+            return {
+                "ok": False,
+                "tokenValid": False,
+                "gatedOk": False,
+                "message": "Invalid or expired HuggingFace token (HTTP 401). Create a fresh 'Read' token at https://huggingface.co/settings/tokens/new?tokenType=read",
+            }
+        return {"ok": False, "tokenValid": False, "gatedOk": False, "message": f"HuggingFace auth check failed (HTTP {e.code})."}
+    except Exception as e:
+        return {"ok": False, "tokenValid": False, "gatedOk": False, "message": f"Could not reach HuggingFace: {e}"}
+
+    # Probe actual gated file access on FLUX.1-dev (or target repo)
+    probe_url = f"https://huggingface.co/{repo_id}/resolve/main/model_index.json"
+    try:
+        preq = urllib.request.Request(probe_url, headers=hdrs, method="HEAD")
+        with urllib.request.urlopen(preq, timeout=10) as pr:
+            if pr.status in (200, 302, 307):
+                return {
+                    "ok": True,
+                    "tokenValid": True,
+                    "gatedOk": True,
+                    "username": username,
+                    "tokenRole": token_role,
+                    "message": f"Token verified (@{username}, {token_role or 'read'}) AND {repo_id} license approved — ready to download!",
+                }
+    except urllib.error.HTTPError as e:
+        if e.code == 403:
+            extra_hint = (
+                " Your token is fine-grained — make sure 'Read access to contents of all public gated repos you can access' is enabled, OR create a simple 'Read' token!"
+                if "fine" in token_role.lower()
+                else ""
+            )
+            return {
+                "ok": False,
+                "tokenValid": True,
+                "gatedOk": False,
+                "username": username,
+                "tokenRole": token_role,
+                "message": (
+                    f"Token is valid (@{username}), BUT {repo_id} returned HTTP 403 Forbidden! "
+                    f"1) Visit https://huggingface.co/{repo_id} while logged in as @{username} and click 'Agree and access repository'."
+                    + extra_hint
+                ),
+            }
+        return {"ok": False, "tokenValid": True, "gatedOk": False, "username": username, "message": f"Token valid (@{username}), probe returned HTTP {e.code} for {repo_id}."}
+    except Exception as e:
+        return {"ok": False, "tokenValid": True, "gatedOk": False, "username": username, "message": f"Token valid (@{username}), probe error: {e}"}
+    return {"ok": True, "tokenValid": True, "gatedOk": True, "username": username, "message": f"Token valid (@{username})"}
 
 
 def save_worker_token(token: str):
@@ -3670,9 +3756,17 @@ def set_hf_token(req: HfTokenRequest):
     if not tok.startswith("hf_"):
         raise HTTPException(status_code=400, detail="HuggingFace tokens start with 'hf_'")
     save_hf_token(tok)
-    log("Saved HuggingFace token securely (gated models like FLUX.1-dev unlocked).")
+    diag = test_hf_token_access(tok, "black-forest-labs/FLUX.1-dev")
+    log(f"[HuggingFace Token] {diag.get('message')}")
     run_startup_preflight_check()
-    return {"ok": True, "hasHfToken": True}
+    return {"ok": True, "hasHfToken": True, "diagnostic": diag}
+
+
+@app.post("/hf/test")
+def test_hf_token_endpoint(repo_id: str = "black-forest-labs/FLUX.1-dev"):
+    diag = test_hf_token_access(get_hf_token(), repo_id)
+    log(f"[HuggingFace Check] {diag.get('message')}")
+    return diag
 
 
 @app.post("/test-render")

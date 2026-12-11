@@ -742,14 +742,18 @@ PRO_DASHBOARD_HTML = r"""<!doctype html>
         </h2>
         <div id="depAuditBox" class="guide-box" style="margin-bottom:14px;display:none"></div>
         <div class="guide-box" style="margin-bottom:14px">
-          <div class="row" style="justify-content:space-between;gap:10px">
-            <div style="flex:1">
+          <div class="row" style="justify-content:space-between;gap:10px;flex-wrap:wrap">
+            <div style="flex:1;min-width:260px">
               <strong style="color:#FFF;font-size:12.6px">HuggingFace Access Token (for Gated Models like <code>FLUX.1-dev</code>)</strong>
               <div class="meta" id="hfTokStatus" style="margin-top:2px">Saved securely in <code>companion_secrets.json</code> (never synced to Git).</div>
+              <div class="meta" id="hfDiagMsg" style="margin-top:4px;font-size:11.5px;display:none"></div>
             </div>
-            <div class="row" style="gap:7px">
-              <input id="hfTokInput" type="password" placeholder="hf_..." style="width:220px;padding:7px 10px;font-size:12px" />
-              <button class="btn ghost sm" onclick="saveHfToken()">Save HF Token</button>
+            <div class="row" style="gap:7px;flex-wrap:wrap">
+              <a href="https://huggingface.co/black-forest-labs/FLUX.1-dev" target="_blank" class="btn ghost sm">1. Accept FLUX.1-dev License ↗</a>
+              <a href="https://huggingface.co/settings/tokens/new?tokenType=read" target="_blank" class="btn ghost sm">2. Create Read Token ↗</a>
+              <input id="hfTokInput" type="password" placeholder="hf_..." style="width:190px;padding:7px 10px;font-size:12px" />
+              <button class="btn accent sm" onclick="saveHfToken()">Save &amp; Test Token</button>
+              <button class="btn ghost sm" onclick="testHfAccess()">Test FLUX.1-dev Access</button>
             </div>
           </div>
         </div>
@@ -1734,10 +1738,30 @@ async function saveHfToken() {
   const tok = (inp?.value || '').trim();
   if (!tok.startsWith('hf_')) { showToast('HuggingFace token must start with hf_', true); return; }
   const r = await fetch('/hf/token', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ token: tok }) });
-  if (!r.ok) { showToast('Could not save HF token', true); return; }
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) { showToast(d.detail || 'Could not save HF token', true); return; }
   inp.value = '';
-  showToast('Saved HuggingFace token — gated models like FLUX.1-dev unlocked!');
+  const diag = d.diagnostic || {};
+  const msgEl = document.getElementById('hfDiagMsg');
+  if (msgEl && diag.message) {
+    msgEl.style.display = 'block';
+    msgEl.style.color = diag.ok ? '#047857' : '#B91C1C';
+    msgEl.textContent = (diag.ok ? '✓ ' : '⚠ ') + diag.message;
+  }
+  showToast(diag.message || 'Saved HuggingFace token!', !diag.ok);
   refresh();
+}
+async function testHfAccess() {
+  const msgEl = document.getElementById('hfDiagMsg');
+  if (msgEl) { msgEl.style.display = 'block'; msgEl.textContent = 'Checking HuggingFace token & FLUX.1-dev gated license...'; }
+  const r = await fetch('/hf/test?repo_id=black-forest-labs/FLUX.1-dev', { method: 'POST' });
+  const d = await r.json().catch(() => ({}));
+  if (msgEl) {
+    msgEl.style.display = 'block';
+    msgEl.style.color = d.ok ? '#047857' : '#B91C1C';
+    msgEl.textContent = (d.ok ? '✓ ' : '⚠ ') + (d.message || 'Check complete');
+  }
+  showToast(d.message || 'Checked HF token', !d.ok);
 }
 async function runQuickGpuTest() {
   const r = await fetch('/test-render', { method: 'POST' });
