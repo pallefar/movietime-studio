@@ -1971,6 +1971,18 @@ ${itemsXml}
       return json({ ok: true, id: jid, provider, mediaUrl }, 201);
     }
 
+    if (pathname === "/api/promotion/traffic-stats" && request.method === "GET") {
+      try {
+        const res = await fetch("https://chroniclesofarda.com/api/utm-stats", {
+          headers: { "User-Agent": "MovieTimeStudio-Cloud/2.9" },
+        });
+        const data = (await res.json()) as Record<string, unknown>;
+        return json({ ok: true, ...data });
+      } catch (err) {
+        return json({ ok: false, error: err instanceof Error ? err.message : "Failed to fetch traffic stats" }, 200);
+      }
+    }
+
     if (pathname === "/api/promotion/sync-profile" && request.method === "POST") {
       const b = (await request.json().catch(() => ({}))) as { profileId?: string; brandId?: string; pushUpdates?: boolean; syncAll?: boolean };
       const brand = await resolveBrand(env, b.brandId);

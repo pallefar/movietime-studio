@@ -1195,6 +1195,18 @@ export function renderStudioDashboardHtml(adminEmail: string, mustChangePassword
 
     <div class="card">
       <h2>
+        <span>Live Traffic Attribution &amp; Conversion Radar (Where Every Click Comes From)</span>
+        <div class="row" style="gap:8px">
+          <span class="tag ok" id="trafficLiveBadge">Server-Side /go/* + Full-Site UTM + Shopify Forward</span>
+          <button class="btn ghost sm" onclick="loadTrafficStats(true)">Refresh Traffic</button>
+        </div>
+      </h2>
+      <p class="meta" style="margin:0 0 12px">Every social bio &amp; Short uses clean server-tracked short links (<code>chroniclesofarda.com/go/bsky</code>, <code>/go/x</code>, <code>/go/tt</code>, <code>/go/pin</code>, <code>/go/rd</code>) that log hits before redirecting (100% ad-blocker proof, bots filtered) and automatically pass the original platform source all the way through to <strong>YouTube</strong>, <strong>Art Book Leads</strong>, and <strong>Shopify Store</strong>.</p>
+      <div id="trafficRadarBox"><div class="meta">Loading live traffic attribution from chroniclesofarda.com...</div></div>
+    </div>
+
+    <div class="card">
+      <h2>
         <span>Proven Paid Acquisition Funnels &amp; ROI Tracker (Skip YouTube Promote Trap!)</span>
         <span class="tag gold">Google Manual Views · Meta Reels · TikTok Spark · Reddit · Pinterest</span>
       </h2>
@@ -1651,6 +1663,9 @@ async function loadAll() {
   renderSocialProfiles();
   renderPaidCampaigns();
   renderSyndicationQueue();
+  if (document.getElementById('tab-promo')?.classList.contains('active') || !window.__trafficLoadedOnce) {
+    loadTrafficStats(false);
+  }
 
   scheduleNextPoll(activeJobsCount > 0 || workers.some(w => w.busy));
   if (document.getElementById('tab-lab')?.classList.contains('active')) loadWorkflowLab(true);
@@ -1659,6 +1674,61 @@ async function loadAll() {
 function copyTextPromo(txt, label) {
   navigator.clipboard.writeText(txt || '');
   showBanner('Copied ' + (label || 'text') + ' to clipboard!');
+}
+
+async function loadTrafficStats(force) {
+  const box = document.getElementById('trafficRadarBox');
+  if (!box) return;
+  if (!force && window.__trafficLastAt && Date.now() - window.__trafficLastAt < 30000) return;
+  window.__trafficLastAt = Date.now();
+  window.__trafficLoadedOnce = true;
+  try {
+    const r = await fetch('/api/promotion/traffic-stats');
+    const d = await r.json();
+    const bySrc = d.bySource || [];
+    const byTgt = d.byTarget || [];
+    const byCtry = d.byCountry || [];
+    const recent = d.recent || [];
+    const maxSrc = Math.max(1, ...bySrc.map(x => Number(x.hits || 0)));
+    const maxTgt = Math.max(1, ...byTgt.map(x => Number(x.clicks || 0)));
+    const shortLinks = [
+      ['Bluesky', 'https://chroniclesofarda.com/go/bsky', 'https://chroniclesofarda.com/go/bsky/yt', 'https://chroniclesofarda.com/go/bsky/shop'],
+      ['X / Twitter', 'https://chroniclesofarda.com/go/x', 'https://chroniclesofarda.com/go/x/yt', 'https://chroniclesofarda.com/go/x/shop'],
+      ['TikTok', 'https://chroniclesofarda.com/go/tt', 'https://chroniclesofarda.com/go/tt/yt', 'https://chroniclesofarda.com/go/tt/shop'],
+      ['Pinterest', 'https://chroniclesofarda.com/go/pin', 'https://chroniclesofarda.com/go/pin/yt', 'https://chroniclesofarda.com/go/pin/shop'],
+      ['Reddit', 'https://chroniclesofarda.com/go/rd', 'https://chroniclesofarda.com/go/rd/yt', 'https://chroniclesofarda.com/go/rd/shop'],
+      ['Instagram', 'https://chroniclesofarda.com/go/ig', 'https://chroniclesofarda.com/go/ig/yt', 'https://chroniclesofarda.com/go/ig/shop'],
+      ['Facebook', 'https://chroniclesofarda.com/go/fb', 'https://chroniclesofarda.com/go/fb/yt', 'https://chroniclesofarda.com/go/fb/shop'],
+    ];
+    box.innerHTML =
+      '<div class="grid4" style="margin-bottom:14px">' +
+        '<div class="sub-box"><div class="meta">Tracked Human Clicks</div><div style="font-size:24px;font-weight:700;color:#FFF">' + Number(d.total || 0).toLocaleString() + '</div><div class="meta">24h: <strong style="color:#4ADE80">' + Number(d.last24h || 0) + '</strong> · 7d: <strong style="color:#E2BE78">' + Number(d.last7d || 0) + '</strong></div></div>' +
+        '<div class="sub-box"><div class="meta">Email / Art Book Leads</div><div style="font-size:24px;font-weight:700;color:#E2BE78">' + Number(d.leadsTotal || 0).toLocaleString() + '</div><div class="meta">Captured via chroniclesofarda.com</div></div>' +
+        '<div class="sub-box"><div class="meta">1K Giveaway Entrants</div><div style="font-size:24px;font-weight:700;color:#4ADE80">' + Number(d.giveawayTotal || 0).toLocaleString() + '</div><div class="meta">Verified YouTube handles</div></div>' +
+        '<div class="sub-box"><div class="meta">Top Countries</div><div style="font-size:13px;font-weight:600;color:#FFF;margin-top:6px">' + (byCtry.slice(0, 5).map(c => c.country + ' (' + c.hits + ')').join(' · ') || 'Waiting for clicks') + '</div></div>' +
+      '</div>' +
+      '<div class="grid2" style="margin-bottom:14px">' +
+        '<div class="sub-box"><strong style="color:#E2BE78;display:block;margin-bottom:8px">Traffic by Platform / Source</strong>' +
+          (bySrc.length ? bySrc.slice(0, 10).map(s => {
+            const pct = Math.max(6, Math.round((Number(s.hits || 0) / maxSrc) * 100));
+            return '<div style="margin-bottom:7px"><div class="row" style="justify-content:space-between;font-size:12px"><span><strong style="color:#FFF">' + s.source + '</strong> <span class="meta">(' + s.medium + ')</span></span><span style="color:#4ADE80;font-weight:600">' + s.hits + ' hits</span></div><div style="height:6px;background:#111622;border-radius:4px;overflow:hidden;margin-top:3px"><div style="height:100%;width:' + pct + '%;background:linear-gradient(90deg,#C8A253,#4ADE80)"></div></div></div>';
+          }).join('') : '<div class="meta">No human clicks logged yet — click any /go/* link below to test live attribution.</div>') +
+        '</div>' +
+        '<div class="sub-box"><strong style="color:#E2BE78;display:block;margin-bottom:8px">Outbound Conversions &amp; Targets</strong>' +
+          (byTgt.length ? byTgt.slice(0, 10).map(t => {
+            const pct = Math.max(6, Math.round((Number(t.clicks || 0) / maxTgt) * 100));
+            return '<div style="margin-bottom:7px"><div class="row" style="justify-content:space-between;font-size:12px"><strong style="color:#FFF">' + t.target_id + '</strong><span style="color:#E2BE78;font-weight:600">' + t.clicks + '</span></div><div style="height:6px;background:#111622;border-radius:4px;overflow:hidden;margin-top:3px"><div style="height:100%;width:' + pct + '%;background:linear-gradient(90deg,#38BDF8,#C8A253)"></div></div></div>';
+          }).join('') : '<div class="meta">No conversion clicks yet.</div>') +
+        '</div>' +
+      '</div>' +
+      '<div class="sub-box" style="margin-bottom:12px"><strong style="color:#E2BE78;display:block;margin-bottom:8px">Tracked Short Links (Copy into Bios, Pinned Posts &amp; Video Captions)</strong>' +
+        '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:8px">' +
+          shortLinks.map(row => '<div style="padding:8px 10px;border-radius:8px;background:#080A0F;border:1px solid rgba(255,255,255,0.06);font-size:11.5px"><div style="font-weight:700;color:#FFF;margin-bottom:4px">' + row[0] + '</div><div class="row" style="gap:5px;flex-wrap:wrap"><button class="btn ghost sm" onclick="copyTextPromo(\\'' + row[1] + '\\', \\'' + row[0] + ' Hub Link\\')">Copy Bio Hub</button><button class="btn ghost sm" onclick="copyTextPromo(\\'' + row[2] + '\\', \\'' + row[0] + ' Direct YouTube\\')">Direct YT Sub</button><button class="btn ghost sm" onclick="copyTextPromo(\\'' + row[3] + '\\', \\'' + row[0] + ' Direct Shop\\')">Direct Shop</button></div><div class="meta" style="margin-top:4px;font-size:10.5px"><code>' + row[1] + '</code></div></div>').join('') +
+        '</div></div>' +
+      (recent.length ? '<details><summary class="meta" style="cursor:pointer">Recent Live Traffic Stream (' + recent.length + ' latest hits)</summary><div style="margin-top:8px;max-height:180px;overflow:auto;font-size:11px;font-family:monospace">' + recent.slice(0, 15).map(ev => '<div style="padding:3px 0;border-bottom:1px solid rgba(255,255,255,0.05)">' + (ev.created_at || '').slice(11, 19) + ' · <strong style="color:#4ADE80">' + ev.source + '</strong>/' + ev.medium + ' → <strong style="color:#E2BE78">' + ev.target_id + '</strong> (' + ev.campaign + ') [' + (ev.country || 'UNK') + ' · ' + (ev.device || '') + ']</div>').join('') + '</div></details>' : '');
+  } catch (e) {
+    box.innerHTML = '<div class="meta">Could not load traffic stats right now: ' + String(e) + '</div>';
+  }
 }
 
 function renderSocialProfiles() {

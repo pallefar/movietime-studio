@@ -1,12 +1,13 @@
 // Cloudflare Worker entry for Chronicles of Arda (Static Assets + D1 SQLite API + Dynamic OG SVG)
 // Serves all 34 static pages at edge speed (unmetered bandwidth) & handles /api/* in <1ms.
 
-function json(data, status = 200) {
+function json(data, status = 200, extraHeaders = {}) {
   return new Response(JSON.stringify(data), {
     status,
     headers: {
       "Content-Type": "application/json; charset=utf-8",
       "Cache-Control": "no-store",
+      ...extraHeaders,
     },
   });
 }
@@ -241,32 +242,152 @@ async function handleGiveaway(request, env) {
   }
 }
 
+const SOURCE_ALIASES = {
+  bsky: "bluesky",
+  bluesky: "bluesky",
+  x: "x",
+  twitter: "x",
+  tt: "tiktok",
+  tiktok: "tiktok",
+  pin: "pinterest",
+  pinterest: "pinterest",
+  rd: "reddit",
+  reddit: "reddit",
+  ig: "instagram",
+  instagram: "instagram",
+  fb: "facebook",
+  facebook: "facebook",
+  yt: "youtube",
+  youtube: "youtube",
+  ads: "google_ads",
+  gads: "google_ads",
+};
+
+function detectDevice(ua) {
+  const s = String(ua || "").toLowerCase();
+  if (/ipad|tablet|playbook|silk/.test(s)) return "tablet";
+  if (/mobile|iphone|ipod|android|blackberry|opera mini|iemobile/.test(s)) return "mobile";
+  if (/bot|crawler|spider|preview|curl|wget|facebookexternalhit|twitterbot|slackbot/.test(s)) return "bot";
+  return "desktop";
+}
+
+let utmSchemaReady = false;
+async function ensureUtmSchema(db) {
+  if (!db || utmSchemaReady) return;
+  await db.prepare(
+    `CREATE TABLE IF NOT EXISTS utm_events (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      source TEXT NOT NULL,
+      medium TEXT NOT NULL,
+      campaign TEXT NOT NULL,
+      target_id TEXT NOT NULL,
+      path TEXT NOT NULL,
+      created_at TEXT NOT NULL
+    )`
+  ).run();
+  for (const col of [
+    "country TEXT DEFAULT ''",
+    "device TEXT DEFAULT ''",
+    "referrer TEXT DEFAULT ''",
+    "content TEXT DEFAULT ''",
+  ]) {
+    try {
+      await db.prepare(`ALTER TABLE utm_events ADD COLUMN ${col}`).run();
+    } catch {
+      // column already exists
+    }
+  }
+  utmSchemaReady = true;
+}
+
+async function handleShortRedirect(request, env, url) {
+  const parts = url.pathname.replace(/^\/go\/?/, "").split("/").filter(Boolean);
+  const rawSrc = (parts[0] || "direct").toLowerCase().replace(/[^a-z0-9_-]/g, "").slice(0, 48);
+  const source = SOURCE_ALIASES[rawSrc] || rawSrc || "direct";
+  const slug = (parts[1] || "").toLowerCase().replace(/[^a-z0-9_-]/g, "").slice(0, 80);
+  const medium = url.searchParams.get("utm_medium") || (source === "google_ads" ? "cpc" : source === "youtube" ? "video" : "social");
+  const content = (url.searchParams.get("utm_content") || "").slice(0, 80);
+  const country = String(request.cf?.country || "UNK").slice(0, 8);
+  const device = detectDevice(request.headers.get("User-Agent"));
+  const referrer = String(request.headers.get("Referer") || "").slice(0, 180);
+  const now = new Date().toISOString();
+
+  let dest = `https://chroniclesofarda.com/links?utm_source=${encodeURIComponent(source)}&utm_medium=${encodeURIComponent(medium)}&utm_campaign=${encodeURIComponent(slug || "bio")}`;
+  let targetId = slug ? "short_post_click" : "go_bio_redirect";
+  let campaign = slug || "bio";
+
+  if (slug === "yt" || slug === "youtube" || slug === "sub") {
+    dest = "https://www.youtube.com/@ChroniclesOfArdaTV?sub_confirmation=1";
+    targetId = "youtube_subscribe";
+    campaign = "direct_yt";
+  } else if (slug === "shop" || slug === "merch") {
+    dest = `https://shop.chroniclesofarda.com/?utm_source=${encodeURIComponent(source)}&utm_medium=${encodeURIComponent(medium)}&utm_campaign=direct_shop`;
+    targetId = "shopify_merch";
+    campaign = "direct_shop";
+  } else if (slug === "artbook" || slug === "guide") {
+    dest = `https://chroniclesofarda.com/free-guide?utm_source=${encodeURIComponent(source)}&utm_medium=${encodeURIComponent(medium)}&utm_campaign=artbook`;
+    targetId = "artbook_lead";
+    campaign = "artbook";
+  } else if (slug === "giveaway") {
+    dest = `https://chroniclesofarda.com/giveaway?utm_source=${encodeURIComponent(source)}&utm_medium=${encodeURIComponent(medium)}&utm_campaign=giveaway`;
+    targetId = "giveaway_entry";
+    campaign = "giveaway";
+  } else if (slug === "map" || slug === "universe") {
+    dest = `https://chroniclesofarda.com/universe?utm_source=${encodeURIComponent(source)}&utm_medium=${encodeURIComponent(medium)}&utm_campaign=map`;
+    targetId = "interactive_map";
+    campaign = "map";
+  } else if (slug === "languages" || slug === "elvish") {
+    dest = `https://chroniclesofarda.com/languages?utm_source=${encodeURIComponent(source)}&utm_medium=${encodeURIComponent(medium)}&utm_campaign=languages`;
+    targetId = "elvish_academy";
+    campaign = "languages";
+  }
+
+  if (env.DB) {
+    try {
+      await ensureUtmSchema(env.DB);
+      await env.DB.prepare(
+        "INSERT INTO utm_events (source, medium, campaign, target_id, path, country, device, referrer, content, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+      )
+        .bind(source, medium, campaign, targetId, url.pathname.slice(0, 120), country, device, referrer, content, now)
+        .run();
+    } catch {
+      // never break redirect if D1 write fails
+    }
+  }
+
+  return new Response(null, {
+    status: 302,
+    headers: {
+      Location: dest,
+      "Cache-Control": "no-store",
+    },
+  });
+}
+
 async function handleUtmClick(request, env) {
+  if (request.method === "OPTIONS") {
+    return new Response(null, { status: 204, headers: { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Methods": "POST, OPTIONS", "Access-Control-Allow-Headers": "Content-Type" } });
+  }
   if (request.method !== "POST") return json({ error: "Method not allowed" }, 405);
   try {
     const body = await request.json().catch(() => ({}));
-    const source = String(body.source || "direct").slice(0, 64);
+    const rawSrc = String(body.source || "direct").toLowerCase().trim().slice(0, 64);
+    const source = SOURCE_ALIASES[rawSrc] || rawSrc || "direct";
     const medium = String(body.medium || "bio").slice(0, 64);
     const campaign = String(body.campaign || "links_hub").slice(0, 120);
     const targetId = String(body.targetId || "page_view").slice(0, 80);
     const path = String(body.path || "/links").slice(0, 120);
+    const content = String(body.content || "").slice(0, 80);
+    const referrer = String(body.referrer || request.headers.get("Referer") || "").slice(0, 180);
+    const country = String(request.cf?.country || "UNK").slice(0, 8);
+    const device = detectDevice(request.headers.get("User-Agent"));
     const now = new Date().toISOString();
     if (env.DB) {
+      await ensureUtmSchema(env.DB);
       await env.DB.prepare(
-        `CREATE TABLE IF NOT EXISTS utm_events (
-          id INTEGER PRIMARY KEY AUTOINCREMENT,
-          source TEXT NOT NULL,
-          medium TEXT NOT NULL,
-          campaign TEXT NOT NULL,
-          target_id TEXT NOT NULL,
-          path TEXT NOT NULL,
-          created_at TEXT NOT NULL
-        )`
-      ).run();
-      await env.DB.prepare(
-        "INSERT INTO utm_events (source, medium, campaign, target_id, path, created_at) VALUES (?, ?, ?, ?, ?, ?)"
+        "INSERT INTO utm_events (source, medium, campaign, target_id, path, country, device, referrer, content, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
       )
-        .bind(source, medium, campaign, targetId, path, now)
+        .bind(source, medium, campaign, targetId, path, country, device, referrer, content, now)
         .run();
     }
     return json({ ok: true });
@@ -276,36 +397,74 @@ async function handleUtmClick(request, env) {
 }
 
 async function handleUtmStats(env) {
-  if (!env.DB) return json({ ok: true, bySource: [], byTarget: [] });
+  const cors = { "Access-Control-Allow-Origin": "*" };
+  if (!env.DB) return json({ ok: true, total: 0, last24h: 0, last7d: 0, bySource: [], byTarget: [], byCampaign: [], byCountry: [], byDevice: [], byDay: [], recent: [] }, 200, cors);
   try {
-    await env.DB.prepare(
-      `CREATE TABLE IF NOT EXISTS utm_events (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        source TEXT NOT NULL,
-        medium TEXT NOT NULL,
-        campaign TEXT NOT NULL,
-        target_id TEXT NOT NULL,
-        path TEXT NOT NULL,
-        created_at TEXT NOT NULL
-      )`
-    ).run();
-    const [bySource, byTarget] = await Promise.all([
+    await ensureUtmSchema(env.DB);
+    const cutoff24h = new Date(Date.now() - 86400 * 1000).toISOString();
+    const cutoff7d = new Date(Date.now() - 7 * 86400 * 1000).toISOString();
+    const cutoff14d = new Date(Date.now() - 14 * 86400 * 1000).toISOString();
+
+    const [totals, bySource, byTarget, byCampaign, byCountry, byDevice, byDay, recent, leadsRow, giveawayRow] = await Promise.all([
       env.DB.prepare(
-        "SELECT source, medium, COUNT(*) AS hits FROM utm_events GROUP BY source, medium ORDER BY hits DESC LIMIT 30"
+        `SELECT COUNT(*) AS total,
+                SUM(CASE WHEN created_at >= ? THEN 1 ELSE 0 END) AS last24h,
+                SUM(CASE WHEN created_at >= ? THEN 1 ELSE 0 END) AS last7d
+         FROM utm_events WHERE COALESCE(device, '') != 'bot'`
+      ).bind(cutoff24h, cutoff7d).first(),
+      env.DB.prepare(
+        `SELECT source, medium, COUNT(*) AS hits,
+                SUM(CASE WHEN created_at >= ? THEN 1 ELSE 0 END) AS hits24h,
+                SUM(CASE WHEN created_at >= ? THEN 1 ELSE 0 END) AS hits7d
+         FROM utm_events WHERE COALESCE(device, '') != 'bot'
+         GROUP BY source, medium ORDER BY hits DESC LIMIT 30`
+      ).bind(cutoff24h, cutoff7d).all(),
+      env.DB.prepare(
+        "SELECT target_id, COUNT(*) AS clicks FROM utm_events WHERE COALESCE(device, '') != 'bot' GROUP BY target_id ORDER BY clicks DESC LIMIT 30"
       ).all(),
       env.DB.prepare(
-        "SELECT target_id, COUNT(*) AS clicks FROM utm_events GROUP BY target_id ORDER BY clicks DESC LIMIT 30"
+        "SELECT source, campaign, COUNT(*) AS hits FROM utm_events WHERE COALESCE(device, '') != 'bot' GROUP BY source, campaign ORDER BY hits DESC LIMIT 25"
       ).all(),
+      env.DB.prepare(
+        "SELECT COALESCE(NULLIF(country, ''), 'UNK') AS country, COUNT(*) AS hits FROM utm_events WHERE COALESCE(device, '') != 'bot' GROUP BY country ORDER BY hits DESC LIMIT 20"
+      ).all(),
+      env.DB.prepare(
+        "SELECT COALESCE(NULLIF(device, ''), 'desktop') AS device, COUNT(*) AS hits FROM utm_events WHERE COALESCE(device, '') != 'bot' GROUP BY device ORDER BY hits DESC LIMIT 10"
+      ).all(),
+      env.DB.prepare(
+        "SELECT substr(created_at, 1, 10) AS day, COUNT(*) AS hits FROM utm_events WHERE created_at >= ? AND COALESCE(device, '') != 'bot' GROUP BY day ORDER BY day ASC"
+      ).bind(cutoff14d).all(),
+      env.DB.prepare(
+        "SELECT source, medium, campaign, target_id, path, country, device, created_at FROM utm_events ORDER BY id DESC LIMIT 30"
+      ).all(),
+      env.DB.prepare("SELECT COUNT(*) AS c FROM leads").first().catch(() => ({ c: 0 })),
+      env.DB.prepare("SELECT COUNT(*) AS c FROM giveaway_entries").first().catch(() => ({ c: 0 })),
     ]);
-    return json({ ok: true, bySource: bySource.results || [], byTarget: byTarget.results || [] });
-  } catch {
-    return json({ ok: true, bySource: [], byTarget: [] });
+
+    return json({
+      ok: true,
+      total: Number(totals?.total || 0),
+      last24h: Number(totals?.last24h || 0),
+      last7d: Number(totals?.last7d || 0),
+      leadsTotal: Number(leadsRow?.c || 0),
+      giveawayTotal: Number(giveawayRow?.c || 0),
+      bySource: bySource.results || [],
+      byTarget: byTarget.results || [],
+      byCampaign: byCampaign.results || [],
+      byCountry: byCountry.results || [],
+      byDevice: byDevice.results || [],
+      byDay: byDay.results || [],
+      recent: recent.results || [],
+    }, 200, cors);
+  } catch (err) {
+    return json({ ok: false, error: err instanceof Error ? err.message : "stats error", bySource: [], byTarget: [] }, 200, cors);
   }
 }
 
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    if (url.pathname === "/go" || url.pathname.startsWith("/go/")) return handleShortRedirect(request, env, url);
     if (url.pathname === "/api/og") return handleOg(url);
     if (url.pathname === "/api/leads") return handleLeads(request, env);
     if (url.pathname === "/api/members") return handleMembers(request, env);

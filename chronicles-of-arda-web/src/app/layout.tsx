@@ -5,6 +5,7 @@ import { SITE } from "@/lib/content";
 import { GlobalSearchModal } from "@/components/GlobalSearchModal";
 import { NavLinks } from "@/components/NavLinks";
 import { AmbientHarpToggle } from "@/components/AmbientHarpToggle";
+import { TrafficAttributionTracker } from "@/components/TrafficAttributionTracker";
 import { FiligreeDivider, StarOfFeanor } from "@/components/TolkienOrnaments";
 import "./globals.css";
 
@@ -70,6 +71,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="en" className={`${cinzel.variable} ${cormorant.variable} ${jakarta.variable}`}>
       <body className="min-h-screen bg-[#080706] text-[#F1E9DA] antialiased">
+        <TrafficAttributionTracker />
         <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(orgLd) }} />
 
         <header className="sticky top-0 z-40 border-b border-[#2C261D]/90 bg-[#080706]/88 backdrop-blur-md">
