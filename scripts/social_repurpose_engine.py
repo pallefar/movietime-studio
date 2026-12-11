@@ -222,8 +222,30 @@ def discover_existing_shorts(limit: int = 36) -> list[Path]:
     return found[:limit]
 
 
+def pick_debate_hook(title: str, slug: str) -> str:
+    """Return a high-velocity binary Tolkien comment-debate prompt tailored to the video topic."""
+    low = f"{title} {slug}".lower()
+    if "sauron" in low or "melkor" in low or "morgoth" in low:
+        return '👇 COMMENT "MELKOR" or "SAURON" — who was Tolkien\'s true greatest villain?'
+    if "feanor" in low or "silmaril" in low or "kinslaying" in low or "ships" in low:
+        return '👇 COMMENT "SILMARILS" or "ONE RING" — and did Fëanor do nothing wrong? Debate below!'
+    if "gandalf" in low or "balrog" in low or "maiar" in low:
+        return '👇 COMMENT "GANDALF" or "BALROG" — who was the mightier Maia in Middle-earth?'
+    if "galadriel" in low or "helcaraxe" in low or "gimli" in low:
+        return '👇 COMMENT "GALADRIEL" or "FËANOR" — whose side were you on in the First Age?'
+    if "bombadil" in low:
+        return '👇 COMMENT your theory: WHO or WHAT is Tom Bombadil really?'
+    if "dwarv" in low or "ent" in low or "treebeard" in low:
+        return '👇 COMMENT "DWARVES", "ELVES", or "ENTS" — which First Age race is your favorite?'
+    if "elvish" in low or "quenya" in low or "sindarin" in low or "mellon" in low:
+        return '👇 COMMENT "ELVISH" if you want more real Quenya & Sindarin phrases (or drop a word to translate!)'
+    if "shelob" in low or "ungoliant" in low:
+        return '👇 COMMENT "UNGOLIANT" or "MORGOTH" — who would have won without the Balrogs?'
+    return '👇 COMMENT "ARDA" for our FREE 17-Page Art Book — and tell us which First Age legend to animate next!'
+
+
 def build_platform_posts(short_records: list[dict]) -> list[dict]:
-    """Generate platform-optimized native posts across TikTok, IG Reels, X 2-Tweet Threads, FB Reels, Pinterest & Bluesky."""
+    """Generate algorithm-safe Follow + Comment-Debate + Monthly $500+ Giveaway + YouTube Subscribe posts across all 7 networks."""
     posts: list[dict] = []
     start_day = datetime.date.today()
 
@@ -232,102 +254,160 @@ def build_platform_posts(short_records: list[dict]) -> list[dict]:
         lang = rec["lang"]
         slug = rec["slug"]
         r2_key = rec["r2Key"]
-        is_elvish = "elvish" in slug or "quenya" in title.lower() or "dwarvish" in title.lower()
-        dest_base = "https://chroniclesofarda.com/languages" if is_elvish else "https://chroniclesofarda.com/giveaway"
+        debate = pick_debate_hook(title, slug)
+        short_slug = re.sub(r"[^a-z0-9]+", "-", slug)[:32].strip("-") or "giveaway"
         day_offset = idx // 2
         sched_date = (start_day + datetime.timedelta(days=day_offset)).isoformat()
         slot_time = "17:00 UTC" if (idx % 2 == 0) else "21:30 UTC"
 
         if lang == "es":
-            tt_tags = "#Tolkien #ElSeñorDeLosAnillos #ElSilmarillion #LoreTolkien #Fantasia"
-            tt_cta = "📖 Libro de Arte GRATIS (17 págs) en el link de la bio -> chroniclesofarda.com/giveaway"
+            tt_tags = "#Tolkien #ElSeñorDeLosAnillos #ElSilmarillion #LoreTolkien #Fantasia #ChroniclesOfArda"
+            tt_cta = (
+                "👇 COMENTA tu opinión + SIGUE esta cuenta (+3 boletos en nuestro Sorteo Mensual Tolkien de $500+!)\n"
+                "🎁 Suscríbete en YouTube @ChroniclesOfArdaTV (+5 boletos) y descarga el Libro de Arte GRATIS -> chroniclesofarda.com/go/tt/giveaway"
+            )
         elif lang == "pt":
-            tt_tags = "#Tolkien #OSenhorDosAneis #OSilmarillion #LoreTolkien #Fantasia"
-            tt_cta = "📖 Livro de Arte GRÁTIS (17 págs) no link da bio -> chroniclesofarda.com/giveaway"
+            tt_tags = "#Tolkien #OSenhorDosAneis #OSilmarillion #LoreTolkien #Fantasia #ChroniclesOfArda"
+            tt_cta = (
+                "👇 COMENTE sua opinião + SIGA esta conta (+3 tickets no Sorteio Mensal Tolkien de $500+!)\n"
+                "🎁 Inscreva-se no YouTube @ChroniclesOfArdaTV (+5 tickets) e baixe o Art Book GRÁTIS -> chroniclesofarda.com/go/tt/giveaway"
+            )
         else:
-            tt_tags = "#LordOfTheRings #TheSilmarillion #TolkienLore #LOTR #MiddleEarth"
-            tt_cta = "⚔️ Learn real Elvish or grab our FREE 17-page Illustrated Art Book via the link in bio! Which First Age legend should we animate next?"
+            tt_tags = "#LordOfTheRings #TheSilmarillion #TolkienLore #LOTR #MiddleEarth #ChroniclesOfArda"
+            tt_cta = (
+                f"{debate}\n\n"
+                "🎁 Follow + Comment HERE = +3 TICKETS in our Monthly $500+ Tolkien Collector's Giveaway!\n"
+                "⚔️ Subscribe on YouTube (@ChroniclesOfArdaTV) for +5 more tickets + FREE 17-Page Art Book 👉 chroniclesofarda.com/go/tt/giveaway"
+            )
 
         # 1. TikTok (EN / ES / PT-BR)
         posts.append({
             "platform": "TikTok",
             "lang": lang,
             "title": f"[Day {day_offset + 1:02d}] {title}",
-            "caption": f"{title}\n\n{tt_cta}\n\nWatch the full illustrated series on YouTube: @ChroniclesOfArdaTV",
+            "caption": f"{title}\n\n{tt_cta}",
             "hashtags": tt_tags,
             "r2Key": r2_key,
-            "externalUrl": f"{dest_base}?utm_source=tiktok&utm_medium=short&utm_campaign={slug}",
+            "externalUrl": f"https://chroniclesofarda.com/go/tt/giveaway",
             "scheduledFor": f"{sched_date} {slot_time}",
             "status": "ready",
         })
 
-        # 2. Instagram Reels (EN / ES / PT-BR)
+        # 2. Instagram Reels (Algorithm-safe: debate + follow CTA in body; link via bio/First Comment!)
+        ig_cta = (
+            f"{debate}\n\n"
+            "👉 Follow @karstebhaldan for daily illustrated First Age lore!\n"
+            "🎁 Every comment & follow = +3 TICKETS into our Monthly $500+ Tolkien Collector's Giveaway + FREE 17-Page Art Book (link in bio: chroniclesofarda.com/go/ig)!\n\n"
+            "--- PINNED FIRST COMMENT ---\n"
+            "⚔️ Watch the FULL illustrated Silmarillion series on YouTube 👉 chroniclesofarda.com/go/ig/yt\n"
+            "🎁 Lock your Monthly $500+ Giveaway tickets (+25 to +100 Store Multiplier!) 👉 chroniclesofarda.com/go/ig/giveaway"
+        )
         posts.append({
             "platform": "Instagram Reels",
             "lang": lang,
             "title": f"[Day {day_offset + 1:02d}] {title}",
-            "caption": f"{title}\n\nSave this Reel for your next Middle-earth rewatch ✨\n{tt_cta}",
+            "caption": f"{title}\n\nSave this Reel for your next Middle-earth rewatch ✨\n{ig_cta}",
             "hashtags": f"{tt_tags} #FantasyArt #BookTok #Tolkien",
             "r2Key": r2_key,
-            "externalUrl": f"{dest_base}?utm_source=instagram&utm_medium=reels&utm_campaign={slug}",
+            "externalUrl": f"https://chroniclesofarda.com/go/ig/giveaway",
             "scheduledFor": f"{sched_date} {slot_time}",
             "status": "ready",
         })
 
-        # English-only high-velocity text/search platforms for top 18 Shorts
+        # English-only high-velocity text/search/community platforms for top 18 Shorts
         if lang == "en" and idx < 18:
-            # 3. X (Twitter) — Native 2-Tweet Video Thread (ZERO links in Tweet 1 for max algo reach!)
-            x_utm = f"{dest_base}?utm_source=x&utm_medium=video_reply&utm_campaign={slug}"
+            # 3. X (Twitter) — Native 2-Tweet Video Thread (ZERO links in Tweet 1 for max reach!)
+            x_giveaway = f"https://chroniclesofarda.com/go/x/giveaway"
+            x_yt = f"https://chroniclesofarda.com/go/x/yt"
             posts.append({
                 "platform": "X (Twitter)",
                 "lang": "en",
                 "title": f"[Day {day_offset + 1:02d}] {title}",
-                "caption": f"TWEET 1 (Attach Video — NO LINK): {title}\n\nMost Lord of the Rings fans never hear this part of Tolkien's First Age.\n\nAgree or disagree? Drop your take below 👇\n\n--- REPLY TWEET 2 (Paste Link Here) ---\nWatch the full animated Silmarillion series on YouTube (@ChroniclesOfArdaTV) & grab our FREE 17-page Art Book: {x_utm}",
-                "hashtags": "#LordOfTheRings #Tolkien #TheSilmarillion",
+                "caption": (
+                    f"TWEET 1 (Attach Video — NO LINK): {title}\n\n"
+                    f"{debate}\n\n"
+                    "🎁 Reply + Follow = +3 TICKETS into our Monthly $500+ Tolkien Collector's Giveaway! ⚔️🔥\n\n"
+                    f"--- REPLY TWEET 2 (Paste Tracked Links Here) ---\n"
+                    f"⚔️ Watch the full illustrated Silmarillion series on YouTube (+5 Giveaway tickets): {x_yt}\n"
+                    f"🎁 Grab our FREE 17-Page Art Book & lock your Monthly $500+ Vault tickets: {x_giveaway}"
+                ),
+                "hashtags": "#LordOfTheRings #Tolkien #TheSilmarillion #ChroniclesOfArda",
                 "r2Key": r2_key,
-                "externalUrl": x_utm,
+                "externalUrl": x_giveaway,
                 "scheduledFor": f"{sched_date} {slot_time}",
                 "status": "ready",
             })
 
-            # 4. Facebook Reels (Huge 35-65 Tolkien fan audience)
-            fb_utm = f"{dest_base}?utm_source=facebook&utm_medium=reels&utm_campaign={slug}"
+            # 4. Facebook Reels (Algorithm-safe: Debate + Follow in Reel body; links in First Comment!)
+            fb_giveaway = "https://chroniclesofarda.com/go/fb/giveaway"
+            fb_yt = "https://chroniclesofarda.com/go/fb/yt"
             posts.append({
                 "platform": "Facebook Reels",
                 "lang": "en",
                 "title": f"[Day {day_offset + 1:02d}] {title}",
-                "caption": f"{title}\n\nHave you read The Silmarillion yet? Tell us your favorite First Age hero in the comments!\n\nFree 17-Page Illustrated Art Book & Interactive Map: {fb_utm}",
-                "hashtags": "#LordOfTheRings #Tolkien #TheSilmarillion #MiddleEarth #FantasyBooks",
+                "caption": (
+                    f"{title}\n\n{debate}\n\n"
+                    "🎁 Every comment & page follow = +3 TICKETS into our Monthly $500+ Tolkien Collector's Giveaway!\n"
+                    "👉 Follow Chronicles of Arda for daily illustrated First Age cinema!\n\n"
+                    f"--- FIRST COMMENT ---\n"
+                    f"⚔️ Watch the FULL animated Silmarillion series on YouTube (+5 tickets): {fb_yt}\n"
+                    f"🎁 FREE 17-Page Art Book & Monthly $500+ Collector Giveaway: {fb_giveaway}"
+                ),
+                "hashtags": "#LordOfTheRings #Tolkien #TheSilmarillion #MiddleEarth #FantasyBooks #ChroniclesOfArda",
                 "r2Key": r2_key,
-                "externalUrl": fb_utm,
+                "externalUrl": fb_giveaway,
                 "scheduledFor": f"{sched_date} {slot_time}",
                 "status": "ready",
             })
 
-            # 5. Pinterest Video Idea Pin (Evergreen 12-month search traffic!)
-            pin_utm = f"{dest_base}?utm_source=pinterest&utm_medium=video_pin&utm_campaign={slug}"
+            # 5. Pinterest Video Pin (Evergreen search traffic -> Giveaway + Art Book!)
+            pin_url = f"https://chroniclesofarda.com/go/pin/{short_slug}"
             posts.append({
                 "platform": "Pinterest",
                 "lang": "en",
                 "title": title[:98],
-                "caption": f"{title} — Animated First Age Tolkien lore from Chronicles of Arda. Explore the interactive Arda Atlas, learn real Quenya & Sindarin Elvish free, and download our 17-page First Age Art Book: {pin_utm}",
+                "caption": (
+                    f"{title} — Illustrated First Age Tolkien lore from Chronicles of Arda. "
+                    f"{debate} Click through to enter our Monthly $500+ Tolkien Collector's Giveaway, watch the full YouTube series & grab our FREE 17-Page Art Book!"
+                ),
                 "hashtags": "#TolkienArt #TheSilmarillion #MiddleEarth #LordOfTheRings #FantasyAesthetic",
                 "r2Key": r2_key,
-                "externalUrl": pin_utm,
+                "externalUrl": pin_url,
                 "scheduledFor": f"{sched_date} {slot_time}",
                 "status": "ready",
             })
 
             # 6. Bluesky (100% Free Native API Auto-Posting!)
-            bsky_utm = f"{dest_base}?utm_source=bluesky&utm_medium=video&utm_campaign={slug}"
+            bsky_url = f"https://chroniclesofarda.com/go/bsky/{short_slug}"
             posts.append({
                 "platform": "Bluesky",
                 "lang": "en",
                 "title": f"[Day {day_offset + 1:02d}] {title}",
-                "caption": f"{title}\n\nFree Illustrated Art Book & Interactive Tolkien Atlas: {bsky_utm}\n#Tolkien #LordOfTheRings #TheSilmarillion",
-                "hashtags": "#Tolkien #LordOfTheRings #TheSilmarillion",
+                "caption": (
+                    f"{title}\n\n{debate}\n\n"
+                    f"🎁 Follow + Reply (+3 tickets) into our Monthly $500+ Tolkien Giveaway & Free Art Book 👇\n{bsky_url}"
+                ),
+                "hashtags": "#Tolkien #LordOfTheRings #TheSilmarillion #ChroniclesOfArda",
                 "r2Key": r2_key,
-                "externalUrl": bsky_utm,
+                "externalUrl": bsky_url,
+                "scheduledFor": f"{sched_date} {slot_time}",
+                "status": "ready",
+            })
+
+            # 7. Reddit (r/ChroniclesOfArdaTV discussion post!)
+            rd_url = f"https://chroniclesofarda.com/go/rd/{short_slug}"
+            posts.append({
+                "platform": "Reddit",
+                "lang": "en",
+                "title": f"{title} — What's your take, r/ChroniclesOfArdaTV?",
+                "caption": (
+                    f"{debate}\n\n"
+                    f"⚔️ Watch the full illustrated Silmarillion series on YouTube: https://chroniclesofarda.com/go/rd/yt\n"
+                    f"🎁 Comment + join r/ChroniclesOfArdaTV (+3 tickets) for our Monthly $500+ Collector's Giveaway & Free 17-Page Art Book: {rd_url}"
+                ),
+                "hashtags": "#Tolkien #Silmarillion #ChroniclesOfArda",
+                "r2Key": r2_key,
+                "externalUrl": rd_url,
                 "scheduledFor": f"{sched_date} {slot_time}",
                 "status": "ready",
             })
