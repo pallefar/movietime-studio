@@ -1,11 +1,45 @@
 import { execFile } from "node:child_process";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
 import type { StudioSettings } from "../types";
 import type { ImageGenRequest, MediaGenResult, VideoGenRequest } from "./types";
 
 const execFileAsync = promisify(execFile);
+
+/**
+ * Builds a clean env for local Python MLX runners (`mflux`, `ltx-2-mlx`):
+ * - Removes stale/deleted temporary `SSL_CERT_FILE` / `REQUESTS_CA_BUNDLE` paths
+ *   that long-running daemons inherit after OS temp cleanup (prevents httpx FileNotFoundError).
+ * - Sets `HF_HUB_OFFLINE=1` automatically whenever the HuggingFace model repo
+ *   is already present in `~/.cache/huggingface/hub/` so local renders never depend on network/SSL.
+ */
+function buildSafeLocalEnv(extraPathDir?: string, hfModelRepo?: string): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = { ...process.env };
+  for (const key of ["SSL_CERT_FILE", "REQUESTS_CA_BUNDLE", "CURL_CA_BUNDLE"]) {
+    const val = env[key];
+    if (val && !fs.existsSync(val)) {
+      delete env[key];
+    }
+  }
+  if (extraPathDir) {
+    env.PATH = `${extraPathDir}:/opt/homebrew/bin:/usr/local/bin:${env.PATH || ""}`;
+  }
+  if (hfModelRepo && hfModelRepo.includes("/")) {
+    const cacheDir = path.join(
+      os.homedir(),
+      ".cache",
+      "huggingface",
+      "hub",
+      `models--${hfModelRepo.replace(/\//g, "--")}`
+    );
+    if (fs.existsSync(cacheDir)) {
+      env.HF_HUB_OFFLINE = "1";
+    }
+  }
+  return env;
+}
 
 const PREQUANT_Z_IMAGE_Q4_DIR =
   "/Users/te451223/Downloads/movie time/local_engines/z-image-turbo-q4";
@@ -116,6 +150,7 @@ export async function localMlxGenerateImage(
 
   try {
     await execFileAsync(bin, args, {
+      env: buildSafeLocalEnv(path.dirname(bin)),
       maxBuffer: 20 * 1024 * 1024,
       timeout: 300_000,
     });
@@ -332,10 +367,7 @@ export async function localLtxGenerateVideo(
     if (opts.endImg && opts.endImg !== opts.startImg && fs.existsSync(opts.endImg)) {
       args.push("--image", opts.endImg, "last", "1.0", "guide");
     }
-    const ltxEnv = {
-      ...process.env,
-      PATH: `${path.dirname(ltxBin)}:/opt/homebrew/bin:/usr/local/bin:${process.env.PATH || ""}`,
-    };
+    const ltxEnv = buildSafeLocalEnv(path.dirname(ltxBin), modelRepo);
     await execFileAsync(ltxBin, args, {
       env: ltxEnv,
       maxBuffer: 20 * 1024 * 1024,
