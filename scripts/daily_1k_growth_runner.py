@@ -281,6 +281,7 @@ def main():
         import subprocess as _sp
         _sp.run([sys.executable, str(ROOT / "scripts/sync_ecosystem_to_cloud.py")], check=False, timeout=90)
         _sp.run([sys.executable, str(ROOT / "scripts/social_repurpose_engine.py"), "--limit", "30"], check=False, timeout=240)
+        _sp.run([sys.executable, str(ROOT / "scripts/youtube_shorts_crosspost.py"), "--post-bluesky", "2", "--comment-yt", "20"], check=False, timeout=240)
     except Exception:
         pass
 
