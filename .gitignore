@@ -34,5 +34,7 @@ tsconfig.tsbuildinfo
 # Chronicles of Arda website build & runtime data
 chronicles-of-arda-web/node_modules/
 chronicles-of-arda-web/.next/
+chronicles-of-arda-web/out/
+chronicles-of-arda-web/.wrangler/
 chronicles-of-arda-web/data/
 chronicles-of-arda-web/public/downloads/
