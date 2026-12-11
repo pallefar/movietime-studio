@@ -198,15 +198,62 @@ CREATE TABLE IF NOT EXISTS studio_shots (
   updated_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
+-- Multi-Brand / Multi-Channel Cinema Empire Registry (Unlimited Channels, Websites, Shopify Stores & Studios!)
+CREATE TABLE IF NOT EXISTS brands (
+  id TEXT PRIMARY KEY, -- URL-safe slug e.g. 'chronicles_of_arda', 'norse_myth_tv', 'scifi_cinema'
+  project_id TEXT NOT NULL UNIQUE, -- links projects, episodes, cast_profiles, studio_shots, media_assets, published_links
+  name TEXT NOT NULL,
+  tagline TEXT NOT NULL DEFAULT '',
+  niche TEXT NOT NULL DEFAULT 'Mythology & Cinematic Storytelling',
+  visual_bible TEXT NOT NULL DEFAULT '65mm anamorphic cinema, luminous chiaroscuro lighting, rich painterly textures, zero text, zero watermark',
+  tone TEXT NOT NULL DEFAULT 'Authoritative, evocative, museum-grade documentary and epic cinema',
+  website_url TEXT NOT NULL DEFAULT '',
+  shopify_url TEXT NOT NULL DEFAULT '',
+  youtube_handle TEXT NOT NULL DEFAULT '',
+  youtube_channel_id TEXT NOT NULL DEFAULT '',
+  youtube_token_file TEXT NOT NULL DEFAULT 'youtube_token.json',
+  podcast_title TEXT NOT NULL DEFAULT '',
+  footer_template TEXT NOT NULL DEFAULT '',
+  accent_color TEXT NOT NULL DEFAULT '#E2BE78',
+  analytics_json TEXT NOT NULL DEFAULT '{}',
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+-- Seed Brand #1: Chronicles of Arda (linked to existing project_id so 100% of existing data migrates seamlessly!)
+INSERT OR IGNORE INTO brands (
+  id, project_id, name, tagline, niche, visual_bible, tone,
+  website_url, shopify_url, youtube_handle, youtube_channel_id, youtube_token_file,
+  podcast_title, footer_template, accent_color, analytics_json
+) VALUES (
+  'chronicles_of_arda',
+  '5c5af5a5-878c-466f-b648-4421502771f7',
+  'Chronicles of Arda',
+  'Tolkien First Age Illustrated Series, Lore Explainers & Feature Cinema',
+  'J.R.R. Tolkien Legendarium & High Fantasy Cinema',
+  '65mm anamorphic mythic fantasy cinema, Alan Lee & Ted Nasmith painterly realism, dramatic chiaroscuro gold-and-obsidian lighting, atmospheric mist, zero text, zero watermark.',
+  'Reverent, epic, deeply scholarly yet thrilling storytelling for Tolkien fans worldwide.',
+  'https://chroniclesofarda.com',
+  'https://shop.chroniclesofarda.com',
+  '@ChroniclesOfArdaTV',
+  'UCB-Sf1fANygNpee57LJLX5g',
+  'youtube_token.json',
+  'Chronicles of Arda — Tolkien First Age Lore & Illustrated Audio',
+  '🗺️ Interactive Tolkien Atlas, 26 Books & Letters: https://chroniclesofarda.com\n🗣️ Free 8-Language Elvish Academy: https://chroniclesofarda.com/languages\n🎁 Free 17-Page Art Book + 1K Giveaway: https://chroniclesofarda.com/giveaway\n🛡️ Official Merch Store: https://shop.chroniclesofarda.com',
+  '#E2BE78',
+  '{"subscribers":9,"totalViews":6685,"videoCount":39,"bestShortDuration":"0-35s (4.6x avg views)","winningFormat":"Tight 25s Elvish/Lore Shorts + 1080p Explainers + 5-Hr Sleep Marathons"}'
+);
+
 -- Performance indexes for fast sub-10ms D1 reads
 CREATE INDEX IF NOT EXISTS idx_media_assets_created ON media_assets(created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_cast_profiles_col ON cast_profiles(collection, name);
 CREATE INDEX IF NOT EXISTS idx_published_links_cat ON published_links(category, views DESC);
 CREATE INDEX IF NOT EXISTS idx_studio_shots_ep ON studio_shots(episode_number, shot_number);
 
--- Saved Reusable Production Workflows (Series, Explainers, Shorts, Feature Movies)
+-- Saved Reusable Production Workflows (Global Studio-Wide OR Brand-Specific for Series, Explainers, Shorts, Feature Movies)
 CREATE TABLE IF NOT EXISTS workflow_profiles (
   id TEXT PRIMARY KEY,
+  brand_id TEXT NOT NULL DEFAULT 'global', -- 'global' (shared across all channels!) or specific brand slug
   name TEXT NOT NULL,
   category TEXT NOT NULL DEFAULT 'series', -- 'series' | 'explainer' | 'short' | 'movie' | 'sleep'
   target_backend TEXT NOT NULL DEFAULT 'any',
@@ -228,23 +275,26 @@ CREATE TABLE IF NOT EXISTS workflow_profiles (
   updated_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
--- Model Combination A/B Test Experiments
+-- Model Combination A/B Test Experiments & 3-Shot Episode Greenlight Gates
 CREATE TABLE IF NOT EXISTS ab_experiments (
   id TEXT PRIMARY KEY,
+  brand_id TEXT NOT NULL DEFAULT 'chronicles_of_arda',
   title TEXT NOT NULL,
   category TEXT NOT NULL DEFAULT 'explainer',
-  mode TEXT NOT NULL DEFAULT 'image_to_video', -- 'image_to_video' | 'image_only'
+  mode TEXT NOT NULL DEFAULT 'image_to_video', -- 'image_to_video' | 'image_only' | 'greenlight_gate'
   base_prompt TEXT NOT NULL,
   status TEXT NOT NULL DEFAULT 'running',
   winner_variant_id TEXT,
+  is_greenlight INTEGER NOT NULL DEFAULT 0,
   created_at TEXT NOT NULL DEFAULT (datetime('now')),
   updated_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
--- Individual Model Combination Runs with Human Scoring + 3-Agent AI Council (Quality, Director, Producer)
+-- Individual Model Combination Runs with 4-Frame Filmstrip, Human Scoring, Closed-Loop Evolution & 3-Agent Council
 CREATE TABLE IF NOT EXISTS ab_variants (
   id TEXT PRIMARY KEY,
   experiment_id TEXT NOT NULL,
+  brand_id TEXT NOT NULL DEFAULT 'chronicles_of_arda',
   label TEXT NOT NULL,
   target_backend TEXT NOT NULL DEFAULT 'any',
   image_model TEXT NOT NULL DEFAULT '',
@@ -256,6 +306,7 @@ CREATE TABLE IF NOT EXISTS ab_variants (
   status TEXT NOT NULL DEFAULT 'queued', -- 'queued' | 'claimed' | 'completed' | 'failed'
   keyframe_r2_key TEXT,
   video_r2_key TEXT,
+  filmstrip_r2_key TEXT,
   render_sec REAL,
   qa_score REAL,
   qa_pass INTEGER,
@@ -266,6 +317,9 @@ CREATE TABLE IF NOT EXISTS ab_variants (
   director_agent_json TEXT NOT NULL DEFAULT '{}',
   producer_agent_json TEXT NOT NULL DEFAULT '{}',
   optimized_prompt TEXT NOT NULL DEFAULT '',
+  evolution_gen INTEGER NOT NULL DEFAULT 1,
+  max_evolution INTEGER NOT NULL DEFAULT 1,
+  parent_variant_id TEXT,
   created_at TEXT NOT NULL DEFAULT (datetime('now')),
   updated_at TEXT NOT NULL DEFAULT (datetime('now'))
 );

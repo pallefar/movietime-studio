@@ -57,6 +57,278 @@ async function ensureAdminRow(env: StudioCloudEnv): Promise<void> {
   }
 }
 
+interface BrandRecord {
+  id: string;
+  project_id: string;
+  name: string;
+  tagline: string;
+  niche: string;
+  visual_bible: string;
+  tone: string;
+  website_url: string;
+  shopify_url: string;
+  youtube_handle: string;
+  youtube_channel_id: string;
+  youtube_token_file: string;
+  podcast_title: string;
+  footer_template: string;
+  accent_color: string;
+  analytics_json: string;
+}
+
+async function resolveBrand(env: StudioCloudEnv, brandId?: string | null): Promise<BrandRecord> {
+  const wanted = (brandId || "").trim();
+  let row: BrandRecord | null = null;
+  if (wanted) {
+    row = await env.DB.prepare("SELECT * FROM brands WHERE id = ? OR project_id = ? LIMIT 1")
+      .bind(wanted, wanted)
+      .first<BrandRecord>();
+  }
+  if (!row) {
+    row = await env.DB.prepare("SELECT * FROM brands WHERE id = 'chronicles_of_arda' LIMIT 1").first<BrandRecord>();
+  }
+  if (!row) {
+    row = await env.DB.prepare("SELECT * FROM brands ORDER BY created_at ASC LIMIT 1").first<BrandRecord>();
+  }
+  return (
+    row || {
+      id: "chronicles_of_arda",
+      project_id: "5c5af5a5-878c-466f-b648-4421502771f7",
+      name: "Chronicles of Arda",
+      tagline: "Cinematic Series, Explainers & Feature Studio",
+      niche: "Mythology & Cinema",
+      visual_bible: "65mm anamorphic cinema, luminous chiaroscuro lighting, rich painterly detail, zero text, zero watermark.",
+      tone: "Authoritative, evocative storytelling",
+      website_url: "https://chroniclesofarda.com",
+      shopify_url: "https://shop.chroniclesofarda.com",
+      youtube_handle: "@ChroniclesOfArdaTV",
+      youtube_channel_id: "UCB-Sf1fANygNpee57LJLX5g",
+      youtube_token_file: "youtube_token.json",
+      podcast_title: "Chronicles of Arda Podcast",
+      footer_template: "",
+      accent_color: "#E2BE78",
+      analytics_json: "{}",
+    }
+  );
+}
+
+async function runThreeAgentCouncilReview(
+  env: StudioCloudEnv,
+  vid: string
+): Promise<{ overallScore: number; review: Record<string, unknown> } | null> {
+  const v = await env.DB.prepare(
+    `SELECT v.*, e.category AS exp_category, e.title AS exp_title, e.mode AS exp_mode, e.brand_id AS exp_brand_id
+     FROM ab_variants v JOIN ab_experiments e ON e.id = v.experiment_id WHERE v.id = ?`
+  )
+    .bind(vid)
+    .first<Record<string, unknown>>();
+  if (!v) return null;
+
+  const brand = await resolveBrand(env, String(v.brand_id || v.exp_brand_id || "chronicles_of_arda"));
+  let analytics: Record<string, unknown> = {};
+  try {
+    analytics = JSON.parse(brand.analytics_json || "{}");
+  } catch {
+    analytics = {};
+  }
+
+  const cfg = await env.DB.prepare("SELECT provider, model, base_url, api_key FROM ai_settings WHERE id = 'default'").first<{
+    provider: string;
+    model: string;
+    base_url: string;
+    api_key: string;
+  }>();
+
+  // Prefer the 4-Frame Video Motion Filmstrip (0s, 1.5s, 3.0s, 4.8s) so Vision LLMs audit temporal motion & consistency!
+  const inspectKey = String(v.filmstrip_r2_key || v.keyframe_r2_key || "");
+  const isFilmstrip = Boolean(v.filmstrip_r2_key);
+  let imgB64 = "";
+  let imgMime = "image/jpeg";
+  if (inspectKey) {
+    try {
+      const obj = await env.MEDIA.get(inspectKey);
+      if (obj && obj.size < 4_500_000) {
+        const buf = new Uint8Array(await obj.arrayBuffer());
+        let bin = "";
+        for (let i = 0; i < buf.length; i += 8192) {
+          bin += String.fromCharCode(...buf.subarray(i, i + 8192));
+        }
+        imgB64 = btoa(bin);
+        imgMime = obj.httpMetadata?.contentType || (inspectKey.endsWith(".png") ? "image/png" : "image/jpeg");
+      }
+    } catch {
+      // fallback to metadata-only review
+    }
+  }
+
+  const councilSystem =
+    `You are a 3-Agent Film Studio Review Council evaluating an AI-generated test shot for brand "${brand.name}" (Niche: ${brand.niche}). ` +
+    `Brand Visual Bible: ${brand.visual_bible}. Brand Tone: ${brand.tone}. ` +
+    (isFilmstrip
+      ? "The attached image is a 2x2 4-FRAME VIDEO MOTION FILMSTRIP (0s, 1.5s, 3.0s, 4.8s) — specifically audit temporal continuity, face/anatomy stability, camera movement smoothness, and flicker across all 4 frames! "
+      : "") +
+    "Return ONLY valid JSON with exact keys: " +
+    '{"overallScore": 1-10, "qualityAgent": {"score": 1-10, "verdict": "PASS|ITERATE|REJECT", "critique": "...", "motionAudit": "...", "checks": ["..."]}, ' +
+    '"directorAgent": {"score": 1-10, "verdict": "CINEMA|GOOD|NEEDS_DIRECTION", "critique": "...", "cameraAdvice": "..."}, ' +
+    '"producerAgent": {"score": 1-10, "verdict": "PROMOTE_DEFAULT|SHIP|OPTIMIZE_COST", "critique": "...", "roiNote": "..."}, ' +
+    '"optimizedPrompt": "improved concrete cinematic prompt fixing every weakness found"}';
+
+  const reviewContext =
+    `Brand: ${brand.name} (${brand.youtube_handle || brand.niche}) | Live Channel Analytics: ${JSON.stringify(analytics)}\n` +
+    `Experiment: ${v.exp_title} | Target Category: ${v.exp_category} | Mode: ${v.exp_mode} | Gen ${v.evolution_gen || 1}/${v.max_evolution || 1}\n` +
+    `Model Combo: Image=${v.image_model} + Video=${v.video_model || "Still Only"} | Node=${v.target_backend} | Res=${v.resolution}\n` +
+    `Visual Input: ${isFilmstrip ? "4-Frame Video Motion Filmstrip (0s/1.5s/3s/4.8s)" : "Single Keyframe"} | Render Speed: ${v.render_sec || "?"}s | Automated Vision QA: ${v.qa_score ?? "N/A"}/10 | Human Score: ${v.human_score ?? "Not scored yet"}/10 | Human Notes: ${v.human_notes || "None"}\n` +
+    `Prompt Used: ${v.prompt_used}`;
+
+  let review: {
+    overallScore?: number;
+    qualityAgent?: Record<string, unknown>;
+    directorAgent?: Record<string, unknown>;
+    producerAgent?: Record<string, unknown>;
+    optimizedPrompt?: string;
+  } | null = null;
+
+  if (cfg?.api_key && cfg.provider === "gemini") {
+    try {
+      const model = cfg.model || "gemini-2.5-flash";
+      const parts: Array<Record<string, unknown>> = [{ text: `${councilSystem}\n\n${reviewContext}` }];
+      if (imgB64) parts.push({ inline_data: { mime_type: imgMime, data: imgB64 } });
+      const res = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(cfg.api_key)}`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            contents: [{ parts }],
+            generationConfig: { response_mime_type: "application/json", temperature: 0.35 },
+          }),
+        }
+      );
+      if (res.ok) {
+        const j = (await res.json()) as { candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }> };
+        review = JSON.parse(j.candidates?.[0]?.content?.parts?.[0]?.text || "{}");
+      }
+    } catch {
+      review = null;
+    }
+  } else if (cfg?.api_key && (cfg.provider === "openai" || cfg.provider === "custom_openai")) {
+    try {
+      const ep = (cfg.base_url || "https://api.openai.com/v1").replace(/\/+$/, "") + "/chat/completions";
+      const userContent: unknown = imgB64
+        ? [
+            { type: "text", text: reviewContext },
+            { type: "image_url", image_url: { url: `data:${imgMime};base64,${imgB64}` } },
+          ]
+        : reviewContext;
+      const res = await fetch(ep, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${cfg.api_key}` },
+        body: JSON.stringify({
+          model: cfg.model || "gpt-4o",
+          response_format: { type: "json_object" },
+          messages: [
+            { role: "system", content: councilSystem },
+            { role: "user", content: userContent },
+          ],
+        }),
+      });
+      if (res.ok) {
+        const j = (await res.json()) as { choices?: Array<{ message?: { content?: string } }> };
+        review = JSON.parse(j.choices?.[0]?.message?.content || "{}");
+      }
+    } catch {
+      review = null;
+    }
+  }
+
+  // Built-in $0 Brand-Aware Cinema Council Engine
+  if (!review || !review.qualityAgent) {
+    const qaRaw = typeof v.qa_score === "number" ? v.qa_score : 8.6;
+    const rSec = Number(v.render_sec || 45);
+    const hScore = typeof v.human_score === "number" ? v.human_score : null;
+    const pTxt = String(v.prompt_used || "");
+    const hasLens = /65mm|35mm|anamorphic|lens|bokeh|shallow depth/i.test(pTxt);
+    const hasLight = /lighting|rim light|chiaroscuro|volumetric|golden hour|moonlight|neon/i.test(pTxt);
+    const hasCam = /camera|dolly|pan|push-in|tracking|sweeping|static/i.test(pTxt);
+    const hasNeg = /zero text|no text|no watermark/i.test(pTxt);
+
+    const qScore = Math.min(10, Math.max(4, Number((qaRaw + (hasNeg ? 0.2 : -0.4) + (isFilmstrip ? 0.2 : 0)).toFixed(1))));
+    const dScore = Math.min(10, Number((7.2 + (hasLens ? 0.8 : 0) + (hasLight ? 0.9 : 0) + (hasCam ? 0.7 : 0)).toFixed(1)));
+    const speedBonus = rSec <= 35 ? 1.2 : rSec <= 90 ? 0.7 : 0.2;
+    const pScore = Math.min(10, Number((7.6 + speedBonus + (String(v.exp_category) === "movie" && String(v.image_model).includes("FLUX") ? 0.9 : 0.4)).toFixed(1)));
+    const overall = Number((((qScore + dScore + pScore) / 3) * (hScore ? 0.65 : 1) + (hScore ? hScore * 0.35 : 0)).toFixed(1));
+
+    const missingDir: string[] = [];
+    if (!hasLens) missingDir.push("65mm anamorphic lens depth");
+    if (!hasLight) missingDir.push("dramatic volumetric chiaroscuro rim lighting");
+    if (!hasCam) missingDir.push("slow deliberate cinematic dolly push-in");
+    if (!hasNeg) missingDir.push("zero text, zero watermark, anatomically crisp faces");
+    const humanTune = String(v.human_notes || "").trim();
+    const optPrompt =
+      `${pTxt.replace(/\.\s*$/, "")}. ` +
+      (humanTune ? `Human director note: ${humanTune}. ` : "") +
+      (missingDir.length ? `Cinematic refinement: ${missingDir.join(", ")}. ` : "Ultra-crisp micro-texture, natural film grain, temporal motion stability across all frames. ") +
+      `Brand bible (${brand.name}): ${brand.visual_bible.slice(0, 140)}.`;
+
+    const winFmt = String(analytics.bestShortDuration || analytics.winningFormat || "High-retention 0-35s hooks + 1080p Explainers");
+    const totViews = analytics.totalViews ? `${Number(analytics.totalViews).toLocaleString()} channel views` : brand.niche;
+
+    review = {
+      overallScore: overall,
+      qualityAgent: {
+        score: qScore,
+        verdict: qScore >= 8.5 ? "PASS" : qScore >= 7.0 ? "ITERATE" : "REJECT",
+        motionAudit: isFilmstrip
+          ? "4-Frame Video Filmstrip captured (0s · 1.5s · 3.0s · 4.8s) — ready for visual temporal audit (add Gemini/OpenAI API key for pixel-level AI motion inspection)."
+          : "Single keyframe audited (run Keyframe + Video mode to generate 4-frame motion filmstrip).",
+        critique: `Automated Vision QA scored ${qaRaw}/10 on ${v.resolution}. ${hasNeg ? "Artifact-guard keywords present." : "Add 'zero text, zero watermark' guardrails to prevent diffusion text artifacts."}`,
+        checks: [
+          `Vision QA sharpness & exposure: ${qaRaw}/10`,
+          isFilmstrip ? "4-Frame Motion Filmstrip: Attached" : "Motion Filmstrip: Keyframe-only test",
+          hasNeg ? "Negative artifact guard: OK" : "Missing explicit negative guard",
+        ],
+      },
+      directorAgent: {
+        score: dScore,
+        verdict: dScore >= 8.8 ? "CINEMA" : dScore >= 7.8 ? "GOOD" : "NEEDS_DIRECTION",
+        critique: missingDir.length
+          ? `Fits "${brand.name}" well, and adding ${missingDir.slice(0, 2).join(" & ")} will bring composition closer to your brand visual bible.`
+          : `Strong framing, lighting direction, and camera language aligned with "${brand.name}" visual bible.`,
+        cameraAdvice:
+          String(v.exp_category) === "short"
+            ? `Open with immediate foreground motion in 0–1.5s (your channel analytics show ${winFmt}).`
+            : `Use a controlled 5-second atmospheric dolly move tailored to ${brand.niche}.`,
+      },
+      producerAgent: {
+        score: pScore,
+        verdict: overall >= 8.6 ? "PROMOTE_DEFAULT" : overall >= 7.5 ? "SHIP" : "OPTIMIZE_COST",
+        critique: `$0 marginal GPU render (${rSec ? rSec.toFixed(1) + "s" : "fast local tier"}) on ${v.target_backend}. Calibrated to "${brand.name}" (${totViews}; winning signal: ${winFmt}).`,
+        roiNote: `$0 local GPU · ~${Math.max(1, Math.round(3600 / Math.max(15, rSec)))} shots/hr · ${brand.name}`,
+      },
+      optimizedPrompt: optPrompt.slice(0, 2200),
+    };
+  }
+
+  const overallScore = Number(review.overallScore || 8.5);
+  await env.DB.prepare(
+    `UPDATE ab_variants
+     SET ai_overall_score = ?, quality_agent_json = ?, director_agent_json = ?, producer_agent_json = ?,
+         optimized_prompt = ?, updated_at = datetime('now')
+     WHERE id = ?`
+  )
+    .bind(
+      overallScore,
+      JSON.stringify(review.qualityAgent || {}),
+      JSON.stringify(review.directorAgent || {}),
+      JSON.stringify(review.producerAgent || {}),
+      String(review.optimizedPrompt || "").slice(0, 2400),
+      vid
+    )
+    .run();
+
+  return { overallScore, review };
+}
+
 export default {
   async fetch(request: Request, env: StudioCloudEnv): Promise<Response> {
     const url = new URL(request.url);
@@ -93,8 +365,10 @@ function toRfc2822(isoOrSql: string): string {
       return json({ ok: true, service: "movietime-studio-cloud", r2: "movietime-studio-media" });
     }
 
-    // 1b. PUBLIC Spotify & Apple Podcasts RSS 2.0 Feed + Zero-Egress R2 Audio Streaming
-    if (pathname === "/podcast/feed.xml" && (request.method === "GET" || request.method === "HEAD")) {
+    // 1b. PUBLIC Spotify & Apple Podcasts RSS 2.0 Feed (Default + Per-Brand /podcast/:slug/feed.xml!)
+    const brandRssMatch = pathname.match(/^\/podcast\/([a-z0-9_-]+)\/feed\.xml$/i);
+    if ((pathname === "/podcast/feed.xml" || brandRssMatch) && (request.method === "GET" || request.method === "HEAD")) {
+      const rssBrand = await resolveBrand(env, brandRssMatch ? brandRssMatch[1] : "chronicles_of_arda");
       const eps = await env.DB.prepare(
         "SELECT * FROM podcast_episodes ORDER BY episode_number DESC, pub_date DESC"
       ).all<{
@@ -110,15 +384,18 @@ function toRfc2822(isoOrSql: string): string {
         pub_date: string;
       }>();
       const origin = url.origin;
+      const siteLink = rssBrand.website_url || origin;
+      const feedTitle = rssBrand.podcast_title || `${rssBrand.name} — Audio & Cinema Podcast`;
+      const selfUrl = brandRssMatch ? `${origin}/podcast/${rssBrand.id}/feed.xml` : `${origin}/podcast/feed.xml`;
       const itemsXml = (eps.results || [])
         .map((ep) => {
           const fname = ep.r2_key.split("/").pop() || `${ep.slug}.mp3`;
           const audioUrl = `${origin}/podcast/audio/${encodeURIComponent(fname)}`;
-          const desc = `${ep.description}${ep.youtube_url ? `\n\nWatch the Illustrated Film on YouTube: ${ep.youtube_url}` : ""}\n\nExplore the Interactive Tolkien Atlas, 8-Language Academy & Free Art Book: https://chroniclesofarda.com`;
+          const desc = `${ep.description}${ep.youtube_url ? `\n\nWatch on YouTube: ${ep.youtube_url}` : ""}\n\n${rssBrand.footer_template || siteLink}`;
           return `    <item>
       <title>${xmlEsc(ep.title)}</title>
-      <guid isPermaLink="false">chronicles-of-arda-${xmlEsc(ep.slug)}</guid>
-      <link>${xmlEsc(ep.youtube_url || "https://chroniclesofarda.com")}</link>
+      <guid isPermaLink="false">${xmlEsc(rssBrand.id)}-${xmlEsc(ep.slug)}</guid>
+      <link>${xmlEsc(ep.youtube_url || siteLink)}</link>
       <pubDate>${toRfc2822(ep.pub_date)}</pubDate>
       <description>${xmlEsc(desc)}</description>
       <enclosure url="${xmlEsc(audioUrl)}" length="${ep.size_bytes}" type="audio/mpeg" />
@@ -133,9 +410,9 @@ function toRfc2822(isoOrSql: string): string {
       const rss = `<?xml version="1.0" encoding="UTF-8"?>
 <rss version="2.0" xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd" xmlns:atom="http://www.w3.org/2005/Atom">
   <channel>
-    <title>Chronicles of Arda — Tolkien Lore, First Age &amp; The Silmarillion</title>
-    <link>https://chroniclesofarda.com</link>
-    <atom:link href="${origin}/podcast/feed.xml" rel="self" type="application/rss+xml" />
+    <title>${xmlEsc(feedTitle)}</title>
+    <link>${xmlEsc(siteLink)}</link>
+    <atom:link href="${xmlEsc(selfUrl)}" rel="self" type="application/rss+xml" />
     <language>en-gb</language>
     <copyright>Chronicles of Arda</copyright>
     <description>Cinematic narrations, scholarly deep-dives, and First Age chronicles of J.R.R. Tolkien's Legendarium — from the Music of the Ainur and the Silmarils to Galadriel, Gandalf, Morgoth, and the Fourth Age. Explore our interactive Atlas, 8-Language Academy &amp; Free 17-Page Art Book at chroniclesofarda.com.</description>
@@ -523,6 +800,7 @@ ${itemsXml}
         qaIssues?: string[];
         modelUsed?: string;
         keyframeR2Key?: string;
+        filmstripR2Key?: string;
         youtubeUrl?: string;
         youtubeTitle?: string;
         isShort?: boolean;
@@ -602,7 +880,7 @@ ${itemsXml}
             .run();
         }
 
-        // Sync completion into Model Combination A/B Lab variant if this job belongs to an experiment!
+        // Sync completion into Model Combination A/B Lab variant (+ 4-frame video filmstrip + Closed-Loop Auto-Evolution!)
         const isVidOut = Boolean(body.outputR2Key && body.outputR2Key.toLowerCase().endsWith(".mp4"));
         const kfKey = body.keyframeR2Key || (!isVidOut ? body.outputR2Key || null : null);
         const vidKey = isVidOut ? body.outputR2Key || null : null;
@@ -611,6 +889,7 @@ ${itemsXml}
            SET status = 'completed',
                keyframe_r2_key = COALESCE(?, keyframe_r2_key),
                video_r2_key = COALESCE(?, video_r2_key),
+               filmstrip_r2_key = COALESCE(?, filmstrip_r2_key),
                render_sec = ?,
                qa_score = COALESCE(?, qa_score),
                qa_pass = COALESCE(?, qa_pass),
@@ -620,12 +899,90 @@ ${itemsXml}
           .bind(
             kfKey,
             vidKey,
+            body.filmstripR2Key || null,
             Number(body.renderSec || 0),
             typeof body.qaScore === "number" ? body.qaScore : null,
             typeof body.qaPass === "boolean" ? (body.qaPass ? 1 : 0) : null,
             body.jobId
           )
           .run();
+
+        // Closed-Loop Auto-Evolution: if this variant has remaining evolution generations, auto-run 3-Agent Council & spawn Gen N+1!
+        const evRow = await env.DB.prepare(
+          `SELECT v.*, e.mode AS exp_mode, e.category AS exp_category, e.brand_id AS exp_brand_id
+           FROM ab_variants v JOIN ab_experiments e ON e.id = v.experiment_id
+           WHERE v.job_id = ? LIMIT 1`
+        )
+          .bind(body.jobId)
+          .first<Record<string, unknown>>();
+        if (evRow) {
+          const curGen = Number(evRow.evolution_gen || 1);
+          const maxGen = Number(evRow.max_evolution || 1);
+          if (maxGen > 1) {
+            const council = await runThreeAgentCouncilReview(env, String(evRow.id));
+            if (council && curGen < maxGen && council.overallScore < 9.2) {
+              const nextPrompt = String(council.review.optimizedPrompt || evRow.prompt_used || "").trim();
+              if (nextPrompt) {
+                const brand = await resolveBrand(env, String(evRow.brand_id || evRow.exp_brand_id || "chronicles_of_arda"));
+                const nextVid = crypto.randomUUID();
+                const nextJid = crypto.randomUUID();
+                const resStr = String(evRow.resolution || "1024x576");
+                const [ew, eh] = resStr.split("x").map((n) => Number(n) || 768);
+                const baseLbl = String(evRow.label).replace(/\s*\(Auto-Evolve Gen \d+\/\d+\)$/i, "").slice(0, 78);
+                const nextLbl = `${baseLbl} (Auto-Evolve Gen ${curGen + 1}/${maxGen})`;
+                await env.DB.prepare(
+                  `INSERT INTO render_jobs (id, project_id, job_type, target_backend, priority, label, prompt, params_json)
+                   VALUES (?, ?, 'ab_video_combo', ?, 20, ?, ?, ?)`
+                )
+                  .bind(
+                    nextJid,
+                    brand.project_id,
+                    String(evRow.target_backend || "any"),
+                    `[Auto-Evolve] ${nextLbl}`,
+                    nextPrompt,
+                    JSON.stringify({
+                      experimentId: evRow.experiment_id,
+                      variantId: nextVid,
+                      mode: evRow.exp_mode || "image_to_video",
+                      imageModel: evRow.image_model,
+                      videoModel: evRow.video_model,
+                      width: ew,
+                      height: eh,
+                      videoWidth: String(evRow.exp_category) === "short" ? 448 : Math.min(ew, 768),
+                      videoHeight: String(evRow.exp_category) === "short" ? 768 : Math.min(eh, 448),
+                      steps: Number(evRow.steps || 20),
+                      durationSec: 5.0,
+                      fps: 24,
+                    })
+                  )
+                  .run();
+                await env.DB.prepare(
+                  `INSERT INTO ab_variants (
+                    id, experiment_id, brand_id, label, target_backend, image_model, video_model, resolution, steps,
+                    prompt_used, job_id, status, evolution_gen, max_evolution, parent_variant_id
+                  ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'queued', ?, ?, ?)`
+                )
+                  .bind(
+                    nextVid,
+                    evRow.experiment_id,
+                    brand.id,
+                    nextLbl,
+                    evRow.target_backend,
+                    evRow.image_model,
+                    evRow.video_model,
+                    resStr,
+                    Number(evRow.steps || 20),
+                    nextPrompt,
+                    nextJid,
+                    curGen + 1,
+                    maxGen,
+                    evRow.id
+                  )
+                  .run();
+              }
+            }
+          }
+        }
       } else {
         await env.DB.prepare(
           `UPDATE render_jobs
@@ -709,38 +1066,197 @@ ${itemsXml}
       return new Response(request.method === "HEAD" ? null : object.body, { status: 200, headers });
     }
 
-    // 10b. Fast Storyboard & Vision QA Endpoint (filterable by ?episode=4)
+    // 10b. Fast Storyboard & Vision QA Endpoint (filterable by ?brand=&episode=)
     if (pathname === "/api/storyboard" && request.method === "GET") {
+      const brand = await resolveBrand(env, url.searchParams.get("brand"));
       const epParam = url.searchParams.get("episode");
       const rows = epParam && epParam !== "all"
         ? await env.DB.prepare(
-            "SELECT * FROM studio_shots WHERE episode_number = ? ORDER BY shot_number ASC LIMIT 250"
+            "SELECT * FROM studio_shots WHERE project_id = ? AND episode_number = ? ORDER BY shot_number ASC LIMIT 250"
           )
-            .bind(Number(epParam))
+            .bind(brand.project_id, Number(epParam))
             .all()
         : await env.DB.prepare(
-            "SELECT * FROM studio_shots ORDER BY episode_number DESC, shot_number ASC LIMIT 160"
-          ).all();
-      return json({ ok: true, shots: rows.results || [] });
+            "SELECT * FROM studio_shots WHERE project_id = ? ORDER BY episode_number DESC, shot_number ASC LIMIT 160"
+          )
+            .bind(brand.project_id)
+            .all();
+      return json({ ok: true, brandId: brand.id, shots: rows.results || [] });
     }
 
-    // 11. Dashboard Overview Data
+    // 10c. Multi-Brand / Multi-Channel Registry & Empire Blueprint Cloner
+    if (pathname === "/api/brands" && request.method === "GET") {
+      const rows = await env.DB.prepare("SELECT * FROM brands ORDER BY created_at ASC").all<BrandRecord>();
+      const brands = (rows.results || []).map((b) => ({
+        ...b,
+        analytics: (() => { try { return JSON.parse(b.analytics_json || "{}"); } catch { return {}; } })(),
+      }));
+      return json({ ok: true, brands });
+    }
+
+    if (pathname === "/api/brands" && request.method === "POST") {
+      const b = (await request.json().catch(() => ({}))) as {
+        id?: string;
+        name?: string;
+        tagline?: string;
+        niche?: string;
+        visualBible?: string;
+        tone?: string;
+        websiteUrl?: string;
+        shopifyUrl?: string;
+        youtubeHandle?: string;
+        youtubeChannelId?: string;
+        youtubeTokenFile?: string;
+        podcastTitle?: string;
+        footerTemplate?: string;
+        accentColor?: string;
+      };
+      const name = (b.name || "").trim();
+      if (!name) return json({ ok: false, error: "Brand / Channel name is required." }, 400);
+      const slug = (b.id?.trim() || name.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "")).slice(0, 50);
+      if (!slug) return json({ ok: false, error: "Invalid brand slug." }, 400);
+
+      const existing = await env.DB.prepare("SELECT * FROM brands WHERE id = ?").bind(slug).first<BrandRecord>();
+      const projId = existing?.project_id || crypto.randomUUID();
+      const website = (b.websiteUrl || "").trim();
+      const shopify = (b.shopifyUrl || "").trim();
+      const ytHandle = (b.youtubeHandle || "").trim();
+      const ytChId = (b.youtubeChannelId || "").trim();
+      const ytTok = (b.youtubeTokenFile || `youtube_token_${slug}.json`).trim();
+      const podTitle = (b.podcastTitle || `${name} Podcast`).trim();
+      const footer = (
+        b.footerTemplate?.trim() ||
+        [
+          website ? `🌐 Official Portal: ${website}` : "",
+          shopify ? `🛍️ Official Merch Store: ${shopify}` : "",
+          `🎙️ Podcast RSS: ${url.origin}/podcast/${slug}/feed.xml`,
+        ]
+          .filter(Boolean)
+          .join("\n")
+      ).slice(0, 2000);
+
+      await env.DB.prepare(
+        `INSERT INTO brands (
+          id, project_id, name, tagline, niche, visual_bible, tone, website_url, shopify_url,
+          youtube_handle, youtube_channel_id, youtube_token_file, podcast_title, footer_template, accent_color, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
+        ON CONFLICT(id) DO UPDATE SET
+          name = excluded.name, tagline = excluded.tagline, niche = excluded.niche,
+          visual_bible = excluded.visual_bible, tone = excluded.tone, website_url = excluded.website_url,
+          shopify_url = excluded.shopify_url, youtube_handle = excluded.youtube_handle,
+          youtube_channel_id = excluded.youtube_channel_id, youtube_token_file = excluded.youtube_token_file,
+          podcast_title = excluded.podcast_title, footer_template = excluded.footer_template,
+          accent_color = excluded.accent_color, updated_at = datetime('now')`
+      )
+        .bind(
+          slug,
+          projId,
+          name.slice(0, 120),
+          (b.tagline || `${name} — Cinema, Series & Explainers`).slice(0, 240),
+          (b.niche || "Cinematic Storytelling").slice(0, 160),
+          (b.visualBible || "65mm anamorphic cinema, dramatic rim lighting, crisp micro-textures, zero text, zero watermark.").slice(0, 1400),
+          (b.tone || "Authoritative, compelling cinematic narration").slice(0, 400),
+          website.slice(0, 300),
+          shopify.slice(0, 300),
+          ytHandle.slice(0, 80),
+          ytChId.slice(0, 80),
+          ytTok.slice(0, 120),
+          podTitle.slice(0, 160),
+          footer,
+          (b.accentColor || "#E2BE78").slice(0, 20)
+        )
+        .run();
+
+      if (!existing) {
+        // Auto-seed starter Project + Brand Ecosystem Links so new channel is immediately operational!
+        await env.DB.prepare(
+          `INSERT OR IGNORE INTO projects (id, title, author, logline, aspect_ratio, stage, episode_count, cast_count, ready_shots, total_shots)
+           VALUES (?, ?, ?, ?, '16:9', 'development', 0, 0, 0, 0)`
+        )
+          .bind(projId, `${name} — Flagship Production`, name, (b.tagline || b.niche || "").slice(0, 300))
+          .run();
+
+        const starterLinks: Array<[string, string, string, string, string]> = [];
+        if (ytHandle) {
+          const cleanH = ytHandle.startsWith("@") ? ytHandle : `@${ytHandle}`;
+          starterLinks.push(["channel", "YouTube Channel", `${cleanH} (${name})`, `https://www.youtube.com/${cleanH}`, "Official brand channel"]);
+        }
+        if (website) starterLinks.push(["website", "Website", `${name} — Official Portal`, website, "Brand website & lead magnet funnel"]);
+        if (shopify) starterLinks.push(["store", "Shopify Store", `${name} — Merch Store`, shopify, "Printful / ShineOn merch storefront"]);
+        starterLinks.push(["podcast", "Podcast RSS", `${podTitle} ($0 R2 RSS)`, `${url.origin}/podcast/${slug}/feed.xml`, "Brand-scoped zero-egress podcast RSS feed"]);
+
+        for (const [cat, plat, title, linkUrl, notes] of starterLinks) {
+          await env.DB.prepare(
+            `INSERT OR IGNORE INTO published_links (id, project_id, category, platform, title, url, views, status, notes)
+             VALUES (?, ?, ?, ?, ?, ?, 0, 'live', ?)`
+          )
+            .bind(crypto.randomUUID(), projId, cat, plat, title, linkUrl, notes)
+            .run();
+        }
+      }
+
+      return json({ ok: true, id: slug, projectId: projId, created: !existing }, existing ? 200 : 201);
+    }
+
+    const brandAnalyticsMatch = pathname.match(/^\/api\/brands\/([^/]+)\/analytics$/);
+    if (brandAnalyticsMatch && request.method === "POST") {
+      const bid = decodeURIComponent(brandAnalyticsMatch[1]);
+      const data = await request.json().catch(() => ({}));
+      await env.DB.prepare("UPDATE brands SET analytics_json = ?, updated_at = datetime('now') WHERE id = ?")
+        .bind(JSON.stringify(data || {}), bid)
+        .run();
+      return json({ ok: true, brandId: bid });
+    }
+
+    const brandBlueprintMatch = pathname.match(/^\/api\/brands\/([^/]+)\/blueprint$/);
+    if (brandBlueprintMatch && request.method === "GET") {
+      const brand = await resolveBrand(env, decodeURIComponent(brandBlueprintMatch[1]));
+      const [wfs, castCnt] = await Promise.all([
+        env.DB.prepare("SELECT * FROM workflow_profiles WHERE brand_id IN ('global', ?) ORDER BY is_default DESC, category ASC")
+          .bind(brand.id)
+          .all(),
+        env.DB.prepare("SELECT COUNT(*) AS cnt FROM cast_profiles WHERE project_id = ?").bind(brand.project_id).first<{ cnt: number }>(),
+      ]);
+      return json({
+        ok: true,
+        blueprintVersion: "2.3.0",
+        generatedAt: new Date().toISOString(),
+        brand: {
+          ...brand,
+          analytics: (() => { try { return JSON.parse(brand.analytics_json || "{}"); } catch { return {}; } })(),
+        },
+        castProfilesCount: castCnt?.cnt || 0,
+        savedWorkflows: wfs.results || [],
+        launchChecklist: [
+          "1. Register domain + Cloudflare Worker website cloned from interactive portal template",
+          "2. Connect YouTube Channel OAuth token file: " + brand.youtube_token_file,
+          "3. Connect Shopify subdomain + Printful/ShineOn merch catalog matching brand visual bible",
+          "4. Paste Brand Podcast RSS (" + url.origin + "/podcast/" + brand.id + "/feed.xml) into Spotify & Apple Podcasts",
+          "5. Run 3-Shot Greenlight Gate in Workflow Lab before starting full Episode 1 GPU renders",
+        ],
+      });
+    }
+
+    // 11. Brand-Aware Dashboard Overview Data (?brand=<brandId>)
     if (pathname === "/api/dashboard" && request.method === "GET") {
-      const [projects, episodes, workers, jobs, media, comp, podcastEps, syndItems, castRows, linkRows, aiCfg, chatRows] =
+      const activeBrand = await resolveBrand(env, url.searchParams.get("brand"));
+      const pid = activeBrand.project_id;
+      const [allBrands, projects, episodes, workers, jobs, media, comp, podcastEps, syndItems, castRows, linkRows, aiCfg, chatRows, wfProfs] =
         await Promise.all([
-          env.DB.prepare("SELECT * FROM projects ORDER BY updated_at DESC").all(),
-          env.DB.prepare("SELECT * FROM episodes ORDER BY episode_number ASC").all(),
+          env.DB.prepare("SELECT * FROM brands ORDER BY created_at ASC").all<BrandRecord>(),
+          env.DB.prepare("SELECT * FROM projects WHERE id = ? ORDER BY updated_at DESC").bind(pid).all(),
+          env.DB.prepare("SELECT * FROM episodes WHERE project_id = ? ORDER BY episode_number ASC").bind(pid).all(),
           env.DB.prepare("SELECT * FROM gpu_workers ORDER BY last_seen_at DESC").all(),
           env.DB.prepare("SELECT * FROM render_jobs ORDER BY created_at DESC LIMIT 60").all(),
-          env.DB.prepare("SELECT * FROM media_assets ORDER BY created_at DESC LIMIT 200").all(),
+          env.DB.prepare("SELECT * FROM media_assets WHERE project_id = ? ORDER BY created_at DESC LIMIT 200").bind(pid).all(),
           env.DB.prepare("SELECT version, updated_at FROM companion_releases WHERE id = 'latest'").first<{
             version: string;
             updated_at: string;
           }>(),
           env.DB.prepare("SELECT * FROM podcast_episodes ORDER BY episode_number DESC").all(),
           env.DB.prepare("SELECT * FROM syndication_queue ORDER BY created_at DESC LIMIT 60").all(),
-          env.DB.prepare("SELECT * FROM cast_profiles ORDER BY collection ASC, name ASC").all(),
-          env.DB.prepare("SELECT * FROM published_links ORDER BY category ASC, views DESC, title ASC LIMIT 200").all(),
+          env.DB.prepare("SELECT * FROM cast_profiles WHERE project_id = ? ORDER BY collection ASC, name ASC").bind(pid).all(),
+          env.DB.prepare("SELECT * FROM published_links WHERE project_id = ? ORDER BY category ASC, views DESC, title ASC LIMIT 200").bind(pid).all(),
           env.DB.prepare("SELECT provider, model, base_url, api_key FROM ai_settings WHERE id = 'default'").first<{
             provider: string;
             model: string;
@@ -748,6 +1264,9 @@ ${itemsXml}
             api_key: string;
           }>(),
           env.DB.prepare("SELECT * FROM ai_chat_messages ORDER BY created_at ASC LIMIT 50").all(),
+          env.DB.prepare("SELECT * FROM workflow_profiles WHERE brand_id IN ('global', ?) ORDER BY is_default DESC, category ASC, updated_at DESC")
+            .bind(activeBrand.id)
+            .all(),
         ]);
       const parsedWorkers = (workers.results || []).map((w: Record<string, unknown>) => {
         let meta: Record<string, unknown> = {};
@@ -769,8 +1288,18 @@ ${itemsXml}
           ssdFreeGb: Number(meta.ssdFreeGb || 0),
         };
       });
+      const parsedBrands = (allBrands.results || []).map((b) => ({
+        ...b,
+        analytics: (() => { try { return JSON.parse(b.analytics_json || "{}"); } catch { return {}; } })(),
+      }));
       return json({
         ok: true,
+        brands: parsedBrands,
+        activeBrand: {
+          ...activeBrand,
+          analytics: (() => { try { return JSON.parse(activeBrand.analytics_json || "{}"); } catch { return {}; } })(),
+        },
+        workflowProfiles: wfProfs.results || [],
         projects: projects.results,
         episodes: episodes.results,
         workers: parsedWorkers,
@@ -796,8 +1325,8 @@ ${itemsXml}
             }
           })(),
         })),
-        podcastFeedUrl: `${url.origin}/podcast/feed.xml`,
-        companionVersion: comp?.version || "2.2.0",
+        podcastFeedUrl: activeBrand.id === "chronicles_of_arda" ? `${url.origin}/podcast/feed.xml` : `${url.origin}/podcast/${activeBrand.id}/feed.xml`,
+        companionVersion: comp?.version || "2.3.0",
       });
     }
 
@@ -1212,9 +1741,10 @@ ${itemsXml}
       return json({ ok: true });
     }
 
-    // 15. Cast & Characters Studio (STRICT lock protecting Animated Series Canon!)
+    // 15. Cast & Characters Studio (STRICT lock protecting Animated Series Canon per brand!)
     if (pathname === "/api/cast/generate" && request.method === "POST") {
       const b = (await request.json().catch(() => ({}))) as {
+        brandId?: string;
         collection?: string;
         characterSlug?: string;
         batchAll?: boolean;
@@ -1226,13 +1756,14 @@ ${itemsXml}
         height?: number;
         steps?: number;
       };
+      const brand = await resolveBrand(env, b.brandId);
       const col = (b.collection || "explainer_hd").trim();
       if (col === "series_canon") {
         return json(
           {
             ok: false,
             error:
-              "LOCKED: Animated Series Canon portraits stay strictly with The Silmarillion Illustrated Parts I–XII. Switch to 'Explainer & Documentary Cast' or 'Phase 3 Feature Film Cast' to regenerate with newer models.",
+              `LOCKED: Animated Series Canon portraits stay strictly with ${brand.name}'s active animated series. Switch to 'Explainer & Documentary Cast' or 'Phase 3 Feature Film Cast' to regenerate with newer models.`,
           },
           403
         );
@@ -1245,21 +1776,21 @@ ${itemsXml}
       const w = Number(b.width || 1024);
       const h = Number(b.height || 1024);
       const steps = Number(b.steps || 20);
-      const projId = "5c5af5a5-878c-466f-b648-4421502771f7";
+      const projId = brand.project_id;
 
       let targets: Array<Record<string, unknown>> = [];
       if (b.batchAll) {
         const rows = await env.DB.prepare(
-          "SELECT * FROM cast_profiles WHERE collection = ? AND locked = 0 ORDER BY name ASC"
+          "SELECT * FROM cast_profiles WHERE project_id = ? AND collection = ? AND locked = 0 ORDER BY name ASC"
         )
-          .bind(col)
+          .bind(projId, col)
           .all<Record<string, unknown>>();
         targets = rows.results || [];
       } else if (b.characterSlug) {
         const row = await env.DB.prepare(
-          "SELECT * FROM cast_profiles WHERE character_slug = ? AND collection = ? AND locked = 0"
+          "SELECT * FROM cast_profiles WHERE project_id = ? AND character_slug = ? AND collection = ? AND locked = 0"
         )
-          .bind(b.characterSlug, col)
+          .bind(projId, b.characterSlug, col)
           .first<Record<string, unknown>>();
         if (row) targets = [row];
       }
@@ -1322,17 +1853,19 @@ ${itemsXml}
 
     if (pathname === "/api/cast/new" && request.method === "POST") {
       const b = (await request.json().catch(() => ({}))) as {
+        brandId?: string;
         name?: string;
         role?: string;
         collection?: string;
         promptDna?: string;
         wardrobe?: string;
       };
+      const brand = await resolveBrand(env, b.brandId);
       const col = b.collection === "feature_movie" ? "feature_movie" : "explainer_hd";
       const name = (b.name || "").trim();
       if (!name) return json({ ok: false, error: "Character name required" }, 400);
       const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "").slice(0, 60);
-      const projId = "5c5af5a5-878c-466f-b648-4421502771f7";
+      const projId = brand.project_id;
       await env.DB.prepare(
         `INSERT INTO cast_profiles (id, project_id, character_slug, name, role, collection, locked, prompt_dna, wardrobe, model_used, updated_at)
          VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?, 'Ready to Render', datetime('now'))
@@ -1353,9 +1886,10 @@ ${itemsXml}
       return json({ ok: true, slug, collection: col });
     }
 
-    // 16. Cloud Explainer & Documentary Dispatch (runs CPU engine on Companion -> streams 1080p MP4 to R2!)
+    // 16. Cloud Explainer & Documentary Dispatch (Brand-Aware!)
     if (pathname === "/api/explainers/generate" && request.method === "POST") {
       const b = (await request.json().catch(() => ({}))) as {
+        brandId?: string;
         title?: string;
         script?: string;
         lang?: string;
@@ -1366,20 +1900,23 @@ ${itemsXml}
         debateQuestion?: string;
         targetBackend?: string;
       };
+      const brand = await resolveBrand(env, b.brandId);
       if (!b.title?.trim() || !b.script?.trim()) {
         return json({ ok: false, error: "Title and narration script are required." }, 400);
       }
       const jid = crypto.randomUUID();
       await env.DB.prepare(
         `INSERT INTO render_jobs (id, project_id, job_type, target_backend, priority, label, prompt, params_json)
-         VALUES (?, '5c5af5a5-878c-466f-b648-4421502771f7', 'explainer', ?, 12, ?, ?, ?)`
+         VALUES (?, ?, 'explainer', ?, 12, ?, ?, ?)`
       )
         .bind(
           jid,
+          brand.project_id,
           b.targetBackend || "apple_mlx_mps",
-          `[Explainer] ${b.title.trim().slice(0, 120)}`,
+          `[${brand.name}] ${b.title.trim().slice(0, 100)}`,
           b.script.trim().slice(0, 2800),
           JSON.stringify({
+            brandId: brand.id,
             title: b.title.trim(),
             script: b.script.trim(),
             lang: b.lang || "en-gb",
@@ -1395,9 +1932,10 @@ ${itemsXml}
       return json({ ok: true, id: jid });
     }
 
-    // 16b. 1-Click Publish Video Directly to YouTube from Cloud Studio R2 Vault
+    // 16b. 1-Click Publish Video Directly to Brand's YouTube Channel from R2 Vault
     if (pathname === "/api/youtube/publish" && request.method === "POST") {
       const b = (await request.json().catch(() => ({}))) as {
+        brandId?: string;
         r2Key?: string;
         title?: string;
         description?: string;
@@ -1406,20 +1944,27 @@ ${itemsXml}
         thumbnailR2Key?: string;
         isShort?: boolean;
       };
+      const brand = await resolveBrand(env, b.brandId);
       if (!b.r2Key || !b.title?.trim()) {
         return json({ ok: false, error: "r2Key and title are required." }, 400);
       }
       const jid = crypto.randomUUID();
       await env.DB.prepare(
         `INSERT INTO render_jobs (id, project_id, job_type, target_backend, priority, label, prompt, input_r2_key, params_json)
-         VALUES (?, '5c5af5a5-878c-466f-b648-4421502771f7', 'youtube_publish', 'apple_mlx_mps', 25, ?, ?, ?, ?)`
+         VALUES (?, ?, 'youtube_publish', 'apple_mlx_mps', 25, ?, ?, ?, ?)`
       )
         .bind(
           jid,
-          `[YouTube Publish] ${b.title.trim().slice(0, 110)}`,
+          brand.project_id,
+          `[YT Publish · ${brand.name}] ${b.title.trim().slice(0, 95)}`,
           (b.description || "").slice(0, 2800),
           b.r2Key,
           JSON.stringify({
+            brandId: brand.id,
+            brandName: brand.name,
+            youtubeTokenFile: brand.youtube_token_file || "youtube_token.json",
+            footerTemplate: brand.footer_template || "",
+            websiteUrl: brand.website_url || "",
             r2Key: b.r2Key,
             title: b.title.trim().slice(0, 100),
             description: (b.description || "").slice(0, 4500),
@@ -1433,26 +1978,29 @@ ${itemsXml}
       return json({ ok: true, id: jid });
     }
 
-    // 17. Published Links, Channels & Shopify Stores Registry
+    // 17. Published Links, Channels & Shopify Stores Registry (Brand-Aware!)
     if (pathname === "/api/links" && request.method === "POST") {
       const b = (await request.json().catch(() => ({}))) as {
+        brandId?: string;
         category?: string;
         platform?: string;
         title?: string;
         url?: string;
         notes?: string;
       };
+      const brand = await resolveBrand(env, b.brandId);
       if (!b.title?.trim() || !b.url?.trim()) {
         return json({ ok: false, error: "Title and URL are required." }, 400);
       }
       await env.DB.prepare(
-        `INSERT INTO published_links (id, category, platform, title, url, status, notes, updated_at)
-         VALUES (?, ?, ?, ?, ?, 'live', ?, datetime('now'))
+        `INSERT INTO published_links (id, project_id, category, platform, title, url, status, notes, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, 'live', ?, datetime('now'))
          ON CONFLICT(url) DO UPDATE SET
-           category = excluded.category, platform = excluded.platform, title = excluded.title, notes = excluded.notes, updated_at = datetime('now')`
+           project_id = excluded.project_id, category = excluded.category, platform = excluded.platform, title = excluded.title, notes = excluded.notes, updated_at = datetime('now')`
       )
         .bind(
           crypto.randomUUID(),
+          brand.project_id,
           b.category || "channel",
           b.platform || "YouTube",
           b.title.trim().slice(0, 180),
@@ -1497,7 +2045,8 @@ ${itemsXml}
     }
 
     if (pathname === "/api/ai/chat" && request.method === "POST") {
-      const b = (await request.json().catch(() => ({}))) as { message?: string };
+      const b = (await request.json().catch(() => ({}))) as { message?: string; brandId?: string };
+      const brand = await resolveBrand(env, b.brandId);
       const userMsg = (b.message || "").trim();
       if (!userMsg) return json({ ok: false, error: "Message is required." }, 400);
 
@@ -1513,7 +2062,8 @@ ${itemsXml}
       }>();
 
       const systemPrompt =
-        "You are the Executive AI Film Director inside MovieTime Studio Cloud for Chronicles of Arda (Tolkien Legendarium). " +
+        `You are the Executive AI Film Director inside MovieTime Studio Cloud for brand "${brand.name}" (Niche: ${brand.niche}). ` +
+        `Brand Visual Bible: ${brand.visual_bible}. Brand Tone: ${brand.tone}. Website: ${brand.website_url || "none"}. ` +
         "Help the producer brainstorm scripts, Shorts hooks, character redesigns (ALWAYS strictly in 'explainer_hd' or 'feature_movie' — NEVER altering 'series_canon'!), and cinema shots. " +
         "Respond ONLY with valid JSON: {\"reply\": \"concise markdown advice\", \"actions\": [{\"type\": \"image\"|\"video\"|\"character_portrait\"|\"explainer\", \"label\": \"short title\", \"targetBackend\": \"nvidia_cuda\"|\"apple_mlx_mps\"|\"any\", \"prompt\": \"rich cinematic prompt or narration script\", \"collection\": \"explainer_hd\", \"characterSlug\": \"optional_slug\", \"format\": \"16x9\"|\"9x16\"}]}.";
 
@@ -1650,12 +2200,21 @@ ${itemsXml}
       return json({ ok: true, id: aid, reply: replyText, actions });
     }
 
-    // 19. WORKFLOW LAB, MODEL COMBINATION A/B MATRIX & 3-AGENT AI COUNCIL (QUALITY · DIRECTOR · PRODUCER)
+    // 19. WORKFLOW LAB, MODEL COMBINATION A/B MATRIX, CLOSED-LOOP EVOLUTION & 3-SHOT GREENLIGHT GATE
     if (pathname === "/api/workflows" && request.method === "GET") {
+      const brand = await resolveBrand(env, url.searchParams.get("brand"));
       const [profs, exps, vars] = await Promise.all([
-        env.DB.prepare("SELECT * FROM workflow_profiles ORDER BY is_default DESC, category ASC, updated_at DESC").all(),
-        env.DB.prepare("SELECT * FROM ab_experiments ORDER BY created_at DESC LIMIT 25").all(),
-        env.DB.prepare("SELECT * FROM ab_variants ORDER BY created_at ASC LIMIT 200").all(),
+        env.DB.prepare(
+          "SELECT * FROM workflow_profiles WHERE brand_id IN ('global', ?) ORDER BY is_default DESC, category ASC, updated_at DESC"
+        )
+          .bind(brand.id)
+          .all(),
+        env.DB.prepare("SELECT * FROM ab_experiments WHERE brand_id = ? ORDER BY created_at DESC LIMIT 25")
+          .bind(brand.id)
+          .all(),
+        env.DB.prepare("SELECT * FROM ab_variants WHERE brand_id = ? ORDER BY created_at ASC LIMIT 240")
+          .bind(brand.id)
+          .all(),
       ]);
       const byExp = new Map<string, Array<Record<string, unknown>>>();
       for (const v of (vars.results || []) as Array<Record<string, unknown>>) {
@@ -1673,12 +2232,14 @@ ${itemsXml}
         ...e,
         variants: byExp.get(String(e.id)) || [],
       }));
-      return json({ ok: true, profiles: profs.results || [], experiments });
+      return json({ ok: true, brandId: brand.id, profiles: profs.results || [], experiments });
     }
 
     if (pathname === "/api/workflows/profiles" && request.method === "POST") {
       const b = (await request.json().catch(() => ({}))) as {
         id?: string;
+        brandId?: string;
+        scope?: "global" | "brand";
         name?: string;
         category?: string;
         targetBackend?: string;
@@ -1700,16 +2261,19 @@ ${itemsXml}
       if (!b.name?.trim()) return json({ ok: false, error: "Workflow name required" }, 400);
       const id = b.id?.trim() || crypto.randomUUID();
       const cat = ["series", "explainer", "short", "movie", "sleep"].includes(b.category || "") ? b.category! : "explainer";
+      const wfBrandId = b.scope === "brand" && b.brandId ? b.brandId.trim() : "global";
       if (b.isDefault) {
-        await env.DB.prepare("UPDATE workflow_profiles SET is_default = 0 WHERE category = ?").bind(cat).run();
+        await env.DB.prepare("UPDATE workflow_profiles SET is_default = 0 WHERE category = ? AND brand_id = ?")
+          .bind(cat, wfBrandId)
+          .run();
       }
       await env.DB.prepare(
         `INSERT INTO workflow_profiles (
-          id, name, category, target_backend, image_model, video_model, resolution, steps, fps, duration_sec,
+          id, brand_id, name, category, target_backend, image_model, video_model, resolution, steps, fps, duration_sec,
           voice_provider, foley_preset, prompt_template, negative_prompt, is_default, avg_human_score, avg_ai_score, notes, updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
         ON CONFLICT(id) DO UPDATE SET
-          name = excluded.name, category = excluded.category, target_backend = excluded.target_backend,
+          brand_id = excluded.brand_id, name = excluded.name, category = excluded.category, target_backend = excluded.target_backend,
           image_model = excluded.image_model, video_model = excluded.video_model, resolution = excluded.resolution,
           steps = excluded.steps, fps = excluded.fps, duration_sec = excluded.duration_sec,
           voice_provider = excluded.voice_provider, foley_preset = excluded.foley_preset,
@@ -1721,6 +2285,7 @@ ${itemsXml}
       )
         .bind(
           id,
+          wfBrandId,
           b.name.trim().slice(0, 140),
           cat,
           b.targetBackend || "any",
@@ -1740,7 +2305,7 @@ ${itemsXml}
           (b.notes || "").slice(0, 800)
         )
         .run();
-      return json({ ok: true, id });
+      return json({ ok: true, id, brandId: wfBrandId });
     }
 
     const delWfMatch = pathname.match(/^\/api\/workflows\/profiles\/([^/]+)$/);
@@ -1749,13 +2314,15 @@ ${itemsXml}
       return json({ ok: true });
     }
 
-    // Launch a Model Combination A/B Test Experiment across Mac + RTX 3090
+    // Launch a Model Combination A/B Test Experiment (with optional Closed-Loop Auto-Evolution maxEvolution=1..3!)
     if (pathname === "/api/workflows/experiments" && request.method === "POST") {
       const b = (await request.json().catch(() => ({}))) as {
+        brandId?: string;
         title?: string;
         category?: string;
         mode?: "image_to_video" | "image_only";
         basePrompt?: string;
+        maxEvolution?: number;
         combos?: Array<{
           label: string;
           targetBackend: string;
@@ -1765,6 +2332,7 @@ ${itemsXml}
           steps?: number;
         }>;
       };
+      const brand = await resolveBrand(env, b.brandId);
       if (!b.basePrompt?.trim()) return json({ ok: false, error: "Test scene prompt is required." }, 400);
       const combos = Array.isArray(b.combos) ? b.combos.filter((c) => c.imageModel || c.videoModel) : [];
       if (!combos.length) return json({ ok: false, error: "Select at least 1 model combination to test." }, 400);
@@ -1772,13 +2340,14 @@ ${itemsXml}
       const expId = crypto.randomUUID();
       const cat = b.category || "explainer";
       const mode = b.mode === "image_only" ? "image_only" : "image_to_video";
-      const title = (b.title?.trim() || `${cat.toUpperCase()} Model Bake-Off (${combos.length} combos)`).slice(0, 140);
+      const maxEv = Math.max(1, Math.min(3, Number(b.maxEvolution || 1)));
+      const title = (b.title?.trim() || `[${brand.name}] ${cat.toUpperCase()} Model Bake-Off (${combos.length} combos)`).slice(0, 140);
       const basePrompt = b.basePrompt.trim().slice(0, 2400);
 
       await env.DB.prepare(
-        "INSERT INTO ab_experiments (id, title, category, mode, base_prompt, status) VALUES (?, ?, ?, ?, ?, 'running')"
+        "INSERT INTO ab_experiments (id, brand_id, title, category, mode, base_prompt, status, is_greenlight) VALUES (?, ?, ?, ?, ?, ?, 'running', 0)"
       )
-        .bind(expId, title, cat, mode, basePrompt)
+        .bind(expId, brand.id, title, cat, mode, basePrompt)
         .run();
 
       const variantIds: string[] = [];
@@ -1792,16 +2361,18 @@ ${itemsXml}
 
         await env.DB.prepare(
           `INSERT INTO render_jobs (id, project_id, job_type, target_backend, priority, label, prompt, params_json)
-           VALUES (?, '5c5af5a5-878c-466f-b648-4421502771f7', 'ab_video_combo', ?, 18, ?, ?, ?)`
+           VALUES (?, ?, 'ab_video_combo', ?, 18, ?, ?, ?)`
         )
           .bind(
             jid,
+            brand.project_id,
             c.targetBackend || "any",
             `[A/B Lab] ${label}`,
             basePrompt,
             JSON.stringify({
               experimentId: expId,
               variantId: vid,
+              brandId: brand.id,
               mode,
               imageModel: c.imageModel,
               videoModel: mode === "image_only" ? "" : c.videoModel,
@@ -1818,10 +2389,93 @@ ${itemsXml}
 
         await env.DB.prepare(
           `INSERT INTO ab_variants (
-            id, experiment_id, label, target_backend, image_model, video_model, resolution, steps, prompt_used, job_id, status
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'queued')`
+            id, experiment_id, brand_id, label, target_backend, image_model, video_model, resolution, steps,
+            prompt_used, job_id, status, evolution_gen, max_evolution
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'queued', 1, ?)`
         )
-          .bind(vid, expId, label, c.targetBackend || "any", c.imageModel || "", mode === "image_only" ? "" : (c.videoModel || ""), resStr, steps, basePrompt, jid)
+          .bind(vid, expId, brand.id, label, c.targetBackend || "any", c.imageModel || "", mode === "image_only" ? "" : (c.videoModel || ""), resStr, steps, basePrompt, jid, maxEv)
+          .run();
+        variantIds.push(vid);
+      }
+      return json({ ok: true, experimentId: expId, variantIds, maxEvolution: maxEv }, 201);
+    }
+
+    // 3-Shot Episode / Project Greenlight Gate (Hook + Lead Character + Hero Climax before full GPU render!)
+    if (pathname === "/api/workflows/greenlight" && request.method === "POST") {
+      const b = (await request.json().catch(() => ({}))) as {
+        brandId?: string;
+        title?: string;
+        workflowProfileId?: string;
+        hookPrompt?: string;
+        characterPrompt?: string;
+        climaxPrompt?: string;
+      };
+      const brand = await resolveBrand(env, b.brandId);
+      const wf = b.workflowProfileId
+        ? await env.DB.prepare("SELECT * FROM workflow_profiles WHERE id = ?").bind(b.workflowProfileId).first<Record<string, unknown>>()
+        : await env.DB.prepare("SELECT * FROM workflow_profiles WHERE is_default = 1 ORDER BY updated_at DESC LIMIT 1").first<Record<string, unknown>>();
+      const imgModel = String(wf?.image_model || "black-forest-labs/FLUX.1-dev");
+      const vidModel = String(wf?.video_model || "Wan-AI/Wan2.1-I2V-14B-480P-Diffusers");
+      const backend = String(wf?.target_backend || "any");
+      const resStr = String(wf?.resolution || "1024x576");
+      const steps = Number(wf?.steps || 20);
+      const cat = String(wf?.category || "series");
+      const tpl = String(wf?.prompt_template || "{SCENE}");
+      const [w, h] = resStr.split("x").map((n) => Number(n) || 768);
+
+      const shots = [
+        { role: "Shot 1 · Opening Hook (0–5s)", raw: (b.hookPrompt || `Dramatic wide establishing hook for ${brand.name}`).trim() },
+        { role: "Shot 2 · Lead Character Close-Up", raw: (b.characterPrompt || `Expressive hero close-up portrait in ${brand.name} style`).trim() },
+        { role: "Shot 3 · Hero Climax Action Beat", raw: (b.climaxPrompt || `Epic emotional climax sequence with sweeping motion for ${brand.name}`).trim() },
+      ];
+
+      const expId = crypto.randomUUID();
+      const title = (b.title?.trim() || `[Greenlight Gate] ${brand.name} — ${wf?.name || "Production Test"}`).slice(0, 140);
+      await env.DB.prepare(
+        "INSERT INTO ab_experiments (id, brand_id, title, category, mode, base_prompt, status, is_greenlight) VALUES (?, ?, ?, ?, 'image_to_video', ?, 'running', 1)"
+      )
+        .bind(expId, brand.id, title, cat, `3-Shot Greenlight Screen Test using workflow "${wf?.name || imgModel}"`)
+        .run();
+
+      const variantIds: string[] = [];
+      for (const sh of shots) {
+        const compiled = tpl.includes("{SCENE}") ? tpl.replace("{SCENE}", sh.raw) : `${sh.raw}. ${brand.visual_bible}`;
+        const vid = crypto.randomUUID();
+        const jid = crypto.randomUUID();
+        await env.DB.prepare(
+          `INSERT INTO render_jobs (id, project_id, job_type, target_backend, priority, label, prompt, params_json)
+           VALUES (?, ?, 'ab_video_combo', ?, 22, ?, ?, ?)`
+        )
+          .bind(
+            jid,
+            brand.project_id,
+            backend,
+            `[Greenlight] ${sh.role}`,
+            compiled.slice(0, 2400),
+            JSON.stringify({
+              experimentId: expId,
+              variantId: vid,
+              brandId: brand.id,
+              mode: "image_to_video",
+              imageModel: imgModel,
+              videoModel: vidModel,
+              width: w,
+              height: h,
+              videoWidth: cat === "short" ? 448 : Math.min(w, 768),
+              videoHeight: cat === "short" ? 768 : Math.min(h, 448),
+              steps,
+              durationSec: 5.0,
+              fps: 24,
+            })
+          )
+          .run();
+        await env.DB.prepare(
+          `INSERT INTO ab_variants (
+            id, experiment_id, brand_id, label, target_backend, image_model, video_model, resolution, steps,
+            prompt_used, job_id, status, evolution_gen, max_evolution
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'queued', 1, 1)`
+        )
+          .bind(vid, expId, brand.id, sh.role, backend, imgModel, vidModel, resStr, steps, compiled.slice(0, 2400), jid)
           .run();
         variantIds.push(vid);
       }
@@ -1842,234 +2496,54 @@ ${itemsXml}
       return json({ ok: true, variantId: vid, humanScore: sc });
     }
 
-    // 3-Agent AI Cinema Council Review (Quality Agent + Director Agent + Producer Agent -> Prompt Optimizer!)
+    // 3-Agent AI Cinema Council Review (Quality Agent + Director Agent + Producer Agent -> Filmstrip & Prompt Optimizer!)
     const reviewVarMatch = pathname.match(/^\/api\/workflows\/variants\/([^/]+)\/ai-review$/);
     if (reviewVarMatch && request.method === "POST") {
       const vid = reviewVarMatch[1];
-      const v = await env.DB.prepare(
-        `SELECT v.*, e.category AS exp_category, e.title AS exp_title, e.mode AS exp_mode
-         FROM ab_variants v JOIN ab_experiments e ON e.id = v.experiment_id WHERE v.id = ?`
-      )
-        .bind(vid)
-        .first<Record<string, unknown>>();
-      if (!v) return json({ ok: false, error: "Variant not found" }, 404);
-
-      const cfg = await env.DB.prepare("SELECT provider, model, base_url, api_key FROM ai_settings WHERE id = 'default'").first<{
-        provider: string;
-        model: string;
-        base_url: string;
-        api_key: string;
-      }>();
-
-      // Load keyframe bytes from R2 if available so Vision LLMs (Gemini Flash / GPT-4o) inspect the REAL rendered frame!
-      let imgB64 = "";
-      let imgMime = "image/png";
-      if (v.keyframe_r2_key) {
-        try {
-          const obj = await env.MEDIA.get(String(v.keyframe_r2_key));
-          if (obj && obj.size < 4_500_000) {
-            const buf = new Uint8Array(await obj.arrayBuffer());
-            let bin = "";
-            for (let i = 0; i < buf.length; i += 8192) {
-              bin += String.fromCharCode(...buf.subarray(i, i + 8192));
-            }
-            imgB64 = btoa(bin);
-            imgMime = obj.httpMetadata?.contentType || "image/png";
-          }
-        } catch {
-          // fallback to metadata-only review
-        }
-      }
-
-      const councilSystem =
-        "You are a 3-Agent Film Studio Review Council evaluating an AI-generated test shot for Chronicles of Arda (Tolkien Legendarium). " +
-        "Return ONLY valid JSON with exact keys: " +
-        '{"overallScore": 1-10, "qualityAgent": {"score": 1-10, "verdict": "PASS|ITERATE|REJECT", "critique": "...", "checks": ["..."]}, ' +
-        '"directorAgent": {"score": 1-10, "verdict": "CINEMA|GOOD|NEEDS_DIRECTION", "critique": "...", "cameraAdvice": "..."}, ' +
-        '"producerAgent": {"score": 1-10, "verdict": "PROMOTE_DEFAULT|SHIP|OPTIMIZE_COST", "critique": "...", "roiNote": "..."}, ' +
-        '"optimizedPrompt": "improved concrete cinematic prompt fixing every weakness found"}';
-
-      const reviewContext =
-        `Experiment: ${v.exp_title} | Target Category: ${v.exp_category} | Mode: ${v.exp_mode}\n` +
-        `Model Combo: Image=${v.image_model} + Video=${v.video_model || "Still Only"} | Node=${v.target_backend} | Res=${v.resolution}\n` +
-        `Render Speed: ${v.render_sec || "?"}s | Automated Vision QA Score: ${v.qa_score ?? "N/A"}/10 | Human Score: ${v.human_score ?? "Not scored yet"}/10 | Human Notes: ${v.human_notes || "None"}\n` +
-        `Prompt Used: ${v.prompt_used}`;
-
-      let review: {
-        overallScore?: number;
-        qualityAgent?: Record<string, unknown>;
-        directorAgent?: Record<string, unknown>;
-        producerAgent?: Record<string, unknown>;
-        optimizedPrompt?: string;
-      } | null = null;
-
-      if (cfg?.api_key && cfg.provider === "gemini") {
-        try {
-          const model = cfg.model || "gemini-2.5-flash";
-          const parts: Array<Record<string, unknown>> = [{ text: `${councilSystem}\n\n${reviewContext}` }];
-          if (imgB64) parts.push({ inline_data: { mime_type: imgMime, data: imgB64 } });
-          const res = await fetch(
-            `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(cfg.api_key)}`,
-            {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({
-                contents: [{ parts }],
-                generationConfig: { response_mime_type: "application/json", temperature: 0.35 },
-              }),
-            }
-          );
-          if (res.ok) {
-            const j = (await res.json()) as { candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }> };
-            const txt = j.candidates?.[0]?.content?.parts?.[0]?.text || "";
-            review = JSON.parse(txt);
-          }
-        } catch {
-          review = null;
-        }
-      } else if (cfg?.api_key && (cfg.provider === "openai" || cfg.provider === "custom_openai")) {
-        try {
-          const ep = (cfg.base_url || "https://api.openai.com/v1").replace(/\/+$/, "") + "/chat/completions";
-          const userContent: unknown = imgB64
-            ? [
-                { type: "text", text: reviewContext },
-                { type: "image_url", image_url: { url: `data:${imgMime};base64,${imgB64}` } },
-              ]
-            : reviewContext;
-          const res = await fetch(ep, {
-            method: "POST",
-            headers: { "Content-Type": "application/json", Authorization: `Bearer ${cfg.api_key}` },
-            body: JSON.stringify({
-              model: cfg.model || "gpt-4o",
-              response_format: { type: "json_object" },
-              messages: [
-                { role: "system", content: councilSystem },
-                { role: "user", content: userContent },
-              ],
-            }),
-          });
-          if (res.ok) {
-            const j = (await res.json()) as { choices?: Array<{ message?: { content?: string } }> };
-            review = JSON.parse(j.choices?.[0]?.message?.content || "{}");
-          }
-        } catch {
-          review = null;
-        }
-      }
-
-      // Built-in $0 Cinema Council Engine (always produces actionable Quality + Director + Producer review + Prompt Rewrite!)
-      if (!review || !review.qualityAgent) {
-        const qaRaw = typeof v.qa_score === "number" ? v.qa_score : 8.6;
-        const rSec = Number(v.render_sec || 45);
-        const hScore = typeof v.human_score === "number" ? v.human_score : null;
-        const pTxt = String(v.prompt_used || "");
-        const hasLens = /65mm|35mm|anamorphic|lens|bokeh|shallow depth/i.test(pTxt);
-        const hasLight = /lighting|rim light|chiaroscuro|volumetric|golden hour|moonlight/i.test(pTxt);
-        const hasCam = /camera|dolly|pan|push-in|tracking|sweeping|static/i.test(pTxt);
-        const hasNeg = /zero text|no text|no watermark/i.test(pTxt);
-
-        const qScore = Math.min(10, Math.max(4, Number((qaRaw + (hasNeg ? 0.2 : -0.4)).toFixed(1))));
-        const dScore = Math.min(10, Number((7.2 + (hasLens ? 0.8 : 0) + (hasLight ? 0.9 : 0) + (hasCam ? 0.7 : 0)).toFixed(1)));
-        const speedBonus = rSec <= 35 ? 1.2 : rSec <= 90 ? 0.7 : 0.2;
-        const pScore = Math.min(10, Number((7.6 + speedBonus + (String(v.exp_category) === "movie" && String(v.image_model).includes("FLUX") ? 0.9 : 0.4)).toFixed(1)));
-        const overall = Number((((qScore + dScore + pScore) / 3) * (hScore ? 0.65 : 1) + (hScore ? hScore * 0.35 : 0)).toFixed(1));
-
-        const missingDir: string[] = [];
-        if (!hasLens) missingDir.push("65mm anamorphic lens depth");
-        if (!hasLight) missingDir.push("dramatic volumetric gold-and-obsidian chiaroscuro rim lighting");
-        if (!hasCam) missingDir.push("slow deliberate cinematic dolly push-in");
-        if (!hasNeg) missingDir.push("zero text, zero watermark, anatomically crisp faces");
-        const humanTune = String(v.human_notes || "").trim();
-        const optPrompt =
-          `${pTxt.replace(/\.\s*$/, "")}. ` +
-          (humanTune ? `Director adjustment: ${humanTune}. ` : "") +
-          (missingDir.length ? `Cinematic polish: ${missingDir.join(", ")}. ` : "Ultra-crisp micro-texture, natural film grain, coherent motion continuity. ") +
-          `Tailored for ${String(v.image_model).split("/").pop()} + ${String(v.video_model || "Keyframe").split("/").pop()}.`;
-
-        review = {
-          overallScore: overall,
-          qualityAgent: {
-            score: qScore,
-            verdict: qScore >= 8.5 ? "PASS" : qScore >= 7.0 ? "ITERATE" : "REJECT",
-            critique: `Automated Vision QA scored ${qaRaw}/10 on ${v.resolution}. ${hasNeg ? "Artifact-guard keywords present." : "Add explicit 'zero text, zero watermark' guardrails to prevent diffusion text artifacts."}`,
-            checks: [
-              `Vision QA sharpness & exposure: ${qaRaw}/10`,
-              `Target model: ${String(v.image_model).split("/").pop()}`,
-              hasNeg ? "Negative artifact guard: OK" : "Missing explicit negative guard",
-            ],
-          },
-          directorAgent: {
-            score: dScore,
-            verdict: dScore >= 8.8 ? "CINEMA" : dScore >= 7.8 ? "GOOD" : "NEEDS_DIRECTION",
-            critique: missingDir.length
-              ? `Scene concept is strong, but adding ${missingDir.slice(0, 2).join(" & ")} will elevate composition and emotional gravity to feature-film level.`
-              : "Strong cinematic framing, lighting direction, and camera language — ready for hero storytelling.",
-            cameraAdvice:
-              String(v.exp_category) === "short"
-                ? "Lead with immediate foreground movement in frame 1 (0–1.5s hook) for maximum Shorts retention."
-                : "Hold an atmospheric 5-second slow push-in so viewers absorb Tolkien world-building detail.",
-          },
-          producerAgent: {
-            score: pScore,
-            verdict: overall >= 8.6 ? "PROMOTE_DEFAULT" : overall >= 7.5 ? "SHIP" : "OPTIMIZE_COST",
-            critique: `Rendered at $0 marginal GPU cost (${rSec ? rSec.toFixed(1) + "s" : "fast local tier"}) on ${v.target_backend}. ${String(v.exp_category) === "series" ? "Ideal throughput for daily Silmarillion episodes while keeping series_canon locked." : "Strong quality-to-speed ROI — consider promoting to default workflow if human score >= 8.5."}`,
-            roiNote: `$0 local GPU cost · ~${Math.max(1, Math.round(3600 / Math.max(15, rSec)))} shots/hour throughput`,
-          },
-          optimizedPrompt: optPrompt.slice(0, 2200),
-        };
-      }
-
-      const overallScore = Number(review.overallScore || 8.5);
-      await env.DB.prepare(
-        `UPDATE ab_variants
-         SET ai_overall_score = ?, quality_agent_json = ?, director_agent_json = ?, producer_agent_json = ?,
-             optimized_prompt = ?, updated_at = datetime('now')
-         WHERE id = ?`
-      )
-        .bind(
-          overallScore,
-          JSON.stringify(review.qualityAgent || {}),
-          JSON.stringify(review.directorAgent || {}),
-          JSON.stringify(review.producerAgent || {}),
-          String(review.optimizedPrompt || "").slice(0, 2400),
-          vid
-        )
-        .run();
-
-      return json({ ok: true, variantId: vid, review });
+      const res = await runThreeAgentCouncilReview(env, vid);
+      if (!res) return json({ ok: false, error: "Variant not found" }, 404);
+      return json({ ok: true, variantId: vid, overallScore: res.overallScore, review: res.review });
     }
 
-    // 1-Click Re-Test Variant using the Director Agent's Optimized Prompt!
-    const retestVarMatch = pathname.match(/^\/api\/workflows\/variants\/([^/]+)\/retest-optimized$/);
-    if (retestVarMatch && request.method === "POST") {
-      const vid = retestVarMatch[1];
+    // 1-Click Closed-Loop Auto-Evolution (3x Automatic Render -> 3-Agent Council Review -> Prompt Rewrite Loop!)
+    const autoEvMatch = pathname.match(/^\/api\/workflows\/variants\/([^/]+)\/auto-evolve$/);
+    if (autoEvMatch && request.method === "POST") {
+      const vid = autoEvMatch[1];
+      const b = (await request.json().catch(() => ({}))) as { rounds?: number };
+      const rounds = Math.max(2, Math.min(3, Number(b.rounds || 3)));
       const v = await env.DB.prepare(
-        "SELECT v.*, e.mode AS exp_mode, e.category AS exp_category FROM ab_variants v JOIN ab_experiments e ON e.id = v.experiment_id WHERE v.id = ?"
+        "SELECT v.*, e.mode AS exp_mode, e.category AS exp_category, e.brand_id AS exp_brand_id FROM ab_variants v JOIN ab_experiments e ON e.id = v.experiment_id WHERE v.id = ?"
       )
         .bind(vid)
         .first<Record<string, unknown>>();
       if (!v) return json({ ok: false, error: "Variant not found" }, 404);
-      const optPrompt = String(v.optimized_prompt || v.prompt_used || "").trim();
-      if (!optPrompt) return json({ ok: false, error: "Run 3-Agent AI Review first to generate an optimized prompt." }, 400);
 
-      const newVid = crypto.randomUUID();
-      const newJid = crypto.randomUUID();
+      const council = await runThreeAgentCouncilReview(env, vid);
+      const nextPrompt = String(council?.review?.optimizedPrompt || v.optimized_prompt || v.prompt_used || "").trim();
+      const brand = await resolveBrand(env, String(v.brand_id || v.exp_brand_id || "chronicles_of_arda"));
+      const curGen = Number(v.evolution_gen || 1);
+      const targetMax = Math.min(4, curGen + rounds - 1);
+      const nextVid = crypto.randomUUID();
+      const nextJid = crypto.randomUUID();
       const resStr = String(v.resolution || "1024x576");
       const [w, h] = resStr.split("x").map((n) => Number(n) || 768);
-      const newLabel = `${String(v.label).slice(0, 88)} (AI-Optimized v2)`;
+      const baseLbl = String(v.label).replace(/\s*\(Auto-Evolve Gen \d+\/\d+\)$/i, "").slice(0, 76);
+      const nextLbl = `${baseLbl} (Auto-Evolve Gen ${curGen + 1}/${targetMax})`;
 
       await env.DB.prepare(
         `INSERT INTO render_jobs (id, project_id, job_type, target_backend, priority, label, prompt, params_json)
-         VALUES (?, '5c5af5a5-878c-466f-b648-4421502771f7', 'ab_video_combo', ?, 19, ?, ?, ?)`
+         VALUES (?, ?, 'ab_video_combo', ?, 20, ?, ?, ?)`
       )
         .bind(
-          newJid,
+          nextJid,
+          brand.project_id,
           String(v.target_backend || "any"),
-          `[A/B Optimized] ${newLabel}`,
-          optPrompt,
+          `[Auto-Evolve] ${nextLbl}`,
+          nextPrompt,
           JSON.stringify({
             experimentId: v.experiment_id,
-            variantId: newVid,
+            variantId: nextVid,
+            brandId: brand.id,
             mode: v.exp_mode || "image_to_video",
             imageModel: v.image_model,
             videoModel: v.video_model,
@@ -2086,44 +2560,106 @@ ${itemsXml}
 
       await env.DB.prepare(
         `INSERT INTO ab_variants (
-          id, experiment_id, label, target_backend, image_model, video_model, resolution, steps, prompt_used, job_id, status
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'queued')`
+          id, experiment_id, brand_id, label, target_backend, image_model, video_model, resolution, steps,
+          prompt_used, job_id, status, evolution_gen, max_evolution, parent_variant_id
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'queued', ?, ?, ?)`
       )
-        .bind(newVid, v.experiment_id, newLabel, v.target_backend, v.image_model, v.video_model, resStr, Number(v.steps || 20), optPrompt, newJid)
+        .bind(nextVid, v.experiment_id, brand.id, nextLbl, v.target_backend, v.image_model, v.video_model, resStr, Number(v.steps || 20), nextPrompt, nextJid, curGen + 1, targetMax, vid)
+        .run();
+
+      return json({ ok: true, variantId: nextVid, jobId: nextJid, nextGen: curGen + 1, maxGen: targetMax });
+    }
+
+    // 1-Click Re-Test Variant using the Director Agent's Optimized Prompt!
+    const retestVarMatch = pathname.match(/^\/api\/workflows\/variants\/([^/]+)\/retest-optimized$/);
+    if (retestVarMatch && request.method === "POST") {
+      const vid = retestVarMatch[1];
+      const v = await env.DB.prepare(
+        "SELECT v.*, e.mode AS exp_mode, e.category AS exp_category, e.brand_id AS exp_brand_id FROM ab_variants v JOIN ab_experiments e ON e.id = v.experiment_id WHERE v.id = ?"
+      )
+        .bind(vid)
+        .first<Record<string, unknown>>();
+      if (!v) return json({ ok: false, error: "Variant not found" }, 404);
+      const optPrompt = String(v.optimized_prompt || v.prompt_used || "").trim();
+      if (!optPrompt) return json({ ok: false, error: "Run 3-Agent AI Review first to generate an optimized prompt." }, 400);
+
+      const brand = await resolveBrand(env, String(v.brand_id || v.exp_brand_id || "chronicles_of_arda"));
+      const newVid = crypto.randomUUID();
+      const newJid = crypto.randomUUID();
+      const resStr = String(v.resolution || "1024x576");
+      const [w, h] = resStr.split("x").map((n) => Number(n) || 768);
+      const newLabel = `${String(v.label).slice(0, 88)} (AI-Optimized v2)`;
+
+      await env.DB.prepare(
+        `INSERT INTO render_jobs (id, project_id, job_type, target_backend, priority, label, prompt, params_json)
+         VALUES (?, ?, 'ab_video_combo', ?, 19, ?, ?, ?)`
+      )
+        .bind(
+          newJid,
+          brand.project_id,
+          String(v.target_backend || "any"),
+          `[A/B Optimized] ${newLabel}`,
+          optPrompt,
+          JSON.stringify({
+            experimentId: v.experiment_id,
+            variantId: newVid,
+            brandId: brand.id,
+            mode: v.exp_mode || "image_to_video",
+            imageModel: v.image_model,
+            videoModel: v.video_model,
+            width: w,
+            height: h,
+            videoWidth: String(v.exp_category) === "short" ? 448 : Math.min(w, 768),
+            videoHeight: String(v.exp_category) === "short" ? 768 : Math.min(h, 448),
+            steps: Number(v.steps || 20),
+            durationSec: 5.0,
+            fps: 24,
+          })
+        )
+        .run();
+
+      await env.DB.prepare(
+        `INSERT INTO ab_variants (
+          id, experiment_id, brand_id, label, target_backend, image_model, video_model, resolution, steps, prompt_used, job_id, status, evolution_gen, max_evolution, parent_variant_id
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'queued', ?, 1, ?)`
+      )
+        .bind(newVid, v.experiment_id, brand.id, newLabel, v.target_backend, v.image_model, v.video_model, resStr, Number(v.steps || 20), optPrompt, newJid, Number(v.evolution_gen || 1) + 1, vid)
         .run();
 
       return json({ ok: true, variantId: newVid, jobId: newJid });
     }
 
-    // 1-Click Promote Winning Variant -> Saved Production Workflow Profile!
+    // 1-Click Promote Winning Variant -> Saved Production Workflow Profile (Global across all channels OR Brand-Specific)!
     const promoteVarMatch = pathname.match(/^\/api\/workflows\/variants\/([^/]+)\/promote$/);
     if (promoteVarMatch && request.method === "POST") {
       const vid = promoteVarMatch[1];
-      const b = (await request.json().catch(() => ({}))) as { name?: string; category?: string; setDefault?: boolean };
+      const b = (await request.json().catch(() => ({}))) as { name?: string; category?: string; setDefault?: boolean; scope?: "global" | "brand" };
       const v = await env.DB.prepare(
-        "SELECT v.*, e.category AS exp_category, e.title AS exp_title FROM ab_variants v JOIN ab_experiments e ON e.id = v.experiment_id WHERE v.id = ?"
+        "SELECT v.*, e.category AS exp_category, e.title AS exp_title, e.brand_id AS exp_brand_id FROM ab_variants v JOIN ab_experiments e ON e.id = v.experiment_id WHERE v.id = ?"
       )
         .bind(vid)
         .first<Record<string, unknown>>();
       if (!v) return json({ ok: false, error: "Variant not found" }, 404);
 
       const cat = b.category || String(v.exp_category || "explainer");
+      const wfBrandId = b.scope === "brand" ? String(v.brand_id || v.exp_brand_id || "global") : "global";
       const wfName = (b.name?.trim() || `Winning ${cat.toUpperCase()} Workflow: ${v.label}`).slice(0, 140);
       const wfId = crypto.randomUUID();
       if (b.setDefault !== false) {
-        await env.DB.prepare("UPDATE workflow_profiles SET is_default = 0 WHERE category = ?").bind(cat).run();
+        await env.DB.prepare("UPDATE workflow_profiles SET is_default = 0 WHERE category = ? AND brand_id = ?").bind(cat, wfBrandId).run();
       }
       await env.DB.prepare("UPDATE ab_experiments SET winner_variant_id = ?, status = 'completed', updated_at = datetime('now') WHERE id = ?")
         .bind(vid, v.experiment_id)
         .run();
       await env.DB.prepare(
         `INSERT INTO workflow_profiles (
-          id, name, category, target_backend, image_model, video_model, resolution, steps, fps, duration_sec,
+          id, brand_id, name, category, target_backend, image_model, video_model, resolution, steps, fps, duration_sec,
           prompt_template, is_default, avg_human_score, avg_ai_score, notes, updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 24, 5.0, ?, ?, ?, ?, ?, datetime('now'))`
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 24, 5.0, ?, ?, ?, ?, ?, datetime('now'))`
       )
         .bind(
           wfId,
+          wfBrandId,
           wfName,
           cat,
           String(v.target_backend || "any"),
@@ -2138,7 +2674,7 @@ ${itemsXml}
           `Promoted from A/B Experiment "${v.exp_title}". ${v.human_notes || ""}`.slice(0, 800)
         )
         .run();
-      return json({ ok: true, workflowId: wfId, name: wfName, category: cat });
+      return json({ ok: true, workflowId: wfId, name: wfName, category: cat, scope: wfBrandId });
     }
 
     return json({ ok: false, error: "Not found" }, 404);

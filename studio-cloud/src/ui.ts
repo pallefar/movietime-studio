@@ -307,6 +307,11 @@ export function renderStudioDashboardHtml(adminEmail: string, mustChangePassword
       <button onclick="showTab('admin', this)">Admin</button>
     </nav>
     <div class="row">
+      <div class="row" style="gap:6px;background:rgba(226,190,120,0.08);border:1px solid rgba(226,190,120,0.3);padding:3px 7px;border-radius:10px">
+        <select id="brandSelect" onchange="switchBrand(this.value)" style="width:auto;min-width:155px;padding:4px 8px;font-size:12px;border:none;background:transparent;color:#E2BE78;font-weight:700"></select>
+        <button class="btn ghost sm" onclick="openBrandModal(false)" title="Edit Active Brand & Export Blueprint">Brand</button>
+        <button class="btn accent sm" onclick="openBrandModal(true)" title="Launch a New Channel / Brand / Website">+ Channel</button>
+      </div>
       <button class="btn ghost sm" id="cloudDlNavBtn" onclick="openCloudDlModal()" style="display:none"><span class="dot busy"></span><span id="cloudDlNavTxt">Downloads</span></button>
       <span class="meta">${safeEmail}</span>
       <button class="btn ghost sm" onclick="loadAll()">Sync</button>
@@ -314,6 +319,44 @@ export function renderStudioDashboardHtml(adminEmail: string, mustChangePassword
     </div>
   </div>
 </header>
+
+<div id="brandModal" onclick="if(event.target===this)closeBrandModal()" style="display:none;position:fixed;inset:0;z-index:97;background:rgba(5,6,9,0.84);backdrop-filter:blur(10px);align-items:center;justify-content:center;padding:24px">
+  <div style="width:100%;max-width:720px;max-height:88vh;overflow-y:auto;background:linear-gradient(180deg,#161A24,#0E1017);border:1px solid rgba(226,190,120,0.45);border-radius:18px;padding:24px 26px;box-shadow:0 28px 72px rgba(0,0,0,0.7)">
+    <div class="row" style="justify-content:space-between;margin-bottom:14px">
+      <div>
+        <span class="tag gold">MULTI-CHANNEL EMPIRE OS</span>
+        <h2 id="bmTitle" style="margin:6px 0 0;font-size:18px">Create / Configure Channel &amp; Brand Workspace</h2>
+      </div>
+      <div class="row">
+        <button class="btn ghost sm" id="bmBlueprintBtn" onclick="exportBrandBlueprint()">Export Blueprint JSON ↗</button>
+        <button class="btn ghost sm" onclick="closeBrandModal()">Close ✕</button>
+      </div>
+    </div>
+    <div class="meta" style="margin-bottom:14px">Every Brand gets its own isolated Projects, Cast Vault, Storyboard, YouTube Channel OAuth token, Website, Shopify Store, Podcast RSS feed, and Brand-Specific AI Director + 3-Agent Council style bible — while sharing your Mac + RTX 3090 GPU Fleet and Global Winning Workflows!</div>
+    <div style="display:flex;flex-direction:column;gap:11px">
+      <div class="grid2">
+        <div><label class="fld">Brand / Channel Name</label><input id="bmName" placeholder="e.g. Norse Chronicles, Galactic Codex, Feature Studio One" /></div>
+        <div><label class="fld">Slug ID (auto-filled)</label><input id="bmSlug" placeholder="e.g. norse_chronicles" /></div>
+      </div>
+      <div class="grid2">
+        <div><label class="fld">Niche / Genre</label><input id="bmNiche" placeholder="e.g. Norse Mythology & Viking Cinema" /></div>
+        <div><label class="fld">Tagline</label><input id="bmTagline" placeholder="e.g. Illustrated Norse Sagas, Explainers & Feature Films" /></div>
+      </div>
+      <div class="grid2">
+        <div><label class="fld">YouTube Handle</label><input id="bmYtHandle" placeholder="e.g. @NorseChroniclesTV" /></div>
+        <div><label class="fld">YouTube OAuth Token File (on Mac host)</label><input id="bmYtTok" placeholder="e.g. youtube_token_norse.json" /></div>
+      </div>
+      <div class="grid2">
+        <div><label class="fld">Brand Website URL</label><input id="bmWeb" placeholder="https://norsechronicles.com" /></div>
+        <div><label class="fld">Brand Shopify Store URL</label><input id="bmShop" placeholder="https://shop.norsechronicles.com" /></div>
+      </div>
+      <div><label class="fld">Brand Visual Style Bible (Enforced by Director &amp; Quality Agents!)</label><textarea id="bmBible" rows="2" placeholder="65mm anamorphic cinema, moody Nordic fjord mist, steel-blue & firelight chiaroscuro, zero text, zero watermark."></textarea></div>
+      <div><label class="fld">Narration Tone &amp; Voice Style</label><input id="bmTone" placeholder="e.g. Dramatic, scholarly, mythic cinema narration" /></div>
+      <div><label class="fld">YouTube Description Ecosystem Footer (Auto-Appended on 1-Click Publish)</label><textarea id="bmFooter" rows="3" placeholder="Website, lead magnet, merch store & podcast links..."></textarea></div>
+      <button class="btn accent" style="justify-content:center;padding:11px" onclick="saveBrandWorkspace()">Save Brand Workspace &amp; Activate</button>
+    </div>
+  </div>
+</div>
 
 <div id="cloudDlModal" onclick="if(event.target===this)closeCloudDlModal()" style="display:none;position:fixed;inset:0;z-index:96;background:rgba(5,6,9,0.82);backdrop-filter:blur(10px);align-items:center;justify-content:center;padding:24px">
   <div style="width:100%;max-width:700px;max-height:86vh;overflow-y:auto;background:linear-gradient(180deg,#161A24,#0E1017);border:1px solid rgba(226,190,120,0.42);border-radius:18px;padding:24px 26px;box-shadow:0 28px 70px rgba(0,0,0,0.68)">
@@ -637,7 +680,12 @@ export function renderStudioDashboardHtml(adminEmail: string, mustChangePassword
   <section id="tab-explainers" class="tab">
     <div class="grid2">
       <div class="card">
-        <h2>Cloud Explainer &amp; Viral Documentary Builder</h2>
+        <h2>
+          <span>Cloud Explainer &amp; Viral Documentary Builder</span>
+          <select id="expWfApply" onchange="applyWorkflowPreset('explainer', this.value)" style="width:auto;min-width:210px;padding:5px 10px;font-size:11.5px">
+            <option value="">Apply Saved Workflow Preset...</option>
+          </select>
+        </h2>
         <div class="meta" style="margin-bottom:12px">Select a ready-made blueprint or write a custom script — Companion renders 1080p24 video on CPU (zero GPU contention!) with Cinema Foley sidechain mastering (-14 LUFS) and streams the finished MP4 directly into Cloudflare R2.</div>
         <div class="row" style="margin-bottom:12px">
           <button class="btn ghost sm" onclick="loadCloudBlueprint('nirnaeth')">Load: Nirnaeth Tactical Battle</button>
@@ -790,9 +838,18 @@ export function renderStudioDashboardHtml(adminEmail: string, mustChangePassword
             <select id="wfDefault"><option value="1">Yes — Set as Default</option><option value="0">No — Alternate Recipe</option></select>
           </div>
         </div>
-        <div style="margin-bottom:10px">
-          <label class="fld">Reusable Prompt Template (use {SCENE} placeholder)</label>
-          <textarea id="wfPromptTpl" rows="2" placeholder="65mm anamorphic cinema frame: {SCENE}. Chiaroscuro gold rim lighting, zero text..."></textarea>
+        <div class="grid4" style="margin-bottom:10px">
+          <div>
+            <label class="fld">Workflow Scope</label>
+            <select id="wfScope">
+              <option value="global">Global (Shared Across ALL Channels)</option>
+              <option value="brand">Active Brand Only</option>
+            </select>
+          </div>
+          <div style="grid-column:span 3">
+            <label class="fld">Reusable Prompt Template (use {SCENE} placeholder)</label>
+            <textarea id="wfPromptTpl" rows="2" placeholder="65mm anamorphic cinema frame: {SCENE}. Chiaroscuro gold rim lighting, zero text..."></textarea>
+          </div>
         </div>
         <button class="btn accent" onclick="saveWorkflowProfile()">Save Production Workflow</button>
       </div>
@@ -838,6 +895,17 @@ export function renderStudioDashboardHtml(adminEmail: string, mustChangePassword
           </select>
         </div>
       </div>
+      <div class="row" style="margin-bottom:12px">
+        <div style="min-width:260px">
+          <label class="fld">Closed-Loop Auto-Evolution (Director + Quality Agents)</label>
+          <select id="abMaxEv">
+            <option value="1">1x Manual Review (Inspect before iterating)</option>
+            <option value="2">Auto-Evolve 2x (Render -> Council Review -> Auto-Rewrite Gen 2)</option>
+            <option value="3">Auto-Evolve 3x (Hands-Free Genetic Prompt Loop until >= 9.2/10)</option>
+          </select>
+        </div>
+        <div class="meta" style="flex:1;padding-top:16px">Every rendered video automatically extracts a <strong>4-Frame Video Motion Filmstrip</strong> (0s · 1.5s · 3s · 4.8s) so Quality &amp; Director Agents audit real motion consistency!</div>
+      </div>
       <div style="margin-bottom:12px">
         <label class="fld">Shared Test Scene Prompt (Identical Prompt Sent to Every Selected Model Combo)</label>
         <textarea id="abPrompt" rows="3" placeholder="65mm anamorphic mythic fantasy shot of Fingolfin standing before the iron gates of Angband in silver-blue starlight, cape billowing in volcanic ash, dramatic rim lighting, slow push-in camera, zero text..."></textarea>
@@ -845,6 +913,24 @@ export function renderStudioDashboardHtml(adminEmail: string, mustChangePassword
       <label class="fld">Select 2 to 4 Model Combinations to Compare Side-by-Side</label>
       <div id="abComboChoices" class="grid2" style="margin-bottom:14px"></div>
       <button class="btn accent" style="padding:11px 22px" onclick="launchAbExperiment()">Launch Model Combination A/B Test Across GPU Fleet</button>
+    </div>
+
+    <div class="card">
+      <h2>
+        <span>3-Shot Episode / Project Greenlight Gate (Pre-Production Sign-Off)</span>
+        <span class="tag ok">Prevents Wasted Overnight GPU Hours</span>
+      </h2>
+      <div class="meta" style="margin-bottom:12px">Before committing 150+ shots of a new Episode, Documentary, or Feature Film act, run a 3-shot Screen Test (<strong>Opening Hook</strong> + <strong>Lead Character Close-Up</strong> + <strong>Hero Climax</strong>) using your chosen Saved Workflow so Quality, Director, Producer Agents &amp; you greenlight the look first.</div>
+      <div class="grid2" style="margin-bottom:10px">
+        <div><label class="fld">Greenlight Test Title</label><input id="glTitle" placeholder="e.g. Episode 5 Screen Test — Beren & Lúthien" /></div>
+        <div><label class="fld">Saved Workflow Profile to Test</label><select id="glWfSelect"></select></div>
+      </div>
+      <div class="grid3" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px;margin-bottom:12px">
+        <div><label class="fld">Shot 1 · Opening Hook (0–5s)</label><input id="glHook" placeholder="Wide establishing hook that wins CTR & retention..." /></div>
+        <div><label class="fld">Shot 2 · Lead Character Close-Up</label><input id="glChar" placeholder="Expressive close-up testing facial consistency..." /></div>
+        <div><label class="fld">Shot 3 · Hero Climax Beat</label><input id="glClimax" placeholder="Dynamic action / emotional climax with camera motion..." /></div>
+      </div>
+      <button class="btn accent" onclick="launchGreenlightGate()">Launch 3-Shot Greenlight Screen Test</button>
     </div>
 
     <div class="card">
@@ -871,7 +957,12 @@ export function renderStudioDashboardHtml(adminEmail: string, mustChangePassword
   <section id="tab-queue" class="tab">
     <div class="grid2">
       <div class="card">
-        <h2>Dispatch Cloud-to-GPU Render Job</h2>
+        <h2>
+          <span>Dispatch Cloud-to-GPU Render Job</span>
+          <select id="queueWfApply" onchange="applyWorkflowPreset('queue', this.value)" style="width:auto;min-width:210px;padding:5px 10px;font-size:11.5px">
+            <option value="">Apply Saved Workflow Preset...</option>
+          </select>
+        </h2>
         <div style="display:flex;flex-direction:column;gap:12px">
           <div class="row">
             <div style="flex:1">
@@ -1060,10 +1151,122 @@ function statusTag(s) {
   return '<span class="tag wait">' + s + '</span>';
 }
 
+function getActiveBrandId() {
+  return localStorage.getItem('movietime_brand') || 'chronicles_of_arda';
+}
+function getActiveBrand() {
+  return window.__activeBrand || { id: 'chronicles_of_arda', name: 'Chronicles of Arda', project_id: '5c5af5a5-878c-466f-b648-4421502771f7' };
+}
+function switchBrand(brandId) {
+  if (!brandId) return;
+  localStorage.setItem('movietime_brand', brandId);
+  window.__sig = {};
+  window.__sbLoaded = false;
+  window.__labLoaded = false;
+  loadAll();
+  if (document.getElementById('tab-lab')?.classList.contains('active')) loadWorkflowLab();
+  if (document.getElementById('tab-storyboard')?.classList.contains('active')) loadStoryboard(true);
+}
+
+function syncBrandAndWorkflowSelectors(brands, activeBrand, wfProfiles) {
+  window.__brands = brands || [];
+  window.__activeBrand = activeBrand || null;
+  window.__wfProfiles = wfProfiles || window.__wfProfiles || [];
+
+  const bs = document.getElementById('brandSelect');
+  if (bs && brands?.length) {
+    const bsig = brands.map(b => b.id + ':' + b.name).join('|') + '|' + (activeBrand?.id || '');
+    setIfChanged('brandSelect', bsig, () => {
+      bs.innerHTML = brands.map(b => '<option value="' + b.id + '" ' + (b.id === activeBrand?.id ? 'selected' : '') + '>' + b.name + '</option>').join('');
+    });
+  }
+  const wfs = window.__wfProfiles || [];
+  const wsig = wfs.map(w => w.id + ':' + w.name + ':' + w.is_default).join('|');
+  setIfChanged('wfDropdowns', wsig, () => {
+    const opts = '<option value="">Apply Saved Workflow Preset...</option>' +
+      wfs.map(w => '<option value="' + w.id + '">[' + w.category.toUpperCase() + (w.is_default ? ' ★' : '') + '] ' + w.name + '</option>').join('');
+    ['expWfApply', 'queueWfApply'].forEach(id => {
+      const el = document.getElementById(id);
+      if (el) el.innerHTML = opts;
+    });
+    const gl = document.getElementById('glWfSelect');
+    if (gl) {
+      gl.innerHTML = wfs.map(w => '<option value="' + w.id + '">[' + w.category.toUpperCase() + '] ' + w.name + ' (' + w.image_model.split('/').pop() + ' + ' + w.video_model.split('/').pop() + ')</option>').join('');
+    }
+  });
+}
+
+function applyWorkflowPreset(target, wfId) {
+  if (!wfId) return;
+  const wf = (window.__wfProfiles || []).find(x => x.id === wfId);
+  if (!wf) return;
+  if (target === 'explainer') {
+    if (wf.category === 'short') document.getElementById('expFmt').value = '9x16';
+    else document.getElementById('expFmt').value = '16x9';
+    if (wf.foley_preset) document.getElementById('expFoley').value = wf.foley_preset;
+    showBanner('Applied Saved Workflow "' + wf.name + '" (' + wf.category + ' · ' + wf.foley_preset + ')!');
+  } else if (target === 'queue') {
+    if (wf.target_backend) document.getElementById('jBackend').value = wf.target_backend;
+    const sz = document.getElementById('jSize');
+    if (sz && [...sz.options].some(o => o.value === wf.resolution)) sz.value = wf.resolution;
+    const jp = document.getElementById('jPrompt');
+    if (jp && !jp.value.trim() && wf.prompt_template) jp.value = wf.prompt_template;
+    showBanner('Applied Saved Workflow "' + wf.name + '" (' + wf.image_model.split('/').pop() + ' + ' + wf.video_model.split('/').pop() + ' · ' + wf.resolution + ')!');
+  }
+}
+
+function openBrandModal(isNew) {
+  const b = isNew ? {} : getActiveBrand();
+  document.getElementById('bmTitle').textContent = isNew ? 'Launch New Channel / Brand Workspace' : ('Configure Brand: ' + (b.name || ''));
+  document.getElementById('bmBlueprintBtn').style.display = isNew ? 'none' : 'inline-flex';
+  document.getElementById('bmName').value = b.name || '';
+  document.getElementById('bmSlug').value = b.id || '';
+  document.getElementById('bmSlug').readOnly = !isNew;
+  document.getElementById('bmNiche').value = b.niche || '';
+  document.getElementById('bmTagline').value = b.tagline || '';
+  document.getElementById('bmYtHandle').value = b.youtube_handle || '';
+  document.getElementById('bmYtTok').value = b.youtube_token_file || '';
+  document.getElementById('bmWeb').value = b.website_url || '';
+  document.getElementById('bmShop').value = b.shopify_url || '';
+  document.getElementById('bmBible').value = b.visual_bible || '';
+  document.getElementById('bmTone').value = b.tone || '';
+  document.getElementById('bmFooter').value = b.footer_template || '';
+  document.getElementById('brandModal').style.display = 'flex';
+}
+function closeBrandModal() {
+  document.getElementById('brandModal').style.display = 'none';
+}
+async function saveBrandWorkspace() {
+  const body = {
+    id: document.getElementById('bmSlug').value.trim() || undefined,
+    name: document.getElementById('bmName').value.trim(),
+    niche: document.getElementById('bmNiche').value.trim(),
+    tagline: document.getElementById('bmTagline').value.trim(),
+    youtubeHandle: document.getElementById('bmYtHandle').value.trim(),
+    youtubeTokenFile: document.getElementById('bmYtTok').value.trim(),
+    websiteUrl: document.getElementById('bmWeb').value.trim(),
+    shopifyUrl: document.getElementById('bmShop').value.trim(),
+    visualBible: document.getElementById('bmBible').value.trim(),
+    tone: document.getElementById('bmTone').value.trim(),
+    footerTemplate: document.getElementById('bmFooter').value.trim(),
+  };
+  if (!body.name) { showBanner('Brand / Channel name is required.', false); return; }
+  const r = await fetch('/api/brands', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const d = await r.json();
+  if (!r.ok) { showBanner(d.error || 'Could not save brand', false); return; }
+  closeBrandModal();
+  showBanner((d.created ? 'Created new Brand Workspace "' : 'Updated Brand "') + body.name + '" — switched active studio!');
+  switchBrand(d.id);
+}
+function exportBrandBlueprint() {
+  window.open('/api/brands/' + encodeURIComponent(getActiveBrandId()) + '/blueprint', '_blank');
+}
+
 async function loadAll() {
-  const r = await fetch('/api/dashboard', { cache: 'no-store' });
+  const r = await fetch('/api/dashboard?brand=' + encodeURIComponent(getActiveBrandId()), { cache: 'no-store' });
   if (r.status === 401) { location.href = '/login'; return; }
   const d = await r.json();
+  syncBrandAndWorkflowSelectors(d.brands, d.activeBrand, d.workflowProfiles);
 
   const workers = d.workers || [];
   const activeJobsCount = (d.jobs || []).filter(j => j.status === 'queued' || j.status === 'claimed').length;
@@ -1606,7 +1809,7 @@ async function generateOneCast(slug, col) {
   const r = await fetch('/api/cast/generate', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ collection: col, characterSlug: slug, targetBackend, modelOverride, turnaroundMode }),
+    body: JSON.stringify({ brandId: getActiveBrandId(), collection: col, characterSlug: slug, targetBackend, modelOverride, turnaroundMode }),
   });
   const d = await r.json();
   if (!r.ok) { showBanner(d.error || 'Could not queue character render', false); return; }
@@ -1623,7 +1826,7 @@ async function batchGenerateCastCollection() {
   const r = await fetch('/api/cast/generate', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ collection: col, batchAll: true, targetBackend, modelOverride, turnaroundMode }),
+    body: JSON.stringify({ brandId: getActiveBrandId(), collection: col, batchAll: true, targetBackend, modelOverride, turnaroundMode }),
   });
   const d = await r.json();
   if (!r.ok) { showBanner(d.error || 'Batch queue failed', false); return; }
@@ -1634,6 +1837,7 @@ async function batchGenerateCastCollection() {
 async function createNewCastChar() {
   const col = window.__castCol === 'feature_movie' ? 'feature_movie' : 'explainer_hd';
   const body = {
+    brandId: getActiveBrandId(),
     collection: col,
     name: document.getElementById('ncName').value.trim(),
     role: document.getElementById('ncRole').value.trim(),
@@ -1666,6 +1870,7 @@ function loadCloudBlueprint(key) {
 
 async function dispatchCloudExplainer() {
   const body = {
+    brandId: getActiveBrandId(),
     title: document.getElementById('expTitle').value.trim(),
     script: document.getElementById('expScript').value.trim(),
     format: document.getElementById('expFmt').value,
@@ -1719,7 +1924,7 @@ async function sendAiChat() {
   btn.disabled = true;
   btn.textContent = 'Directing...';
   try {
-    const r = await fetch('/api/ai/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ message }) });
+    const r = await fetch('/api/ai/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ message, brandId: getActiveBrandId() }) });
     const d = await r.json();
     if (!r.ok) { showBanner(d.error || 'Chat failed', false); return; }
     inp.value = '';
@@ -1787,8 +1992,9 @@ function copyChatGptBridgePrompt() {
 function openYtPubModal(r2Key, title) {
   window.__ytPubR2Key = r2Key;
   document.getElementById('ytPubKey').textContent = r2Key;
-  document.getElementById('ytPubTitle').value = (title || 'Chronicles of Arda').replace(/\.mp4$/i, '').slice(0, 100);
-  document.getElementById('ytPubDesc').value = (title || '') + '\\n\\nExplore our Interactive Tolkien Atlas, 8-Language Elvish Academy & Free 17-Page Art Book: https://chroniclesofarda.com\\n🎁 1K Merch Giveaway: https://chroniclesofarda.com/giveaway\\n🛍️ Official Merch Store: https://shop.chroniclesofarda.com';
+  const br = getActiveBrand();
+  document.getElementById('ytPubTitle').value = (title || br.name || 'MovieTime Video').replace(/\.mp4$/i, '').slice(0, 100);
+  document.getElementById('ytPubDesc').value = (title || '') + '\\n\\n' + (br.footer_template || br.website_url || '');
   document.getElementById('ytPubDebate').value = 'What moment in this chronicle surprised you most? Tell us below!';
   document.getElementById('ytPubModal').style.display = 'flex';
 }
@@ -1797,6 +2003,7 @@ function closeYtPubModal() {
 }
 async function confirmYoutubePublish() {
   const body = {
+    brandId: getActiveBrandId(),
     r2Key: window.__ytPubR2Key,
     title: document.getElementById('ytPubTitle').value.trim(),
     description: document.getElementById('ytPubDesc').value.trim(),
@@ -1817,7 +2024,7 @@ async function confirmYoutubePublish() {
 async function loadStoryboard(forceRebuild = false) {
   window.__sbLoaded = true;
   const ep = document.getElementById('sbEpisode')?.value || '4';
-  const r = await fetch('/api/storyboard?episode=' + encodeURIComponent(ep), { cache: 'no-store' });
+  const r = await fetch('/api/storyboard?brand=' + encodeURIComponent(getActiveBrandId()) + '&episode=' + encodeURIComponent(ep), { cache: 'no-store' });
   const d = await r.json();
   window.__sbShots = d.shots || [];
   renderStoryboard(forceRebuild);
@@ -2134,10 +2341,11 @@ async function loadWorkflowLab(silent = false) {
   window.__labLoaded = true;
   initAbComboChoices();
   try {
-    const r = await fetch('/api/workflows', { cache: 'no-store' });
+    const r = await fetch('/api/workflows?brand=' + encodeURIComponent(getActiveBrandId()), { cache: 'no-store' });
     const d = await r.json();
     window.__wfProfiles = d.profiles || [];
     window.__abExperiments = d.experiments || [];
+    syncBrandAndWorkflowSelectors(window.__brands, window.__activeBrand, window.__wfProfiles);
     renderWorkflowProfiles();
     renderAbExperiments(silent);
   } catch (e) {
@@ -2172,6 +2380,8 @@ function renderWorkflowProfiles() {
 
 async function saveWorkflowProfile() {
   const body = {
+    brandId: getActiveBrandId(),
+    scope: document.getElementById('wfScope')?.value || 'global',
     name: document.getElementById('wfName').value.trim(),
     category: document.getElementById('wfCat').value,
     targetBackend: document.getElementById('wfNode').value,
@@ -2187,7 +2397,7 @@ async function saveWorkflowProfile() {
   if (!r.ok) { showBanner('Could not save workflow', false); return; }
   document.getElementById('wfName').value = '';
   toggleNewWfForm();
-  showBanner('Saved production workflow "' + body.name + '"!');
+  showBanner('Saved ' + (body.scope === 'global' ? 'Global Multi-Channel' : 'Brand') + ' Workflow "' + body.name + '"!');
   loadWorkflowLab();
 }
 
@@ -2201,6 +2411,7 @@ async function launchAbExperiment() {
   const basePrompt = document.getElementById('abPrompt').value.trim();
   if (!basePrompt) { showBanner('Enter a shared test scene prompt (or click a Sample button).', false); return; }
   const res = document.getElementById('abRes').value;
+  const maxEvolution = Number(document.getElementById('abMaxEv')?.value || 1);
   const combos = [];
   AB_PRESET_COMBOS.forEach((c, idx) => {
     const chk = document.getElementById('abChk_' + idx);
@@ -2212,16 +2423,51 @@ async function launchAbExperiment() {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
+      brandId: getActiveBrandId(),
       title: document.getElementById('abTitle').value.trim(),
       category: document.getElementById('abCat').value,
       mode: document.getElementById('abMode').value,
+      maxEvolution,
       basePrompt,
       combos,
     }),
   });
   const d = await r.json();
   if (!r.ok) { showBanner(d.error || 'Could not start experiment', false); return; }
-  showBanner('Launched A/B Model Bake-Off with ' + combos.length + ' combinations — your Mac & RTX 3090 will render them in parallel!');
+  showBanner('Launched A/B Model Bake-Off (' + combos.length + ' combos' + (maxEvolution > 1 ? ', Auto-Evolve ' + maxEvolution + 'x ON' : '') + ') across your GPU fleet!');
+  loadWorkflowLab();
+  loadAll();
+}
+
+async function launchGreenlightGate() {
+  const r = await fetch('/api/workflows/greenlight', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      brandId: getActiveBrandId(),
+      title: document.getElementById('glTitle').value.trim(),
+      workflowProfileId: document.getElementById('glWfSelect').value,
+      hookPrompt: document.getElementById('glHook').value.trim(),
+      characterPrompt: document.getElementById('glChar').value.trim(),
+      climaxPrompt: document.getElementById('glClimax').value.trim(),
+    }),
+  });
+  const d = await r.json();
+  if (!r.ok) { showBanner(d.error || 'Could not launch Greenlight Gate', false); return; }
+  showBanner('Launched 3-Shot Episode Greenlight Screen Test — review Hook, Character & Climax with the 3-Agent Council before full render!');
+  loadWorkflowLab();
+  loadAll();
+}
+
+async function startAutoEvolve(vid) {
+  const r = await fetch('/api/workflows/variants/' + encodeURIComponent(vid) + '/auto-evolve', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ rounds: 3 }),
+  });
+  const d = await r.json();
+  if (!r.ok) { showBanner(d.error || 'Auto-Evolve failed', false); return; }
+  showBanner('Closed-Loop Auto-Evolution started (Gen ' + d.nextGen + '/' + d.maxGen + ') — 3-Agent Council will critique & refine until >= 9.2/10!');
   loadWorkflowLab();
   loadAll();
 }
@@ -2230,12 +2476,11 @@ function renderAbExperiments(silent = false) {
   const wrap = document.getElementById('abExperimentsWrap');
   if (!wrap) return;
   const exps = window.__abExperiments || [];
-  // Do not wipe DOM while user is typing a human note inside an input!
   if (silent && wrap.contains(document.activeElement) && (document.activeElement.tagName === 'INPUT' || document.activeElement.tagName === 'SELECT')) return;
-  const sig = JSON.stringify(exps.map(e => [e.id, e.winner_variant_id, (e.variants || []).map(v => [v.id, v.status, v.keyframe_r2_key, v.video_r2_key, v.qa_score, v.human_score, v.ai_overall_score, v.optimized_prompt])]));
+  const sig = JSON.stringify(exps.map(e => [e.id, e.winner_variant_id, (e.variants || []).map(v => [v.id, v.status, v.keyframe_r2_key, v.video_r2_key, v.filmstrip_r2_key, v.qa_score, v.human_score, v.ai_overall_score, v.optimized_prompt, v.evolution_gen])]));
   setIfChanged('abExperiments', sig, () => {
     if (!exps.length) {
-      wrap.innerHTML = '<div class="meta">No A/B experiments run yet — click a Sample prompt above and launch your first Model Combination Bake-Off!</div>';
+      wrap.innerHTML = '<div class="meta">No A/B experiments or Greenlight Gates run yet for this brand — launch one above!</div>';
       return;
     }
     wrap.innerHTML = exps.map(exp => {
@@ -2247,25 +2492,31 @@ function renderAbExperiments(silent = false) {
               ? '<img src="/api/r2/object/' + encodeURI(v.keyframe_r2_key) + '" loading="lazy" style="width:100%;height:190px;object-fit:cover;background:#050608;border-radius:10px" />'
               : '<div style="height:190px;display:flex;align-items:center;justify-content:center;background:#07090E;border:1px dashed var(--border);border-radius:10px;color:#9CA3B2;font-family:monospace;font-size:11.5px">' + (v.status === 'failed' ? 'RENDER FAILED' : 'RENDERING ON ' + v.target_backend.toUpperCase() + '...') + '</div>');
 
+        const stripHtml = v.filmstrip_r2_key
+          ? '<details style="margin-top:8px"><summary class="meta" style="cursor:pointer;color:#E2BE78;font-weight:600">Inspect 4-Frame Video Motion Filmstrip (0s · 1.5s · 3.0s · 4.8s)</summary><a href="/api/r2/object/' + encodeURI(v.filmstrip_r2_key) + '" target="_blank"><img src="/api/r2/object/' + encodeURI(v.filmstrip_r2_key) + '" loading="lazy" style="width:100%;margin-top:6px;border-radius:8px;border:1px solid var(--border)" /></a></details>'
+          : '';
+
         const qaA = v.qualityAgent || {};
         const dirA = v.directorAgent || {};
         const prodA = v.producerAgent || {};
         const councilHtml = v.ai_overall_score != null
           ? '<div style="margin-top:10px;padding:11px;border-radius:10px;background:#07090E;border:1px solid rgba(226,190,120,0.28);display:flex;flex-direction:column;gap:7px">' +
               '<div class="row" style="justify-content:space-between"><strong style="color:#E2BE78;font-size:11.5px;text-transform:uppercase">3-Agent Cinema Council Verdict</strong><span class="tag gold">Overall ' + Number(v.ai_overall_score).toFixed(1) + '/10</span></div>' +
-              '<div class="meta" style="font-size:11.3px;line-height:1.45"><strong style="color:#4ADE80">Quality Agent (' + (qaA.score ?? '—') + '/10 · ' + (qaA.verdict || '') + '):</strong> ' + (qaA.critique || '') + '</div>' +
+              '<div class="meta" style="font-size:11.3px;line-height:1.45"><strong style="color:#4ADE80">Quality Agent (' + (qaA.score ?? '—') + '/10 · ' + (qaA.verdict || '') + '):</strong> ' + (qaA.critique || '') + (qaA.motionAudit ? ' <em>' + qaA.motionAudit + '</em>' : '') + '</div>' +
               '<div class="meta" style="font-size:11.3px;line-height:1.45"><strong style="color:#E2BE78">Director Agent (' + (dirA.score ?? '—') + '/10 · ' + (dirA.verdict || '') + '):</strong> ' + (dirA.critique || '') + (dirA.cameraAdvice ? ' <em>(' + dirA.cameraAdvice + ')</em>' : '') + '</div>' +
               '<div class="meta" style="font-size:11.3px;line-height:1.45"><strong style="color:#93C5FD">Producer Agent (' + (prodA.score ?? '—') + '/10 · ' + (prodA.verdict || '') + '):</strong> ' + (prodA.critique || '') + (prodA.roiNote ? ' · <code>' + prodA.roiNote + '</code>' : '') + '</div>' +
-              (v.optimized_prompt ? '<div style="margin-top:4px;padding:8px 10px;border-radius:8px;background:rgba(226,190,120,0.08);border:1px solid rgba(226,190,120,0.25)"><div class="meta" style="font-size:10.5px;color:#E2BE78;font-weight:700;margin-bottom:3px">DIRECTOR AI-OPTIMIZED PROMPT:</div><div class="meta" style="font-size:11px;color:#EAECEF;line-height:1.45">' + v.optimized_prompt + '</div><button class="btn accent sm" style="margin-top:7px" onclick="retestOptimizedVariant(\\'' + v.id + '\\')">Re-Test This Optimized Prompt (v2) ↗</button></div>' : '') +
+              (v.optimized_prompt ? '<div style="margin-top:4px;padding:8px 10px;border-radius:8px;background:rgba(226,190,120,0.08);border:1px solid rgba(226,190,120,0.25)"><div class="meta" style="font-size:10.5px;color:#E2BE78;font-weight:700;margin-bottom:3px">DIRECTOR AI-OPTIMIZED PROMPT:</div><div class="meta" style="font-size:11px;color:#EAECEF;line-height:1.45">' + v.optimized_prompt + '</div><div class="row" style="margin-top:7px;gap:6px"><button class="btn accent sm" onclick="retestOptimizedVariant(\\'' + v.id + '\\')">Re-Test Optimized Prompt (v2) ↗</button><button class="btn ghost sm" onclick="startAutoEvolve(\\'' + v.id + '\\')">Auto-Evolve 3x 🔁</button></div></div>' : '') +
             '</div>'
           : '';
 
+        const genBadge = (v.max_evolution > 1 || v.evolution_gen > 1) ? '<span class="tag gold">Gen ' + (v.evolution_gen || 1) + '/' + (v.max_evolution || 1) + '</span>' : '';
         return '<div class="sub-box" style="' + (isWin ? 'border-color:#4ADE80;box-shadow:0 0 24px rgba(34,197,94,0.18)' : '') + '">' +
           '<div class="row" style="justify-content:space-between;margin-bottom:8px">' +
             '<strong style="color:#FFF;font-size:13.2px">' + (isWin ? '🏆 ' : '') + v.label + '</strong>' +
-            '<span class="row" style="gap:5px">' + statusTag(v.status) + (v.qa_score != null ? '<span class="tag ' + (v.qa_pass ? 'ok' : 'err') + '">QA ' + Number(v.qa_score).toFixed(1) + '</span>' : '') + (v.render_sec ? '<span class="tag wait">' + Number(v.render_sec).toFixed(1) + 's</span>' : '') + '</span>' +
+            '<span class="row" style="gap:5px">' + genBadge + statusTag(v.status) + (v.qa_score != null ? '<span class="tag ' + (v.qa_pass ? 'ok' : 'err') + '">QA ' + Number(v.qa_score).toFixed(1) + '</span>' : '') + (v.render_sec ? '<span class="tag wait">' + Number(v.render_sec).toFixed(1) + 's</span>' : '') + '</span>' +
           '</div>' +
           preview +
+          stripHtml +
           '<div class="meta" style="margin-top:8px">Img: <code>' + (v.image_model || '').split('/').pop() + '</code>' + (v.video_model ? (' · Vid: <code>' + v.video_model.split('/').pop() + '</code>') : '') + ' · <code>' + v.resolution + '</code></div>' +
           '<div style="margin-top:10px;padding-top:10px;border-top:1px solid var(--border)">' +
             '<div class="row" style="gap:7px;margin-bottom:7px">' +
@@ -2277,8 +2528,9 @@ function renderAbExperiments(silent = false) {
               '<button class="btn ghost sm" onclick="saveHumanScore(\\'' + v.id + '\\')">Save Score</button>' +
             '</div>' +
             '<div class="row" style="gap:7px">' +
-              '<button class="btn accent sm" onclick="runThreeAgentReview(\\'' + v.id + '\\', this)">Run 3-Agent Review (Quality · Director · Producer)</button>' +
-              '<button class="btn ghost sm" onclick="promoteVariantToWorkflow(\\'' + v.id + '\\')">🏆 Promote Winner -> Save Workflow</button>' +
+              '<button class="btn accent sm" onclick="runThreeAgentReview(\\'' + v.id + '\\', this)">Run 3-Agent Review</button>' +
+              '<button class="btn ghost sm" onclick="startAutoEvolve(\\'' + v.id + '\\')">Auto-Evolve 3x 🔁</button>' +
+              '<button class="btn ghost sm" onclick="promoteVariantToWorkflow(\\'' + v.id + '\\')">🏆 Promote -> Global Workflow</button>' +
             '</div>' +
           '</div>' +
           councilHtml +
@@ -2287,7 +2539,7 @@ function renderAbExperiments(silent = false) {
 
       return '<div style="border:1px solid var(--border-hi);border-radius:14px;padding:18px;background:rgba(10,12,18,0.65)">' +
         '<div class="row" style="justify-content:space-between;margin-bottom:8px">' +
-          '<div><strong style="color:#FFF;font-size:15px">' + exp.title + '</strong> <span class="tag gold" style="margin-left:6px">' + exp.category + '</span> <span class="tag wait">' + exp.mode + '</span></div>' +
+          '<div>' + (exp.is_greenlight ? '<span class="tag ok" style="margin-right:6px">GREENLIGHT GATE</span>' : '') + '<strong style="color:#FFF;font-size:15px">' + exp.title + '</strong> <span class="tag gold" style="margin-left:6px">' + exp.category + '</span> <span class="tag wait">' + exp.mode + '</span></div>' +
           '<span class="meta">' + exp.created_at + ' UTC</span>' +
         '</div>' +
         '<div class="meta" style="margin-bottom:14px;line-height:1.5"><strong>Shared Prompt:</strong> ' + exp.base_prompt + '</div>' +

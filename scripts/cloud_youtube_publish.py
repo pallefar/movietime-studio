@@ -66,20 +66,26 @@ def main():
     debate_q = str(spec.get("debateQuestion") or "").strip()
     thumb_r2_key = str(spec.get("thumbnailR2Key") or "").strip()
     is_short = bool(spec.get("isShort") or "/shorts/" in r2_key.lower() or "#shorts" in title.lower())
+    yt_token_file = Path(str(spec.get("youtubeTokenFile") or "youtube_token.json")).name
+    custom_footer = str(spec.get("footerTemplate") or "").strip()
+    brand_website = str(spec.get("websiteUrl") or "").strip()
 
     if not r2_key:
         raise RuntimeError("Missing r2Key in youtube_publish spec")
     if not token:
         raise RuntimeError("Missing MOVIETIME_WORKER_TOKEN environment variable")
 
-    yt_token_path = ROOT / "youtube_token.json"
+    yt_token_path = ROOT / yt_token_file
+    if not yt_token_path.exists():
+        yt_token_path = ROOT / "youtube_token.json"
     if not yt_token_path.exists():
         raise RuntimeError(f"YouTube OAuth token not found at {yt_token_path}")
 
-    if "chroniclesofarda.com" not in description.lower():
-        description = (description + ECOSYSTEM_FOOTER).strip()
+    footer_to_use = ("\n\n────────────────────────────────────────\n" + custom_footer) if custom_footer else ECOSYSTEM_FOOTER
+    if (brand_website and brand_website.lower() not in description.lower()) or (not brand_website and "chroniclesofarda.com" not in description.lower()):
+        description = (description + footer_to_use).strip()
     if is_short and "#shorts" not in title.lower() and "#shorts" not in description.lower():
-        description = description + "\n\n#Shorts #Tolkien #Silmarillion #LordOfTheRings #ChroniclesOfArda"
+        description = description + "\n\n#Shorts"
     description = description[:4900]
 
     tmp_dir = Path(tempfile.mkdtemp(prefix="cloud_yt_pub_"))

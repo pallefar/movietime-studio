@@ -34,7 +34,7 @@ import uvicorn
 
 from companion_ui import PRO_DASHBOARD_HTML
 
-APP_VERSION = "2.2.0"
+APP_VERSION = "2.3.0"
 IS_MAC = platform.system() == "Darwin"
 IS_APPLE_SILICON = IS_MAC and platform.machine().lower() in ("arm64", "aarch64")
 CONFIG_PATH = Path(__file__).parent / "companion_config.json"
@@ -1201,6 +1201,43 @@ def upload_bytes_to_cloud_r2(studio_url: str, r2_key: str, data: bytes, content_
         return res.get("r2Key", r2_key)
 
 
+def extract_4frame_filmstrip_jpg(mp4_bytes: bytes) -> Optional[bytes]:
+    """Extract a 2x2 4-frame motion contact filmstrip (0s, 1.5s, 3.0s, 4.8s) for 3-Agent Council temporal audit."""
+    ws_ffmpeg = Path(__file__).parent.parent / "node_modules/ffmpeg-static/ffmpeg"
+    ffmpeg_bin = str(ws_ffmpeg) if ws_ffmpeg.exists() else (shutil.which("ffmpeg") or "")
+    if not ffmpeg_bin or not mp4_bytes:
+        return None
+    tmp_dir = Path(tempfile.mkdtemp(prefix="mt_strip_"))
+    try:
+        mp4_p = tmp_dir / "clip.mp4"
+        out_jpg = tmp_dir / "filmstrip.jpg"
+        mp4_p.write_bytes(mp4_bytes)
+        # Sample 4 evenly spaced frames across the clip & tile 2x2 at 480x270 per tile (960x540 total)
+        cmd = [
+            ffmpeg_bin, "-y", "-hide_banner", "-loglevel", "error",
+            "-i", str(mp4_p),
+            "-vf", "select='eq(n,0)+eq(n,32)+eq(n,64)+eq(n,105)',scale=480:270:force_original_aspect_ratio=decrease,pad=480:270:(ow-iw)/2:(oh-ih)/2:color=0x07080B,tile=2x2",
+            "-frames:v", "1", "-q:v", "3", str(out_jpg),
+        ]
+        subprocess.run(cmd, timeout=25, check=False)
+        if not out_jpg.exists() or out_jpg.stat().st_size < 1000:
+            # Fallback for shorter clips (<105 frames): fps=1 tile=2x2
+            cmd2 = [
+                ffmpeg_bin, "-y", "-hide_banner", "-loglevel", "error",
+                "-i", str(mp4_p),
+                "-vf", "fps=1,scale=480:270:force_original_aspect_ratio=decrease,pad=480:270:(ow-iw)/2:(oh-ih)/2:color=0x07080B,tile=2x2",
+                "-frames:v", "1", "-q:v", "3", str(out_jpg),
+            ]
+            subprocess.run(cmd2, timeout=25, check=False)
+        if out_jpg.exists() and out_jpg.stat().st_size >= 1000:
+            return out_jpg.read_bytes()
+        return None
+    except Exception:
+        return None
+    finally:
+        shutil.rmtree(tmp_dir, ignore_errors=True)
+
+
 def run_fast_qa_on_png_bytes(png_bytes: bytes) -> dict:
     """Fast deterministic Vision QA Gate (<0.2s CPU) — catches black/washed/blurry frames BEFORE video motion!"""
     try:
@@ -1440,6 +1477,10 @@ def cloud_pull_once():
                 "debateQuestion": str(params.get("debateQuestion") or ""),
                 "thumbnailR2Key": str(params.get("thumbnailR2Key") or ""),
                 "isShort": bool(params.get("isShort", False)),
+                "youtubeTokenFile": str(params.get("youtubeTokenFile") or "youtube_token.json"),
+                "footerTemplate": str(params.get("footerTemplate") or ""),
+                "websiteUrl": str(params.get("websiteUrl") or ""),
+                "brandName": str(params.get("brandName") or ""),
             }), encoding="utf-8")
             try:
                 env = dict(os.environ)
@@ -1509,8 +1550,14 @@ def cloud_pull_once():
                 ))
                 r2_key = f"projects/{proj_id}/ab_lab/{job_id}.mp4"
                 upload_bytes_to_cloud_r2(studio_url, r2_key, vresp.body, "video/mp4", label, proj_id)
+                strip_bytes = extract_4frame_filmstrip_jpg(vresp.body)
+                strip_r2_key = None
+                if strip_bytes:
+                    strip_r2_key = f"projects/{proj_id}/ab_lab/{job_id}_filmstrip.jpg"
+                    upload_bytes_to_cloud_r2(studio_url, strip_r2_key, strip_bytes, "image/jpeg", f"{label} (4-Frame Filmstrip)", proj_id)
                 extra_complete = {
                     "keyframeR2Key": kf_r2_key,
+                    "filmstripR2Key": strip_r2_key,
                     "qaScore": qa["score"],
                     "qaPass": qa["pass"],
                     "qaIssues": qa["issues"],
