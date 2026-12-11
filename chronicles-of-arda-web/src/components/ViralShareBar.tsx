@@ -15,10 +15,10 @@ export function ViralShareBar({ title, text, path = "", emojiGrid, compact = fal
   const [copied, setCopied] = useState<string | null>(null);
 
   const getUrl = () => {
+    if (path && path.startsWith("http")) return path;
     if (typeof window === "undefined") {
       return `https://chroniclesofarda.com${path}`;
     }
-    if (path && path.startsWith("http")) return path;
     return path ? `${window.location.origin}${path}` : window.location.href;
   };
 

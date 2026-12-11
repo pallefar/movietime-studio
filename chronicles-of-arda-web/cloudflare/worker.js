@@ -641,7 +641,21 @@ async function handleShortRedirect(request, env, url) {
   let targetId = slug ? "short_post_click" : "go_bio_redirect";
   let campaign = slug || "bio";
 
-  if (slug === "yt" || slug === "youtube" || slug === "sub") {
+  const EPISODE_YOUTUBE = {
+    part1a: "https://youtu.be/tN6g2emuL1U",
+    part1b: "https://youtu.be/H4-16R375VQ",
+    part2a: "https://youtu.be/-5O4ggfSyQU",
+    part2b: "https://youtu.be/NFRji8Hzvq4",
+    part3a: "https://youtu.be/J90DeyDUs5Q",
+    part3b: "https://youtu.be/QU69sfNdflQ",
+    part3c: "https://youtu.be/ofrKNpKxs6M",
+  };
+
+  if (slug in EPISODE_YOUTUBE) {
+    dest = EPISODE_YOUTUBE[slug];
+    targetId = `episode_${slug}_watch`;
+    campaign = slug;
+  } else if (slug === "yt" || slug === "youtube" || slug === "sub") {
     dest = "https://www.youtube.com/@ChroniclesOfArdaTV?sub_confirmation=1";
     targetId = "youtube_subscribe";
     campaign = "direct_yt";
@@ -657,6 +671,14 @@ async function handleShortRedirect(request, env, url) {
     dest = `https://chroniclesofarda.com/giveaway?utm_source=${encodeURIComponent(source)}&utm_medium=${encodeURIComponent(medium)}&utm_campaign=giveaway`;
     targetId = "giveaway_entry";
     campaign = "giveaway";
+  } else if (slug === "summit") {
+    dest = `https://chroniclesofarda.com/summit?utm_source=${encodeURIComponent(source)}&utm_medium=${encodeURIComponent(medium)}&utm_campaign=summit`;
+    targetId = "arda_summit";
+    campaign = "summit";
+  } else if (slug === "watch" || slug === "series" || slug === "library") {
+    dest = `https://chroniclesofarda.com/library?utm_source=${encodeURIComponent(source)}&utm_medium=${encodeURIComponent(medium)}&utm_campaign=library`;
+    targetId = "episode_library";
+    campaign = "library";
   } else if (slug === "map" || slug === "universe") {
     dest = `https://chroniclesofarda.com/universe?utm_source=${encodeURIComponent(source)}&utm_medium=${encodeURIComponent(medium)}&utm_campaign=map`;
     targetId = "interactive_map";

@@ -70,7 +70,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       SITE.shopifyStore,
       "https://www.instagram.com/chroniclesofardatv/",
       "https://www.facebook.com/ChroniclesOfArdaTV/",
-      "https://www.tiktok.com/@chroniclesofardatv",
+      "https://www.tiktok.com/@karstenhaldan",
       "https://x.com/ChroniclesArda",
       "https://bsky.app/profile/chroniclesofardatv.bsky.social",
       "https://www.pinterest.com/chroniclesofardatv/",
@@ -177,7 +177,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
                   <li className="pt-1 text-[11px] text-[#B6AC9A]">
                     <a href="https://www.instagram.com/chroniclesofardatv/" target="_blank" rel="noreferrer" className="hover:text-[#E7CA88]">IG</a> ·{" "}
                     <a href="https://www.facebook.com/ChroniclesOfArdaTV/" target="_blank" rel="noreferrer" className="hover:text-[#E7CA88]">FB</a> ·{" "}
-                    <a href="https://www.tiktok.com/@chroniclesofardatv" target="_blank" rel="noreferrer" className="hover:text-[#E7CA88]">TikTok</a> ·{" "}
+                    <a href="https://www.tiktok.com/@karstenhaldan" target="_blank" rel="noreferrer" className="hover:text-[#E7CA88]">TikTok</a> ·{" "}
                     <a href="https://x.com/ChroniclesArda" target="_blank" rel="noreferrer" className="hover:text-[#E7CA88]">X</a> ·{" "}
                     <a href="https://bsky.app/profile/chroniclesofardatv.bsky.social" target="_blank" rel="noreferrer" className="hover:text-[#E7CA88]">Bluesky</a> ·{" "}
                     <a href="https://www.pinterest.com/chroniclesofardatv/" target="_blank" rel="noreferrer" className="hover:text-[#E7CA88]">Pinterest</a> ·{" "}
