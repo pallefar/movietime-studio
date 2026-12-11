@@ -327,6 +327,37 @@ CREATE TABLE IF NOT EXISTS ab_variants (
 CREATE INDEX IF NOT EXISTS idx_ab_variants_exp ON ab_variants(experiment_id, created_at ASC);
 CREATE INDEX IF NOT EXISTS idx_ab_variants_job ON ab_variants(job_id);
 
+-- External Mix-and-Match Cloud API Providers Vault (Kling, Seedance 2.5, ElevenLabs, HeyGen, Veo 3.1, Runway, fal.ai)
+CREATE TABLE IF NOT EXISTS api_providers (
+  provider_id TEXT PRIMARY KEY,
+  category TEXT NOT NULL, -- 'video' | 'voice' | 'avatar' | 'image' | 'gateway'
+  display_name TEXT NOT NULL,
+  api_key TEXT NOT NULL DEFAULT '',
+  api_secret TEXT NOT NULL DEFAULT '',
+  base_url TEXT NOT NULL DEFAULT '',
+  default_model TEXT NOT NULL DEFAULT '',
+  default_voice_or_avatar TEXT NOT NULL DEFAULT '',
+  cost_per_unit TEXT NOT NULL DEFAULT '$0.00',
+  docs_url TEXT NOT NULL DEFAULT '',
+  enabled INTEGER NOT NULL DEFAULT 0,
+  last_test_ok INTEGER,
+  last_test_msg TEXT NOT NULL DEFAULT '',
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+INSERT OR IGNORE INTO api_providers (
+  provider_id, category, display_name, base_url, default_model, default_voice_or_avatar, cost_per_unit, docs_url, enabled
+) VALUES
+  ('fal_gateway', 'gateway', 'fal.ai Unified Cinema Gateway (Kling + Seedance + Veo + FLUX Pro)', 'https://queue.fal.run', 'fal-ai/kling-video/v2.1/pro/image-to-video', '', '~$0.25–$0.50 / 5s clip', 'https://fal.ai/dashboard/keys', 0),
+  ('kling_direct', 'video', 'Kling AI Direct API (Kling 2.1 / 1.6 Pro Cinema I2V)', 'https://api.klingai.com', 'kling-v2-1-master', '', '~$0.35 / 5s clip', 'https://app.klingai.com/global/dev/api-key', 0),
+  ('seedance_direct', 'video', 'ByteDance Seedance 2.5 / 1.5 Pro (BytePlus Ark / fal.ai)', 'https://ark.ap-southeast.bytepluses.com/api/v3', 'seedance-2-5-pro', '', '~$0.30–$0.45 / 5s clip', 'https://console.byteplus.com', 0),
+  ('veo_gemini', 'video', 'Google Veo 3.1 & Imagen 4 (Gemini / Vertex API)', 'https://generativelanguage.googleapis.com/v1beta', 'veo-3.1-generate-preview', '', '~$0.40–$0.75 / 5s clip', 'https://aistudio.google.com/apikey', 0),
+  ('runway', 'video', 'Runway Gen-4 Turbo (Cinema Camera Control)', 'https://api.dev.runwayml.com/v1', 'gen4_turbo', '', '~$0.25 / 5s clip', 'https://dev.runwayml.com', 0),
+  ('elevenlabs', 'voice', 'ElevenLabs Pro (Multilingual v2 Voices, Cloning & Cinema SFX)', 'https://api.elevenlabs.io/v1', 'eleven_multilingual_v2', 'JBFqnCBsd6RMkjVDRZzb', '~$0.08 / min audio', 'https://elevenlabs.io/app/settings/api-keys', 0),
+  ('heygen', 'avatar', 'HeyGen API v2 (AI Presenter Avatars & Lip-Sync Explainers)', 'https://api.heygen.com/v2', 'heygen-avatar-v2', '', '~$0.50–$1.00 / min video', 'https://app.heygen.com/settings?nav=API', 0),
+  ('openai_media', 'image', 'OpenAI GPT Image 1 & HD Voices', 'https://api.openai.com/v1', 'gpt-image-1', 'onyx', '~$0.04 / image', 'https://platform.openai.com/api-keys', 0),
+  ('hedra', 'avatar', 'Hedra Character-3 (Expressive Talking Mythic Portraits)', 'https://api.hedra.com/web-app/public', 'character-3', '', '~$0.20 / 10s talking portrait', 'https://www.hedra.com/api', 0);
+
 -- Pre-seed 4 proven starter production workflows (safe idempotent inserts!)
 INSERT OR IGNORE INTO workflow_profiles (
   id, name, category, target_backend, image_model, video_model, resolution, steps, fps, duration_sec,

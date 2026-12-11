@@ -37,7 +37,7 @@ import uvicorn
 
 from companion_ui import PRO_DASHBOARD_HTML
 
-APP_VERSION = "2.4.0"
+APP_VERSION = "2.5.0"
 IS_MAC = platform.system() == "Darwin"
 IS_APPLE_SILICON = IS_MAC and platform.machine().lower() in ("arm64", "aarch64")
 CONFIG_PATH = Path(__file__).parent / "companion_config.json"
@@ -1522,6 +1522,101 @@ def run_startup_preflight_check() -> dict:
     return report
 
 
+def get_quality_tiers_status(models: Optional[list[dict]] = None) -> list[dict]:
+    """Hardware Quality Tiers for Companion Model Provisioner (creative workflows live inside MovieTime Studio!)."""
+    mods = models if models is not None else get_models_status()
+    by_id = {m["id"]: m for m in mods}
+    tier_defs = (
+        [
+            {
+                "id": "tier1_fast",
+                "name": "Tier 1 · Fast Series & Rapid Beats",
+                "badge": "$0 Native MLX",
+                "desc": "Required on Mac for fast daily Silmarillion chapters, storyboards & instant keyframes.",
+                "modelIds": ["dgrauet/ltx-2.3-mlx-q4", "Tongyi-MAI/Z-Image-Turbo"],
+            },
+            {
+                "id": "tier2_explainer",
+                "name": "Tier 2 · High-Quality Explainers & Cast Stills",
+                "badge": "$0 Unified GPU",
+                "desc": "Photoreal thumbnails, Explainer Cast portraits & painterly oil concept plates.",
+                "modelIds": ["black-forest-labs/FLUX.1-schnell"],
+            },
+            {
+                "id": "tier3_cinema",
+                "name": "Tier 3 · Feature Cinema (Optional Heavyweight)",
+                "badge": "34 GB SSD-Tiered",
+                "desc": "Optional local cinema video weights — or mix-and-match with RTX 3090 / Kling / Seedance in Studio.",
+                "modelIds": ["MiniMaxAI/MiniMax-H3"],
+            },
+        ]
+        if IS_APPLE_SILICON
+        else [
+            {
+                "id": "tier1_fast",
+                "name": "Tier 1 · Fast Series & Rapid Keyframes",
+                "badge": "$0 Full RTX VRAM",
+                "desc": "Fits 100% inside RTX 3090 24GB VRAM — fastest daily series motion & 2s keyframes.",
+                "modelIds": ["Lightricks/LTX-Video-0.9.7-distilled", "Tongyi-MAI/Z-Image-Turbo"],
+            },
+            {
+                "id": "tier2_explainer",
+                "name": "Tier 2 · Explainer HD, Cast Portraits & Atmospheric Video",
+                "badge": "$0 RTX + RAM Offload",
+                "desc": "High-CTR explainer visuals, photoreal cast turnarounds, atmospheric fog & character acting.",
+                "modelIds": ["black-forest-labs/FLUX.1-schnell", "THUDM/CogVideoX-5b-I2V", "Wan-AI/Wan2.1-I2V-14B-480P-Diffusers"],
+            },
+            {
+                "id": "tier3_cinema",
+                "name": "Tier 3 · Phase 3 Feature Film Master",
+                "badge": "$0 3-Tier VRAM+RAM+NVMe",
+                "desc": "Maximum local cinema fidelity (FLUX.1-dev master stills + Wan 2.1 720p + HunyuanVideo 13B).",
+                "modelIds": ["black-forest-labs/FLUX.1-dev", "Wan-AI/Wan2.1-I2V-14B-720P-Diffusers", "hunyuanvideo-community/HunyuanVideo"],
+            },
+        ]
+    )
+    out = []
+    for t in tier_defs:
+        items = [by_id[mid] for mid in t["modelIds"] if mid in by_id]
+        ready_cnt = sum(1 for m in items if m.get("verifiedReady"))
+        dl_gb = round(sum(float(m.get("sizeGb") or 0) for m in items if not m.get("verifiedReady")), 1)
+        out.append({
+            **t,
+            "readyCount": ready_cnt,
+            "totalCount": len(items),
+            "allReady": len(items) > 0 and ready_cnt == len(items),
+            "missingGb": dl_gb,
+            "models": [
+                {
+                    "id": m["id"],
+                    "name": m["name"],
+                    "kind": m["kind"],
+                    "sizeGb": m["sizeGb"],
+                    "verifiedReady": m.get("verifiedReady", False),
+                    "state": (m.get("readiness") or {}).get("state", "not_downloaded"),
+                    "downloading": m.get("downloading", False),
+                }
+                for m in items
+            ],
+        })
+    return out
+
+
+def fetch_cloud_provider_creds(studio_url: str, provider_id: str) -> Optional[dict]:
+    """Securely pull a configured external API provider's credentials (Kling/Seedance/ElevenLabs/HeyGen) from Cloud Studio."""
+    import urllib.parse
+    if not studio_url or not provider_id:
+        return None
+    try:
+        qs = urllib.parse.urlencode({"provider": provider_id})
+        req = urllib.request.Request(f"{studio_url}/api/workers/provider-creds?{qs}", headers=cloud_headers(), method="GET")
+        with open_url(req, timeout=12) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+            return data if data.get("ok") else None
+    except Exception:
+        return None
+
+
 def build_health_payload() -> dict:
     gpu = query_gpu_telemetry()
     sys_mem = query_system_memory_and_ssd()
@@ -1537,6 +1632,7 @@ def build_health_payload() -> dict:
         pass
     mlx_engines = detect_mac_mlx_engines() if IS_APPLE_SILICON else {}
     elapsed = round(time.time() - STATE["activeJobStartedAt"], 1) if STATE["activeJobStartedAt"] else 0.0
+    models_now = get_models_status()
     return {
         "ok": True,
         "version": APP_VERSION,
@@ -1575,7 +1671,8 @@ def build_health_payload() -> dict:
         "imageModel": CONFIG.get("image_model"),
         "videoModelStatus": "mlx_ready" if (IS_APPLE_SILICON and mlx_engines.get("ltxMlxBin")) else STATE["videoModelStatus"],
         "imageModelStatus": "mlx_ready" if (IS_APPLE_SILICON and mlx_engines.get("mfluxBin")) else STATE["imageModelStatus"],
-        "models": get_models_status(),
+        "models": models_now,
+        "qualityTiers": get_quality_tiers_status(models_now),
         "dependencyAudit": audit_runtime_dependencies(),
         "preflight": STATE.get("preflight"),
         "hasHfToken": bool(get_hf_token()),
@@ -1951,7 +2048,16 @@ def cloud_pull_once():
                 "enableMusic": bool(params.get("enableMusic", True)),
             }), encoding="utf-8")
             try:
-                subprocess.check_call([str(py_bin), str(eng), "--spec", str(spec_p)], timeout=600)
+                sub_env = dict(os.environ)
+                for prov_k, env_k in (("elevenlabs", "ELEVENLABS_API_KEY"), ("heygen", "HEYGEN_API_KEY")):
+                    creds = fetch_cloud_provider_creds(studio_url, prov_k)
+                    if creds and creds.get("apiKey"):
+                        sub_env[env_k] = str(creds["apiKey"])
+                        if prov_k == "elevenlabs" and creds.get("defaultVoiceOrAvatar"):
+                            sub_env["ELEVENLABS_VOICE_ID"] = str(creds["defaultVoiceOrAvatar"])
+                        if prov_k == "heygen" and creds.get("defaultVoiceOrAvatar"):
+                            sub_env["HEYGEN_AVATAR_ID"] = str(creds["defaultVoiceOrAvatar"])
+                subprocess.check_call([str(py_bin), str(eng), "--spec", str(spec_p)], env=sub_env, timeout=600)
                 mp4_p = out_dir / f"{exp_slug}.mp4"
                 r2_key = f"projects/{proj_id}/explainers/{exp_slug}.mp4"
                 upload_bytes_to_cloud_r2(studio_url, r2_key, mp4_p.read_bytes(), "video/mp4", str(params.get("title") or label), proj_id)
@@ -2026,7 +2132,68 @@ def cloud_pull_once():
             kf_r2_key = f"projects/{proj_id}/ab_lab/{job_id}_kf.png"
             upload_bytes_to_cloud_r2(studio_url, kf_r2_key, kf_bytes, "image/png", f"{label} (Keyframe)", proj_id)
 
-            if mode != "image_only" and vid_model:
+            cloud_vprov = str(params.get("cloudVideoProvider") or "").strip()
+            if mode != "image_only" and cloud_vprov:
+                # Hybrid Mix-and-Match: $0 Local Keyframe + Paid Cloud Cinema Video API (Kling / Seedance 2.5 / Veo 3.1 / Runway)!
+                # Seamless fallback: if direct key isn't set, try fal.ai gateway (and vice-versa)!
+                fallback_map = {
+                    "fal_kling": "kling_direct",
+                    "kling_direct": "fal_kling",
+                    "fal_seedance": "seedance_direct",
+                    "seedance_direct": "fal_seedance",
+                    "fal_veo": "veo_gemini",
+                    "veo_gemini": "fal_veo",
+                }
+                resolved_prov = cloud_vprov
+                creds = fetch_cloud_provider_creds(studio_url, resolved_prov)
+                if (not creds or not creds.get("apiKey")) and resolved_prov in fallback_map:
+                    alt_prov = fallback_map[resolved_prov]
+                    alt_creds = fetch_cloud_provider_creds(studio_url, alt_prov)
+                    if alt_creds and alt_creds.get("apiKey"):
+                        resolved_prov = alt_prov
+                        creds = alt_creds
+                if not creds or not creds.get("apiKey"):
+                    raise RuntimeError(f"Cloud Video API '{cloud_vprov}' has no API key configured in Cloud Studio -> API Hub & Mix-Match!")
+                local_bridge = Path(__file__).parent.resolve() / "cloud_video_api_bridge.py"
+                ws = Path(__file__).parent.parent.resolve()
+                bridge = local_bridge if local_bridge.exists() else (ws / "scripts/cloud_video_api_bridge.py")
+                import sys as _sys
+                with tempfile.TemporaryDirectory(prefix="mt_hybrid_") as td:
+                    kf_f = Path(td) / "kf.png"
+                    out_mp4 = Path(td) / "out.mp4"
+                    kf_f.write_bytes(kf_bytes)
+                    b_env = dict(os.environ)
+                    b_env["BRIDGE_API_KEY"] = str(creds["apiKey"])
+                    b_env["BRIDGE_API_SECRET"] = str(creds.get("apiSecret") or "")
+                    b_model = str(creds.get("defaultModel") or "") if resolved_prov != cloud_vprov else str(vid_model or creds.get("defaultModel") or "")
+                    b_cmd = [
+                        _sys.executable, str(bridge),
+                        "--provider", resolved_prov,
+                        "--keyframe", str(kf_f),
+                        "--prompt", prompt,
+                        "--out", str(out_mp4),
+                        "--model", b_model,
+                        "--base-url", str(creds.get("baseUrl") or ""),
+                        "--duration", str(int(round(float(params.get("durationSec", 5.0))))),
+                    ]
+                    subprocess.check_call(b_cmd, env=b_env, timeout=540)
+                    mp4_bytes = out_mp4.read_bytes()
+                r2_key = f"projects/{proj_id}/ab_lab/{job_id}.mp4"
+                upload_bytes_to_cloud_r2(studio_url, r2_key, mp4_bytes, "video/mp4", label, proj_id)
+                strip_bytes = extract_4frame_filmstrip_jpg(mp4_bytes)
+                strip_r2_key = None
+                if strip_bytes:
+                    strip_r2_key = f"projects/{proj_id}/ab_lab/{job_id}_filmstrip.jpg"
+                    upload_bytes_to_cloud_r2(studio_url, strip_r2_key, strip_bytes, "image/jpeg", f"{label} (4-Frame Filmstrip)", proj_id)
+                extra_complete = {
+                    "keyframeR2Key": kf_r2_key,
+                    "filmstripR2Key": strip_r2_key,
+                    "qaScore": qa["score"],
+                    "qaPass": qa["pass"],
+                    "qaIssues": qa["issues"],
+                    "modelUsed": f"{img_used} + {resolved_prov} ({b_model or resolved_prov})",
+                }
+            elif mode != "image_only" and vid_model:
                 if vid_model != CONFIG.get("video_model"):
                     try:
                         select_model(ModelSelectRequest(kind="video", modelId=vid_model))
@@ -2429,6 +2596,45 @@ def select_model(req: ModelSelectRequest):
 def trigger_discover():
     found = discover_studio_on_lan()
     return {"ok": bool(found), "studioUrl": found, **build_health_payload()}
+
+
+class TierProvisionRequest(BaseModel):
+    tierId: str = "tier1_fast"
+    installDeps: bool = True
+
+
+@app.post("/tiers/provision")
+def provision_quality_tier(req: TierProvisionRequest):
+    """Ensure all required local models & Python packages are installed for a Hardware Quality Tier."""
+    analyze_and_optimize_system(apply_settings=True)
+    tiers = get_quality_tiers_status()
+    targets = tiers if req.tierId == "all" else [t for t in tiers if t["id"] == req.tierId]
+    if not targets:
+        raise HTTPException(status_code=400, detail="Unknown quality tier")
+
+    if req.installDeps:
+        da = audit_runtime_dependencies()
+        if not da.get("ok") and not STATE.get("depsInstalling"):
+            threading.Thread(target=install_missing_deps_sync, daemon=True).start()
+
+    queued: list[str] = []
+    already_ready: list[str] = []
+    for t in targets:
+        for m in t["models"]:
+            if m["verifiedReady"]:
+                already_ready.append(m["id"])
+            elif not m["downloading"]:
+                download_model(ModelDownloadRequest(modelId=m["id"]))
+                queued.append(m["id"])
+
+    send_heartbeat_once()
+    return {
+        "ok": True,
+        "tierId": req.tierId,
+        "alreadyReady": already_ready,
+        "queuedDownloads": queued,
+        **build_health_payload(),
+    }
 
 
 class WizardApplyRequest(BaseModel):
@@ -3152,6 +3358,7 @@ def get_diagnostics():
         pass
     ws_ffmpeg = Path(__file__).parent.parent / "node_modules/ffmpeg-static/ffmpeg"
     ffmpeg_path = str(ws_ffmpeg) if ws_ffmpeg.exists() else (shutil.which("ffmpeg") or "")
+    models_now = get_models_status()
     return {
         "ok": True,
         "version": APP_VERSION,

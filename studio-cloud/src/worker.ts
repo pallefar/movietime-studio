@@ -42,6 +42,31 @@ function inferKind(contentType: string, key: string): string {
   return "export";
 }
 
+async function signKlingJwt(accessKey: string, secretKey: string): Promise<string> {
+  const b64u = (s: string) => btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  const now = Math.floor(Date.now() / 1000);
+  const hdr = b64u(JSON.stringify({ alg: "HS256", typ: "JWT" }));
+  const pay = b64u(JSON.stringify({ iss: accessKey, exp: now + 600, nbf: now - 5 }));
+  const key = await crypto.subtle.importKey(
+    "raw",
+    new TextEncoder().encode(secretKey),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"]
+  );
+  const sigBuf = new Uint8Array(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(`${hdr}.${pay}`)));
+  let bin = "";
+  for (let i = 0; i < sigBuf.length; i++) bin += String.fromCharCode(sigBuf[i]);
+  return `${hdr}.${pay}.${b64u(bin)}`;
+}
+
+function maskSecret(val: string): string {
+  const s = (val || "").trim();
+  if (!s) return "";
+  if (s.length <= 8) return "••••••••";
+  return `${s.slice(0, 4)}••••${s.slice(-4)}`;
+}
+
 async function ensureAdminRow(env: StudioCloudEnv): Promise<void> {
   if (!env.ADMIN_EMAIL || !env.ADMIN_PASSWORD_HASH) return;
   const email = env.ADMIN_EMAIL.trim().toLowerCase();
@@ -272,6 +297,9 @@ async function runThreeAgentCouncilReview(
 
     const winFmt = String(analytics.bestShortDuration || analytics.winningFormat || "High-retention 0-35s hooks + 1080p Explainers");
     const totViews = analytics.totalViews ? `${Number(analytics.totalViews).toLocaleString()} channel views` : brand.niche;
+    const estCost = Number(v.est_cost_usd || 0);
+    const vProv = String(v.video_provider || "local_gpu");
+    const costLabel = estCost > 0 ? `$${estCost.toFixed(2)}/shot (${vProv})` : "$0.00 local GPU";
 
     review = {
       overallScore: overall,
@@ -302,8 +330,8 @@ async function runThreeAgentCouncilReview(
       producerAgent: {
         score: pScore,
         verdict: overall >= 8.6 ? "PROMOTE_DEFAULT" : overall >= 7.5 ? "SHIP" : "OPTIMIZE_COST",
-        critique: `$0 marginal GPU render (${rSec ? rSec.toFixed(1) + "s" : "fast local tier"}) on ${v.target_backend}. Calibrated to "${brand.name}" (${totViews}; winning signal: ${winFmt}).`,
-        roiNote: `$0 local GPU · ~${Math.max(1, Math.round(3600 / Math.max(15, rSec)))} shots/hr · ${brand.name}`,
+        critique: `${costLabel} (${rSec ? rSec.toFixed(1) + "s" : "fast tier"}) on ${v.target_backend}. Calibrated to "${brand.name}" (${totViews}; winning signal: ${winFmt}). ${estCost > 0 ? "Reserve paid cloud video for hero hooks & movie climaxes; keep bulk shots on $0 RTX 3090 / Mac MLX." : "Zero marginal cost — scales effortlessly across unlimited episodes & channels."}`,
+        roiNote: `${costLabel} · ~${Math.max(1, Math.round(3600 / Math.max(15, rSec)))} shots/hr · ${brand.name}`,
       },
       optimizedPrompt: optPrompt.slice(0, 2200),
     };
@@ -1238,11 +1266,174 @@ ${itemsXml}
       });
     }
 
+    // 10d. External Mix-and-Match Cloud API Providers Vault (Kling, Seedance 2.5, ElevenLabs, HeyGen, Veo 3.1, Runway, fal.ai)
+    if (pathname === "/api/providers" && request.method === "GET") {
+      const rows = await env.DB.prepare("SELECT * FROM api_providers ORDER BY category ASC, display_name ASC").all<Record<string, unknown>>();
+      const providers = (rows.results || []).map((p) => ({
+        providerId: p.provider_id,
+        category: p.category,
+        displayName: p.display_name,
+        hasKey: Boolean(String(p.api_key || "").trim()),
+        keyPreview: maskSecret(String(p.api_key || "")),
+        hasSecret: Boolean(String(p.api_secret || "").trim()),
+        baseUrl: p.base_url,
+        defaultModel: p.default_model,
+        defaultVoiceOrAvatar: p.default_voice_or_avatar,
+        costPerUnit: p.cost_per_unit,
+        docsUrl: p.docs_url,
+        enabled: Boolean(p.enabled),
+        lastTestOk: p.last_test_ok === null ? null : Boolean(p.last_test_ok),
+        lastTestMsg: p.last_test_msg || "",
+        updatedAt: p.updated_at,
+      }));
+      return json({ ok: true, providers });
+    }
+
+    if (pathname === "/api/providers" && request.method === "POST") {
+      const b = (await request.json().catch(() => ({}))) as {
+        providerId?: string;
+        apiKey?: string;
+        apiSecret?: string;
+        baseUrl?: string;
+        defaultModel?: string;
+        defaultVoiceOrAvatar?: string;
+        enabled?: boolean;
+      };
+      const pid = (b.providerId || "").trim();
+      if (!pid) return json({ ok: false, error: "providerId required" }, 400);
+      const cur = await env.DB.prepare("SELECT * FROM api_providers WHERE provider_id = ?").bind(pid).first<Record<string, unknown>>();
+      if (!cur) return json({ ok: false, error: "Unknown provider" }, 404);
+      const nextKey = b.apiKey && b.apiKey.trim() ? b.apiKey.trim() : String(cur.api_key || "");
+      const nextSec = b.apiSecret && b.apiSecret.trim() ? b.apiSecret.trim() : String(cur.api_secret || "");
+      const enabled = typeof b.enabled === "boolean" ? (b.enabled ? 1 : 0) : (nextKey ? 1 : 0);
+      await env.DB.prepare(
+        `UPDATE api_providers
+         SET api_key = ?, api_secret = ?, base_url = ?, default_model = ?, default_voice_or_avatar = ?, enabled = ?, updated_at = datetime('now')
+         WHERE provider_id = ?`
+      )
+        .bind(
+          nextKey,
+          nextSec,
+          (b.baseUrl !== undefined ? b.baseUrl : String(cur.base_url || "")).trim(),
+          (b.defaultModel !== undefined ? b.defaultModel : String(cur.default_model || "")).trim(),
+          (b.defaultVoiceOrAvatar !== undefined ? b.defaultVoiceOrAvatar : String(cur.default_voice_or_avatar || "")).trim(),
+          enabled,
+          pid
+        )
+        .run();
+      return json({ ok: true, providerId: pid, hasKey: Boolean(nextKey), enabled: Boolean(enabled) });
+    }
+
+    const testProvMatch = pathname.match(/^\/api\/providers\/([^/]+)\/test$/);
+    if (testProvMatch && request.method === "POST") {
+      const pid = decodeURIComponent(testProvMatch[1]);
+      const p = await env.DB.prepare("SELECT * FROM api_providers WHERE provider_id = ?").bind(pid).first<Record<string, unknown>>();
+      if (!p) return json({ ok: false, error: "Provider not found" }, 404);
+      const key = String(p.api_key || "").trim();
+      const sec = String(p.api_secret || "").trim();
+      const base = String(p.base_url || "").trim().replace(/\/+$/, "");
+      if (!key) return json({ ok: false, error: "Save an API key first before testing." }, 400);
+
+      let ok = false;
+      let msg = "";
+      try {
+        if (pid === "elevenlabs") {
+          const r = await fetch(`${base || "https://api.elevenlabs.io/v1"}/user`, { headers: { "xi-api-key": key } });
+          ok = r.ok;
+          if (r.ok) {
+            const j = (await r.json()) as { subscription?: { tier?: string; character_count?: number; character_limit?: number } };
+            const s = j.subscription;
+            msg = s ? `Connected (${s.tier || "active"} · ${s.character_count}/${s.character_limit} chars)` : "Connected to ElevenLabs!";
+          } else {
+            msg = `HTTP ${r.status} — verify ElevenLabs API key`;
+          }
+        } else if (pid === "heygen") {
+          const r = await fetch(`${base || "https://api.heygen.com/v2"}/avatars`, { headers: { "X-Api-Key": key } });
+          ok = r.ok;
+          if (r.ok) {
+            const j = (await r.json()) as { data?: { avatars?: unknown[] } };
+            msg = `Connected to HeyGen v2 (${j.data?.avatars?.length ?? 0} avatars ready)`;
+          } else {
+            msg = `HTTP ${r.status} — verify HeyGen API key`;
+          }
+        } else if (pid === "openai_media") {
+          const r = await fetch(`${base || "https://api.openai.com/v1"}/models`, { headers: { Authorization: `Bearer ${key}` } });
+          ok = r.ok;
+          msg = r.ok ? "Connected to OpenAI API (GPT Image 1 + TTS HD ready)" : `HTTP ${r.status} — verify OpenAI key`;
+        } else if (pid === "veo_gemini") {
+          const r = await fetch(`${base || "https://generativelanguage.googleapis.com/v1beta"}/models?key=${encodeURIComponent(key)}`);
+          ok = r.ok;
+          msg = r.ok ? "Connected to Google Gemini / Veo API!" : `HTTP ${r.status} — verify Gemini API key`;
+        } else if (pid === "fal_gateway") {
+          const r = await fetch("https://queue.fal.run/fal-ai/kling-video/v2.1/pro/image-to-video/requests/health-probe", {
+            headers: { Authorization: `Key ${key}` },
+          });
+          // 404/400/422 means auth was accepted by fal.ai gateway; 401/403 means invalid key!
+          ok = r.status !== 401 && r.status !== 403;
+          msg = ok ? "Connected to fal.ai Gateway (Kling, Seedance, Veo, FLUX Pro ready!)" : `HTTP ${r.status} — invalid fal.ai API key`;
+        } else if (pid === "kling_direct") {
+          if (!sec) {
+            ok = false;
+            msg = "Kling Direct API requires both Access Key AND Secret Key.";
+          } else {
+            const jwt = await signKlingJwt(key, sec);
+            const r = await fetch(`${base || "https://api.klingai.com"}/v1/videos/image2video?pageNum=1&pageSize=1`, {
+              headers: { Authorization: `Bearer ${jwt}` },
+            });
+            ok = r.status !== 401 && r.status !== 403;
+            msg = ok ? "Connected to Kling AI Direct API (JWT signed OK)!" : `HTTP ${r.status} — verify Access Key & Secret Key`;
+          }
+        } else if (pid === "seedance_direct") {
+          const r = await fetch(`${base || "https://ark.ap-southeast.bytepluses.com/api/v3"}/models`, {
+            headers: { Authorization: `Bearer ${key}` },
+          });
+          ok = r.status !== 401 && r.status !== 403;
+          msg = ok ? "Connected to Seedance / BytePlus Ark endpoint!" : `HTTP ${r.status} — verify Seedance API key & Base URL`;
+        } else if (pid === "runway") {
+          const r = await fetch(`${base || "https://api.dev.runwayml.com/v1"}/organization`, {
+            headers: { Authorization: `Bearer ${key}`, "X-Runway-Version": "2024-11-06" },
+          });
+          ok = r.ok;
+          msg = r.ok ? "Connected to Runway Gen-4 API!" : `HTTP ${r.status} — verify Runway API key`;
+        } else {
+          const r = await fetch(`${base}/models`, { headers: { "x-api-key": key, Authorization: `Bearer ${key}` } });
+          ok = r.status !== 401 && r.status !== 403;
+          msg = ok ? `Endpoint reachable (HTTP ${r.status})` : `Auth failed (HTTP ${r.status})`;
+        }
+      } catch (e) {
+        ok = false;
+        msg = `Network error: ${String(e).slice(0, 140)}`;
+      }
+
+      await env.DB.prepare("UPDATE api_providers SET last_test_ok = ?, last_test_msg = ?, updated_at = datetime('now') WHERE provider_id = ?")
+        .bind(ok ? 1 : 0, msg.slice(0, 240), pid)
+        .run();
+      return json({ ok, providerId: pid, message: msg });
+    }
+
+    // Worker-only secure provider credentials lookup (strictly Bearer-authenticated Companion workers only!)
+    if (pathname === "/api/workers/provider-creds" && request.method === "GET") {
+      if (!isWorkerAuth) return json({ ok: false, error: "Worker token required" }, 401);
+      const pid = (url.searchParams.get("provider") || "").trim();
+      const lookupId = pid.startsWith("fal_") ? "fal_gateway" : pid;
+      const p = await env.DB.prepare("SELECT * FROM api_providers WHERE provider_id = ?").bind(lookupId).first<Record<string, unknown>>();
+      if (!p || !p.api_key) return json({ ok: false, error: `Provider '${lookupId}' has no API key configured in Cloud Studio API Hub.` }, 404);
+      return json({
+        ok: true,
+        providerId: lookupId,
+        apiKey: p.api_key,
+        apiSecret: p.api_secret || "",
+        baseUrl: p.base_url || "",
+        defaultModel: p.default_model || "",
+        defaultVoiceOrAvatar: p.default_voice_or_avatar || "",
+      });
+    }
+
     // 11. Brand-Aware Dashboard Overview Data (?brand=<brandId>)
     if (pathname === "/api/dashboard" && request.method === "GET") {
       const activeBrand = await resolveBrand(env, url.searchParams.get("brand"));
       const pid = activeBrand.project_id;
-      const [allBrands, projects, episodes, workers, jobs, media, comp, podcastEps, syndItems, castRows, linkRows, aiCfg, chatRows, wfProfs] =
+      const [allBrands, projects, episodes, workers, jobs, media, comp, podcastEps, syndItems, castRows, linkRows, aiCfg, chatRows, wfProfs, provRows] =
         await Promise.all([
           env.DB.prepare("SELECT * FROM brands ORDER BY created_at ASC").all<BrandRecord>(),
           env.DB.prepare("SELECT * FROM projects WHERE id = ? ORDER BY updated_at DESC").bind(pid).all(),
@@ -1268,6 +1459,7 @@ ${itemsXml}
           env.DB.prepare("SELECT * FROM workflow_profiles WHERE brand_id IN ('global', ?) ORDER BY is_default DESC, category ASC, updated_at DESC")
             .bind(activeBrand.id)
             .all(),
+          env.DB.prepare("SELECT * FROM api_providers ORDER BY category ASC, display_name ASC").all<Record<string, unknown>>(),
         ]);
       const parsedWorkers = (workers.results || []).map((w: Record<string, unknown>) => {
         let meta: Record<string, unknown> = {};
@@ -1302,6 +1494,22 @@ ${itemsXml}
           analytics: (() => { try { return JSON.parse(activeBrand.analytics_json || "{}"); } catch { return {}; } })(),
         },
         workflowProfiles: wfProfs.results || [],
+        providers: (provRows.results || []).map((p) => ({
+          providerId: p.provider_id,
+          category: p.category,
+          displayName: p.display_name,
+          hasKey: Boolean(String(p.api_key || "").trim()),
+          keyPreview: maskSecret(String(p.api_key || "")),
+          hasSecret: Boolean(String(p.api_secret || "").trim()),
+          baseUrl: p.base_url,
+          defaultModel: p.default_model,
+          defaultVoiceOrAvatar: p.default_voice_or_avatar,
+          costPerUnit: p.cost_per_unit,
+          docsUrl: p.docs_url,
+          enabled: Boolean(p.enabled),
+          lastTestOk: p.last_test_ok === null ? null : Boolean(p.last_test_ok),
+          lastTestMsg: p.last_test_msg || "",
+        })),
         projects: projects.results,
         episodes: episodes.results,
         workers: parsedWorkers,
@@ -2253,6 +2461,10 @@ ${itemsXml}
         fps?: number;
         durationSec?: number;
         voiceProvider?: string;
+        avatarProvider?: string;
+        videoProvider?: string;
+        imageProvider?: string;
+        estCostPerMin?: number;
         foleyPreset?: string;
         promptTemplate?: string;
         negativePrompt?: string;
@@ -2273,13 +2485,16 @@ ${itemsXml}
       await env.DB.prepare(
         `INSERT INTO workflow_profiles (
           id, brand_id, name, category, target_backend, image_model, video_model, resolution, steps, fps, duration_sec,
-          voice_provider, foley_preset, prompt_template, negative_prompt, is_default, avg_human_score, avg_ai_score, notes, updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
+          voice_provider, avatar_provider, video_provider, image_provider, est_cost_per_min,
+          foley_preset, prompt_template, negative_prompt, is_default, avg_human_score, avg_ai_score, notes, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
         ON CONFLICT(id) DO UPDATE SET
           brand_id = excluded.brand_id, name = excluded.name, category = excluded.category, target_backend = excluded.target_backend,
           image_model = excluded.image_model, video_model = excluded.video_model, resolution = excluded.resolution,
           steps = excluded.steps, fps = excluded.fps, duration_sec = excluded.duration_sec,
-          voice_provider = excluded.voice_provider, foley_preset = excluded.foley_preset,
+          voice_provider = excluded.voice_provider, avatar_provider = excluded.avatar_provider,
+          video_provider = excluded.video_provider, image_provider = excluded.image_provider,
+          est_cost_per_min = excluded.est_cost_per_min, foley_preset = excluded.foley_preset,
           prompt_template = excluded.prompt_template, negative_prompt = excluded.negative_prompt,
           is_default = excluded.is_default,
           avg_human_score = COALESCE(excluded.avg_human_score, workflow_profiles.avg_human_score),
@@ -2299,6 +2514,10 @@ ${itemsXml}
           Number(b.fps || 24),
           Number(b.durationSec || 5),
           b.voiceProvider || "kokoro_local",
+          b.avatarProvider || "none",
+          b.videoProvider || "local_gpu",
+          b.imageProvider || "local_gpu",
+          Number(b.estCostPerMin || 0),
           b.foleyPreset || "valinor_harp",
           (b.promptTemplate || "").slice(0, 2400),
           (b.negativePrompt || "worst quality, blurry, jittery, distorted faces, watermark, text").slice(0, 800),
@@ -2331,6 +2550,8 @@ ${itemsXml}
           targetBackend: string;
           imageModel: string;
           videoModel: string;
+          videoProvider?: string;
+          estCostUsd?: number;
           resolution?: string;
           steps?: number;
         }>;
@@ -2379,6 +2600,7 @@ ${itemsXml}
               mode,
               imageModel: c.imageModel,
               videoModel: mode === "image_only" ? "" : c.videoModel,
+              cloudVideoProvider: mode === "image_only" ? "" : (c.videoProvider && c.videoProvider !== "local_gpu" ? c.videoProvider : ""),
               width: w,
               height: h,
               videoWidth: cat === "short" ? 448 : Math.min(w, 768),
@@ -2392,11 +2614,16 @@ ${itemsXml}
 
         await env.DB.prepare(
           `INSERT INTO ab_variants (
-            id, experiment_id, brand_id, label, target_backend, image_model, video_model, resolution, steps,
+            id, experiment_id, brand_id, label, target_backend, image_model, video_model, video_provider, est_cost_usd, resolution, steps,
             prompt_used, job_id, status, evolution_gen, max_evolution
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'queued', 1, ?)`
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'queued', 1, ?)`
         )
-          .bind(vid, expId, brand.id, label, c.targetBackend || "any", c.imageModel || "", mode === "image_only" ? "" : (c.videoModel || ""), resStr, steps, basePrompt, jid, maxEv)
+          .bind(
+            vid, expId, brand.id, label, c.targetBackend || "any", c.imageModel || "",
+            mode === "image_only" ? "" : (c.videoModel || ""),
+            c.videoProvider || "local_gpu", Number(c.estCostUsd || 0),
+            resStr, steps, basePrompt, jid, maxEv
+          )
           .run();
         variantIds.push(vid);
       }

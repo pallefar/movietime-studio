@@ -318,7 +318,7 @@ export function renderStudioDashboardHtml(adminEmail: string, mustChangePassword
       <button onclick="showTab('storyboard', this)">Storyboard &amp; QA</button>
       <button onclick="showTab('explainers', this)">Explainer Studio</button>
       <button onclick="showTab('lab', this)">Workflow Lab &amp; AI Council</button>
-      <button onclick="showTab('wizard', this)">Setup Wizard</button>
+      <button onclick="showTab('wizard', this)">API Hub &amp; Mix-Match</button>
       <button onclick="showTab('fleet', this)">GPU Fleet &amp; Models</button>
       <button onclick="showTab('queue', this)">Render Queue</button>
       <button onclick="showTab('media', this)">R2 Vault</button>
@@ -453,16 +453,96 @@ export function renderStudioDashboardHtml(adminEmail: string, mustChangePassword
     <div class="meta" id="cloudDlSub" style="font-size:11.2px">Click this status bar to view live GB/MBs/ETA, active files &amp; download history across your Mac and RTX 3090.</div>
   </div>
 
-  <!-- TAB 1b: INTERACTIVE WORKFLOW & MODEL SETUP WIZARD -->
+  <!-- TAB 1b: EXTERNAL API HUB & MIX-AND-MATCH HYBRID WORKFLOW COMPOSER -->
   <section id="tab-wizard" class="tab">
     <div class="card">
       <h2>
-        <span>Workflow &amp; AI Model Setup Wizard (Mac M5 Max + Windows RTX 3090)</span>
-        <span class="pill">Live Multi-Machine Inventory</span>
+        <span>Mix-and-Match Hybrid Workflow Composer ($0 Local GPUs + Paid Cinema APIs)</span>
+        <span class="pill">Studio Owns Workflows · Companion Owns Hardware Tiers</span>
       </h2>
-      <p class="meta" style="margin:0 0 16px">Select a production workflow below to inspect which AI models are cached on each machine and trigger 1-click remote downloads or model activation directly across your GPU fleet.</p>
-      <div class="grid4" id="wizWorkflows" style="margin-bottom:18px"></div>
-      <div id="wizDetail" class="sub-box"></div>
+      <p class="meta" style="margin:0 0 16px">Your Companion apps strictly keep local Quality-Tier models downloaded &amp; verified on each computer. Here in Studio, combine <strong>$0 Local Keyframes/Video</strong> (Mac M5 Max or Windows RTX 3090) with <strong>Kling 2.1 Pro</strong>, <strong>ByteDance Seedance 2.5</strong>, <strong>Google Veo 3.1</strong>, <strong>Runway Gen-4</strong>, <strong>ElevenLabs Pro</strong>, <strong>HeyGen v2</strong> &amp; <strong>Hedra</strong> into saved workflows for any channel!</p>
+      <div class="grid4" style="margin-bottom:10px">
+        <div style="grid-column:span 2"><label class="fld">Hybrid Workflow Name</label><input id="mmName" placeholder="e.g. Hybrid Explainer — RTX FLUX.1-dev ($0) + Kling 2.1 Pro + ElevenLabs" /></div>
+        <div>
+          <label class="fld">Content Format</label>
+          <select id="mmCat" onchange="updateMixMatchCost()">
+            <option value="explainer">Explainer / Documentary</option>
+            <option value="series">Animated Series</option>
+            <option value="short">Viral Short (9:16)</option>
+            <option value="movie">Feature Movie</option>
+            <option value="sleep">Sleep Marathon</option>
+          </select>
+        </div>
+        <div>
+          <label class="fld">Scope</label>
+          <select id="mmScope">
+            <option value="global">Global (All Channels)</option>
+            <option value="brand">Active Brand Only</option>
+          </select>
+        </div>
+      </div>
+      <div class="grid4" style="margin-bottom:12px">
+        <div>
+          <label class="fld">1. Keyframe Image Engine</label>
+          <select id="mmImg" onchange="updateMixMatchCost()">
+            <option value="local_rtx|black-forest-labs/FLUX.1-dev|0">RTX 3090 · FLUX.1-dev ($0 Local)</option>
+            <option value="local_rtx|black-forest-labs/FLUX.1-schnell|0">RTX 3090 · FLUX.1-schnell ($0 Local)</option>
+            <option value="local_mac|Tongyi-MAI/Z-Image-Turbo|0">Mac M5 Max · Z-Image-Turbo ($0 Local)</option>
+            <option value="openai_media|gpt-image-1|0.04">OpenAI GPT Image 1 (~$0.04/frame)</option>
+            <option value="fal_gateway|fal-ai/flux-pro/v1.1|0.05">fal.ai · FLUX 1.1 Pro (~$0.05/frame)</option>
+          </select>
+        </div>
+        <div>
+          <label class="fld">2. Motion Video Engine (I2V)</label>
+          <select id="mmVid" onchange="updateMixMatchCost()">
+            <option value="local_gpu|Lightricks/LTX-Video-0.9.7-distilled|0|nvidia_cuda">RTX 3090 · LTX-Video Distilled ($0 Local)</option>
+            <option value="local_gpu|Wan-AI/Wan2.1-I2V-14B-480P-Diffusers|0|nvidia_cuda">RTX 3090 · Wan 2.1 14B 480p ($0 Local)</option>
+            <option value="local_gpu|Wan-AI/Wan2.1-I2V-14B-720P-Diffusers|0|nvidia_cuda">RTX 3090 · Wan 2.1 14B 720p ($0 Local)</option>
+            <option value="local_gpu|MiniMaxAI/MiniMax-H3|0|nvidia_cuda">RTX 3090 · MiniMax H3 ($0 Local)</option>
+            <option value="local_gpu|dgrauet/ltx-2.3-mlx-q4|0|apple_mlx_mps">Mac M5 Max · LTX-2.3 MLX ($0 Local)</option>
+            <option value="fal_kling|fal-ai/kling-video/v2.1/pro/image-to-video|0.35|nvidia_cuda">Kling 2.1 Pro via fal.ai (~$0.35 / 5s)</option>
+            <option value="kling_direct|kling-v2-1-master|0.35|nvidia_cuda">Kling AI Direct API (~$0.35 / 5s)</option>
+            <option value="fal_seedance|fal-ai/bytedance/seedance/v1/pro/image-to-video|0.38|nvidia_cuda">ByteDance Seedance Pro via fal.ai (~$0.38 / 5s)</option>
+            <option value="seedance_direct|seedance-2-5-pro|0.40|nvidia_cuda">Seedance 2.5 Pro Direct (BytePlus Ark ~$0.40 / 5s)</option>
+            <option value="fal_veo|fal-ai/veo3/image-to-video|0.50|nvidia_cuda">Google Veo 3.1 via fal.ai (~$0.50 / 5s)</option>
+            <option value="veo_gemini|veo-3.1-generate-preview|0.50|nvidia_cuda">Google Veo 3.1 Direct (Gemini API ~$0.50 / 5s)</option>
+            <option value="runway|gen4_turbo|0.25|nvidia_cuda">Runway Gen-4 Turbo Direct (~$0.25 / 5s)</option>
+          </select>
+        </div>
+        <div>
+          <label class="fld">3. Narration Voice Engine</label>
+          <select id="mmVoice" onchange="updateMixMatchCost()">
+            <option value="kokoro_local|0">Kokoro-82M Local Neural ($0)</option>
+            <option value="elevenlabs|0.08">ElevenLabs Pro Multilingual v2 (~$0.08/min)</option>
+            <option value="openai_media|0.03">OpenAI TTS HD Onyx (~$0.03/min)</option>
+          </select>
+        </div>
+        <div>
+          <label class="fld">4. Presenter Avatar &amp; Foley</label>
+          <select id="mmAvatar" onchange="updateMixMatchCost()">
+            <option value="none|0">Pure Illustrated Cinema ($0)</option>
+            <option value="local_portrait|0">Local Chronicler PiP ($0)</option>
+            <option value="heygen|0.75">HeyGen API v2 Presenter (~$0.75/min)</option>
+            <option value="hedra|0.30">Hedra Character-3 Talking Portrait (~$0.30/min)</option>
+          </select>
+        </div>
+      </div>
+      <div id="mmCostSummary" class="sub-box" style="margin-bottom:14px;border-color:rgba(226,190,120,0.38)"></div>
+      <div class="row">
+        <button class="btn accent" onclick="saveMixMatchWorkflow()">Save Mix-and-Match Recipe as Reusable Workflow</button>
+        <button class="btn ghost" onclick="showTab('lab', document.querySelectorAll('#tabs button')[5])">Compare Local vs Kling / Seedance in A/B Lab ↗</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>
+        <span>External Cloud API Providers Vault (Kling · Seedance 2.5 · fal.ai · ElevenLabs · HeyGen · Veo · Runway)</span>
+        <button class="btn ghost sm" onclick="loadProviders()">Refresh Providers</button>
+      </h2>
+      <p class="meta" style="margin:0 0 14px">Keys are stored securely in Cloudflare D1, always masked in the browser UI, and fetched only by authenticated GPU Companions over HTTPS when executing hybrid renders. Tip: A single <strong>fal.ai Unified Gateway</strong> key unlocks Kling 2.1 Pro, Seedance Pro, Veo 3.1 &amp; FLUX Pro — or connect Direct API keys below!</p>
+      <div id="apiProvidersGrid" style="display:flex;flex-direction:column;gap:16px">
+        <div class="meta">Loading external API providers...</div>
+      </div>
     </div>
   </section>
 
@@ -481,7 +561,7 @@ export function renderStudioDashboardHtml(adminEmail: string, mustChangePassword
       <div class="stat"><label>Online GPU Fleet</label><strong id="st-workers">0</strong><div class="sub" id="st-workers-sub">Mac M5 Max + Windows RTX 3090</div></div>
       <div class="stat"><label>Active Render Queue</label><strong id="st-jobs">0</strong><div class="sub" id="st-jobs-sub">Pull-queue ready ($0 GPU cloud fees)</div></div>
       <div class="stat"><label>Cloudflare R2 Vault</label><strong id="st-media">0</strong><div class="sub" id="st-media-sub">movietime-studio-media · $0 egress</div></div>
-      <div class="stat"><label>Published Links &amp; Channels</label><strong id="st-links">0</strong><div class="sub" id="st-comp">Companion v2.1.0</div></div>
+      <div class="stat"><label>Published Links &amp; Channels</label><strong id="st-links">0</strong><div class="sub" id="st-comp">Companion v2.5.0</div></div>
     </div>
 
     <div class="card">
@@ -753,22 +833,31 @@ export function renderStudioDashboardHtml(adminEmail: string, mustChangePassword
               </select>
             </div>
             <div>
-              <label class="fld">Cinema Foley (-14 LUFS)</label>
-              <select id="expFoley">
-                <option value="valinor_harp">Valinor Harp + Sidechain</option>
-                <option value="battle_wind">Highland Battle Wind</option>
-                <option value="rain_hearth">Soft Rain &amp; Hearth</option>
-                <option value="none">No Procedural Foley</option>
+              <label class="fld">Voice Engine</label>
+              <select id="expVoice">
+                <option value="kokoro_local">Kokoro-82M Local ($0)</option>
+                <option value="elevenlabs">ElevenLabs Pro (API Key)</option>
+                <option value="openai_media">OpenAI TTS HD (API Key)</option>
               </select>
             </div>
             <div>
-              <label class="fld">Presenter</label>
+              <label class="fld">Presenter Avatar</label>
               <select id="expAvatar">
                 <option value="none">Pure Illustrated Cinema</option>
                 <option value="local_portrait">Chronicler PiP ($0)</option>
                 <option value="heygen">HeyGen Avatar (API v2)</option>
+                <option value="hedra">Hedra Character-3</option>
               </select>
             </div>
+          </div>
+          <div>
+            <label class="fld">Cinema Foley (-14 LUFS)</label>
+            <select id="expFoley">
+              <option value="valinor_harp">Valinor Harp + Sidechain</option>
+              <option value="battle_wind">Highland Battle Wind</option>
+              <option value="rain_hearth">Soft Rain &amp; Hearth</option>
+              <option value="none">No Procedural Foley</option>
+            </select>
           </div>
           <div><label class="fld">Narration Script (Blank lines create Documentary Chapters &amp; B-Roll Cuts)</label><textarea id="expScript" rows="7" placeholder="Paste or write your script here..."></textarea></div>
           <div><label class="fld">Pinned Debate Comment Question</label><input id="expDebate" placeholder="e.g. Could Maedhros have won without Uldor's treachery?" /></div>
@@ -1277,7 +1366,11 @@ function applyWorkflowPreset(target, wfId) {
     if (wf.category === 'short') document.getElementById('expFmt').value = '9x16';
     else document.getElementById('expFmt').value = '16x9';
     if (wf.foley_preset) document.getElementById('expFoley').value = wf.foley_preset;
-    showBanner('Applied Saved Workflow "' + wf.name + '" (' + wf.category + ' · ' + wf.foley_preset + ')!');
+    const ev = document.getElementById('expVoice');
+    if (ev && wf.voice_provider && [...ev.options].some(o => o.value === wf.voice_provider)) ev.value = wf.voice_provider;
+    const ea = document.getElementById('expAvatar');
+    if (ea && wf.avatar_provider && [...ea.options].some(o => o.value === wf.avatar_provider)) ea.value = wf.avatar_provider;
+    showBanner('Applied Saved Workflow "' + wf.name + '" (' + wf.category + ' · ' + (wf.voice_provider || 'kokoro_local') + ' · ' + wf.foley_preset + ')!');
   } else if (target === 'queue') {
     if (wf.target_backend) document.getElementById('jBackend').value = wf.target_backend;
     const sz = document.getElementById('jSize');
@@ -1348,14 +1441,16 @@ async function loadAll() {
   document.getElementById('st-jobs').textContent = activeJobsCount;
   document.getElementById('st-media').textContent = (d.media || []).length;
   document.getElementById('st-links').textContent = (d.publishedLinks || []).length;
-  document.getElementById('st-comp').textContent = 'Companion v' + (d.companionVersion || '2.2.0');
+  document.getElementById('st-comp').textContent = 'Companion v' + (d.companionVersion || '2.5.0');
 
   window.__links = d.publishedLinks || [];
   window.__cast = d.castProfiles || [];
   window.__aiMessages = d.aiMessages || [];
+  window.__providers = d.providers || window.__providers || [];
   renderLinks();
   renderCast();
   renderAiChat();
+  renderApiHub();
   if (d.aiSettings && !window.__aiSettingsLoaded) {
     window.__aiSettingsLoaded = true;
     document.getElementById('aiProvider').value = d.aiSettings.provider || 'local_director';
@@ -1457,7 +1552,6 @@ async function loadAll() {
           '<span class="meta">Last seen: ' + w.last_seen_at + ' UTC</span></div></div>';
       }).join('');
     }
-    renderWizard();
   });
 
   // Jobs Table (only re-renders when a job status changes!)
@@ -1633,48 +1727,201 @@ async function uploadToR2(input) {
   loadAll();
 }
 
-const WORKFLOW_PRESETS = [
-  { id: 'series', name: '1. Daily Animated Series', cost: '$0 Local GPU', desc: 'Fast chapter-by-chapter series production (Silmarillion Parts I-XII).', macModels: ['dgrauet/ltx-2.3-mlx-q4', 'Tongyi-MAI/Z-Image-Turbo'], winModels: ['Lightricks/LTX-Video-0.9.7-distilled', 'Tongyi-MAI/Z-Image-Turbo'] },
-  { id: 'shorts', name: '2. Viral Shorts & Explainers', cost: '$0 Pure CPU', desc: 'Zero-GPU 1080p documentaries, Elvish Shorts & EN/ES/PT-BR dubs with -14 LUFS sidechain audio.', macModels: ['Tongyi-MAI/Z-Image-Turbo'], winModels: ['Tongyi-MAI/Z-Image-Turbo'] },
-  { id: 'cinema', name: '3. Phase 3 Feature Film', cost: '$0 RTX + Hero Tier', desc: 'Hollywood-grade feature film shots using MiniMax H3, Wan 2.1 14B & FLUX.1-dev.', macModels: ['MiniMaxAI/MiniMax-H3', 'black-forest-labs/FLUX.1-schnell'], winModels: ['MiniMaxAI/MiniMax-H3', 'Wan-AI/Wan2.1-I2V-14B-720P-Diffusers', 'black-forest-labs/FLUX.1-dev'] },
-  { id: 'podcast', name: '4. 9-Platform Podcast & Sleep', cost: '$0 Cloudflare R2', desc: 'Auto-publish Spotify/Apple RSS feed, 5-Hour Sleep Marathons & TikTok/IG/X/Pinterest packs.', macModels: [], winModels: [] },
-];
-window.__selectedWf = 'series';
+// ============================================================================
+// EXTERNAL API HUB & MIX-AND-MATCH HYBRID WORKFLOW COMPOSER (v2.5.0)
+// ============================================================================
+function providerHasKey(pid) {
+  const list = window.__providers || [];
+  const lookup = pid.startsWith('fal_') ? 'fal_gateway' : pid;
+  const direct = list.find(p => p.providerId === lookup);
+  if (direct && direct.hasKey) return true;
+  const fb = { fal_kling: 'kling_direct', kling_direct: 'fal_gateway', fal_seedance: 'seedance_direct', seedance_direct: 'fal_gateway', fal_veo: 'veo_gemini', veo_gemini: 'fal_gateway' }[pid];
+  return Boolean(fb && list.find(p => p.providerId === fb && p.hasKey));
+}
 
-function renderWizard() {
-  const wfWrap = document.getElementById('wizWorkflows');
-  if (!wfWrap) return;
-  wfWrap.innerHTML = WORKFLOW_PRESETS.map(w => {
-    const act = window.__selectedWf === w.id;
-    return '<div onclick="window.__selectedWf=\\'' + w.id + '\\';renderWizard()" style="cursor:pointer;padding:15px;border-radius:12px;border:' + (act ? '1.5px solid #E2BE78' : '1px solid rgba(255,255,255,0.08)') + ';background:' + (act ? 'linear-gradient(135deg, rgba(226,190,120,0.16), rgba(224,90,63,0.08))' : 'rgba(7,8,11,0.5)') + '">' +
-      '<div style="font-weight:700;font-size:13.2px;color:#FFF;margin-bottom:6px">' + w.name + '</div>' +
-      '<div class="tag ' + (act ? 'gold' : 'ok') + '" style="margin-bottom:8px">' + w.cost + '</div>' +
-      '<div class="meta">' + w.desc + '</div></div>';
-  }).join('');
+function updateMixMatchCost() {
+  const box = document.getElementById('mmCostSummary');
+  if (!box) return;
+  const [imgProv, imgModel, imgUnit] = (document.getElementById('mmImg')?.value || 'local_rtx|FLUX.1-dev|0').split('|');
+  const [vidProv, vidModel, vidUnit, vidNode] = (document.getElementById('mmVid')?.value || 'local_gpu|LTX|0|nvidia_cuda').split('|');
+  const [voiceProv, voiceUnit] = (document.getElementById('mmVoice')?.value || 'kokoro_local|0').split('|');
+  const [avProv, avUnit] = (document.getElementById('mmAvatar')?.value || 'none|0').split('|');
 
-  const wf = WORKFLOW_PRESETS.find(x => x.id === window.__selectedWf) || WORKFLOW_PRESETS[0];
-  const workers = window.__workers || [];
-  const det = document.getElementById('wizDetail');
-  const rows = workers.map(w => {
-    const isMac = w.backend === 'apple_mlx_mps';
-    const recIds = isMac ? wf.macModels : wf.winModels;
-    const mods = Array.isArray(w.models) ? w.models : [];
-    const items = recIds.length ? recIds.map(id => {
-      const m = mods.find(x => x.id === id);
-      const st = !m ? '<span class="tag wait">Check Companion</span>' : (m.active ? '<span class="tag ok">ACTIVE</span>' : (m.downloaded ? '<span class="tag gold">CACHED</span>' : '<span class="tag err">MISSING</span>'));
-      const btn = !m ? '' : (m.active ? '<span class="meta">Ready</span>' : (m.downloaded
-        ? '<button class="btn accent sm" onclick="remoteModelAction(\\'' + w.backend + '\\',\\'select_model\\',\\'' + m.id + '\\',\\'' + m.kind + '\\')">Activate</button>'
-        : '<button class="btn ghost sm" onclick="remoteModelAction(\\'' + w.backend + '\\',\\'download_model\\',\\'' + m.id + '\\',\\'' + m.kind + '\\')">Download (' + m.sizeGb + 'GB)</button>'));
-      return '<div class="row" style="justify-content:space-between;padding:8px 0;border-bottom:1px solid rgba(255,255,255,0.06)"><span><code>' + id + '</code></span><span class="row">' + st + btn + '</span></div>';
-    }).join('') : '<div class="meta">Pure CPU / Cloudflare R2 workflow — zero GPU model downloads needed!</div>';
-    return '<div style="background:#0A0C12;border:1px solid rgba(255,255,255,0.08);border-radius:11px;padding:15px;margin-top:12px">' +
-      '<div class="row" style="justify-content:space-between;margin-bottom:8px"><strong style="color:#FFF">' + w.worker_name + ' (' + w.gpu_name + ')</strong><span class="tag ' + (isOnline(w.last_seen_at) ? 'ok' : 'wait') + '">' + w.backend + '</span></div>' +
-      items + '</div>';
-  }).join('');
+  // 1-minute cinema video ~= 10 five-second shots + 1 min narration + 1 min optional avatar
+  const imgCostMin = Number(imgUnit || 0) * 10;
+  const vidCostMin = Number(vidUnit || 0) * 10;
+  const voiceCostMin = Number(voiceUnit || 0);
+  const avCostMin = Number(avUnit || 0);
+  const totalMin = imgCostMin + vidCostMin + voiceCostMin + avCostMin;
 
-  det.innerHTML = '<h3 style="margin:0 0 6px;font-size:15px;color:#FFF">' + wf.name + ' — Machine Readiness Checklist</h3>' +
-    '<div class="meta" style="margin-bottom:10px">' + wf.desc + '</div>' +
-    (workers.length ? rows : '<div class="meta">Connect your MacBook Pro or Windows RTX 3090 Companion app to inspect and download models remotely.</div>');
+  const neededApis = [];
+  if (!imgProv.startsWith('local_') && !providerHasKey(imgProv)) neededApis.push(imgProv);
+  if (vidProv !== 'local_gpu' && !providerHasKey(vidProv)) neededApis.push(vidProv);
+  if (voiceProv !== 'kokoro_local' && !providerHasKey(voiceProv)) neededApis.push(voiceProv);
+  if (!['none', 'local_portrait'].includes(avProv) && !providerHasKey(avProv)) neededApis.push(avProv);
+
+  const badge = totalMin <= 0.001
+    ? '<span class="tag ok">$0.00 / MIN · 100% LOCAL GPU</span>'
+    : '<span class="tag gold">~$' + totalMin.toFixed(2) + ' / MIN HYBRID (10 shots)</span>';
+  const keyWarn = neededApis.length
+    ? '<div class="meta" style="color:#F59E0B;margin-top:6px">⚠ Add API key below before dispatching: <code>' + neededApis.join(', ') + '</code></div>'
+    : '<div class="meta" style="color:#4ADE80;margin-top:6px">✓ Every selected engine is ready to run across your connected nodes &amp; APIs!</div>';
+
+  box.innerHTML =
+    '<div class="row" style="justify-content:space-between;margin-bottom:4px">' +
+      '<strong style="color:#FFF;font-size:13.2px">Live Hybrid Recipe Preview</strong>' + badge +
+    '</div>' +
+    '<div class="meta" style="line-height:1.55">Keyframe: <code>' + imgModel.split('/').pop() + '</code> (' + (imgCostMin ? ('~$' + imgCostMin.toFixed(2)) : '$0') + ')' +
+    ' · Video: <code>' + vidModel.split('/').pop() + '</code> (' + (vidCostMin ? ('~$' + vidCostMin.toFixed(2)) : '$0') + ')' +
+    ' · Voice: <code>' + voiceProv + '</code> (' + (voiceCostMin ? ('~$' + voiceCostMin.toFixed(2)) : '$0') + ')' +
+    ' · Avatar: <code>' + avProv + '</code> (' + (avCostMin ? ('~$' + avCostMin.toFixed(2)) : '$0') + ') · Node: <code>' + (vidNode || 'any') + '</code></div>' +
+    keyWarn;
+}
+
+async function saveMixMatchWorkflow() {
+  const [imgProv, imgModel, imgUnit] = (document.getElementById('mmImg').value || '').split('|');
+  const [vidProv, vidModel, vidUnit, vidNode] = (document.getElementById('mmVid').value || '').split('|');
+  const [voiceProv, voiceUnit] = (document.getElementById('mmVoice').value || '').split('|');
+  const [avProv, avUnit] = (document.getElementById('mmAvatar').value || '').split('|');
+  const cat = document.getElementById('mmCat').value;
+  const scope = document.getElementById('mmScope').value;
+  const estCostPerMin = Number((Number(imgUnit || 0) * 10 + Number(vidUnit || 0) * 10 + Number(voiceUnit || 0) + Number(avUnit || 0)).toFixed(2));
+  const autoName = 'Mix-Match: ' + imgModel.split('/').pop() + ' + ' + vidModel.split('/').pop() + (voiceProv !== 'kokoro_local' ? (' + ' + voiceProv) : '') + (avProv !== 'none' ? (' + ' + avProv) : '');
+  const name = (document.getElementById('mmName').value || '').trim() || autoName;
+
+  const r = await fetch('/api/workflows/profiles', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      brandId: getActiveBrandId(),
+      scope,
+      name,
+      category: cat,
+      targetBackend: vidNode || 'nvidia_cuda',
+      imageModel: imgModel,
+      videoModel: vidModel,
+      imageProvider: imgProv,
+      videoProvider: vidProv,
+      voiceProvider: voiceProv,
+      avatarProvider: avProv,
+      estCostPerMin,
+      resolution: cat === 'short' ? '576x1024' : '1024x576',
+      foleyPreset: 'valinor_harp',
+      isDefault: false,
+      notes: 'Mix-and-Match recipe · Est. $' + estCostPerMin.toFixed(2) + '/min',
+    }),
+  });
+  const d = await r.json();
+  if (!r.ok) { showBanner(d.error || 'Could not save hybrid workflow', false); return; }
+  document.getElementById('mmName').value = '';
+  showBanner('Saved Mix-and-Match Workflow "' + name + '" ($' + estCostPerMin.toFixed(2) + '/min) — available in Explainer Studio, Queue & Workflow Lab!');
+  loadAll();
+  if (window.__labLoaded) loadWorkflowLab(true);
+}
+
+async function loadProviders() {
+  const r = await fetch('/api/providers', { cache: 'no-store' });
+  const d = await r.json();
+  if (d.ok && Array.isArray(d.providers)) {
+    window.__providers = d.providers;
+    window.__sig['apiHub'] = '';
+    renderApiHub();
+  }
+}
+
+function renderApiHub() {
+  updateMixMatchCost();
+  const grid = document.getElementById('apiProvidersGrid');
+  if (!grid) return;
+  const list = window.__providers || [];
+  if (grid.contains(document.activeElement) && (document.activeElement.tagName === 'INPUT' || document.activeElement.tagName === 'TEXTAREA')) return;
+  const sig = JSON.stringify(list.map(p => [p.providerId, p.hasKey, p.hasSecret, p.keyPreview, p.defaultModel, p.baseUrl, p.defaultVoiceOrAvatar, p.enabled, p.lastTestOk, p.lastTestMsg]));
+  setIfChanged('apiHub', sig, () => {
+    if (!list.length) {
+      grid.innerHTML = '<div class="meta">No API providers loaded yet — click Refresh Providers.</div>';
+      return;
+    }
+    const groups = [
+      { key: 'gateway', title: '1. Unified Multi-Model Cinema Gateway (1 Key -> Kling + Seedance + Veo + FLUX Pro)' },
+      { key: 'video', title: '2. Direct Cinema Video APIs (Kling · Seedance 2.5 · Google Veo 3.1 · Runway Gen-4)' },
+      { key: 'voice', title: '3. Voice Narration & Sound FX APIs (ElevenLabs Pro)' },
+      { key: 'avatar', title: '4. AI Presenter & Talking Portrait APIs (HeyGen v2 · Hedra Character-3)' },
+      { key: 'image', title: '5. Cloud Image & HD Voice APIs (OpenAI GPT Image 1)' },
+    ];
+    grid.innerHTML = groups.map(g => {
+      const items = list.filter(p => p.category === g.key);
+      if (!items.length) return '';
+      return '<div><div style="font-family:ui-monospace,Consolas,monospace;font-size:10.5px;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;color:#E2BE78;margin-bottom:10px">' + g.title + '</div>' +
+        '<div class="grid2">' + items.map(p => {
+          const stPill = p.lastTestOk === true
+            ? '<span class="tag ok">LIVE VERIFIED</span>'
+            : (p.lastTestOk === false
+                ? '<span class="tag err">TEST FAILED</span>'
+                : (p.hasKey ? '<span class="tag gold">KEY SAVED</span>' : '<span class="tag wait">NOT SET</span>'));
+          const needsSecret = p.providerId === 'kling_direct';
+          const needsVoice = ['voice', 'avatar', 'image'].includes(p.category);
+          return '<div class="sub-box" style="' + (p.hasKey ? 'border-color:rgba(226,190,120,0.4)' : '') + '">' +
+            '<div class="row" style="justify-content:space-between;margin-bottom:6px">' +
+              '<strong style="color:#FFF;font-size:13.2px">' + p.displayName + '</strong>' +
+              '<span class="row" style="gap:6px">' + stPill + (p.docsUrl ? '<a href="' + p.docsUrl + '" target="_blank" class="btn ghost sm">API Key ↗</a>' : '') + '</span>' +
+            '</div>' +
+            '<div class="meta" style="margin-bottom:10px">ID: <code>' + p.providerId + '</code> · Est. Cost: <strong style="color:#E2BE78">' + (p.costPerUnit || 'Usage-based') + '</strong></div>' +
+            (p.lastTestMsg ? '<div class="meta" style="margin-bottom:9px;padding:7px 10px;border-radius:8px;background:#080A0F;color:' + (p.lastTestOk ? '#4ADE80' : '#FCA5A5') + ';font-size:11.2px">' + (p.lastTestOk ? '✓ ' : '⚠ ') + p.lastTestMsg + '</div>' : '') +
+            '<div style="display:flex;flex-direction:column;gap:8px">' +
+              '<div><label class="fld">' + (needsSecret ? 'Access Key' : 'API Key') + (p.hasKey ? ' · <span style="color:#4ADE80">' + p.keyPreview + '</span>' : '') + '</label>' +
+              '<input id="pk_' + p.providerId + '" type="password" placeholder="' + (p.hasKey ? 'Saved (' + p.keyPreview + ') — leave blank to keep' : 'Paste API key here...') + '" /></div>' +
+              (needsSecret ? '<div><label class="fld">Secret Key (HS256 JWT Signing)' + (p.hasSecret ? ' · <span style="color:#4ADE80">SAVED</span>' : '') + '</label><input id="ps_' + p.providerId + '" type="password" placeholder="' + (p.hasSecret ? 'Saved — leave blank to keep' : 'Paste Kling Secret Key...') + '" /></div>' : '') +
+              '<div class="grid2" style="grid-template-columns:1fr 1fr;gap:8px">' +
+                '<div><label class="fld">Default Model / Slug</label><input id="pm_' + p.providerId + '" value="' + (p.defaultModel || '').replace(/"/g, '&quot;') + '" /></div>' +
+                (needsVoice
+                  ? '<div><label class="fld">Default Voice / Avatar ID</label><input id="pv_' + p.providerId + '" value="' + (p.defaultVoiceOrAvatar || '').replace(/"/g, '&quot;') + '" placeholder="Voice or Avatar ID" /></div>'
+                  : '<div><label class="fld">API Base URL</label><input id="pb_' + p.providerId + '" value="' + (p.baseUrl || '').replace(/"/g, '&quot;') + '" /></div>') +
+              '</div>' +
+              '<div class="row" style="justify-content:space-between;margin-top:4px">' +
+                '<button class="btn accent sm" onclick="saveApiProvider(\\'' + p.providerId + '\\')">Save Key &amp; Settings</button>' +
+                '<button class="btn ghost sm" onclick="testApiProvider(\\'' + p.providerId + '\\', this)">Test Live Connection</button>' +
+              '</div>' +
+            '</div></div>';
+        }).join('') + '</div></div>';
+    }).join('');
+  });
+}
+
+async function saveApiProvider(pid) {
+  const apiKey = (document.getElementById('pk_' + pid)?.value || '').trim();
+  const apiSecret = (document.getElementById('ps_' + pid)?.value || '').trim();
+  const defaultModel = (document.getElementById('pm_' + pid)?.value || '').trim();
+  const baseEl = document.getElementById('pb_' + pid);
+  const voiceEl = document.getElementById('pv_' + pid);
+  const body = { providerId: pid, defaultModel };
+  if (apiKey) body.apiKey = apiKey;
+  if (apiSecret) body.apiSecret = apiSecret;
+  if (baseEl) body.baseUrl = baseEl.value.trim();
+  if (voiceEl) body.defaultVoiceOrAvatar = voiceEl.value.trim();
+
+  const r = await fetch('/api/providers', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const d = await r.json();
+  if (!r.ok) { showBanner(d.error || 'Could not save API provider', false); return; }
+  if (document.getElementById('pk_' + pid)) document.getElementById('pk_' + pid).value = '';
+  if (document.getElementById('ps_' + pid)) document.getElementById('ps_' + pid).value = '';
+  showBanner('Saved credentials & settings for ' + pid + '! Click "Test Live Connection" to verify.');
+  await loadProviders();
+}
+
+async function testApiProvider(pid, btn) {
+  if (btn) { btn.disabled = true; btn.textContent = 'Testing...'; }
+  try {
+    const r = await fetch('/api/providers/' + encodeURIComponent(pid) + '/test', { method: 'POST' });
+    const d = await r.json();
+    if (!r.ok || !d.ok) {
+      showBanner((d.message || d.error || 'Connection test failed for ' + pid), false);
+    } else {
+      showBanner('✓ ' + pid + ': ' + d.message);
+    }
+    await loadProviders();
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = 'Test Live Connection'; }
+  }
 }
 
 async function remoteModelAction(backend, jobType, modelId, kind) {
@@ -1965,6 +2212,7 @@ async function dispatchCloudExplainer() {
     script: document.getElementById('expScript').value.trim(),
     format: document.getElementById('expFmt').value,
     lang: document.getElementById('expLang').value,
+    voiceProvider: document.getElementById('expVoice')?.value || 'kokoro_local',
     foleyPreset: document.getElementById('expFoley').value,
     avatarProvider: document.getElementById('expAvatar').value,
     debateQuestion: document.getElementById('expDebate').value.trim(),
@@ -2324,7 +2572,7 @@ function renderCloudDlModalBody() {
         '<div class="meta" style="margin-top:5px;font-size:11px">File / Status: ' + (x.currentFile || 'Streaming shards...') + '</div></div>';
     }).join('');
   } else {
-    html += '<div class="sub-box"><strong style="color:#FFF">No active downloads across your GPU fleet.</strong><div class="meta" style="margin-top:5px">Go to <strong>GPU Fleet &amp; Models</strong> or <strong>Setup Wizard</strong> and click <strong>DL</strong> on any model (FLUX.1-dev, Wan 2.1, MiniMax H3) to watch live progress right here.</div></div>';
+    html += '<div class="sub-box"><strong style="color:#FFF">No active downloads across your GPU fleet.</strong><div class="meta" style="margin-top:5px">Go to <strong>GPU Fleet &amp; Models</strong> (or open <strong>Quality-Tier Setup</strong> in your Companion app) to download or verify local models with live GB/MBs/ETA right here.</div></div>';
   }
   if (history.length) {
     html += '<label class="fld" style="margin-top:6px">Recent Fleet Downloads</label>' +
@@ -2377,12 +2625,16 @@ function closeCloudModelModal() {
 // WORKFLOW LAB, MODEL COMBINATION A/B MATRIX & 3-AGENT AI REVIEW COUNCIL
 // ============================================================================
 const AB_PRESET_COMBOS = [
-  { id: 'c_mac_fast', checked: true, label: 'Mac M5 Max Fast: Z-Image-Turbo + LTX-2.3 MLX', targetBackend: 'apple_mlx_mps', imageModel: 'Tongyi-MAI/Z-Image-Turbo', videoModel: 'dgrauet/ltx-2.3-mlx-q4', steps: 20 },
-  { id: 'c_rtx_fast', checked: true, label: 'RTX 3090 Fast: FLUX.1-schnell + LTX Distilled', targetBackend: 'nvidia_cuda', imageModel: 'black-forest-labs/FLUX.1-schnell', videoModel: 'Lightricks/LTX-Video-0.9.7-distilled', steps: 20 },
-  { id: 'c_rtx_wan', checked: false, label: 'RTX 3090 Explainer HD: FLUX.1-dev + Wan 2.1 14B', targetBackend: 'nvidia_cuda', imageModel: 'black-forest-labs/FLUX.1-dev', videoModel: 'Wan-AI/Wan2.1-I2V-14B-480P-Diffusers', steps: 24 },
-  { id: 'c_rtx_h3', checked: false, label: 'RTX 3090 Feature Cinema: FLUX.1-dev + MiniMax H3', targetBackend: 'nvidia_cuda', imageModel: 'black-forest-labs/FLUX.1-dev', videoModel: 'MiniMaxAI/MiniMax-H3', steps: 24 },
-  { id: 'c_rtx_cog', checked: false, label: 'RTX 3090 Atmospheric: SDXL 1.0 + CogVideoX 5B', targetBackend: 'nvidia_cuda', imageModel: 'stabilityai/stable-diffusion-xl-base-1.0', videoModel: 'THUDM/CogVideoX-5b-I2V', steps: 24 },
-  { id: 'c_rtx_hy', checked: false, label: 'RTX 3090 VFX Lighting: FLUX.1-dev + HunyuanVideo 13B', targetBackend: 'nvidia_cuda', imageModel: 'black-forest-labs/FLUX.1-dev', videoModel: 'hunyuanvideo-community/HunyuanVideo', steps: 26 },
+  { id: 'c_mac_fast', checked: true, label: 'Mac M5 Max Fast ($0): Z-Image-Turbo + LTX-2.3 MLX', targetBackend: 'apple_mlx_mps', imageModel: 'Tongyi-MAI/Z-Image-Turbo', videoModel: 'dgrauet/ltx-2.3-mlx-q4', videoProvider: 'local_gpu', estCostUsd: 0, steps: 20 },
+  { id: 'c_rtx_fast', checked: true, label: 'RTX 3090 Fast ($0): FLUX.1-schnell + LTX Distilled', targetBackend: 'nvidia_cuda', imageModel: 'black-forest-labs/FLUX.1-schnell', videoModel: 'Lightricks/LTX-Video-0.9.7-distilled', videoProvider: 'local_gpu', estCostUsd: 0, steps: 20 },
+  { id: 'c_rtx_wan', checked: false, label: 'RTX 3090 Explainer HD ($0): FLUX.1-dev + Wan 2.1 14B', targetBackend: 'nvidia_cuda', imageModel: 'black-forest-labs/FLUX.1-dev', videoModel: 'Wan-AI/Wan2.1-I2V-14B-480P-Diffusers', videoProvider: 'local_gpu', estCostUsd: 0, steps: 24 },
+  { id: 'c_rtx_h3', checked: false, label: 'RTX 3090 Feature Cinema ($0): FLUX.1-dev + MiniMax H3', targetBackend: 'nvidia_cuda', imageModel: 'black-forest-labs/FLUX.1-dev', videoModel: 'MiniMaxAI/MiniMax-H3', videoProvider: 'local_gpu', estCostUsd: 0, steps: 24 },
+  { id: 'c_rtx_cog', checked: false, label: 'RTX 3090 Atmospheric ($0): SDXL 1.0 + CogVideoX 5B', targetBackend: 'nvidia_cuda', imageModel: 'stabilityai/stable-diffusion-xl-base-1.0', videoModel: 'THUDM/CogVideoX-5b-I2V', videoProvider: 'local_gpu', estCostUsd: 0, steps: 24 },
+  { id: 'c_rtx_hy', checked: false, label: 'RTX 3090 VFX Lighting ($0): FLUX.1-dev + HunyuanVideo 13B', targetBackend: 'nvidia_cuda', imageModel: 'black-forest-labs/FLUX.1-dev', videoModel: 'hunyuanvideo-community/HunyuanVideo', videoProvider: 'local_gpu', estCostUsd: 0, steps: 26 },
+  { id: 'c_hyb_kling', checked: false, label: 'Hybrid Mix-Match (~$0.35): RTX FLUX.1-dev ($0) + Kling 2.1 Pro', targetBackend: 'nvidia_cuda', imageModel: 'black-forest-labs/FLUX.1-dev', videoModel: 'fal-ai/kling-video/v2.1/pro/image-to-video', videoProvider: 'fal_kling', estCostUsd: 0.35, steps: 24 },
+  { id: 'c_hyb_seedance', checked: false, label: 'Hybrid Mix-Match (~$0.40): RTX FLUX.1-dev ($0) + Seedance 2.5 Pro', targetBackend: 'nvidia_cuda', imageModel: 'black-forest-labs/FLUX.1-dev', videoModel: 'seedance-2-5-pro', videoProvider: 'seedance_direct', estCostUsd: 0.40, steps: 24 },
+  { id: 'c_hyb_veo', checked: false, label: 'Hybrid Mix-Match (~$0.50): RTX FLUX.1-dev ($0) + Google Veo 3.1', targetBackend: 'nvidia_cuda', imageModel: 'black-forest-labs/FLUX.1-dev', videoModel: 'fal-ai/veo3/image-to-video', videoProvider: 'fal_veo', estCostUsd: 0.50, steps: 24 },
+  { id: 'c_hyb_runway', checked: false, label: 'Hybrid Mix-Match (~$0.25): RTX FLUX.1-dev ($0) + Runway Gen-4 Turbo', targetBackend: 'nvidia_cuda', imageModel: 'black-forest-labs/FLUX.1-dev', videoModel: 'gen4_turbo', videoProvider: 'runway', estCostUsd: 0.25, steps: 24 },
 ];
 
 function initAbComboChoices() {
@@ -2390,10 +2642,10 @@ function initAbComboChoices() {
   if (!el || el.dataset.ready) return;
   el.dataset.ready = '1';
   el.innerHTML = AB_PRESET_COMBOS.map((c, idx) =>
-    '<label class="sub-box" style="display:flex;align-items:flex-start;gap:10px;cursor:pointer;padding:12px 14px">' +
+    '<label class="sub-box" style="display:flex;align-items:flex-start;gap:10px;cursor:pointer;padding:12px 14px;' + (c.estCostUsd > 0 ? 'border-color:rgba(226,190,120,0.34)' : '') + '">' +
       '<input type="checkbox" id="abChk_' + idx + '" ' + (c.checked ? 'checked' : '') + ' style="width:auto;margin-top:3px" />' +
-      '<div><strong style="color:#FFF;font-size:12.8px">' + c.label + '</strong>' +
-      '<div class="meta" style="margin-top:3px">Node: <code>' + c.targetBackend + '</code> · Img: <code>' + c.imageModel.split('/').pop() + '</code> · Vid: <code>' + c.videoModel.split('/').pop() + '</code></div></div>' +
+      '<div><div class="row" style="gap:6px"><strong style="color:#FFF;font-size:12.6px">' + c.label + '</strong><span class="tag ' + (c.estCostUsd > 0 ? 'gold' : 'ok') + '">' + (c.estCostUsd > 0 ? ('~$' + c.estCostUsd.toFixed(2)) : '$0 LOCAL') + '</span></div>' +
+      '<div class="meta" style="margin-top:3px">Node: <code>' + c.targetBackend + '</code> · Img: <code>' + c.imageModel.split('/').pop() + '</code> · Vid: <code>' + c.videoModel.split('/').pop() + '</code>' + (c.videoProvider && c.videoProvider !== 'local_gpu' ? (' · API: <code>' + c.videoProvider + '</code>') : '') + '</div></div>' +
     '</label>'
   ).join('');
 }
@@ -2457,8 +2709,8 @@ function renderWorkflowProfiles() {
           '<strong style="color:#FFF;font-size:13.8px">' + p.name + '</strong>' +
           '<span class="row" style="gap:5px"><span class="tag gold">' + p.category + '</span>' + (p.is_default ? '<span class="tag ok">DEFAULT</span>' : '') + '</span>' +
         '</div>' +
-        '<div class="meta" style="line-height:1.6">Image: <code>' + p.image_model + '</code> · Video: <code>' + p.video_model + '</code></div>' +
-        '<div class="meta" style="margin-top:4px">Node: <code>' + p.target_backend + '</code> · Res: <code>' + p.resolution + '</code> · Steps: <strong>' + p.steps + '</strong> · Foley: <code>' + (p.foley_preset || 'valinor_harp') + '</code></div>' +
+        '<div class="meta" style="line-height:1.6">Image: <code>' + p.image_model + '</code> · Video: <code>' + p.video_model + '</code>' + (p.video_provider && p.video_provider !== 'local_gpu' ? (' <span class="tag gold">' + p.video_provider + '</span>') : '') + '</div>' +
+        '<div class="meta" style="margin-top:4px">Node: <code>' + p.target_backend + '</code> · Voice: <code>' + (p.voice_provider || 'kokoro_local') + '</code>' + (p.avatar_provider && p.avatar_provider !== 'none' ? (' · Avatar: <code>' + p.avatar_provider + '</code>') : '') + ' · Est: <strong>' + (Number(p.est_cost_per_min || 0) > 0 ? ('~$' + Number(p.est_cost_per_min).toFixed(2) + '/min') : '$0/min') + '</strong></div>' +
         ((p.avg_human_score || p.avg_ai_score) ? '<div class="row" style="margin-top:7px">' + (p.avg_human_score ? '<span class="tag ok">Human ' + Number(p.avg_human_score).toFixed(1) + '/10</span>' : '') + (p.avg_ai_score ? '<span class="tag gold">AI Council ' + Number(p.avg_ai_score).toFixed(1) + '/10</span>' : '') + '</div>' : '') +
         (p.prompt_template ? '<div class="meta" style="margin-top:8px;padding:8px 10px;border-radius:8px;background:#080A0F;font-size:11.2px;line-height:1.45">' + p.prompt_template.slice(0, 200) + '</div>' : '') +
         (p.notes ? '<div class="meta" style="margin-top:6px;font-size:11.2px">' + p.notes + '</div>' : '') +
@@ -2607,7 +2859,7 @@ function renderAbExperiments(silent = false) {
           '</div>' +
           preview +
           stripHtml +
-          '<div class="meta" style="margin-top:8px">Img: <code>' + (v.image_model || '').split('/').pop() + '</code>' + (v.video_model ? (' · Vid: <code>' + v.video_model.split('/').pop() + '</code>') : '') + ' · <code>' + v.resolution + '</code></div>' +
+          '<div class="meta" style="margin-top:8px">Img: <code>' + (v.image_model || '').split('/').pop() + '</code>' + (v.video_model ? (' · Vid: <code>' + v.video_model.split('/').pop() + '</code>') : '') + (v.video_provider && v.video_provider !== 'local_gpu' ? (' · <span class="tag gold">' + v.video_provider + ' ~$' + Number(v.est_cost_usd || 0).toFixed(2) + '</span>') : ' · <span class="tag ok">$0 Local</span>') + ' · <code>' + v.resolution + '</code></div>' +
           '<div style="margin-top:10px;padding-top:10px;border-top:1px solid var(--border)">' +
             '<div class="row" style="gap:7px;margin-bottom:7px">' +
               '<label class="meta" style="white-space:nowrap">Human Score:</label>' +
@@ -2687,6 +2939,7 @@ async function logout() {
 function getCloudCommands() {
   const cmds = [
     { label: 'Workflow Lab & 3-Agent AI Council (A/B Bake-Off + Greenlight)', tag: 'LAB', fn: () => showTab('lab', document.querySelectorAll('#tabs button')[5]) },
+    { label: 'API Hub & Mix-Match (Kling · Seedance 2.5 · ElevenLabs · HeyGen · fal.ai)', tag: 'API', fn: () => showTab('wizard', document.querySelectorAll('#tabs button')[6]) },
     { label: 'GPU Fleet, Model Integrity Audit & Remote Downloads', tag: 'GPU', fn: () => showTab('fleet', document.querySelectorAll('#tabs button')[7]) },
     { label: 'Cast & Characters Vault (Locked Series vs Explainer HD)', tag: 'CAST', fn: () => showTab('cast', document.querySelectorAll('#tabs button')[2]) },
     { label: 'Storyboard & Vision QA Grid', tag: 'QA', fn: () => showTab('storyboard', document.querySelectorAll('#tabs button')[3]) },

@@ -33,6 +33,7 @@ UPDATABLE_FILES = {
     "worker_rtx3090.py",
     "companion_ui.py",
     "companion_launcher.py",
+    "cloud_video_api_bridge.py",
     "update_companion.py",
     "start_companion.bat",
     "start_mac.command",

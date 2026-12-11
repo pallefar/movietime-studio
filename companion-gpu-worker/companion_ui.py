@@ -398,7 +398,7 @@ PRO_DASHBOARD_HTML = r"""<!doctype html>
     <div class="nav-label">Workspace</div>
     <nav class="nav" id="sideNav">
       <button class="active" onclick="switchView('overview', this)"><span>Command Overview</span><span class="cnt" id="cntJobs">0</span></button>
-      <button onclick="switchView('wizard', this)"><span>Setup Wizard</span><span class="cnt">4</span></button>
+      <button onclick="switchView('wizard', this)"><span>Quality-Tier Setup</span><span class="cnt">3</span></button>
       <button onclick="switchView('gallery', this)"><span>Cinema Gallery</span><span class="cnt" id="cntMedia">0</span></button>
       <button onclick="switchView('models', this)"><span>AI Models &amp; Engines</span><span class="cnt" id="cntModels">0</span></button>
       <button onclick="switchView('connection', this)"><span>Studio &amp; Cloud Sync</span></button>
@@ -545,24 +545,22 @@ PRO_DASHBOARD_HTML = r"""<!doctype html>
       </div>
     </section>
 
-    <!-- VIEW 1b: GUIDED WORKFLOW & MODEL SETUP WIZARD -->
+    <!-- VIEW 1b: HARDWARE QUALITY-TIER MODEL PROVISIONER (WORKFLOWS ARE CHOSEN INSIDE MOVIETIME STUDIO!) -->
     <section id="view-wizard" class="view">
       <div class="card">
         <h2>
-          <span>Executive Workflow &amp; AI Model Setup Wizard</span>
-          <span class="tag gold">Syncs Local + Cloud Fleet</span>
-        </h2>
-        <div class="meta" style="margin-bottom:16px">Select a production workflow below — MovieTime automatically optimizes GPU/RAM/SSD tiers, links your Local Mac Studio &amp; Cloud Studio, activates cached models, and lets you download missing models in one click.</div>
-        <div class="grid4" id="compWizCards" style="margin-bottom:16px"></div>
-        <div style="padding:18px;border-radius:12px;border:1px solid var(--border);background:rgba(7,8,11,0.55)">
-          <div id="compWizDetail" class="meta" style="line-height:1.7">Select a workflow preset above to inspect required models...</div>
-          <div class="row" style="margin-top:16px">
-            <button class="btn accent" onclick="runCompanionWizard(false)">Optimize &amp; Activate Ready Models</button>
-            <button class="btn ember" onclick="runCompanionWizard(true)">Auto-Download Missing Models &amp; Apply</button>
-            <button class="btn ghost" onclick="useThisMacLocal()">Connect Local Studio (127.0.0.1:3100)</button>
+          <span>Hardware Quality-Tier Model Provisioner</span>
+          <div class="row">
+            <button class="btn ghost sm" onclick="verifyAllModels()">Verify All Tiers</button>
+            <button class="btn accent sm" onclick="provisionTier('all')">Provision ALL Quality Tiers</button>
           </div>
-          <div id="compWizStatus" class="meta" style="margin-top:11px;font-weight:600;color:#4ADE80"></div>
+        </h2>
+        <div class="guide-box" style="margin-bottom:16px;border-color:rgba(226,190,120,0.35)">
+          <strong style="color:#E2BE78">How Companion &amp; Studio Work Together:</strong>
+          <span class="meta"> Creative workflows (Series, Explainers, Shorts, Feature Movies &amp; Mix-and-Match APIs like Kling, Seedance 2.5, ElevenLabs &amp; HeyGen) are chosen inside <strong>MovieTime Studio</strong>. Use this screen only to ensure your local GPU has every model &amp; Python package <strong>VERIFIED READY</strong> for each Quality Tier.</span>
         </div>
+        <div class="grid2" id="compWizCards" style="margin-bottom:14px"></div>
+        <div id="compWizStatus" class="meta" style="margin-top:8px;font-weight:600;color:#4ADE80"></div>
       </div>
     </section>
 
@@ -780,7 +778,7 @@ function setCompIfChanged(k, sig, fn) {
 
 const VIEW_TITLES = {
   overview: 'Command Overview',
-  wizard: 'Workflow & AI Model Setup Wizard',
+  wizard: 'Hardware Quality-Tier Model Provisioner',
   gallery: 'Cinema Media Gallery',
   models: 'AI Models & Compute Engines',
   connection: 'Dual Studio & Cloud Sync',
@@ -870,23 +868,48 @@ function dismissUpdateBanner() {
 
 function renderCompWizard(d) {
   const wrap = document.getElementById('compWizCards');
-  if (!wrap) return;
-  wrap.innerHTML = COMP_WFS.map(w => {
-    const act = selectedCompWf === w.id;
-    return `<div onclick="selectedCompWf='${w.id}';renderCompWizard(lastHealth)" class="wf-card ${act ? 'selected' : ''}">
-      <div style="font-weight:700;font-size:13px;color:#FFF;margin-bottom:6px">${w.name}</div>
-      <span class="tag ${act ? 'gold' : 'ok'}" style="margin-bottom:8px">${w.badge}</span>
-      <div class="meta">${w.desc}</div>
+  if (!wrap || !d) return;
+  const tiers = Array.isArray(d.qualityTiers) ? d.qualityTiers : [];
+  if (!tiers.length) { wrap.innerHTML = '<div class="meta">Loading hardware quality tiers...</div>'; return; }
+  wrap.innerHTML = tiers.map(t => {
+    const statusTag = t.allReady
+      ? '<span class="tag ok">ALL READY (' + t.readyCount + '/' + t.totalCount + ')</span>'
+      : '<span class="tag run">' + t.readyCount + '/' + t.totalCount + ' READY · ' + t.missingGb + ' GB TO INSTALL</span>';
+    const modRows = (t.models || []).map(m => {
+      const mTag = m.verifiedReady ? '<span class="tag ok">VERIFIED</span>' : (m.downloading ? '<span class="tag run">DL...</span>' : (m.state === 'partial' ? '<span class="tag err">INCOMPLETE</span>' : (m.state === 'needs_deps' ? '<span class="tag run">NEEDS DEPS</span>' : '<span class="tag wait">' + m.sizeGb + ' GB</span>')));
+      return `<div class="row" style="justify-content:space-between;padding:7px 0;border-bottom:1px solid rgba(255,255,255,0.06)">
+        <div><strong style="color:#FFF;font-size:12px">${escHtml(m.name)}</strong><div class="meta"><code>${escHtml(m.id)}</code> · ${escHtml(m.kind)}</div></div>
+        ${mTag}
+      </div>`;
+    }).join('');
+    const btn = t.allReady
+      ? `<span class="tag ok" style="padding:6px 12px">✓ Ready for MovieTime Studio Jobs</span>`
+      : `<button class="btn accent sm" onclick="provisionTier('${t.id}')">Provision Missing Models &amp; Deps (${t.missingGb} GB)</button>`;
+    return `<div class="guide-box" style="${t.allReady ? 'border-color:rgba(34,197,94,0.38)' : 'border-color:rgba(226,190,120,0.3)'}">
+      <div class="row" style="justify-content:space-between;margin-bottom:6px">
+        <strong style="color:#FFF;font-size:14px">${escHtml(t.name)}</strong>
+        ${statusTag}
+      </div>
+      <div class="meta" style="margin-bottom:10px"><span class="tag gold" style="margin-right:6px">${escHtml(t.badge)}</span>${escHtml(t.desc)}</div>
+      <div style="margin-bottom:12px">${modRows}</div>
+      <div class="row" style="justify-content:flex-end">${btn}</div>
     </div>`;
   }).join('');
-  const det = document.getElementById('compWizDetail');
-  if (!d) return;
-  const models = d.models || [];
-  const cached = models.filter(m => m.downloaded).map(m => m.name);
-  det.innerHTML = `<strong style="color:#FFF">Machine Detected:</strong> ${escHtml(d.gpuName)} (${d.isAppleSilicon ? 'Apple Silicon MLX' : 'NVIDIA CUDA'}) · ` +
-    `<strong style="color:#FFF">Local Studio:</strong> ${d.studioConnected ? '<span style="color:#4ADE80">Synced (' + escHtml(d.studioUrl) + ')</span>' : '<span style="color:#FB927A">Not connected yet</span>'} · ` +
-    `<strong style="color:#FFF">Cloud Studio:</strong> ${d.cloudConnected ? '<span style="color:#4ADE80">Synced</span>' : '<span style="color:#FB927A">Sign in via Studio &amp; Cloud Sync</span>'}<br/>` +
-    `<strong style="color:#FFF">Cached Models Ready Now (${cached.length}/${models.length}):</strong> ${cached.length ? escHtml(cached.join(', ')) : 'None yet — click Auto-Download below!'}`;
+}
+
+async function provisionTier(tierId) {
+  const st = document.getElementById('compWizStatus');
+  if (st) st.textContent = 'Provisioning missing models & verifying Python packages...';
+  showToast('Provisioning Quality Tier (' + tierId + ') — watch live download bar above!');
+  const r = await fetch('/tiers/provision', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({ tierId, installDeps: true }),
+  });
+  const d = await r.json();
+  if (st) st.textContent = `Queued ${(d.queuedDownloads || []).length} download(s) · Already verified: ${(d.alreadyReady || []).length}`;
+  if ((d.queuedDownloads || []).length) openDownloadsModal();
+  refresh();
 }
 
 function fmtEta(sec) {
@@ -1211,7 +1234,7 @@ async function refresh() {
       }
     });
 
-    setCompIfChanged('wiz', selectedCompWf + '|' + d.studioConnected + '|' + d.cloudConnected + '|' + (d.models || []).filter(m => m.downloaded).length, () => renderCompWizard(d));
+    setCompIfChanged('wiz', JSON.stringify(d.qualityTiers || []), () => renderCompWizard(d));
     const logTxt = (d.logs || []).join('\n') || 'Worker online — ready.';
     setCompIfChanged('logs', logTxt, () => {
       const lb = document.getElementById('logs');
