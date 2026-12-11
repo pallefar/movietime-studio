@@ -310,6 +310,36 @@ PRO_DASHBOARD_HTML = r"""<!doctype html>
   .wf-card:hover { border-color: rgba(255,255,255,0.2); background: rgba(255,255,255,0.03); }
   .wf-card.selected { border-color: var(--gold); background: linear-gradient(135deg, rgba(226,190,120,0.14), rgba(224,90,63,0.07)); }
 
+  .dl-bar {
+    display: none; cursor: pointer; padding: 13px 18px; border-radius: 13px;
+    background: linear-gradient(135deg, rgba(245,158,11,0.15) 0%, rgba(226,190,120,0.08) 100%);
+    border: 1px solid rgba(245,158,11,0.42);
+    box-shadow: 0 10px 28px rgba(0,0,0,0.32);
+    transition: border-color 0.16s, transform 0.15s;
+  }
+  .dl-bar.show { display: flex; flex-direction: column; gap: 8px; }
+  .dl-bar:hover { border-color: var(--gold); transform: translateY(-1px); }
+  .dl-bar-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+  .dl-track { height: 7px; border-radius: 999px; background: rgba(255,255,255,0.09); overflow: hidden; width: 100%; }
+  .dl-fill { height: 100%; border-radius: 999px; background: linear-gradient(90deg, #F59E0B, #E2BE78, #4ADE80); transition: width 0.5s ease; }
+
+  .modal-back {
+    display: none; position: fixed; inset: 0; z-index: 95;
+    background: rgba(5,6,10,0.82); backdrop-filter: blur(10px);
+    align-items: center; justify-content: center; padding: 24px;
+  }
+  .modal-back.show { display: flex; }
+  .modal-box {
+    width: 100%; max-width: 680px; max-height: 86vh; overflow-y: auto;
+    background: linear-gradient(180deg, #161A25 0%, #0D1017 100%);
+    border: 1px solid rgba(226,190,120,0.38); border-radius: 18px;
+    padding: 24px 26px; box-shadow: 0 28px 72px rgba(0,0,0,0.68);
+  }
+  .guide-box {
+    background: rgba(7,8,11,0.58); border: 1px solid var(--border);
+    border-radius: 11px; padding: 13px 15px; line-height: 1.6;
+  }
+
   @media (max-width: 920px) {
     body { flex-direction: column; }
     aside { width: 100%; height: auto; position: relative; border-right: none; border-bottom: 1px solid var(--border); }
@@ -364,6 +394,10 @@ PRO_DASHBOARD_HTML = r"""<!doctype html>
       <span class="tag ok" id="stateBadge">ONLINE · READY</span>
     </div>
     <div class="row">
+      <button class="btn ghost sm" id="dlNavBtn" onclick="openDownloadsModal()" style="display:none">
+        <span class="dot busy" style="margin-right:2px"></span>
+        <span id="dlNavTxt">Downloads</span>
+      </button>
       <button class="btn ghost sm" id="updateNavBtn" onclick="checkAndPromptUpdate()">
         <span id="updateNavDot" class="badge-dot" style="display:none"></span>
         <span id="updateNavTxt">Updates &amp; What's New</span>
@@ -374,6 +408,23 @@ PRO_DASHBOARD_HTML = r"""<!doctype html>
   </div>
 
   <div class="content">
+    <!-- LIVE MODEL DOWNLOAD STATUS BAR (CLICKABLE -> OPENS LIVE DOWNLOADS MODAL) -->
+    <div class="dl-bar" id="dlStatusBar" onclick="openDownloadsModal()" role="button" tabindex="0">
+      <div class="dl-bar-top">
+        <div class="row" style="gap:9px">
+          <span class="dot busy"></span>
+          <span class="tag gold">DOWNLOADING MODEL</span>
+          <strong id="dlBarTitle" style="color:#FFF;font-size:13px">Preparing download...</strong>
+        </div>
+        <div class="row" style="gap:10px">
+          <span class="meta" id="dlBarStats" style="font-family:ui-monospace,Consolas,monospace;color:#E2BE78">0%</span>
+          <span class="btn ghost sm">Inspect Queue ↗</span>
+        </div>
+      </div>
+      <div class="dl-track"><div class="dl-fill" id="dlBarFill" style="width:2%"></div></div>
+      <div class="meta" id="dlBarFile" style="font-size:11.2px">Click this bar to inspect active files, throughput, cache location &amp; download history.</div>
+    </div>
+
     <!-- AUTOMATIC UPDATE + WHAT'S NEW CHANGELOG BANNER -->
     <div class="update-banner" id="updateBanner">
       <div class="update-head">
@@ -493,12 +544,16 @@ PRO_DASHBOARD_HTML = r"""<!doctype html>
     <section id="view-models" class="view">
       <div class="card">
         <h2>
-          <span>Local AI Model Catalog &amp; Active Selection</span>
-          <button class="btn accent sm" onclick="preloadModels()">Pre-Load Active Models</button>
+          <span>Local AI Model Catalog, Disk Telemetry &amp; Usage Guides</span>
+          <div class="row">
+            <button class="btn ghost sm" onclick="openDownloadsModal()">Download Manager</button>
+            <button class="btn accent sm" onclick="preloadModels()">Pre-Load Active Models</button>
+          </div>
         </h2>
+        <div class="meta" style="margin-bottom:14px">Click <strong>Details &amp; How to Use</strong> on any model to see exact disk usage, cache path, VRAM/SSD strategy, recommended settings, and where to trigger it inside MovieTime Studio.</div>
         <table>
-          <thead><tr><th>Model</th><th>Kind</th><th>Tier</th><th>Size</th><th>Status</th><th>Action</th></tr></thead>
-          <tbody id="modelsTable"><tr><td colspan="6" class="meta">Loading catalog...</td></tr></tbody>
+          <thead><tr><th>Model &amp; Best Use</th><th>Kind</th><th>Disk / VRAM</th><th>Status</th><th>Action</th></tr></thead>
+          <tbody id="modelsTable"><tr><td colspan="5" class="meta">Loading catalog...</td></tr></tbody>
         </table>
       </div>
     </section>
@@ -588,6 +643,37 @@ PRO_DASHBOARD_HTML = r"""<!doctype html>
   </div>
 </div>
 
+<!-- LIVE DOWNLOADS INSPECTOR MODAL -->
+<div class="modal-back" id="dlModal" onclick="if(event.target===this)closeDownloadsModal()">
+  <div class="modal-box">
+    <div class="row" style="justify-content:space-between;margin-bottom:14px">
+      <div>
+        <span class="tag gold">LIVE DOWNLOAD TELEMETRY</span>
+        <h2 style="margin:6px 0 0;font-size:18px;color:#FFF">Active &amp; Recent Model Downloads</h2>
+      </div>
+      <button class="btn ghost sm" onclick="closeDownloadsModal()">Close ✕</button>
+    </div>
+    <div id="dlModalBody" style="display:flex;flex-direction:column;gap:12px">
+      <div class="meta">No active downloads right now.</div>
+    </div>
+  </div>
+</div>
+
+<!-- MODEL DETAILS & HOW-TO-USE GUIDE MODAL -->
+<div class="modal-back" id="modelDetailModal" onclick="if(event.target===this)closeModelDetailModal()">
+  <div class="modal-box">
+    <div class="row" style="justify-content:space-between;margin-bottom:14px">
+      <div>
+        <span class="tag gold" id="mdTierTag">MODEL GUIDE</span>
+        <h2 id="mdTitle" style="margin:6px 0 0;font-size:18px;color:#FFF">Model Details</h2>
+        <div class="meta" style="margin-top:4px"><code id="mdRepoId"></code></div>
+      </div>
+      <button class="btn ghost sm" onclick="closeModelDetailModal()">Close ✕</button>
+    </div>
+    <div id="mdBody" style="display:flex;flex-direction:column;gap:12px"></div>
+  </div>
+</div>
+
 <script>
 let paused = false;
 let lastHealth = null;
@@ -595,6 +681,12 @@ let lastDebug = null;
 let allGallery = [];
 let updateBannerDismissed = false;
 let selectedCompWf = 'series';
+const _csig = {};
+function setCompIfChanged(k, sig, fn) {
+  if (_csig[k] === sig) return;
+  _csig[k] = sig;
+  fn();
+}
 
 const VIEW_TITLES = {
   overview: 'Command Overview',
@@ -707,6 +799,150 @@ function renderCompWizard(d) {
     `<strong style="color:#FFF">Cached Models Ready Now (${cached.length}/${models.length}):</strong> ${cached.length ? escHtml(cached.join(', ')) : 'None yet — click Auto-Download below!'}`;
 }
 
+function fmtEta(sec) {
+  if (sec == null || !isFinite(sec) || sec <= 0) return 'Calculating...';
+  const m = Math.floor(sec / 60), s = Math.round(sec % 60);
+  return m >= 60 ? `${Math.floor(m/60)}h ${m%60}m` : (m ? `${m}m ${s}s` : `${s}s`);
+}
+
+function renderDownloadTelemetry(d) {
+  const active = Array.isArray(d.activeDownloads) ? d.activeDownloads : [];
+  const hist = Array.isArray(d.downloadHistory) ? d.downloadHistory : [];
+  const bar = document.getElementById('dlStatusBar');
+  const navBtn = document.getElementById('dlNavBtn');
+  const navTxt = document.getElementById('dlNavTxt');
+
+  if (active.length) {
+    bar.classList.add('show');
+    navBtn.style.display = 'inline-flex';
+    const primary = active[0];
+    const avgPct = Math.round(active.reduce((a, x) => a + (x.percent || 0), 0) / active.length);
+    document.getElementById('dlBarTitle').textContent = active.length > 1
+      ? `${primary.name} (+${active.length - 1} more downloading)`
+      : primary.name;
+    document.getElementById('dlBarStats').textContent =
+      `${primary.percent || 0}% · ${primary.downloadedGb || 0} / ${primary.totalGb || '?'} GB · ${primary.speedMbps || 0} MB/s · ETA ${fmtEta(primary.etaSec)}`;
+    document.getElementById('dlBarFill').style.width = Math.max(2, Math.min(100, primary.percent || 2)) + '%';
+    document.getElementById('dlBarFile').textContent =
+      `File: ${primary.currentFile || 'Streaming shards...'} · Source: ${primary.source || 'Companion'} · Click bar to open live download inspector ↗`;
+    navTxt.textContent = `Downloading (${avgPct}%)`;
+  } else {
+    bar.classList.remove('show');
+    if (hist.length) {
+      navBtn.style.display = 'inline-flex';
+      navTxt.textContent = `Downloads (${hist.length})`;
+    } else {
+      navBtn.style.display = 'none';
+    }
+  }
+
+  if (document.getElementById('dlModal').classList.contains('show')) {
+    renderDownloadsModalBody(d);
+  }
+}
+
+function openDownloadsModal() {
+  document.getElementById('dlModal').classList.add('show');
+  if (lastHealth) renderDownloadsModalBody(lastHealth);
+}
+function closeDownloadsModal() {
+  document.getElementById('dlModal').classList.remove('show');
+}
+
+function renderDownloadsModalBody(d) {
+  const active = Array.isArray(d.activeDownloads) ? d.activeDownloads : [];
+  const hist = Array.isArray(d.downloadHistory) ? d.downloadHistory : [];
+  const body = document.getElementById('dlModalBody');
+  let html = '';
+
+  if (active.length) {
+    html += active.map(x => `
+      <div class="guide-box" style="border-color:rgba(245,158,11,0.45)">
+        <div class="row" style="justify-content:space-between;margin-bottom:6px">
+          <strong style="color:#FFF;font-size:13.5px">${escHtml(x.name)}</strong>
+          <span class="tag run">${x.percent || 0}% · ${x.speedMbps || 0} MB/s</span>
+        </div>
+        <div class="meta" style="margin-bottom:8px"><code>${escHtml(x.modelId)}</code> · Triggered via ${escHtml(x.source || 'Companion')}</div>
+        <div class="dl-track" style="margin-bottom:8px"><div class="dl-fill" style="width:${Math.max(2, x.percent || 2)}%"></div></div>
+        <div class="kv-grid" style="margin-top:8px">
+          <div class="kv"><div class="k">Transferred</div><div class="v">${x.downloadedGb || 0} / ${x.totalGb || '?'} GB</div></div>
+          <div class="kv"><div class="k">Speed &amp; ETA</div><div class="v">${x.speedMbps || 0} MB/s · ${fmtEta(x.etaSec)}</div></div>
+          <div class="kv"><div class="k">Active File</div><div class="v" style="font-size:11px">${escHtml(x.currentFile || 'Streaming...')}</div></div>
+          <div class="kv"><div class="k">Files / Elapsed</div><div class="v">${x.filesDone || 0}${x.filesTotal ? ' / ' + x.filesTotal : ''} files · ${Math.round(x.elapsedSec || 0)}s</div></div>
+        </div>
+        <div class="meta" style="margin-top:8px;font-size:11px">Cache Path: <code>${escHtml(x.cachePath || '')}</code></div>
+      </div>
+    `).join('');
+  } else {
+    html += `<div class="guide-box"><strong style="color:#FFF">No active model downloads right now.</strong><div class="meta" style="margin-top:4px">Start any download from <strong>AI Models &amp; Engines</strong> or <strong>Cloud Studio → GPU Fleet</strong> and live GB / MB/s / ETA progress will appear here automatically.</div></div>`;
+  }
+
+  if (hist.length) {
+    html += `<div style="margin-top:6px"><label class="fld">Recent Completed / Failed Downloads (This Session)</label>` +
+      hist.map(h => `
+        <div class="guide-box" style="margin-top:8px;padding:10px 13px">
+          <div class="row" style="justify-content:space-between">
+            <strong style="color:#FFF;font-size:12.5px">${escHtml(h.name)}</strong>
+            <span class="tag ${h.status === 'completed' ? 'ok' : 'err'}">${escHtml(h.status)}</span>
+          </div>
+          <div class="meta" style="margin-top:4px">${h.downloadedGb || 0} GB · ${h.elapsedSec || 0}s · avg ${h.speedMbps || 0} MB/s · finished ${escHtml(h.finishedAt || '')}${h.error ? ' · ' + escHtml(h.error) : ''}</div>
+        </div>
+      `).join('') + `</div>`;
+  }
+  body.innerHTML = html;
+}
+
+function openModelDetailModal(idx) {
+  const m = (lastHealth?.models || [])[idx];
+  if (!m) return;
+  document.getElementById('mdTierTag').textContent = (m.usageTag || m.tier || 'AI MODEL').toUpperCase();
+  document.getElementById('mdTitle').textContent = m.name;
+  document.getElementById('mdRepoId').textContent = m.id;
+
+  const statusTagHtml = m.active
+    ? '<span class="tag ok">ACTIVE ENGINE</span>'
+    : (m.downloading ? '<span class="tag run">DOWNLOADING NOW</span>' : (m.downloaded ? '<span class="tag gold">CACHED ON DISK</span>' : '<span class="tag wait">NOT DOWNLOADED YET</span>'));
+
+  const diskStr = m.downloaded
+    ? `${m.diskSizeGb || m.sizeGb} GB on disk (${m.nbFiles || '—'} files${m.lastModified ? ' · ' + m.lastModified : ''})`
+    : `~${m.sizeGb} GB download size (not cached yet)`;
+
+  let actionBtns = '';
+  if (m.downloading) {
+    actionBtns = `<button class="btn accent" onclick="closeModelDetailModal();openDownloadsModal()">Watch Live Download Progress ↗</button>`;
+  } else if (m.active) {
+    actionBtns = `<span class="tag ok" style="padding:7px 12px">Currently Active for ${escHtml(m.kind.toUpperCase())} Renders</span>`;
+  } else if (m.downloaded) {
+    actionBtns = `<button class="btn accent" onclick="selectModel('${m.kind}','${m.id}');closeModelDetailModal()">Activate This Model Now</button>`;
+  } else {
+    actionBtns = `<button class="btn accent" onclick="downloadModel('${m.id}');closeModelDetailModal();openDownloadsModal()">Download Now (${m.sizeGb} GB) &amp; Track Progress</button>`;
+  }
+
+  document.getElementById('mdBody').innerHTML = `
+    <div class="row" style="justify-content:space-between">${statusTagHtml}<span class="meta">Kind: <strong style="color:#FFF">${escHtml(m.kind.toUpperCase())}</strong> · Tier: <strong style="color:#E2BE78">${escHtml(m.tier)}</strong></span></div>
+    <div class="kv-grid">
+      <div class="kv"><div class="k">Disk &amp; Cache Status</div><div class="v">${escHtml(diskStr)}</div></div>
+      <div class="kv"><div class="k">Memory &amp; Offload Tier</div><div class="v">${m.vramGb} GB VRAM · ${escHtml(m.offload || 'auto')}</div></div>
+      <div class="kv"><div class="k">Estimated Speed</div><div class="v">${escHtml(m.speedEstimate || 'Hardware optimized')}</div></div>
+      <div class="kv"><div class="k">Recommended Settings</div><div class="v">${escHtml(m.recommendedSettings || 'Auto-configured')}</div></div>
+    </div>
+    <div class="guide-box">
+      <div style="font-weight:700;color:#E2BE78;margin-bottom:5px;font-size:12px;text-transform:uppercase;letter-spacing:0.06em">Best Used For</div>
+      <div style="color:#FFF;font-size:13px">${escHtml(m.bestFor || 'General cinematic AI generation inside MovieTime Studio.')}</div>
+    </div>
+    <div class="guide-box" style="border-color:rgba(226,190,120,0.32)">
+      <div style="font-weight:700;color:#4ADE80;margin-bottom:5px;font-size:12px;text-transform:uppercase;letter-spacing:0.06em">How to Use It in MovieTime Studio</div>
+      <div style="color:#EAECEF;font-size:13px">${escHtml(m.howToUse || 'Click Activate, then dispatch a render job from Local Studio or Cloud Studio.')}</div>
+    </div>
+    <div class="meta" style="font-size:11px">Local Cache Path: <code>${escHtml(m.cachePath || '')}</code></div>
+    <div class="row" style="justify-content:flex-end;margin-top:4px">${actionBtns}</div>
+  `;
+  document.getElementById('modelDetailModal').classList.add('show');
+}
+function closeModelDetailModal() {
+  document.getElementById('modelDetailModal').classList.remove('show');
+}
+
 async function refresh() {
   try {
     const r = await fetch('/health', { cache: 'no-store' });
@@ -726,6 +962,7 @@ async function refresh() {
 
     // Automatic update banner whenever a newer release exists!
     if (d.updateInfo) renderUpdateBanner(d.updateInfo, false);
+    renderDownloadTelemetry(d);
 
     // Telemetry
     document.getElementById('memLabel').textContent = d.isAppleSilicon ? 'Unified GPU Memory' : 'RTX VRAM Telemetry';
@@ -785,32 +1022,63 @@ async function refresh() {
     }
 
     const tb = document.getElementById('jobsTable');
-    if (d.recentJobs && d.recentJobs.length) {
-      tb.innerHTML = d.recentJobs.map(j => {
-        const links = [];
-        if (j.localUrl) links.push(`<a class="btn ghost sm" href="${j.localUrl}" target="_blank">Local ↗</a>`);
-        if (j.cloudUrl) links.push(`<a class="btn accent sm" href="${j.cloudUrl}" target="_blank">Cloud R2 ↗</a>`);
-        return `<tr><td>${escHtml(j.time)}</td><td><strong>${escHtml(j.label)}</strong><div class="meta">${escHtml(j.detail || '')}</div></td><td>${escHtml(j.type)}</td><td>${j.durationSec}s</td><td><span class="${badgeClass(j.status)}">${escHtml(j.status)}</span></td><td>${links.join(' ') || '—'}</td></tr>`;
-      }).join('');
-    }
+    setCompIfChanged('jobs', JSON.stringify(d.recentJobs || []), () => {
+      if (d.recentJobs && d.recentJobs.length) {
+        tb.innerHTML = d.recentJobs.map(j => {
+          const links = [];
+          if (j.localUrl) links.push(`<a class="btn ghost sm" href="${j.localUrl}" target="_blank">Local ↗</a>`);
+          if (j.cloudUrl) links.push(`<a class="btn accent sm" href="${j.cloudUrl}" target="_blank">Cloud R2 ↗</a>`);
+          return `<tr><td>${escHtml(j.time)}</td><td><strong>${escHtml(j.label)}</strong><div class="meta">${escHtml(j.detail || '')}</div></td><td>${escHtml(j.type)}</td><td>${j.durationSec}s</td><td><span class="${badgeClass(j.status)}">${escHtml(j.status)}</span></td><td>${links.join(' ') || '—'}</td></tr>`;
+        }).join('');
+      }
+    });
 
     const mt = document.getElementById('modelsTable');
-    if (d.models && d.models.length) {
-      mt.innerHTML = d.models.map(m => {
-        const stTag = m.active ? '<span class="tag ok">ACTIVE</span>' : (m.downloading ? '<span class="tag run">DOWNLOADING</span>' : (m.downloaded ? '<span class="tag gold">CACHED</span>' : '<span class="tag wait">AVAILABLE</span>'));
-        const act = m.active
-          ? '<span class="meta">Selected</span>'
-          : (m.downloaded
-              ? `<button class="btn accent sm" onclick="selectModel('${m.kind}','${m.id}')">Use Model</button>`
-              : `<button class="btn ghost sm" onclick="downloadModel('${m.id}')">Download (${m.sizeGb} GB)</button>`);
-        return `<tr><td><strong>${escHtml(m.name)}</strong><div class="meta"><code>${escHtml(m.id)}</code></div></td><td>${escHtml(m.kind)}</td><td>${escHtml(m.tier)}</td><td>${m.sizeGb} GB</td><td>${stTag}</td><td>${act}</td></tr>`;
-      }).join('');
-    }
+    setCompIfChanged('models', JSON.stringify(d.models || []), () => {
+      if (d.models && d.models.length) {
+        mt.innerHTML = d.models.map((m, idx) => {
+          const dp = m.downloadProgress;
+          const stTag = m.active
+            ? '<span class="tag ok">ACTIVE</span>'
+            : (m.downloading
+                ? `<span class="tag run" style="cursor:pointer" onclick="openDownloadsModal()">DL ${dp ? (dp.percent + '%') : '...'}</span>`
+                : (m.downloaded ? '<span class="tag gold">CACHED</span>' : '<span class="tag wait">AVAILABLE</span>'));
+          const dlInline = (m.downloading && dp)
+            ? `<div style="margin-top:6px;max-width:260px;cursor:pointer" onclick="openDownloadsModal()"><div class="dl-track"><div class="dl-fill" style="width:${Math.max(3, dp.percent || 3)}%"></div></div><div class="meta" style="font-size:10.5px;margin-top:3px;color:#E2BE78">${dp.downloadedGb}/${dp.totalGb} GB · ${dp.speedMbps} MB/s · ETA ${fmtEta(dp.etaSec)}</div></div>`
+            : '';
+          const act = m.active
+            ? `<button class="btn ghost sm" onclick="openModelDetailModal(${idx})">How to Use</button>`
+            : (m.downloading
+                ? `<button class="btn accent sm" onclick="openDownloadsModal()">Inspect DL</button>`
+                : (m.downloaded
+                    ? `<div class="row" style="gap:6px"><button class="btn accent sm" onclick="selectModel('${m.kind}','${m.id}')">Use Model</button><button class="btn ghost sm" onclick="openModelDetailModal(${idx})">Guide</button></div>`
+                    : `<div class="row" style="gap:6px"><button class="btn ghost sm" onclick="downloadModel('${m.id}');openDownloadsModal()">Download (${m.sizeGb} GB)</button><button class="btn ghost sm" onclick="openModelDetailModal(${idx})">Details</button></div>`));
+          const diskTxt = m.downloaded
+            ? `<strong style="color:#FFF">${m.diskSizeGb || m.sizeGb} GB</strong><div class="meta">${m.nbFiles || '—'} files · ${m.vramGb}GB VRAM</div>`
+            : `${m.sizeGb} GB<div class="meta">${m.vramGb}GB VRAM · ${escHtml(m.offload || 'auto')}</div>`;
+          return `<tr>
+            <td>
+              <strong style="cursor:pointer;color:#FFF" onclick="openModelDetailModal(${idx})">${escHtml(m.name)}</strong>
+              <div class="meta"><code>${escHtml(m.id)}</code>${m.usageTag ? ' · <span style="color:#E2BE78">' + escHtml(m.usageTag) + '</span>' : ''}</div>
+              <div class="meta" style="font-size:11px;margin-top:3px">${escHtml(m.bestFor || '')}</div>
+              ${dlInline}
+            </td>
+            <td><span class="tag wait">${escHtml(m.kind)}</span><div class="meta" style="margin-top:4px;font-size:10.5px">${escHtml(m.speedEstimate || '')}</div></td>
+            <td>${diskTxt}</td>
+            <td>${stTag}</td>
+            <td>${act}</td>
+          </tr>`;
+        }).join('');
+      }
+    });
 
-    renderCompWizard(d);
-    const lb = document.getElementById('logs');
-    lb.textContent = (d.logs || []).join('\n') || 'Worker online — ready.';
-    lb.scrollTop = lb.scrollHeight;
+    setCompIfChanged('wiz', selectedCompWf + '|' + d.studioConnected + '|' + d.cloudConnected + '|' + (d.models || []).filter(m => m.downloaded).length, () => renderCompWizard(d));
+    const logTxt = (d.logs || []).join('\n') || 'Worker online — ready.';
+    setCompIfChanged('logs', logTxt, () => {
+      const lb = document.getElementById('logs');
+      lb.textContent = logTxt;
+      lb.scrollTop = lb.scrollHeight;
+    });
   } catch {
     // Restarting after self-update
   }
@@ -838,7 +1106,7 @@ function renderGallery() {
   }
   grid.innerHTML = items.map(it => {
     const mediaEl = it.isVideo
-      ? `<video controls preload="metadata" src="${it.localUrl}"></video>`
+      ? `<video controls preload="none" src="${it.localUrl}"></video>`
       : `<a href="${it.localUrl}" target="_blank"><img loading="lazy" src="${it.localUrl}" alt="" /></a>`;
     const cloudBtn = it.cloudUrl ? `<a class="btn accent sm" href="${it.cloudUrl}" target="_blank">Cloud R2 ↗</a>` : '';
     return `<div class="media-card">
@@ -1030,7 +1298,7 @@ async function selectModel(kind, modelId) {
 
 refresh();
 loadGallery();
-setInterval(refresh, 2500);
+setInterval(() => { if (!document.hidden) refresh(); }, 4000);
 </script>
 </body>
 </html>

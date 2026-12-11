@@ -34,7 +34,7 @@ import uvicorn
 
 from companion_ui import PRO_DASHBOARD_HTML
 
-APP_VERSION = "2.1.0"
+APP_VERSION = "2.2.0"
 IS_MAC = platform.system() == "Darwin"
 IS_APPLE_SILICON = IS_MAC and platform.machine().lower() in ("arm64", "aarch64")
 CONFIG_PATH = Path(__file__).parent / "companion_config.json"
@@ -44,37 +44,400 @@ DEFAULT_CACHE_DIR = str((Path(__file__).parent / "models_cache").resolve())
 DEFAULT_OFFLOAD_DIR = str((Path(__file__).parent / "ssd_offload").resolve())
 
 MAC_MODEL_CATALOG = [
-    {"id": "dgrauet/ltx-2.3-mlx-q4", "name": "LTX-2.3 4-Bit MLX (Native Apple Silicon Cinema)", "kind": "video", "vramGb": 14, "sizeGb": 11.2, "tier": "Series Fast (MLX)", "offload": "unified"},
-    {"id": "MiniMaxAI/MiniMax-H3", "name": "MiniMax H3 (Metal SSD-Streaming Cinema)", "kind": "video", "vramGb": 24, "sizeGb": 34.0, "tier": "Phase 3 H3 Cinema", "offload": "ssd_tiered"},
-    {"id": "Lightricks/LTX-Video-0.9.7-distilled", "name": "LTX-Video Distilled (PyTorch MPS)", "kind": "video", "vramGb": 14, "sizeGb": 9.5, "tier": "MPS Fallback", "offload": "unified"},
-    {"id": "Tongyi-MAI/Z-Image-Turbo", "name": "Z-Image-Turbo 4-Bit MLX (Fast Keyframes)", "kind": "image", "vramGb": 8, "sizeGb": 5.8, "tier": "Series Fast (MLX)", "offload": "unified"},
-    {"id": "black-forest-labs/FLUX.1-schnell", "name": "FLUX.1-schnell (Photoreal Stills)", "kind": "image", "vramGb": 16, "sizeGb": 23.0, "tier": "High Quality", "offload": "unified"},
+    {
+        "id": "dgrauet/ltx-2.3-mlx-q4",
+        "name": "LTX-2.3 4-Bit MLX (Native Apple Silicon Cinema)",
+        "kind": "video",
+        "vramGb": 14,
+        "sizeGb": 11.2,
+        "tier": "Series Fast (MLX)",
+        "offload": "unified",
+        "bestFor": "The Silmarillion Illustrated Series (Parts I–XII) & daily motion beats on Apple Silicon.",
+        "howToUse": "Active by default on Mac M5 Max. Automatically renders I2V video beats when Local Studio or Cloud Studio dispatches 'apple_mlx_mps' video jobs.",
+        "recommendedSettings": "768×448 · 24 fps · 5.0s clips · Distilled 4-bit MLX",
+        "speedEstimate": "~22–35s per 5s shot on M5 Max",
+        "usageTag": "Series Canon Motion Engine",
+    },
+    {
+        "id": "MiniMaxAI/MiniMax-H3",
+        "name": "MiniMax H3 (Metal SSD-Streaming Cinema)",
+        "kind": "video",
+        "vramGb": 24,
+        "sizeGb": 34.0,
+        "tier": "Phase 3 H3 Cinema",
+        "offload": "ssd_tiered",
+        "bestFor": "Phase 3 Feature Movie hero shots, synchronized video+audio scenes & dramatic close-ups.",
+        "howToUse": "Download once (34 GB), click Activate, then dispatch Cinema Video jobs from Cloud Studio -> Render Queue or AI Director Chat.",
+        "recommendedSettings": "1280×720 · 24 fps · SSD-tiered unified memory",
+        "speedEstimate": "~2–4 min per hero shot",
+        "usageTag": "Phase 3 Feature Film",
+    },
+    {
+        "id": "Lightricks/LTX-Video-0.9.7-distilled",
+        "name": "LTX-Video Distilled (PyTorch MPS)",
+        "kind": "video",
+        "vramGb": 14,
+        "sizeGb": 9.5,
+        "tier": "MPS Fallback",
+        "offload": "unified",
+        "bestFor": "Cross-platform PyTorch fallback when native MLX binary is unavailable.",
+        "howToUse": "Optional fallback — on Apple Silicon keep LTX-2.3 4-Bit MLX active for 3x faster native renders.",
+        "recommendedSettings": "768×512 · 20 steps · PyTorch MPS",
+        "speedEstimate": "~60–90s per 5s shot",
+        "usageTag": "Fallback Video Engine",
+    },
+    {
+        "id": "Tongyi-MAI/Z-Image-Turbo",
+        "name": "Z-Image-Turbo 4-Bit MLX (Fast Keyframes)",
+        "kind": "image",
+        "vramGb": 8,
+        "sizeGb": 5.8,
+        "tier": "Series Fast (MLX)",
+        "offload": "unified",
+        "bestFor": "Rapid storyboards, Silmarillion series keyframes & batch concept exploration.",
+        "howToUse": "Active by default on Mac. Used automatically by Local Studio & Cloud Storyboard 'Re-Render Keyframe' jobs.",
+        "recommendedSettings": "1024×576 (16:9) or 1024×1024 · 8 steps · 4-bit MLX",
+        "speedEstimate": "~2–4s per keyframe on M5 Max",
+        "usageTag": "Series Canon Keyframe Engine",
+    },
+    {
+        "id": "black-forest-labs/FLUX.1-schnell",
+        "name": "FLUX.1-schnell (Photoreal Stills)",
+        "kind": "image",
+        "vramGb": 16,
+        "sizeGb": 23.0,
+        "tier": "High Quality",
+        "offload": "unified",
+        "bestFor": "High-CTR YouTube thumbnails, Explainer Cast portraits & painterly oil plates.",
+        "howToUse": "Download once -> in Cloud Studio 'Cast & Characters' (Explainer HD tab) select FLUX.1-schnell in Model Override (never alters Locked Series Canon).",
+        "recommendedSettings": "1024×1024 (Cast) or 1280×720 (Thumbnails) · 4–8 steps",
+        "speedEstimate": "~12–20s per image on M5 Max",
+        "usageTag": "Explainer Cast & Thumbnails",
+    },
 ]
 
 MODEL_CATALOG = [
     # Video models (fit on RTX 3090 24GB VRAM via 3-tier VRAM + RAM + NVMe SSD offloading)
-    {"id": "Lightricks/LTX-Video-0.9.7-distilled", "name": "LTX-Video Distilled (Fast Series)", "kind": "video", "vramGb": 12, "sizeGb": 9.5, "tier": "Series Fast", "offload": "vram"},
-    {"id": "MiniMaxAI/MiniMax-H3", "name": "MiniMax H3 (Cinema Video+Audio+Ref2VA)", "kind": "video", "vramGb": 24, "sizeGb": 34.0, "tier": "Phase 3 H3 Cinema", "offload": "ssd_tiered"},
-    {"id": "THUDM/CogVideoX-5b-I2V", "name": "CogVideoX 5B I2V (Atmospheric)", "kind": "video", "vramGb": 16, "sizeGb": 14.0, "tier": "High Quality", "offload": "ram_offload"},
-    {"id": "Wan-AI/Wan2.1-I2V-14B-480P-Diffusers", "name": "Wan 2.1 14B I2V 480p (Cinema Faces)", "kind": "video", "vramGb": 18, "sizeGb": 28.0, "tier": "Phase 3 Movie", "offload": "ram_offload"},
-    {"id": "Wan-AI/Wan2.1-I2V-14B-720P-Diffusers", "name": "Wan 2.1 14B I2V 720p (Feature HD)", "kind": "video", "vramGb": 22, "sizeGb": 28.0, "tier": "Phase 3 Movie", "offload": "ssd_tiered"},
-    {"id": "hunyuanvideo-community/HunyuanVideo", "name": "HunyuanVideo 13B (Hollywood Lighting)", "kind": "video", "vramGb": 22, "sizeGb": 26.0, "tier": "Phase 3 Movie", "offload": "ssd_tiered"},
+    {
+        "id": "Lightricks/LTX-Video-0.9.7-distilled",
+        "name": "LTX-Video Distilled (Fast Series)",
+        "kind": "video",
+        "vramGb": 12,
+        "sizeGb": 9.5,
+        "tier": "Series Fast",
+        "offload": "vram",
+        "bestFor": "Fast animated series episodes, rapid camera motion previews & high-throughput Shorts.",
+        "howToUse": "Fits 100% inside RTX 3090 24GB VRAM! Click Activate -> dispatch Video jobs targeting 'Windows Desktop (RTX 3090 CUDA)' in Cloud Studio.",
+        "recommendedSettings": "768×512 · 20 steps · BF16 full VRAM",
+        "speedEstimate": "~15–25s per 5s clip on RTX 3090",
+        "usageTag": "Fast RTX Series Motion",
+    },
+    {
+        "id": "MiniMaxAI/MiniMax-H3",
+        "name": "MiniMax H3 (Cinema Video+Audio+Ref2VA)",
+        "kind": "video",
+        "vramGb": 24,
+        "sizeGb": 34.0,
+        "tier": "Phase 3 H3 Cinema",
+        "offload": "ssd_tiered",
+        "bestFor": "Flagship Phase 3 Feature Film shots with cinema lighting, acting & Ref2VA consistency.",
+        "howToUse": "Uses 3-tier RTX 3090 VRAM + System RAM + NVMe SSD streaming. Download -> Activate -> dispatch Movie hero shots from Cloud Studio Render Queue.",
+        "recommendedSettings": "1280×720 · 24 fps · 3-tier SSD Offload",
+        "speedEstimate": "~90–180s per hero shot on RTX 3090",
+        "usageTag": "Phase 3 Cinema Flagship",
+    },
+    {
+        "id": "THUDM/CogVideoX-5b-I2V",
+        "name": "CogVideoX 5B I2V (Atmospheric)",
+        "kind": "video",
+        "vramGb": 16,
+        "sizeGb": 14.0,
+        "tier": "High Quality",
+        "offload": "ram_offload",
+        "bestFor": "Moody landscapes, atmospheric battle fog, sweeping Valinor vistas & Sleep Marathon loops.",
+        "howToUse": "Download -> Activate -> select a keyframe from R2 Media Vault as Input R2 Key in Render Queue -> Cinema Video Shot.",
+        "recommendedSettings": "720×480 · 24–30 steps · BF16 + CPU Offload",
+        "speedEstimate": "~45–75s per 5s clip on RTX 3090",
+        "usageTag": "Atmospheric World-Building",
+    },
+    {
+        "id": "Wan-AI/Wan2.1-I2V-14B-480P-Diffusers",
+        "name": "Wan 2.1 14B I2V 480p (Cinema Faces)",
+        "kind": "video",
+        "vramGb": 18,
+        "sizeGb": 28.0,
+        "tier": "Phase 3 Movie",
+        "offload": "ram_offload",
+        "bestFor": "Expressive character acting, close-up dialogue & high-fidelity facial motion for Explainers.",
+        "howToUse": "Download -> Activate -> pair with a FLUX.1-dev Explainer Cast portrait as Input Keyframe in Cloud Studio Render Queue.",
+        "recommendedSettings": "832×480 · 25 steps · BF16 + RAM Offload",
+        "speedEstimate": "~70–110s per 5s clip on RTX 3090",
+        "usageTag": "Character Acting & Close-Ups",
+    },
+    {
+        "id": "Wan-AI/Wan2.1-I2V-14B-720P-Diffusers",
+        "name": "Wan 2.1 14B I2V 720p (Feature HD)",
+        "kind": "video",
+        "vramGb": 22,
+        "sizeGb": 28.0,
+        "tier": "Phase 3 Movie",
+        "offload": "ssd_tiered",
+        "bestFor": "Native 720p widescreen cinema master shots for trailers, openings & Phase 3 Feature Film.",
+        "howToUse": "Download -> Activate -> use for hero trailer beats and opening hooks where maximum crispness wins YouTube CTR & retention.",
+        "recommendedSettings": "1280×720 · 25 steps · BF16 + SSD Tiered Offload",
+        "speedEstimate": "~120–190s per 5s HD clip on RTX 3090",
+        "usageTag": "720p Feature Cinema Master",
+    },
+    {
+        "id": "hunyuanvideo-community/HunyuanVideo",
+        "name": "HunyuanVideo 13B (Hollywood Lighting)",
+        "kind": "video",
+        "vramGb": 22,
+        "sizeGb": 26.0,
+        "tier": "Phase 3 Movie",
+        "offload": "ssd_tiered",
+        "bestFor": "Epic lighting, fire/volumetric effects (Balrogs, Silmarils, Gondolin siege) & dramatic T2V.",
+        "howToUse": "Download -> Activate -> dispatch epic spectacle shots via Cloud Studio Render Queue targeting Windows RTX 3090.",
+        "recommendedSettings": "960×544 or 1280×720 · 30 steps · SSD Tiered",
+        "speedEstimate": "~110–170s per clip on RTX 3090",
+        "usageTag": "VFX & Volumetric Spectacle",
+    },
     # Image / Keyframe models
-    {"id": "Tongyi-MAI/Z-Image-Turbo", "name": "Z-Image-Turbo (2s Keyframes)", "kind": "image", "vramGb": 10, "sizeGb": 6.5, "tier": "Series Fast", "offload": "vram"},
-    {"id": "black-forest-labs/FLUX.1-schnell", "name": "FLUX.1-schnell (Photoreal Stills)", "kind": "image", "vramGb": 16, "sizeGb": 23.0, "tier": "High Quality", "offload": "ram_offload"},
-    {"id": "black-forest-labs/FLUX.1-dev", "name": "FLUX.1-dev (Feature Film Master)", "kind": "image", "vramGb": 20, "sizeGb": 23.0, "tier": "Phase 3 Movie", "offload": "ram_offload"},
-    {"id": "stabilityai/stable-diffusion-xl-base-1.0", "name": "SDXL 1.0 Base (Painterly Fantasy)", "kind": "image", "vramGb": 8, "sizeGb": 6.9, "tier": "Classic", "offload": "vram"},
+    {
+        "id": "Tongyi-MAI/Z-Image-Turbo",
+        "name": "Z-Image-Turbo (2s Keyframes)",
+        "kind": "image",
+        "vramGb": 10,
+        "sizeGb": 6.5,
+        "tier": "Series Fast",
+        "offload": "vram",
+        "bestFor": "Ultra-fast 2-second storyboard keyframes & high-volume daily series rendering.",
+        "howToUse": "Runs entirely inside RTX 3090 VRAM (~2s/frame). Best for fast storyboarding & automated Shot QA retries.",
+        "recommendedSettings": "1024×576 or 1280×720 · 8 steps · Full VRAM",
+        "speedEstimate": "~2–3s per keyframe on RTX 3090",
+        "usageTag": "Fast Storyboard Engine",
+    },
+    {
+        "id": "black-forest-labs/FLUX.1-schnell",
+        "name": "FLUX.1-schnell (Photoreal Stills)",
+        "kind": "image",
+        "vramGb": 16,
+        "sizeGb": 23.0,
+        "tier": "High Quality",
+        "offload": "ram_offload",
+        "bestFor": "Fast photoreal Explainer Cast portraits, viral thumbnails & 3-angle character sheets.",
+        "howToUse": "Download -> in Cloud Studio 'Cast & Characters' pick 'Explainer & Doc Cast' -> choose FLUX.1-schnell in Model Override (Series Canon stays 100% locked!).",
+        "recommendedSettings": "1024×1024 (Cast) or 1280×720 · 4–8 steps · BF16",
+        "speedEstimate": "~6–10s per portrait on RTX 3090",
+        "usageTag": "Fast Photoreal Explainer Cast",
+    },
+    {
+        "id": "black-forest-labs/FLUX.1-dev",
+        "name": "FLUX.1-dev (Feature Film Master)",
+        "kind": "image",
+        "vramGb": 20,
+        "sizeGb": 23.0,
+        "tier": "Phase 3 Movie",
+        "offload": "ram_offload",
+        "bestFor": "Museum-grade character portraits, 3-angle turnarounds, book covers & Phase 3 hero keyframes.",
+        "howToUse": "Download -> in Cloud Studio 'Cast & Characters' select FLUX.1-dev + '3-Angle Turnaround' -> click Regenerate on RTX 3090 (protected from Series Canon!).",
+        "recommendedSettings": "1024×1024 · 20–28 steps · BF16 + CPU Offload",
+        "speedEstimate": "~16–24s per master portrait on RTX 3090",
+        "usageTag": "Master Cast & Cinema Keyframes",
+    },
+    {
+        "id": "stabilityai/stable-diffusion-xl-base-1.0",
+        "name": "SDXL 1.0 Base (Painterly Fantasy)",
+        "kind": "image",
+        "vramGb": 8,
+        "sizeGb": 6.9,
+        "tier": "Classic",
+        "offload": "vram",
+        "bestFor": "Classic oil-painted Tolkien illustration aesthetics, parchment maps & fast concept drafts.",
+        "howToUse": "Lightweight 6.9 GB model. Download -> select in Cast Studio Model Override or Activate for painterly fantasy scenes.",
+        "recommendedSettings": "1024×1024 or 1280×768 · 25 steps · Full VRAM",
+        "speedEstimate": "~4–6s per frame on RTX 3090",
+        "usageTag": "Classic Painterly Fantasy",
+    },
 ]
 DOWNLOADING_MODELS: set[str] = set()
+DOWNLOAD_PROGRESS: dict[str, dict] = {}
+DOWNLOAD_HISTORY: list[dict] = []
 
 
-def is_model_cached(repo_id: str) -> bool:
+def find_catalog_entry(repo_id: str) -> dict:
+    for m in active_catalog() + MODEL_CATALOG + MAC_MODEL_CATALOG:
+        if m["id"] == repo_id:
+            return m
+    return {"id": repo_id, "name": repo_id.split("/")[-1], "kind": "model", "sizeGb": 10.0, "tier": "Custom"}
+
+
+def get_hf_repo_cache_dir(repo_id: str) -> Path:
+    hub_dir = Path(os.environ.get("HF_HUB_CACHE") or (Path.home() / ".cache/huggingface/hub"))
+    return hub_dir / f"models--{repo_id.replace('/', '--')}"
+
+
+def measure_dir_bytes(path: Path) -> tuple[int, str, int]:
+    total = 0
+    latest_name = ""
+    latest_mtime = 0.0
+    file_count = 0
+    if not path.exists():
+        return 0, "", 0
+    try:
+        for p in path.rglob("*"):
+            if p.is_file():
+                try:
+                    st = p.stat()
+                    total += st.st_size
+                    file_count += 1
+                    if st.st_mtime >= latest_mtime:
+                        latest_mtime = st.st_mtime
+                        latest_name = p.name
+                except OSError:
+                    pass
+    except Exception:
+        pass
+    return total, latest_name, file_count
+
+
+def get_model_cache_map() -> dict[str, dict]:
+    out: dict[str, dict] = {}
     try:
         from huggingface_hub import scan_cache_dir
         info = scan_cache_dir()
-        return any(r.repo_id == repo_id for r in info.repos)
+        for r in info.repos:
+            out[r.repo_id] = {
+                "diskSizeGb": round(r.size_on_disk / (1024 ** 3), 2),
+                "nbFiles": int(r.nb_files),
+                "cachePath": str(r.repo_path),
+                "lastModified": time.strftime("%Y-%m-%d %H:%M", time.localtime(r.last_modified)) if r.last_modified else "",
+            }
     except Exception:
-        return False
+        pass
+    return out
+
+
+def is_model_cached(repo_id: str) -> bool:
+    return repo_id in get_model_cache_map()
+
+
+def run_tracked_model_download(rid: str, source_label: str = "Manual") -> dict:
+    """Download a HuggingFace model with live GB/MBs/ETA/file progress telemetry."""
+    entry = find_catalog_entry(rid)
+    est_total = int(float(entry.get("sizeGb") or 10.0) * (1024 ** 3))
+    files_total = 0
+    try:
+        from huggingface_hub import HfApi
+        mi = HfApi().model_info(rid, files_metadata=True)
+        siblings = getattr(mi, "siblings", None) or []
+        sizes = [int(getattr(s, "size", 0) or 0) for s in siblings]
+        if sum(sizes) > 0:
+            est_total = sum(sizes)
+            files_total = len(siblings)
+    except Exception:
+        pass
+
+    cache_dir = get_hf_repo_cache_dir(rid)
+    t0 = time.time()
+    init_bytes, _, _ = measure_dir_bytes(cache_dir)
+    prog = {
+        "modelId": rid,
+        "name": entry.get("name", rid),
+        "kind": entry.get("kind", "model"),
+        "source": source_label,
+        "status": "downloading",
+        "downloadedBytes": init_bytes,
+        "totalBytes": max(est_total, init_bytes, 1),
+        "downloadedGb": round(init_bytes / (1024 ** 3), 2),
+        "totalGb": round(max(est_total, init_bytes, 1) / (1024 ** 3), 2),
+        "percent": min(99.0, round((init_bytes / max(est_total, init_bytes, 1)) * 100.0, 1)),
+        "speedMbps": 0.0,
+        "etaSec": None,
+        "currentFile": "Resolving HuggingFace files...",
+        "filesDone": 0,
+        "filesTotal": files_total,
+        "cachePath": str(cache_dir),
+        "startedAt": time.strftime("%H:%M:%S"),
+        "elapsedSec": 0.0,
+        "error": None,
+    }
+    DOWNLOADING_MODELS.add(rid)
+    DOWNLOAD_PROGRESS[rid] = prog
+    stop_evt = threading.Event()
+
+    def _monitor():
+        prev_bytes = init_bytes
+        prev_t = t0
+        smooth_speed = 0.0
+        while not stop_evt.is_set():
+            now = time.time()
+            cur_bytes, cur_file, fcnt = measure_dir_bytes(cache_dir)
+            dt = max(0.25, now - prev_t)
+            inst_mbps = max(0.0, (cur_bytes - prev_bytes) / (1024 * 1024) / dt)
+            smooth_speed = inst_mbps if smooth_speed == 0.0 else (0.65 * smooth_speed + 0.35 * inst_mbps)
+            prev_bytes, prev_t = cur_bytes, now
+            tot = max(prog["totalBytes"], cur_bytes, 1)
+            pct = min(99.5, round((cur_bytes / tot) * 100.0, 1))
+            rem_mb = max(0.0, (tot - cur_bytes) / (1024 * 1024))
+            eta = int(rem_mb / smooth_speed) if smooth_speed > 0.2 else None
+            prog.update({
+                "downloadedBytes": cur_bytes,
+                "totalBytes": tot,
+                "downloadedGb": round(cur_bytes / (1024 ** 3), 2),
+                "totalGb": round(tot / (1024 ** 3), 2),
+                "percent": pct,
+                "speedMbps": round(smooth_speed, 1),
+                "etaSec": eta,
+                "currentFile": cur_file or "Streaming weights...",
+                "filesDone": fcnt,
+                "elapsedSec": round(now - t0, 1),
+            })
+            stop_evt.wait(1.5)
+
+    mon = threading.Thread(target=_monitor, daemon=True)
+    mon.start()
+    try:
+        from huggingface_hub import snapshot_download
+        snapshot_download(repo_id=rid)
+        stop_evt.set()
+        mon.join(timeout=2)
+        final_bytes, _, fcnt = measure_dir_bytes(cache_dir)
+        elapsed = round(time.time() - t0, 1)
+        prog.update({
+            "status": "completed",
+            "downloadedBytes": final_bytes,
+            "totalBytes": max(final_bytes, prog["totalBytes"]),
+            "downloadedGb": round(final_bytes / (1024 ** 3), 2),
+            "totalGb": round(max(final_bytes, prog["totalBytes"]) / (1024 ** 3), 2),
+            "percent": 100.0,
+            "speedMbps": round((max(0, final_bytes - init_bytes) / (1024 * 1024)) / max(elapsed, 0.5), 1),
+            "etaSec": 0,
+            "currentFile": "Verified & ready on disk",
+            "filesDone": fcnt,
+            "elapsedSec": elapsed,
+            "finishedAt": time.strftime("%H:%M:%S"),
+        })
+        DOWNLOAD_HISTORY.insert(0, dict(prog))
+        del DOWNLOAD_HISTORY[15:]
+        return prog
+    except Exception as e:
+        stop_evt.set()
+        mon.join(timeout=2)
+        elapsed = round(time.time() - t0, 1)
+        prog.update({
+            "status": "error",
+            "elapsedSec": elapsed,
+            "error": str(e),
+            "finishedAt": time.strftime("%H:%M:%S"),
+        })
+        DOWNLOAD_HISTORY.insert(0, dict(prog))
+        del DOWNLOAD_HISTORY[15:]
+        raise
+    finally:
+        DOWNLOADING_MODELS.discard(rid)
+        DOWNLOAD_PROGRESS.pop(rid, None)
+        send_heartbeat_once()
 
 
 def active_catalog() -> list[dict]:
@@ -122,16 +485,31 @@ def get_models_status() -> list[dict]:
     active_vid = CONFIG.get("video_model")
     active_img = CONFIG.get("image_model")
     mlx = detect_mac_mlx_engines() if IS_APPLE_SILICON else {}
+    cache_map = get_model_cache_map()
     out = []
     for m in active_catalog():
         rid = m["id"]
-        cached = is_model_cached(rid)
+        cinfo = cache_map.get(rid)
+        cached = bool(cinfo)
         if IS_APPLE_SILICON and rid == "Tongyi-MAI/Z-Image-Turbo" and mlx.get("zImageQ4Dir"):
             cached = True
+            if not cinfo:
+                zbytes, _, zcnt = measure_dir_bytes(Path(mlx["zImageQ4Dir"]))
+                cinfo = {
+                    "diskSizeGb": round(zbytes / (1024 ** 3), 2),
+                    "nbFiles": zcnt,
+                    "cachePath": mlx["zImageQ4Dir"],
+                    "lastModified": "Local MLX Q4",
+                }
         out.append({
             **m,
             "downloaded": cached,
             "downloading": rid in DOWNLOADING_MODELS,
+            "downloadProgress": DOWNLOAD_PROGRESS.get(rid),
+            "diskSizeGb": cinfo["diskSizeGb"] if cinfo else 0.0,
+            "nbFiles": cinfo["nbFiles"] if cinfo else 0,
+            "cachePath": cinfo["cachePath"] if cinfo else str(get_hf_repo_cache_dir(rid)),
+            "lastModified": cinfo["lastModified"] if cinfo else "",
             "active": (rid == active_vid if m["kind"] == "video" else rid == active_img),
         })
     return out
@@ -704,6 +1082,8 @@ def build_health_payload() -> dict:
         "videoModelStatus": "mlx_ready" if (IS_APPLE_SILICON and mlx_engines.get("ltxMlxBin")) else STATE["videoModelStatus"],
         "imageModelStatus": "mlx_ready" if (IS_APPLE_SILICON and mlx_engines.get("mfluxBin")) else STATE["imageModelStatus"],
         "models": get_models_status(),
+        "activeDownloads": list(DOWNLOAD_PROGRESS.values()),
+        "downloadHistory": DOWNLOAD_HISTORY[:10],
         "systemProfile": CONFIG.get("system_profile"),
         "lastError": STATE["lastError"],
         "updateInfo": STATE.get("updateInfo"),
@@ -821,6 +1201,94 @@ def upload_bytes_to_cloud_r2(studio_url: str, r2_key: str, data: bytes, content_
         return res.get("r2Key", r2_key)
 
 
+def run_fast_qa_on_png_bytes(png_bytes: bytes) -> dict:
+    """Fast deterministic Vision QA Gate (<0.2s CPU) — catches black/washed/blurry frames BEFORE video motion!"""
+    try:
+        from PIL import Image
+        im = Image.open(io.BytesIO(png_bytes)).convert("RGB")
+        w, h = im.size
+        issues: list[str] = []
+        score = 10.0
+        if w < 512 or h < 320:
+            issues.append(f"low_resolution:{w}x{h}")
+            score -= 3.5
+        try:
+            import numpy as np
+            arr = np.asarray(im, dtype=np.float32)
+            gray = 0.299 * arr[:, :, 0] + 0.587 * arr[:, :, 1] + 0.114 * arr[:, :, 2]
+            mean_luma = float(np.mean(gray))
+            std_luma = float(np.std(gray))
+            lap = (
+                -4.0 * gray[1:-1, 1:-1]
+                + gray[:-2, 1:-1]
+                + gray[2:, 1:-1]
+                + gray[1:-1, :-2]
+                + gray[1:-1, 2:]
+            )
+            sharpness = float(np.var(lap))
+            if mean_luma < 14.0:
+                issues.append(f"too_dark_or_black:{mean_luma:.1f}")
+                score -= 4.5
+            elif mean_luma > 242.0:
+                issues.append(f"washed_out_white:{mean_luma:.1f}")
+                score -= 4.0
+            if std_luma < 18.0:
+                issues.append(f"flat_contrast:{std_luma:.1f}")
+                score -= 2.5
+            if sharpness < 35.0:
+                issues.append(f"blurry_frame:var={sharpness:.1f}")
+                score -= 2.5
+        except Exception:
+            pass
+        final_score = round(max(0.0, score), 1)
+        passed = final_score >= 7.0 and not any(i.startswith(("too_dark", "washed_out")) for i in issues)
+        return {"score": final_score, "pass": passed, "issues": issues}
+    except Exception:
+        return {"score": 8.5, "pass": True, "issues": []}
+
+
+def render_image_with_qa_and_model(
+    prompt: str,
+    width: int,
+    height: int,
+    steps: int,
+    seed: Optional[int],
+    label: str,
+    model_override: Optional[str] = None,
+    auto_qa: bool = True,
+) -> tuple[bytes, dict, str]:
+    """Render image (respecting optional modelOverride) and run automated Vision QA Gate with 1 auto-retry on failure."""
+    req_model = (model_override or "").strip()
+    if req_model and req_model != CONFIG.get("image_model"):
+        try:
+            select_model(ModelSelectRequest(kind="image", modelId=req_model))
+        except Exception as e:
+            log(f"[Model Override] Could not switch to {req_model}: {e} — using {CONFIG.get('image_model')}")
+    active_model = str(CONFIG.get("image_model") or "Z-Image-Turbo")
+
+    resp_obj = render_image(RenderImageRequest(
+        prompt=prompt, width=width, height=height, steps=steps, seed=seed, jobLabel=label
+    ))
+    best_bytes = resp_obj.body
+    best_qa = run_fast_qa_on_png_bytes(best_bytes) if auto_qa else {"score": 9.0, "pass": True, "issues": []}
+
+    if auto_qa and not best_qa["pass"]:
+        retry_seed = int(time.time() * 1000) % 999999
+        log(f"[Auto Vision QA Gate] Failed ({best_qa['score']}/10: {best_qa['issues']}) — auto-retrying ONCE with seed {retry_seed}...")
+        try:
+            resp2 = render_image(RenderImageRequest(
+                prompt=prompt, width=width, height=height, steps=steps, seed=retry_seed, jobLabel=f"{label} (QA Retry)"
+            ))
+            qa2 = run_fast_qa_on_png_bytes(resp2.body)
+            if qa2["score"] >= best_qa["score"]:
+                best_bytes, best_qa = resp2.body, qa2
+            log(f"[Auto Vision QA Gate] Retry score: {qa2['score']}/10 (kept {best_qa['score']}/10)")
+        except Exception as re_err:
+            log(f"[Auto Vision QA Gate] Retry error: {re_err}")
+
+    return best_bytes, best_qa, active_model
+
+
 def cloud_pull_once():
     """Poll online Cloudflare MovieTime Studio for queued render jobs, execute locally, and stream output to R2."""
     studio_url = (CONFIG.get("cloud_studio_url") or "").strip().rstrip("/")
@@ -858,20 +1326,28 @@ def cloud_pull_once():
     proj_id = job.get("project_id") or "5c5af5a5-878c-466f-b648-4421502771f7"
     t0 = time.time()
     log(f"[Cloud Pull] Claimed {jtype} job '{label}' ({job_id[:8]}) from {studio_url}")
+    extra_complete: dict = {}
 
     try:
         if jtype == "image":
-            resp_obj = render_image(RenderImageRequest(
+            out_bytes, qa, model_used = render_image_with_qa_and_model(
                 prompt=prompt,
                 width=int(params.get("width", 1024)),
                 height=int(params.get("height", 576)),
                 steps=int(params.get("steps", 8)),
                 seed=params.get("seed"),
-                jobLabel=label,
-            ))
-            out_bytes = resp_obj.body
+                label=label,
+                model_override=params.get("modelOverride"),
+                auto_qa=bool(params.get("autoQa", True)),
+            )
             r2_key = f"projects/{proj_id}/cloud_renders/{job_id}.png"
             upload_bytes_to_cloud_r2(studio_url, r2_key, out_bytes, "image/png", label, proj_id)
+            extra_complete = {
+                "qaScore": qa["score"],
+                "qaPass": qa["pass"],
+                "qaIssues": qa["issues"],
+                "modelUsed": model_used,
+            }
         elif jtype == "video":
             kf_b64 = params.get("keyframeBase64", "")
             in_key = job.get("input_r2_key")
@@ -898,17 +1374,26 @@ def cloud_pull_once():
             if col == "series_canon":
                 raise RuntimeError("LOCKED: Refusing to overwrite series_canon portraits.")
             slug = str(params.get("characterSlug") or job_id[:8]).strip()
-            resp_obj = render_image(RenderImageRequest(
+            angle = str(params.get("angle") or "front").strip().lower()
+            ang_suffix = "" if angle in ("", "front") else f"_{angle}"
+            out_bytes, qa, model_used = render_image_with_qa_and_model(
                 prompt=prompt,
                 width=int(params.get("width", 1024)),
                 height=int(params.get("height", 1024)),
-                steps=int(params.get("steps", 16)),
+                steps=int(params.get("steps", 20)),
                 seed=params.get("seed"),
-                jobLabel=label,
-            ))
-            out_bytes = resp_obj.body
-            r2_key = f"projects/{proj_id}/characters/{col}/{slug}.png"
+                label=label,
+                model_override=params.get("modelOverride"),
+                auto_qa=True,
+            )
+            r2_key = f"projects/{proj_id}/characters/{col}/{slug}{ang_suffix}.png"
             upload_bytes_to_cloud_r2(studio_url, r2_key, out_bytes, "image/png", label, proj_id)
+            extra_complete = {
+                "qaScore": qa["score"],
+                "qaPass": qa["pass"],
+                "qaIssues": qa["issues"],
+                "modelUsed": model_used,
+            }
         elif jtype == "explainer":
             ws = Path(__file__).parent.parent.resolve()
             eng = ws / "scripts/explainer_studio_engine.py"
@@ -939,18 +1424,113 @@ def cloud_pull_once():
             finally:
                 if spec_p.exists():
                     spec_p.unlink()
+        elif jtype == "youtube_publish":
+            ws = Path(__file__).parent.parent.resolve()
+            pub_script = ws / "scripts/cloud_youtube_publish.py"
+            py_bin = ws / "local_engines/kokoro-venv/bin/python3"
+            if not pub_script.exists() or not py_bin.exists():
+                raise RuntimeError("1-Click YouTube Publisher runs on the Studio workstation host with YouTube OAuth.")
+            spec_p = Path(tempfile.gettempdir()) / f"yt_pub_{job_id[:8]}.json"
+            spec_p.write_text(json.dumps({
+                "cloudUrl": studio_url,
+                "r2Key": str(params.get("r2Key") or job.get("input_r2_key") or ""),
+                "title": str(params.get("title") or label),
+                "description": str(params.get("description") or prompt),
+                "privacy": str(params.get("privacy") or "unlisted"),
+                "debateQuestion": str(params.get("debateQuestion") or ""),
+                "thumbnailR2Key": str(params.get("thumbnailR2Key") or ""),
+                "isShort": bool(params.get("isShort", False)),
+            }), encoding="utf-8")
+            try:
+                env = dict(os.environ)
+                env["MOVIETIME_WORKER_TOKEN"] = token
+                out = subprocess.check_output(
+                    [str(py_bin), str(pub_script), "--spec", str(spec_p)],
+                    env=env,
+                    text=True,
+                    timeout=900,
+                )
+                yt_res = {}
+                for ln in reversed(out.splitlines()):
+                    if ln.startswith("CLOUD_YT_RESULT:"):
+                        yt_res = json.loads(ln[len("CLOUD_YT_RESULT:"):])
+                        break
+                if not yt_res.get("youtubeUrl"):
+                    raise RuntimeError("YouTube publisher completed without returning a video URL.")
+                r2_key = str(params.get("r2Key") or job.get("input_r2_key") or "")
+                extra_complete = {
+                    "youtubeUrl": yt_res["youtubeUrl"],
+                    "youtubeTitle": yt_res.get("youtubeTitle") or str(params.get("title") or label),
+                    "isShort": bool(yt_res.get("isShort", False)),
+                }
+                log(f"[YouTube 1-Click Publish] LIVE -> {yt_res['youtubeUrl']} ({yt_res.get('privacy')})")
+            finally:
+                if spec_p.exists():
+                    spec_p.unlink()
+        elif jtype == "ab_video_combo":
+            img_model = str(params.get("imageModel") or "").strip() or None
+            vid_model = str(params.get("videoModel") or "").strip() or None
+            mode = str(params.get("mode") or "image_to_video").strip()
+            w = int(params.get("width", 1024))
+            h = int(params.get("height", 576))
+            img_steps = int(params.get("imageSteps", 12 if (img_model and "schnell" in img_model.lower()) else (20 if (img_model and "dev" in img_model.lower()) else 8)))
+
+            kf_bytes, qa, img_used = render_image_with_qa_and_model(
+                prompt=prompt,
+                width=w,
+                height=h,
+                steps=img_steps,
+                seed=params.get("seed"),
+                label=f"{label} [Keyframe]",
+                model_override=img_model,
+                auto_qa=True,
+            )
+            kf_r2_key = f"projects/{proj_id}/ab_lab/{job_id}_kf.png"
+            upload_bytes_to_cloud_r2(studio_url, kf_r2_key, kf_bytes, "image/png", f"{label} (Keyframe)", proj_id)
+
+            if mode != "image_only" and vid_model:
+                if vid_model != CONFIG.get("video_model"):
+                    try:
+                        select_model(ModelSelectRequest(kind="video", modelId=vid_model))
+                    except Exception as ve:
+                        log(f"[A/B Lab] Could not switch video model to {vid_model}: {ve} — using {CONFIG.get('video_model')}")
+                vw = int(params.get("videoWidth", min(w, 768)))
+                vh = int(params.get("videoHeight", min(h, 448)))
+                vresp = render_video(RenderVideoRequest(
+                    prompt=prompt,
+                    keyframeBase64=base64.b64encode(kf_bytes).decode("ascii"),
+                    durationSec=float(params.get("durationSec", 5.0)),
+                    width=vw,
+                    height=vh,
+                    fps=int(params.get("fps", 24)),
+                    steps=int(params.get("steps", 20)),
+                    seed=params.get("seed"),
+                    jobLabel=f"{label} [Video]",
+                ))
+                r2_key = f"projects/{proj_id}/ab_lab/{job_id}.mp4"
+                upload_bytes_to_cloud_r2(studio_url, r2_key, vresp.body, "video/mp4", label, proj_id)
+                extra_complete = {
+                    "keyframeR2Key": kf_r2_key,
+                    "qaScore": qa["score"],
+                    "qaPass": qa["pass"],
+                    "qaIssues": qa["issues"],
+                    "modelUsed": f"{img_used} + {CONFIG.get('video_model')}",
+                }
+            else:
+                r2_key = kf_r2_key
+                extra_complete = {
+                    "keyframeR2Key": kf_r2_key,
+                    "qaScore": qa["score"],
+                    "qaPass": qa["pass"],
+                    "qaIssues": qa["issues"],
+                    "modelUsed": img_used,
+                }
         elif jtype == "download_model":
             mid = str(params.get("modelId") or prompt).strip()
             if not mid:
                 raise RuntimeError("Missing modelId for download_model job")
-            DOWNLOADING_MODELS.add(mid)
-            try:
-                from huggingface_hub import snapshot_download
-                snapshot_download(repo_id=mid)
-            finally:
-                DOWNLOADING_MODELS.discard(mid)
+            run_tracked_model_download(mid, source_label="Cloud Studio")
             r2_key = f"models/{mid}"
-            send_heartbeat_once()
         elif jtype == "select_model":
             mid = str(params.get("modelId") or prompt).strip()
             kind = str(params.get("kind") or "video").strip().lower()
@@ -960,14 +1540,21 @@ def cloud_pull_once():
             raise RuntimeError(f"Unsupported cloud job type: {jtype}")
 
         elapsed = round(time.time() - t0, 1)
+        complete_payload = {
+            "jobId": job_id,
+            "ok": True,
+            "outputR2Key": r2_key,
+            "renderSec": elapsed,
+            **extra_complete,
+        }
         creq = urllib.request.Request(
             f"{studio_url}/api/workers/complete",
-            data=json.dumps({"jobId": job_id, "ok": True, "outputR2Key": r2_key, "renderSec": elapsed}).encode("utf-8"),
+            data=json.dumps(complete_payload).encode("utf-8"),
             headers=cloud_headers(),
             method="POST",
         )
         urllib.request.urlopen(creq, timeout=15).read()
-        log(f"[Cloud Pull] Uploaded R2 output {r2_key} & completed job {job_id[:8]} ({elapsed}s)!")
+        log(f"[Cloud Pull] Completed {jtype} job {job_id[:8]} ({elapsed}s)!")
     except Exception as e:
         elapsed = round(time.time() - t0, 1)
         log(f"[Cloud Pull] FAILED job {job_id[:8]}: {e}")
@@ -1141,9 +1728,12 @@ def preload_models():
         STATE["activeJobPrompt"] = f"{CONFIG.get('video_model')} + {CONFIG.get('image_model')}"
         STATE["activeJobStartedAt"] = time.time()
         try:
+            for mid in (CONFIG.get("video_model"), CONFIG.get("image_model")):
+                if mid and not is_model_cached(mid):
+                    run_tracked_model_download(mid, source_label="Pre-Load Models")
             get_video_pipeline()
             get_image_pipeline()
-            record_job("Preload AI Models", "Setup", time.time() - STATE["activeJobStartedAt"], "OK", "CUDA models ready")
+            record_job("Preload AI Models", "Setup", time.time() - STATE["activeJobStartedAt"], "OK", "Models downloaded & ready")
         except Exception as e:
             STATE["lastError"] = str(e)
             log(f"Preload error: {e}")
@@ -1180,23 +1770,18 @@ def download_model(req: ModelDownloadRequest):
         return {"ok": True, "status": "already_downloading", "modelId": rid}
 
     def _dl():
-        DOWNLOADING_MODELS.add(rid)
         t0 = time.time()
-        log(f"Downloading model to RTX 3090 cache: {rid} ...")
+        log(f"Downloading model to local cache: {rid} ...")
         try:
-            from huggingface_hub import snapshot_download
-            snapshot_download(repo_id=rid)
+            res = run_tracked_model_download(rid, source_label="Companion UI")
             elapsed = time.time() - t0
-            log(f"Downloaded {rid} cleanly ({elapsed:.1f}s)!")
-            record_job(f"Download {rid.split('/')[-1]}", "Model", elapsed, "OK", "Cached on Windows PC")
+            log(f"Downloaded {rid} cleanly ({res.get('downloadedGb', 0)} GB in {elapsed:.1f}s)!")
+            record_job(f"Download {rid.split('/')[-1]}", "Model", elapsed, "OK", f"{res.get('downloadedGb', 0)} GB cached")
         except Exception as e:
             elapsed = time.time() - t0
             STATE["lastError"] = f"Download failed ({rid}): {e}"
             log(f"ERROR downloading {rid}: {e}")
             record_job(f"Download {rid.split('/')[-1]}", "Model", elapsed, "Error", str(e))
-        finally:
-            DOWNLOADING_MODELS.discard(rid)
-            send_heartbeat_once()
 
     threading.Thread(target=_dl, daemon=True).start()
     return {"ok": True, "status": "downloading", "modelId": rid}

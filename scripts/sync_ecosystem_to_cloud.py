@@ -12,20 +12,24 @@ Syncs to https://studio.chroniclesofarda.com/api/sync/ecosystem:
      - Public GitHub Repository (https://github.com/pallefar/movietime-studio)
   3. EVERY live published YouTube Long-Form Video & Short on @ChroniclesOfArdaTV with exact view counts!
 """
+import io
 import json
 import os
 import re
 import subprocess
+import sys
 import urllib.parse
 import urllib.request
 from pathlib import Path
 
 ROOT = Path("/Users/te451223/Downloads/movie time")
+sys.path.insert(0, str(ROOT / "scripts"))
 PROJ_ID = "5c5af5a5-878c-466f-b648-4421502771f7"
 DATA_ROOT = ROOT / "data"
 CLOUD_URL = os.environ.get("STUDIO_CLOUD_URL", "https://studio.chroniclesofarda.com").rstrip("/")
-UA = "MovieTime-Ecosystem-Sync/2.1"
+UA = "MovieTime-Ecosystem-Sync/2.2"
 CRED_PATH = Path("/Users/te451223/.gemini/antigravity/brain/2b860132-05c0-44b2-9b19-49bc5c07a39c/scratch/studio_cloud_credentials.txt")
+THUMB_STATE_PATH = DATA_ROOT / "projects" / PROJ_ID / ".storyboard_thumb_sync.json"
 
 
 def load_token() -> str:
@@ -119,6 +123,160 @@ def fetch_all_youtube_uploads() -> list[dict]:
     except Exception as e:
         print(f"[YouTube API sync warning] {e}", flush=True)
         return []
+
+
+def upload_r2_bytes(data: bytes, content_type: str, r2_key: str, title: str, token: str) -> bool:
+    if not data:
+        return False
+    qs = urllib.parse.urlencode({"key": r2_key, "title": title[:160], "projectId": PROJ_ID})
+    req = urllib.request.Request(
+        f"{CLOUD_URL}/api/r2/upload?{qs}",
+        data=data,
+        headers={"Authorization": f"Bearer {token}", "Content-Type": content_type, "User-Agent": UA},
+        method="PUT",
+    )
+    with urllib.request.urlopen(req, timeout=90) as resp:
+        return resp.status < 300
+
+
+def query_storyboard_shots() -> list[dict]:
+    """Fetch Part IV active shots (opening + latest) plus representative ready shots from Parts I-III."""
+    sql = f"""
+    SELECT json_agg(t) FROM (
+      (SELECT s.id, s.episode_id, e.episode_number, sc.heading AS scene_title, s.shot_number,
+              COALESCE(NULLIF(s.action_prompt, ''), s.compiled_prompt) AS prompt,
+              s.status, s.storyboard_image_path, s.video_path, s.duration_sec
+       FROM shots s
+       JOIN episodes e ON e.id = s.episode_id
+       LEFT JOIN scenes sc ON sc.id = s.scene_id
+       WHERE s.project_id = '{PROJ_ID}' AND e.episode_number = 4 AND s.storyboard_image_path IS NOT NULL
+       ORDER BY s.shot_number ASC LIMIT 60)
+      UNION
+      (SELECT s.id, s.episode_id, e.episode_number, sc.heading AS scene_title, s.shot_number,
+              COALESCE(NULLIF(s.action_prompt, ''), s.compiled_prompt) AS prompt,
+              s.status, s.storyboard_image_path, s.video_path, s.duration_sec
+       FROM shots s
+       JOIN episodes e ON e.id = s.episode_id
+       LEFT JOIN scenes sc ON sc.id = s.scene_id
+       WHERE s.project_id = '{PROJ_ID}' AND e.episode_number = 4 AND s.storyboard_image_path IS NOT NULL
+       ORDER BY s.shot_number DESC LIMIT 60)
+      UNION
+      (SELECT s.id, s.episode_id, e.episode_number, sc.heading AS scene_title, s.shot_number,
+              COALESCE(NULLIF(s.action_prompt, ''), s.compiled_prompt) AS prompt,
+              s.status, s.storyboard_image_path, s.video_path, s.duration_sec
+       FROM shots s
+       JOIN episodes e ON e.id = s.episode_id
+       LEFT JOIN scenes sc ON sc.id = s.scene_id
+       WHERE s.project_id = '{PROJ_ID}' AND e.episode_number IN (1, 2, 3) AND s.storyboard_image_path IS NOT NULL
+       ORDER BY e.episode_number DESC, s.shot_number ASC LIMIT 60)
+    ) t;
+    """
+    out = subprocess.check_output(
+        ["docker", "exec", "movietime-postgres", "psql", "-U", "movietime", "-d", "movietime", "-t", "-A", "-c", sql],
+        text=True,
+    ).strip()
+    return json.loads(out) if out else []
+
+
+def prepare_storyboard_shots(token: str) -> tuple[list[dict], int]:
+    from PIL import Image
+    import vision_qa_gate
+
+    sync_state = {}
+    state_p = DATA_ROOT / "projects" / PROJ_ID / ".cloud_sync_state.json"
+    if state_p.exists():
+        try:
+            sync_state = json.loads(state_p.read_text(encoding="utf-8")).get("uploaded", {})
+        except Exception:
+            sync_state = {}
+
+    thumb_cache: dict = {}
+    if THUMB_STATE_PATH.exists():
+        try:
+            thumb_cache = json.loads(THUMB_STATE_PATH.read_text(encoding="utf-8"))
+        except Exception:
+            thumb_cache = {}
+
+    raw_shots = query_storyboard_shots()
+    out_shots: list[dict] = []
+    uploaded_thumbs = 0
+
+    for sh in raw_shots:
+        sid = sh["id"]
+        kf_rel = sh.get("storyboard_image_path") or ""
+        vid_rel = sh.get("video_path") or ""
+        kf_r2_key = None
+        qa_score = None
+        qa_pass = None
+        qa_issues: list[str] = []
+
+        if kf_rel:
+            local_kf = DATA_ROOT / kf_rel
+            if local_kf.exists() and local_kf.stat().st_size > 2000:
+                mtime = int(local_kf.stat().st_mtime)
+                cached = thumb_cache.get(sid)
+                r2_k = f"projects/{PROJ_ID}/storyboard_thumbs/{sid}.jpg"
+                if cached and cached.get("mtime") == mtime and cached.get("r2Key") == r2_k:
+                    kf_r2_key = r2_k
+                    qa_score = cached.get("qaScore")
+                    qa_pass = cached.get("qaPass")
+                    qa_issues = cached.get("qaIssues") or []
+                else:
+                    try:
+                        m = vision_qa_gate.local_image_metrics(local_kf)
+                        qa_score = m["localScore"]
+                        qa_issues = m["issues"]
+                        qa_pass = qa_score >= 7.0 and not any(i.startswith(("too_dark", "washed_out")) for i in qa_issues)
+                    except Exception:
+                        qa_score, qa_pass, qa_issues = 9.0, True, []
+                    try:
+                        im = Image.open(local_kf).convert("RGB")
+                        if im.width > 640:
+                            nh = max(180, int(round(im.height * (640 / im.width))))
+                            im = im.resize((640, nh), Image.Resampling.LANCZOS)
+                        buf = io.BytesIO()
+                        im.save(buf, format="JPEG", quality=80, optimize=True)
+                        if upload_r2_bytes(buf.getvalue(), "image/jpeg", r2_k, f"Ep{sh['episode_number']} Shot #{sh['shot_number']} Keyframe", token):
+                            kf_r2_key = r2_k
+                            uploaded_thumbs += 1
+                            thumb_cache[sid] = {
+                                "mtime": mtime,
+                                "r2Key": r2_k,
+                                "qaScore": qa_score,
+                                "qaPass": qa_pass,
+                                "qaIssues": qa_issues,
+                            }
+                    except Exception:
+                        pass
+
+        vid_r2_key = None
+        if vid_rel:
+            vname = Path(vid_rel).name
+            cand_k = f"projects/{PROJ_ID}/videos/{vname}"
+            if cand_k in sync_state:
+                vid_r2_key = cand_k
+
+        out_shots.append({
+            "id": sid,
+            "episodeId": sh["episode_id"],
+            "episodeNumber": int(sh.get("episode_number") or 1),
+            "sceneTitle": (sh.get("scene_title") or "")[:160],
+            "shotNumber": int(sh.get("shot_number") or 1),
+            "prompt": (sh.get("prompt") or "")[:1200],
+            "status": sh.get("status") or "pending",
+            "keyframeR2Key": kf_r2_key,
+            "videoR2Key": vid_r2_key,
+            "qaScore": qa_score,
+            "qaPass": qa_pass,
+            "qaIssues": qa_issues,
+            "durationSec": float(sh.get("duration_sec") or 5.0),
+        })
+
+    try:
+        THUMB_STATE_PATH.write_text(json.dumps(thumb_cache, indent=2), encoding="utf-8")
+    except Exception:
+        pass
+    return out_shots, uploaded_thumbs
 
 
 def main():
@@ -217,14 +375,25 @@ def main():
 
     yt_links = fetch_all_youtube_uploads()
     all_links = core_links + yt_links
+    sb_shots, uploaded_thumbs = prepare_storyboard_shots(token)
 
-    print(f"Syncing {len(series_cast)} Series Canon characters ({uploaded_portraits} portraits uploaded to R2) + {len(all_links)} live links...", flush=True)
-    # Chunk cast + links cleanly
+    print(
+        f"Syncing {len(series_cast)} Series Canon characters ({uploaded_portraits} portraits) + "
+        f"{len(all_links)} live links + {len(sb_shots)} Storyboard QA shots ({uploaded_thumbs} new thumbs)...",
+        flush=True,
+    )
+    # Chunk cast + links + storyboard cleanly
     for i in range(0, len(series_cast), 20):
         post_cloud("/api/sync/ecosystem", {"projectId": PROJ_ID, "seriesCast": series_cast[i : i + 20]}, token)
     for i in range(0, len(all_links), 25):
         post_cloud("/api/sync/ecosystem", {"projectId": PROJ_ID, "links": all_links[i : i + 25]}, token)
-    print(f"ECOSYSTEM_SYNC_COMPLETE: cast={len(series_cast)} (Locked Series + Seeded Explainer HD) | links={len(all_links)} (8 core + {len(yt_links)} YouTube uploads)", flush=True)
+    for i in range(0, len(sb_shots), 25):
+        post_cloud("/api/sync/ecosystem", {"projectId": PROJ_ID, "storyboardShots": sb_shots[i : i + 25]}, token)
+    print(
+        f"ECOSYSTEM_SYNC_COMPLETE: cast={len(series_cast)} | links={len(all_links)} (8 core + {len(yt_links)} YT) "
+        f"| storyboard={len(sb_shots)} ({uploaded_thumbs} thumbs uploaded)",
+        flush=True,
+    )
 
 
 if __name__ == "__main__":

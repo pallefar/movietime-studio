@@ -178,3 +178,123 @@ CREATE TABLE IF NOT EXISTS ai_chat_messages (
   actions_json TEXT NOT NULL DEFAULT '[]',
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
+
+-- Interactive Cloud Storyboard Shots + Automated Vision QA Gate Scores
+CREATE TABLE IF NOT EXISTS studio_shots (
+  id TEXT PRIMARY KEY,
+  project_id TEXT NOT NULL DEFAULT '5c5af5a5-878c-466f-b648-4421502771f7',
+  episode_id TEXT NOT NULL,
+  episode_number INTEGER NOT NULL DEFAULT 1,
+  scene_title TEXT NOT NULL DEFAULT '',
+  shot_number INTEGER NOT NULL DEFAULT 1,
+  prompt TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL DEFAULT 'pending', -- 'ready' | 'rendering' | 'pending' | 'failed'
+  keyframe_r2_key TEXT,
+  video_r2_key TEXT,
+  qa_score REAL,
+  qa_pass INTEGER,
+  qa_issues_json TEXT NOT NULL DEFAULT '[]',
+  duration_sec REAL NOT NULL DEFAULT 0,
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+-- Performance indexes for fast sub-10ms D1 reads
+CREATE INDEX IF NOT EXISTS idx_media_assets_created ON media_assets(created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_cast_profiles_col ON cast_profiles(collection, name);
+CREATE INDEX IF NOT EXISTS idx_published_links_cat ON published_links(category, views DESC);
+CREATE INDEX IF NOT EXISTS idx_studio_shots_ep ON studio_shots(episode_number, shot_number);
+
+-- Saved Reusable Production Workflows (Series, Explainers, Shorts, Feature Movies)
+CREATE TABLE IF NOT EXISTS workflow_profiles (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  category TEXT NOT NULL DEFAULT 'series', -- 'series' | 'explainer' | 'short' | 'movie' | 'sleep'
+  target_backend TEXT NOT NULL DEFAULT 'any',
+  image_model TEXT NOT NULL DEFAULT 'Tongyi-MAI/Z-Image-Turbo',
+  video_model TEXT NOT NULL DEFAULT 'dgrauet/ltx-2.3-mlx-q4',
+  resolution TEXT NOT NULL DEFAULT '768x448',
+  steps INTEGER NOT NULL DEFAULT 20,
+  fps INTEGER NOT NULL DEFAULT 24,
+  duration_sec REAL NOT NULL DEFAULT 5.0,
+  voice_provider TEXT NOT NULL DEFAULT 'kokoro_local',
+  foley_preset TEXT NOT NULL DEFAULT 'valinor_harp',
+  prompt_template TEXT NOT NULL DEFAULT '',
+  negative_prompt TEXT NOT NULL DEFAULT 'worst quality, blurry, jittery, distorted faces, watermark, text',
+  is_default INTEGER NOT NULL DEFAULT 0,
+  avg_human_score REAL,
+  avg_ai_score REAL,
+  notes TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+-- Model Combination A/B Test Experiments
+CREATE TABLE IF NOT EXISTS ab_experiments (
+  id TEXT PRIMARY KEY,
+  title TEXT NOT NULL,
+  category TEXT NOT NULL DEFAULT 'explainer',
+  mode TEXT NOT NULL DEFAULT 'image_to_video', -- 'image_to_video' | 'image_only'
+  base_prompt TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'running',
+  winner_variant_id TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+-- Individual Model Combination Runs with Human Scoring + 3-Agent AI Council (Quality, Director, Producer)
+CREATE TABLE IF NOT EXISTS ab_variants (
+  id TEXT PRIMARY KEY,
+  experiment_id TEXT NOT NULL,
+  label TEXT NOT NULL,
+  target_backend TEXT NOT NULL DEFAULT 'any',
+  image_model TEXT NOT NULL DEFAULT '',
+  video_model TEXT NOT NULL DEFAULT '',
+  resolution TEXT NOT NULL DEFAULT '768x448',
+  steps INTEGER NOT NULL DEFAULT 20,
+  prompt_used TEXT NOT NULL DEFAULT '',
+  job_id TEXT,
+  status TEXT NOT NULL DEFAULT 'queued', -- 'queued' | 'claimed' | 'completed' | 'failed'
+  keyframe_r2_key TEXT,
+  video_r2_key TEXT,
+  render_sec REAL,
+  qa_score REAL,
+  qa_pass INTEGER,
+  human_score REAL,
+  human_notes TEXT NOT NULL DEFAULT '',
+  ai_overall_score REAL,
+  quality_agent_json TEXT NOT NULL DEFAULT '{}',
+  director_agent_json TEXT NOT NULL DEFAULT '{}',
+  producer_agent_json TEXT NOT NULL DEFAULT '{}',
+  optimized_prompt TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE INDEX IF NOT EXISTS idx_ab_variants_exp ON ab_variants(experiment_id, created_at ASC);
+CREATE INDEX IF NOT EXISTS idx_ab_variants_job ON ab_variants(job_id);
+
+-- Pre-seed 4 proven starter production workflows (safe idempotent inserts!)
+INSERT OR IGNORE INTO workflow_profiles (
+  id, name, category, target_backend, image_model, video_model, resolution, steps, fps, duration_sec,
+  voice_provider, foley_preset, prompt_template, is_default, notes
+) VALUES
+  ('wf_series_default', 'Silmarillion Animated Series (Locked Canon)', 'series', 'apple_mlx_mps',
+   'Tongyi-MAI/Z-Image-Turbo', 'dgrauet/ltx-2.3-mlx-q4', '768x448', 20, 24, 5.0,
+   'kokoro_local', 'valinor_harp',
+   '65mm anamorphic illustrated mythic fantasy cinema frame: {SCENE}. Painterly oil realism, Alan Lee & Ted Nasmith atmosphere, dramatic volumetric gold-and-obsidian lighting, slow sweeping camera, zero text, zero watermark.',
+   1, 'Active daily series workflow — keeps Animated Series Canon locked & consistent.'),
+  ('wf_explainer_default', 'Next-Gen Lore Explainer (RTX 3090 HD)', 'explainer', 'nvidia_cuda',
+   'black-forest-labs/FLUX.1-dev', 'Wan-AI/Wan2.1-I2V-14B-480P-Diffusers', '1024x576', 24, 24, 5.0,
+   'elevenlabs_or_kokoro', 'valinor_harp',
+   'Ultra-detailed 65mm cinematic documentary frame: {SCENE}. Crisp chiaroscuro rim lighting, museum-grade Tolkien lore realism, expressive eyes, deep atmospheric depth, zero text.',
+   1, 'Uses isolated explainer_hd cast vault + -14 LUFS Valinor Harp sidechain audio.'),
+  ('wf_short_default', 'Viral 25s Vertical Short (High CTR)', 'short', 'any',
+   'black-forest-labs/FLUX.1-schnell', 'Lightricks/LTX-Video-0.9.7-distilled', '576x1024', 12, 24, 5.0,
+   'kokoro_local', 'battle_wind',
+   'High-contrast vertical 9:16 mythic cinema hook: {SCENE}. Immediate foreground drama, luminous focal light, dynamic camera push-in, ultra-sharp focal subject, zero text.',
+   1, 'Optimized for 0-35s Shorts (4.6x higher view velocity on @ChroniclesOfArdaTV).'),
+  ('wf_movie_default', 'Phase 3 Feature Movie Master (Cinema Tier)', 'movie', 'nvidia_cuda',
+   'black-forest-labs/FLUX.1-dev', 'MiniMaxAI/MiniMax-H3', '1280x720', 28, 24, 5.0,
+   'elevenlabs_pro', 'valinor_harp',
+   '65mm IMAX theatrical fantasy motion picture still: {SCENE}. Shot on ARRI Alexa 65, anamorphic lens flare, photorealistic textures, Howard Shore epic mood, subtle natural film grain, zero text.',
+   1, 'Flagship RTX 3090 3-tier VRAM+RAM+SSD cinema recipe (upgradeable to Veo 3.1 / Seedance Hero shots).');
