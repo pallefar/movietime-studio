@@ -178,67 +178,390 @@ async function handleMembers(request, env) {
   }
 }
 
-async function handleGiveaway(request, env) {
-  if (request.method === "GET") {
+let giveawaySchemaReady = false;
+async function ensureGiveawaySchema(db) {
+  if (!db || giveawaySchemaReady) return;
+  await db.prepare(
+    `CREATE TABLE IF NOT EXISTS giveaway_entries (
+      email TEXT PRIMARY KEY,
+      youtube_handle TEXT NOT NULL,
+      prize_choice TEXT NOT NULL,
+      bonus_actions TEXT NOT NULL DEFAULT '[]',
+      entries INTEGER NOT NULL DEFAULT 1,
+      created_at TEXT NOT NULL
+    )`
+  ).run();
+  for (const col of [
+    "campaign_id TEXT DEFAULT '2026-12'",
+    "referral_code TEXT DEFAULT ''",
+    "referred_by TEXT DEFAULT ''",
+    "referral_count INTEGER DEFAULT 0",
+    "shopify_order_ref TEXT DEFAULT ''",
+    "shopify_tier TEXT DEFAULT 'none'",
+    "comment_platforms TEXT DEFAULT '[]'",
+    "checkin_streak INTEGER DEFAULT 0",
+    "last_checkin_date TEXT DEFAULT ''",
+    "traffic_source TEXT DEFAULT 'direct'",
+  ]) {
     try {
-      const row = env.DB
-        ? await env.DB.prepare("SELECT COUNT(*) as entrants, COALESCE(SUM(entries), 0) as tickets FROM giveaway_entries").first()
-        : { entrants: 0, tickets: 0 };
-      return json({ ok: true, entrants: Number(row?.entrants || 0), tickets: Number(row?.tickets || 0) });
+      await db.prepare(`ALTER TABLE giveaway_entries ADD COLUMN ${col}`).run();
     } catch {
-      return json({ ok: true, entrants: 0, tickets: 0 });
+      // column exists
     }
   }
-  if (request.method !== "POST") return json({ error: "Method not allowed" }, 405);
+  await db.prepare(
+    `CREATE TABLE IF NOT EXISTS monthly_giveaway_campaigns (
+      id TEXT PRIMARY KEY,
+      title TEXT NOT NULL,
+      subtitle TEXT NOT NULL,
+      prize_value TEXT NOT NULL,
+      ends_at TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'active',
+      winner_handle TEXT DEFAULT '',
+      winner_email TEXT DEFAULT '',
+      drawn_at TEXT DEFAULT ''
+    )`
+  ).run();
+  await db.prepare(
+    `INSERT OR IGNORE INTO monthly_giveaway_campaigns (id, title, subtitle, prize_value, ends_at, status)
+     VALUES ('2026-12', 'December Collector''s Vault — Deluxe Illustrated Tolkien Box Set + Full Arda Merch Chest',
+             'A brand-new high-end Tolkien Collector Prize drawn every single month. Multiply your tickets with Official Store Orders, multi-platform comments, daily streaks & friend referrals!',
+             '$500+ Collector Value · Free Worldwide Shipping',
+             '2026-12-31T23:59:59Z', 'active')`
+  ).run();
+  await db.prepare(
+    `CREATE TABLE IF NOT EXISTS summit_registrations (
+      email TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      pass_tier TEXT NOT NULL DEFAULT 'free',
+      referred_by TEXT DEFAULT '',
+      traffic_source TEXT DEFAULT 'direct',
+      created_at TEXT NOT NULL
+    )`
+  ).run();
+  await db.prepare(
+    `CREATE TABLE IF NOT EXISTS summit_speakers (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT NOT NULL,
+      email TEXT NOT NULL,
+      channel_url TEXT NOT NULL,
+      audience_size TEXT DEFAULT '',
+      topic_pitch TEXT NOT NULL,
+      created_at TEXT NOT NULL
+    )`
+  ).run();
+  giveawaySchemaReady = true;
+}
+
+function makeRefCode(email) {
+  let h = 2166136261;
+  for (let i = 0; i < email.length; i++) {
+    h ^= email.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return "ARDA-" + ((h >>> 0).toString(36).toUpperCase().padStart(6, "0")).slice(0, 6);
+}
+
+function maskHandle(h) {
+  const clean = String(h || "@Fellow").trim();
+  if (clean.length <= 4) return clean[0] + "***";
+  return clean.slice(0, 3) + "***" + clean.slice(-2);
+}
+
+async function handleGiveaway(request, env, url) {
+  const cors = { "Access-Control-Allow-Origin": "*" };
+  if (request.method === "OPTIONS") {
+    return new Response(null, { status: 204, headers: { ...cors, "Access-Control-Allow-Methods": "GET, POST, OPTIONS", "Access-Control-Allow-Headers": "Content-Type" } });
+  }
+  if (env.DB) await ensureGiveawaySchema(env.DB);
+
+  if (request.method === "GET") {
+    try {
+      const activeCamp = env.DB
+        ? await env.DB.prepare("SELECT * FROM monthly_giveaway_campaigns WHERE status = 'active' ORDER BY id DESC LIMIT 1").first()
+        : null;
+      const statsRow = env.DB
+        ? await env.DB.prepare(
+            "SELECT COUNT(*) as entrants, COALESCE(SUM(entries), 0) as tickets, SUM(CASE WHEN COALESCE(shopify_order_ref,'') != '' THEN 1 ELSE 0 END) as storeOrders, COALESCE(SUM(referral_count), 0) as totalReferrals FROM giveaway_entries"
+          ).first()
+        : { entrants: 0, tickets: 0, storeOrders: 0, totalReferrals: 0 };
+      const lbRows = env.DB
+        ? (await env.DB.prepare(
+            "SELECT youtube_handle, entries, referral_count, checkin_streak, shopify_tier FROM giveaway_entries ORDER BY entries DESC, created_at ASC LIMIT 15"
+          ).all()).results || []
+        : [];
+      const leaderboard = lbRows.map((r, idx) => ({
+        rank: idx + 1,
+        handle: maskHandle(r.youtube_handle),
+        tickets: Number(r.entries || 0),
+        referrals: Number(r.referral_count || 0),
+        streak: Number(r.checkin_streak || 0),
+        storeBoosted: Boolean(r.shopify_tier && r.shopify_tier !== "none"),
+      }));
+
+      const lookupEmail = (url.searchParams.get("email") || "").trim().toLowerCase();
+      let me = null;
+      if (lookupEmail && env.DB) {
+        const mr = await env.DB.prepare(
+          "SELECT email, youtube_handle, entries, referral_code, referral_count, checkin_streak, last_checkin_date, shopify_tier, shopify_order_ref, bonus_actions FROM giveaway_entries WHERE email = ?"
+        ).bind(lookupEmail).first();
+        if (mr) {
+          me = {
+            youtubeHandle: mr.youtube_handle,
+            entries: Number(mr.entries || 0),
+            referralCode: mr.referral_code || makeRefCode(lookupEmail),
+            referralCount: Number(mr.referral_count || 0),
+            checkinStreak: Number(mr.checkin_streak || 0),
+            lastCheckinDate: mr.last_checkin_date || "",
+            shopifyTier: mr.shopify_tier || "none",
+            shopifyOrderRef: mr.shopify_order_ref || "",
+            bonusActions: JSON.parse(mr.bonus_actions || "[]"),
+          };
+        }
+      }
+
+      return json({
+        ok: true,
+        campaign: activeCamp || {
+          id: "2026-12",
+          title: "December Collector's Vault — Deluxe Illustrated Tolkien Box Set + Full Arda Merch Chest",
+          prize_value: "$500+ Collector Value",
+          ends_at: "2026-12-31T23:59:59Z",
+          status: "active",
+        },
+        entrants: Number(statsRow?.entrants || 0),
+        tickets: Number(statsRow?.tickets || 0),
+        storeOrders: Number(statsRow?.storeOrders || 0),
+        totalReferrals: Number(statsRow?.totalReferrals || 0),
+        leaderboard,
+        me,
+      }, 200, cors);
+    } catch (err) {
+      return json({ ok: true, entrants: 0, tickets: 0, storeOrders: 0, totalReferrals: 0, leaderboard: [], error: String(err) }, 200, cors);
+    }
+  }
+
+  if (request.method !== "POST") return json({ error: "Method not allowed" }, 405, cors);
   try {
     const body = await request.json();
     const email = String(body.email || "").trim().toLowerCase();
     const handle = String(body.youtubeHandle || "").trim();
-    const prizeChoice = String(body.prizeChoice || "hoodie").trim();
+    const prizeChoice = String(body.prizeChoice || "collector_vault").trim();
     const bonusActions = Array.isArray(body.bonusActions) ? body.bonusActions.map(String) : [];
+    const shopifyOrderRef = String(body.shopifyOrderRef || "").trim().slice(0, 48);
+    const shopifyTier = String(body.shopifyTier || "none").trim();
+    const referredBy = String(body.referredBy || "").trim().toUpperCase().slice(0, 20);
+    const trafficSource = String(body.trafficSource || "direct").trim().slice(0, 48);
 
     if (!email || !email.includes("@")) {
-      return json({ error: "Please enter a valid email address so we can contact you if you win." }, 400);
+      return json({ error: "Please enter a valid email address so we can contact you if you win." }, 400, cors);
     }
     if (!handle || handle.length < 2) {
-      return json({ error: "Please enter your YouTube @handle (e.g., @YourName) to verify your entry." }, 400);
+      return json({ error: "Please enter your YouTube or Social @handle (e.g., @YourName) to track your tickets." }, 400, cors);
     }
 
-    const weights = { subscribe: 3, share: 2, languages: 2, games: 2 };
+    const weights = {
+      subscribe: 5,
+      comment_yt: 4,
+      comment_tiktok: 3,
+      comment_x: 3,
+      comment_bsky: 3,
+      comment_pin: 3,
+      comment_reddit: 3,
+      languages: 2,
+      games: 2,
+      share: 2,
+    };
+    const shopBonusMap = {
+      none: 0,
+      tier1: 25,
+      tier2: 50,
+      tier3: 100,
+    };
     const uniqueBonuses = Array.from(new Set(bonusActions.filter((b) => b in weights)));
-    const totalEntries = 1 + uniqueBonuses.reduce((acc, b) => acc + (weights[b] || 0), 0);
+    const actionTickets = uniqueBonuses.reduce((acc, b) => acc + (weights[b] || 0), 0);
+    const validShopTier = shopifyOrderRef.length >= 4 && shopifyTier in shopBonusMap ? shopifyTier : "none";
+    const shopTickets = shopBonusMap[validShopTier] || 0;
+
+    const existing = env.DB
+      ? await env.DB.prepare(
+          "SELECT referral_code, referred_by, referral_count, checkin_streak, last_checkin_date FROM giveaway_entries WHERE email = ?"
+        ).bind(email).first()
+      : null;
+
+    const myRefCode = (existing && existing.referral_code) || makeRefCode(email);
+    const prevRefCount = Number(existing?.referral_count || 0);
+    const today = new Date().toISOString().slice(0, 10);
+    let streak = Number(existing?.checkin_streak || 0);
+    let lastCheckin = String(existing?.last_checkin_date || "");
+    if (lastCheckin !== today) {
+      streak = streak + 1;
+      lastCheckin = today;
+    }
+    const streakTickets = Math.min(streak * 2, 60);
+    const referralTickets = prevRefCount * 10;
+    const totalEntries = 1 + actionTickets + shopTickets + streakTickets + referralTickets;
     const now = new Date().toISOString();
+
+    const effectiveReferredBy = (existing && existing.referred_by) || (referredBy && referredBy !== myRefCode ? referredBy : "");
+    const shouldCreditReferrer = !existing && Boolean(effectiveReferredBy);
 
     if (env.DB) {
       await env.DB.prepare(
-        `INSERT INTO giveaway_entries (email, youtube_handle, prize_choice, bonus_actions, entries, created_at)
-         VALUES (?, ?, ?, ?, ?, ?)
+        `INSERT INTO giveaway_entries (
+           email, youtube_handle, prize_choice, bonus_actions, entries, created_at,
+           campaign_id, referral_code, referred_by, referral_count, shopify_order_ref, shopify_tier,
+           checkin_streak, last_checkin_date, traffic_source
+         ) VALUES (?, ?, ?, ?, ?, ?, '2026-12', ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(email) DO UPDATE SET
            youtube_handle = excluded.youtube_handle,
            prize_choice = excluded.prize_choice,
            bonus_actions = excluded.bonus_actions,
-           entries = excluded.entries`
+           entries = excluded.entries,
+           shopify_order_ref = CASE WHEN excluded.shopify_order_ref != '' THEN excluded.shopify_order_ref ELSE giveaway_entries.shopify_order_ref END,
+           shopify_tier = CASE WHEN excluded.shopify_tier != 'none' THEN excluded.shopify_tier ELSE giveaway_entries.shopify_tier END,
+           checkin_streak = excluded.checkin_streak,
+           last_checkin_date = excluded.last_checkin_date`
       )
-        .bind(email, handle, prizeChoice, JSON.stringify(uniqueBonuses), totalEntries, now)
+        .bind(
+          email, handle, prizeChoice, JSON.stringify(uniqueBonuses), totalEntries, now,
+          myRefCode, effectiveReferredBy, prevRefCount, shopifyOrderRef, validShopTier,
+          streak, lastCheckin, trafficSource
+        )
         .run();
+
+      // Credit +10 viral referral bonus tickets to referring friend!
+      if (shouldCreditReferrer) {
+        await env.DB.prepare(
+          "UPDATE giveaway_entries SET referral_count = COALESCE(referral_count, 0) + 1, entries = entries + 10 WHERE referral_code = ?"
+        ).bind(effectiveReferredBy).run();
+      }
 
       await env.DB.prepare(
         "INSERT OR IGNORE INTO leads (email, name, source, created_at) VALUES (?, ?, ?, ?)"
-      )
-        .bind(email, handle, "1k-giveaway", now)
-        .run();
+      ).bind(email, handle, `monthly-giveaway:${trafficSource}`, now).run();
     }
 
-    console.log(JSON.stringify({ event: "giveaway_entry", prizeChoice, entries: totalEntries }));
     return json({
       ok: true,
       entries: totalEntries,
+      breakdown: { base: 1, actions: actionTickets, storeBonus: shopTickets, streakBonus: streakTickets, referralBonus: referralTickets },
+      referralCode: myRefCode,
+      referralUrl: `https://chroniclesofarda.com/giveaway?ref=${myRefCode}`,
+      referralCount: prevRefCount,
+      checkinStreak: streak,
       bonusActions: uniqueBonuses,
       pdfUrl: "/downloads/Chronicles_of_Arda_First_Age_Art_Book_Collector_Edition.pdf",
       wallpapersUrl: "/downloads/Chronicles_of_Arda_Wallpapers_Pack.zip",
-    });
+    }, 200, cors);
   } catch (err) {
-    return json({ error: err instanceof Error ? err.message : "Could not record entry" }, 500);
+    return json({ error: err instanceof Error ? err.message : "Could not record entry" }, 500, cors);
+  }
+}
+
+async function handleGiveawayCheckin(request, env) {
+  const cors = { "Access-Control-Allow-Origin": "*" };
+  if (request.method !== "POST") return json({ error: "Method not allowed" }, 405, cors);
+  if (!env.DB) return json({ error: "DB unavailable" }, 503, cors);
+  await ensureGiveawaySchema(env.DB);
+  const body = await request.json().catch(() => ({}));
+  const email = String(body.email || "").trim().toLowerCase();
+  if (!email) return json({ error: "Email required" }, 400, cors);
+  const row = await env.DB.prepare("SELECT entries, checkin_streak, last_checkin_date FROM giveaway_entries WHERE email = ?").bind(email).first();
+  if (!row) return json({ error: "Enter the monthly giveaway above first to start your daily streak!" }, 404, cors);
+  const today = new Date().toISOString().slice(0, 10);
+  if (row.last_checkin_date === today) {
+    return json({ ok: true, alreadyCheckedIn: true, entries: Number(row.entries), checkinStreak: Number(row.checkin_streak) }, 200, cors);
+  }
+  const nextStreak = Number(row.checkin_streak || 0) + 1;
+  const nextEntries = Number(row.entries || 0) + 2;
+  await env.DB.prepare("UPDATE giveaway_entries SET checkin_streak = ?, last_checkin_date = ?, entries = ? WHERE email = ?")
+    .bind(nextStreak, today, nextEntries, email).run();
+  return json({ ok: true, alreadyCheckedIn: false, entries: nextEntries, checkinStreak: nextStreak }, 200, cors);
+}
+
+async function handleSummit(request, env) {
+  const cors = { "Access-Control-Allow-Origin": "*" };
+  if (request.method === "OPTIONS") {
+    return new Response(null, { status: 204, headers: { ...cors, "Access-Control-Allow-Methods": "GET, POST, OPTIONS", "Access-Control-Allow-Headers": "Content-Type" } });
+  }
+  if (env.DB) await ensureGiveawaySchema(env.DB);
+  if (request.method === "GET") {
+    try {
+      const [att, spk, topRef] = env.DB
+        ? await Promise.all([
+            env.DB.prepare("SELECT COUNT(*) as total, SUM(CASE WHEN pass_tier != 'free' THEN 1 ELSE 0 END) as vipInterest FROM summit_registrations").first(),
+            env.DB.prepare("SELECT COUNT(*) as total FROM summit_speakers").first(),
+            env.DB.prepare("SELECT referred_by, COUNT(*) as signups FROM summit_registrations WHERE COALESCE(referred_by,'') != '' GROUP BY referred_by ORDER BY signups DESC LIMIT 15").all(),
+          ])
+        : [{ total: 0, vipInterest: 0 }, { total: 0 }, { results: [] }];
+      const speakers = env.DB
+        ? (await env.DB.prepare("SELECT id, name, channel_url, audience_size, topic_pitch, created_at FROM summit_speakers ORDER BY id DESC LIMIT 20").all()).results || []
+        : [];
+      return json({
+        ok: true,
+        attendees: Number(att?.total || 0),
+        vipInterest: Number(att?.vipInterest || 0),
+        speakerApplications: Number(spk?.total || 0),
+        topSpeakerReferrals: topRef?.results || [],
+        speakers,
+      }, 200, cors);
+    } catch (err) {
+      return json({ ok: true, attendees: 0, vipInterest: 0, speakerApplications: 0, topSpeakerReferrals: [], speakers: [], error: String(err) }, 200, cors);
+    }
+  }
+  if (request.method !== "POST") return json({ error: "Method not allowed" }, 405, cors);
+  try {
+    const body = await request.json();
+    const now = new Date().toISOString();
+    if (body.type === "speaker") {
+      const name = String(body.name || "").trim();
+      const email = String(body.email || "").trim().toLowerCase();
+      const channelUrl = String(body.channelUrl || "").trim();
+      const audienceSize = String(body.audienceSize || "").trim();
+      const topicPitch = String(body.topicPitch || "").trim();
+      if (!name || !email.includes("@") || !channelUrl || !topicPitch) {
+        return json({ error: "Please complete your name, email, channel URL, and session topic." }, 400, cors);
+      }
+      if (env.DB) {
+        await env.DB.prepare(
+          "INSERT INTO summit_speakers (name, email, channel_url, audience_size, topic_pitch, created_at) VALUES (?, ?, ?, ?, ?, ?)"
+        ).bind(name, email, channelUrl, audienceSize, topicPitch, now).run();
+      }
+      const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 28) || "partner";
+      return json({
+        ok: true,
+        message: "Speaker application received! Your personal 50% affiliate promo link is pre-reserved.",
+        partnerRefLink: `https://chroniclesofarda.com/summit?ref=${slug}`,
+      }, 200, cors);
+    }
+
+    const name = String(body.name || "").trim();
+    const email = String(body.email || "").trim().toLowerCase();
+    const passTier = String(body.passTier || "free").trim();
+    const referredBy = String(body.referredBy || "").trim().slice(0, 48);
+    const trafficSource = String(body.trafficSource || "direct").trim().slice(0, 48);
+    if (!email || !email.includes("@")) {
+      return json({ error: "Please enter a valid email address for your Summit Pass." }, 400, cors);
+    }
+    if (env.DB) {
+      await env.DB.prepare(
+        `INSERT INTO summit_registrations (email, name, pass_tier, referred_by, traffic_source, created_at)
+         VALUES (?, ?, ?, ?, ?, ?)
+         ON CONFLICT(email) DO UPDATE SET name = excluded.name, pass_tier = excluded.pass_tier`
+      ).bind(email, name || email.split("@")[0], passTier, referredBy, trafficSource, now).run();
+      await env.DB.prepare(
+        "INSERT OR IGNORE INTO leads (email, name, source, created_at) VALUES (?, ?, ?, ?)"
+      ).bind(email, name || email.split("@")[0], `arda-summit:${referredBy || trafficSource}`, now).run();
+    }
+    return json({
+      ok: true,
+      passTier,
+      bonusGiveawayUrl: `/giveaway?utm_source=summit&email=${encodeURIComponent(email)}`,
+      message: "Your Arda Lore Summit Pass is reserved! Check your bonus Monthly Giveaway tickets below.",
+    }, 200, cors);
+  } catch (err) {
+    return json({ error: err instanceof Error ? err.message : "Registration failed" }, 500, cors);
   }
 }
 
@@ -468,7 +791,9 @@ export default {
     if (url.pathname === "/api/og") return handleOg(url);
     if (url.pathname === "/api/leads") return handleLeads(request, env);
     if (url.pathname === "/api/members") return handleMembers(request, env);
-    if (url.pathname === "/api/giveaway") return handleGiveaway(request, env);
+    if (url.pathname === "/api/giveaway") return handleGiveaway(request, env, url);
+    if (url.pathname === "/api/giveaway/checkin") return handleGiveawayCheckin(request, env);
+    if (url.pathname === "/api/summit") return handleSummit(request, env);
     if (url.pathname === "/api/utm-click") return handleUtmClick(request, env);
     if (url.pathname === "/api/utm-stats") return handleUtmStats(env);
     return env.ASSETS.fetch(request);

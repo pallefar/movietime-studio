@@ -377,7 +377,132 @@ PRO_DASHBOARD_HTML = r"""<!doctype html>
     body { flex-direction: column; }
     aside { width: 100%; height: auto; position: relative; border-right: none; border-bottom: 1px solid var(--border); }
   }
+
+  /* ===== LUXURY EXECUTIVE LIGHT THEME (Default) ===== */
+  html[data-theme="light"] {
+    --bg: #F6F7FB;
+    --bg-elev: #FFFFFF;
+    --panel: #FFFFFF;
+    --panel-soft: #F1F4F9;
+    --panel-hover: #E8EEF7;
+    --border: rgba(15, 23, 42, 0.10);
+    --border-hi: rgba(180, 120, 20, 0.42);
+    --ink: #0F172A;
+    --ink-soft: #475569;
+    --ink-muted: #64748B;
+    --gold: #9A6700;
+    --gold-soft: rgba(180, 120, 20, 0.12);
+    --ember: #C2410C;
+    --ember-soft: rgba(194, 65, 12, 0.10);
+    --ok: #047857;
+    --ok-bg: rgba(16, 185, 129, 0.14);
+    --err: #B91C1C;
+    --err-bg: rgba(239, 68, 68, 0.12);
+  }
+  html[data-theme="light"] body {
+    background:
+      radial-gradient(960px 440px at 72% -10%, rgba(217, 155, 43, 0.10), transparent 62%),
+      radial-gradient(640px 380px at 14% 0%, rgba(194, 65, 12, 0.06), transparent 60%),
+      var(--bg);
+    color: var(--ink);
+  }
+  html[data-theme="light"] aside {
+    background: linear-gradient(180deg, #FFFFFF 0%, #F8FAFC 100%);
+    border-right: 1px solid rgba(15, 23, 42, 0.09);
+    box-shadow: 2px 0 18px rgba(15, 23, 42, 0.03);
+  }
+  html[data-theme="light"] .brand h1,
+  html[data-theme="light"] .topbar h2,
+  html[data-theme="light"] .card h2,
+  html[data-theme="light"] .card h3,
+  html[data-theme="light"] .update-title,
+  html[data-theme="light"] .stat .val,
+  html[data-theme="light"] .model-card h3 { color: #0F172A !important; }
+  html[data-theme="light"] .nav button { color: #475569; }
+  html[data-theme="light"] .nav button:hover { background: rgba(15, 23, 42, 0.05); color: #0F172A; }
+  html[data-theme="light"] .nav button.active {
+    background: linear-gradient(90deg, rgba(180, 120, 20, 0.14), rgba(180, 120, 20, 0.04));
+    border-color: rgba(180, 120, 20, 0.32);
+    color: #0F172A;
+  }
+  html[data-theme="light"] .nav .cnt { background: rgba(15, 23, 42, 0.07); color: #334155; }
+  html[data-theme="light"] .sync-chip { background: #F8FAFC; border-color: rgba(15, 23, 42, 0.10); color: #0F172A; }
+  html[data-theme="light"] .sync-chip:hover { background: #F1F5F9; border-color: var(--border-hi); }
+  html[data-theme="light"] .topbar {
+    background: rgba(255, 255, 255, 0.86);
+    border-bottom: 1px solid rgba(15, 23, 42, 0.09);
+  }
+  html[data-theme="light"] .card,
+  html[data-theme="light"] .stat,
+  html[data-theme="light"] .model-card,
+  html[data-theme="light"] .tier-card,
+  html[data-theme="light"] .media-card {
+    background: #FFFFFF !important;
+    border-color: rgba(15, 23, 42, 0.10) !important;
+    box-shadow: 0 4px 18px rgba(15, 23, 42, 0.045) !important;
+  }
+  html[data-theme="light"] .sub-box,
+  html[data-theme="light"] .pf-item,
+  html[data-theme="light"] .kv,
+  html[data-theme="light"] .tier-mod {
+    background: #F8FAFC !important;
+    border-color: rgba(15, 23, 42, 0.09) !important;
+  }
+  html[data-theme="light"] .pf-item.ok { border-color: rgba(16, 185, 129, 0.35) !important; background: rgba(16, 185, 129, 0.05) !important; }
+  html[data-theme="light"] .pf-item.warn { border-color: rgba(217, 119, 6, 0.40) !important; background: rgba(245, 158, 11, 0.06) !important; }
+  html[data-theme="light"] .pf-item.err { border-color: rgba(220, 38, 38, 0.40) !important; background: rgba(239, 68, 68, 0.06) !important; }
+  html[data-theme="light"] .update-banner {
+    background: linear-gradient(135deg, rgba(217, 155, 43, 0.14) 0%, rgba(255, 255, 255, 0.98) 65%, rgba(194, 65, 12, 0.08) 100%);
+    border-color: rgba(180, 120, 20, 0.42);
+    box-shadow: 0 12px 32px rgba(15, 23, 42, 0.08);
+  }
+  html[data-theme="light"] .whats-new-list { background: #F8FAFC; border-color: rgba(15, 23, 42, 0.08); color: #1E293B; }
+  html[data-theme="light"] .btn.ghost {
+    background: #FFFFFF; color: #1E293B; border-color: rgba(15, 23, 42, 0.14);
+  }
+  html[data-theme="light"] .btn.ghost:hover { background: #F1F5F9; border-color: var(--border-hi); color: #0F172A; }
+  html[data-theme="light"] input,
+  html[data-theme="light"] select,
+  html[data-theme="light"] textarea {
+    background: #FFFFFF !important; color: #0F172A !important; border-color: rgba(15, 23, 42, 0.16) !important;
+  }
+  html[data-theme="light"] code {
+    background: rgba(15, 23, 42, 0.06) !important; color: #9A6700 !important;
+  }
+  html[data-theme="light"] .bar,
+  html[data-theme="light"] .prog-track { background: #E2E8F0 !important; }
+  html[data-theme="light"] .tag.wait { background: rgba(15, 23, 42, 0.06); color: #475569; border-color: rgba(15, 23, 42, 0.12); }
+  html[data-theme="light"] .tag.run { background: rgba(217, 119, 6, 0.12); color: #B45309; border-color: rgba(217, 119, 6, 0.3); }
+  html[data-theme="light"] .toast { background: #FFFFFF; color: #0F172A; border-color: var(--border-hi); box-shadow: 0 14px 36px rgba(15, 23, 42, 0.16); }
+  html[data-theme="light"] .cmd-item { background: #F8FAFC; color: #0F172A; }
+  html[data-theme="light"] .cmd-item:hover { background: rgba(180, 120, 20, 0.14); color: #0F172A; }
+  html[data-theme="light"] kbd { background: #F1F5F9; border-color: #CBD5E1; color: #334155; }
+  html[data-theme="light"] .modal-box,
+  html[data-theme="light"] [id$="Modal"] > div {
+    background: #FFFFFF !important; color: #0F172A !important; border-color: rgba(180, 120, 20, 0.35) !important;
+    box-shadow: 0 24px 64px rgba(15, 23, 42, 0.2) !important;
+  }
+  html[data-theme="light"] [style*="color:#FFF"],
+  html[data-theme="light"] [style*="color: #FFF"],
+  html[data-theme="light"] [style*="color:#fff"],
+  html[data-theme="light"] [style*="color:#F4F2EC"],
+  html[data-theme="light"] [style*="color:#E5E1D6"] { color: #0F172A !important; }
+  html[data-theme="light"] [style*="color:#E2BE78"],
+  html[data-theme="light"] [style*="color: #E2BE78"] { color: #9A6700 !important; }
+  html[data-theme="light"] [style*="color:#4ADE80"],
+  html[data-theme="light"] [style*="color: #4ADE80"] { color: #047857 !important; }
+  html[data-theme="light"] [style*="background:#080A0F"],
+  html[data-theme="light"] [style*="background:#0A0C12"],
+  html[data-theme="light"] [style*="background:rgba(255,255,255,0.03)"] { background: #F1F5F9 !important; color: #1E293B !important; }
+  html[data-theme="light"] pre.logs,
+  html[data-theme="light"] .logs { background: #0F172A !important; color: #E2E8F0 !important; border-color: #1E293B !important; }
 </style>
+<script>
+(function(){
+  const t = localStorage.getItem('mt_theme') || 'light';
+  document.documentElement.setAttribute('data-theme', t);
+})();
+</script>
 </head>
 <body>
 <aside>
@@ -427,6 +552,7 @@ PRO_DASHBOARD_HTML = r"""<!doctype html>
       <span class="tag ok" id="stateBadge">ONLINE · READY</span>
     </div>
     <div class="row">
+      <button class="btn ghost sm" id="themeToggleBtn" onclick="toggleTheme()" title="Switch Light / Dark Theme">🌙 Dark</button>
       <button class="btn ghost sm" onclick="openCmdPalette()" title="Quick Actions & Search (Cmd/Ctrl+K)">⌘K Quick Actions</button>
       <button class="btn ghost sm" id="dlNavBtn" onclick="openDownloadsModal()" style="display:none">
         <span class="dot busy" style="margin-right:2px"></span>
@@ -1627,7 +1753,7 @@ function renderPreflight(pf, hasHfTok) {
       const tagCls = c.severity === 'ok' ? 'ok' : (c.severity === 'err' ? 'err' : (c.severity === 'warn' ? 'run' : 'wait'));
       const tagLbl = c.severity === 'ok' ? 'READY' : (c.severity === 'err' ? 'ACTION NEEDED' : (c.severity === 'warn' ? 'CHECK' : 'OPTIONAL'));
       let btn = '';
-      if (c.action === 'install_deps') btn = `<button class="btn accent sm" style="margin-top:6px" onclick="installMissingDeps(false)">Fix Packages Now</button>`;
+      if (c.action === 'install_deps') btn = `<button class="btn accent sm" style="margin-top:6px" onclick="installMissingDeps(false)">Install FFmpeg &amp; Packages Now</button>`;
       else if (c.action === 'models') btn = `<button class="btn ghost sm" style="margin-top:6px" onclick="switchView('models', document.querySelectorAll('#sideNav button')[3])">Inspect Models ↗</button>`;
       else if (c.action === 'hf_token') btn = `<button class="btn ghost sm" style="margin-top:6px" onclick="switchView('models', document.querySelectorAll('#sideNav button')[3])">Add HF Token</button>`;
       return `<div class="pf-item ${c.severity}">
@@ -1638,6 +1764,20 @@ function renderPreflight(pf, hasHfTok) {
     }).join('');
   });
 }
+function updateThemeBtn() {
+  const cur = document.documentElement.getAttribute('data-theme') || 'light';
+  const btn = document.getElementById('themeToggleBtn');
+  if (btn) btn.textContent = cur === 'light' ? '🌙 Dark' : '☀️ Light';
+}
+function toggleTheme() {
+  const cur = document.documentElement.getAttribute('data-theme') || 'light';
+  const next = cur === 'light' ? 'dark' : 'light';
+  document.documentElement.setAttribute('data-theme', next);
+  try { localStorage.setItem('mt_theme', next); } catch {}
+  updateThemeBtn();
+}
+updateThemeBtn();
+
 function openLightbox(idx) {
   const flt = document.getElementById('galFilter').value;
   const items = allGallery.filter(it => flt === 'all' || it.category === flt);

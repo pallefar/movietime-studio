@@ -55,7 +55,26 @@ export const LOGIN_HTML = `<!doctype html>
   button:disabled { opacity:0.5; cursor:default; }
   .err { display:none; margin-bottom:16px; padding:11px 13px; border-radius:10px; background:rgba(248,113,113,0.14); border:1px solid rgba(248,113,113,0.35); color:#FCA5A5; font-size:12.5px; }
   .foot { margin-top:20px; text-align:center; font-size:11px; color:#687082; font-family:ui-monospace,Consolas,monospace; }
+  html[data-theme="light"] body {
+    background:
+      radial-gradient(960px 520px at 50% -10%, rgba(217,155,43,0.14), transparent 62%),
+      radial-gradient(640px 420px at 15% 100%, rgba(194,65,12,0.08), transparent 60%),
+      #F6F7FB;
+    color:#0F172A;
+  }
+  html[data-theme="light"] .card {
+    background:#FFFFFF; border:1px solid rgba(15,23,42,0.10); border-top:3px solid #B45309;
+    box-shadow:0 24px 64px rgba(15,23,42,0.10);
+  }
+  html[data-theme="light"] h1 { color:#0F172A; }
+  html[data-theme="light"] p { color:#475569; }
+  html[data-theme="light"] label { color:#64748B; }
+  html[data-theme="light"] .badge { color:#9A6700; background:rgba(180,120,20,0.12); border-color:rgba(180,120,20,0.3); }
+  html[data-theme="light"] input { background:#F8FAFC; border-color:rgba(15,23,42,0.16); color:#0F172A; }
+  html[data-theme="light"] input:focus { border-color:#B45309; background:#FFFFFF; }
+  html[data-theme="light"] .err { background:rgba(239,68,68,0.10); border-color:rgba(220,38,38,0.35); color:#B91C1C; }
 </style>
+<script>(function(){document.documentElement.setAttribute('data-theme', localStorage.getItem('mt_theme') || 'light');})();</script>
 </head>
 <body>
   <div class="card">
@@ -299,7 +318,95 @@ export function renderStudioDashboardHtml(adminEmail: string, mustChangePassword
     background:linear-gradient(135deg, rgba(226,190,120,0.14) 0%, rgba(18,21,30,0.96) 55%, rgba(224,90,63,0.1) 100%);
     border:1px solid rgba(226,190,120,0.35); box-shadow:0 14px 36px rgba(0,0,0,0.34);
   }
+
+  /* ===== LUXURY EXECUTIVE LIGHT THEME (Default) ===== */
+  html[data-theme="light"] {
+    --bg: #F6F7FB;
+    --panel: #FFFFFF;
+    --panel-soft: #F1F5F9;
+    --border: rgba(15, 23, 42, 0.10);
+    --border-hi: rgba(180, 120, 20, 0.42);
+    --ink: #0F172A;
+    --ink-soft: #475569;
+    --ink-muted: #64748B;
+    --gold: #9A6700;
+    --gold-soft: rgba(180, 120, 20, 0.12);
+    --ember: #C2410C;
+    --ember-soft: rgba(194, 65, 12, 0.10);
+    --ok: #047857;
+    --ok-bg: rgba(16, 185, 129, 0.14);
+    --err: #B91C1C;
+    --err-bg: rgba(239, 68, 68, 0.12);
+  }
+  html[data-theme="light"] body {
+    background:
+      radial-gradient(1000px 460px at 50% -12%, rgba(217,155,43,0.10), transparent 62%),
+      radial-gradient(700px 400px at 85% 5%, rgba(194,65,12,0.06), transparent 60%),
+      var(--bg);
+    color: var(--ink);
+  }
+  html[data-theme="light"] header {
+    background: rgba(255, 255, 255, 0.90);
+    border-bottom: 1px solid rgba(15, 23, 42, 0.09);
+    box-shadow: 0 2px 14px rgba(15, 23, 42, 0.04);
+  }
+  html[data-theme="light"] .brand h1,
+  html[data-theme="light"] .card h2,
+  html[data-theme="light"] .card h3,
+  html[data-theme="light"] .stat .val { color: #0F172A !important; }
+  html[data-theme="light"] nav button { color: #475569; }
+  html[data-theme="light"] nav button:hover { background: rgba(15,23,42,0.05); color: #0F172A; }
+  html[data-theme="light"] nav button.active {
+    background: rgba(180,120,20,0.14); border-color: rgba(180,120,20,0.34); color: #0F172A;
+  }
+  html[data-theme="light"] .card,
+  html[data-theme="light"] .stat {
+    background: #FFFFFF !important;
+    border-color: rgba(15, 23, 42, 0.10) !important;
+    box-shadow: 0 4px 18px rgba(15, 23, 42, 0.045) !important;
+  }
+  html[data-theme="light"] .sub-box {
+    background: #F8FAFC !important;
+    border-color: rgba(15, 23, 42, 0.09) !important;
+  }
+  html[data-theme="light"] .brand-hero {
+    background: linear-gradient(135deg, rgba(217,155,43,0.14) 0%, #FFFFFF 55%, rgba(194,65,12,0.07) 100%);
+    border-color: rgba(180,120,20,0.36);
+    box-shadow: 0 12px 30px rgba(15,23,42,0.07);
+  }
+  html[data-theme="light"] .btn.ghost { background:#FFFFFF; color:#1E293B; border-color:rgba(15,23,42,0.15); }
+  html[data-theme="light"] .btn.ghost:hover { background:#F1F5F9; border-color:var(--border-hi); color:#0F172A; }
+  html[data-theme="light"] input,
+  html[data-theme="light"] select,
+  html[data-theme="light"] textarea {
+    background:#FFFFFF !important; color:#0F172A !important; border-color:rgba(15,23,42,0.16) !important;
+  }
+  html[data-theme="light"] #brandSelect { background:transparent !important; color:#9A6700 !important; border:none !important; }
+  html[data-theme="light"] code { background:rgba(15,23,42,0.06) !important; color:#9A6700 !important; }
+  html[data-theme="light"] th { color:#475569; border-bottom-color:rgba(15,23,42,0.10); }
+  html[data-theme="light"] td { border-bottom-color:rgba(15,23,42,0.07); color:#1E293B; }
+  html[data-theme="light"] .tag.wait { background:rgba(15,23,42,0.06); color:#475569; border-color:rgba(15,23,42,0.12); }
+  html[data-theme="light"] .toast { background:#FFFFFF; color:#0F172A; border-color:var(--border-hi); box-shadow:0 14px 36px rgba(15,23,42,0.16); }
+  html[data-theme="light"] .cmd-item { background:#F8FAFC; color:#0F172A; }
+  html[data-theme="light"] [id$="Modal"] > div {
+    background:#FFFFFF !important; color:#0F172A !important; border-color:rgba(180,120,20,0.35) !important;
+    box-shadow:0 24px 64px rgba(15,23,42,0.2) !important;
+  }
+  html[data-theme="light"] [style*="color:#FFF"],
+  html[data-theme="light"] [style*="color: #FFF"],
+  html[data-theme="light"] [style*="color:#fff"],
+  html[data-theme="light"] [style*="color:#F4F2EC"],
+  html[data-theme="light"] [style*="color:#E5E1D6"] { color:#0F172A !important; }
+  html[data-theme="light"] [style*="color:#E2BE78"],
+  html[data-theme="light"] [style*="color: #E2BE78"] { color:#9A6700 !important; }
+  html[data-theme="light"] [style*="color:#4ADE80"],
+  html[data-theme="light"] [style*="color: #4ADE80"] { color:#047857 !important; }
+  html[data-theme="light"] [style*="background:#080A0F"],
+  html[data-theme="light"] [style*="background:#0A0C12"],
+  html[data-theme="light"] [style*="background:#111622"],
+  html[data-theme="light"] [style*="background:rgba(255,255,255,0.03)"] { background:#F1F5F9 !important; color:#1E293B !important; }
 </style>
+<script>(function(){document.documentElement.setAttribute('data-theme', localStorage.getItem('mt_theme') || 'light');})();</script>
 </head>
 <body>
 <header>
@@ -331,6 +438,7 @@ export function renderStudioDashboardHtml(adminEmail: string, mustChangePassword
         <button class="btn ghost sm" onclick="openBrandModal(false)" title="Edit Active Brand & Export Blueprint">Brand</button>
         <button class="btn accent sm" onclick="openBrandModal(true)" title="Launch a New Channel / Brand / Website">+ Channel</button>
       </div>
+      <button class="btn ghost sm" id="cloudThemeBtn" onclick="toggleCloudTheme()" title="Switch Light / Dark Theme">🌙 Dark</button>
       <button class="btn ghost sm" onclick="openCloudCmd()" title="Quick Jump & Actions (Cmd/Ctrl+K)">⌘K Jump</button>
       <button class="btn ghost sm" id="cloudDlNavBtn" onclick="openCloudDlModal()" style="display:none"><span class="dot busy"></span><span id="cloudDlNavTxt">Downloads</span></button>
       <span class="meta">${safeEmail}</span>
@@ -1207,6 +1315,17 @@ export function renderStudioDashboardHtml(adminEmail: string, mustChangePassword
 
     <div class="card">
       <h2>
+        <span>Monthly High-End Giveaways (ContestBurner Engine) &amp; The Arda Lore Summit</span>
+        <div class="row" style="gap:8px">
+          <a href="https://chroniclesofarda.com/giveaway" target="_blank" class="btn accent sm">Open Monthly Giveaway ↗</a>
+          <a href="https://chroniclesofarda.com/summit" target="_blank" class="btn ghost sm">Open Arda Lore Summit ↗</a>
+        </div>
+      </h2>
+      <div id="giveawaySummitBox"><div class="meta">Loading live monthly vault giveaway leaderboard &amp; summit speaker stats...</div></div>
+    </div>
+
+    <div class="card">
+      <h2>
         <span>Proven Paid Acquisition Funnels &amp; ROI Tracker (Skip YouTube Promote Trap!)</span>
         <span class="tag gold">Google Manual Views · Meta Reels · TikTok Spark · Reddit · Pinterest</span>
       </h2>
@@ -1663,13 +1782,27 @@ async function loadAll() {
   renderSocialProfiles();
   renderPaidCampaigns();
   renderSyndicationQueue();
-  if (document.getElementById('tab-promo')?.classList.contains('active') || !window.__trafficLoadedOnce) {
+  if (document.getElementById('tab-syndication')?.classList.contains('active') || !window.__trafficLoadedOnce) {
     loadTrafficStats(false);
   }
 
   scheduleNextPoll(activeJobsCount > 0 || workers.some(w => w.busy));
   if (document.getElementById('tab-lab')?.classList.contains('active')) loadWorkflowLab(true);
 }
+
+function updateCloudThemeBtn() {
+  const cur = document.documentElement.getAttribute('data-theme') || 'light';
+  const btn = document.getElementById('cloudThemeBtn');
+  if (btn) btn.textContent = cur === 'light' ? '🌙 Dark' : '☀️ Light';
+}
+function toggleCloudTheme() {
+  const cur = document.documentElement.getAttribute('data-theme') || 'light';
+  const next = cur === 'light' ? 'dark' : 'light';
+  document.documentElement.setAttribute('data-theme', next);
+  try { localStorage.setItem('mt_theme', next); } catch {}
+  updateCloudThemeBtn();
+}
+updateCloudThemeBtn();
 
 function copyTextPromo(txt, label) {
   navigator.clipboard.writeText(txt || '');
@@ -1726,6 +1859,29 @@ async function loadTrafficStats(force) {
           shortLinks.map(row => '<div style="padding:8px 10px;border-radius:8px;background:#080A0F;border:1px solid rgba(255,255,255,0.06);font-size:11.5px"><div style="font-weight:700;color:#FFF;margin-bottom:4px">' + row[0] + '</div><div class="row" style="gap:5px;flex-wrap:wrap"><button class="btn ghost sm" onclick="copyTextPromo(\\'' + row[1] + '\\', \\'' + row[0] + ' Hub Link\\')">Copy Bio Hub</button><button class="btn ghost sm" onclick="copyTextPromo(\\'' + row[2] + '\\', \\'' + row[0] + ' Direct YouTube\\')">Direct YT Sub</button><button class="btn ghost sm" onclick="copyTextPromo(\\'' + row[3] + '\\', \\'' + row[0] + ' Direct Shop\\')">Direct Shop</button></div><div class="meta" style="margin-top:4px;font-size:10.5px"><code>' + row[1] + '</code></div></div>').join('') +
         '</div></div>' +
       (recent.length ? '<details><summary class="meta" style="cursor:pointer">Recent Live Traffic Stream (' + recent.length + ' latest hits)</summary><div style="margin-top:8px;max-height:180px;overflow:auto;font-size:11px;font-family:monospace">' + recent.slice(0, 15).map(ev => '<div style="padding:3px 0;border-bottom:1px solid rgba(255,255,255,0.05)">' + (ev.created_at || '').slice(11, 19) + ' · <strong style="color:#4ADE80">' + ev.source + '</strong>/' + ev.medium + ' → <strong style="color:#E2BE78">' + ev.target_id + '</strong> (' + ev.campaign + ') [' + (ev.country || 'UNK') + ' · ' + (ev.device || '') + ']</div>').join('') + '</div></details>' : '');
+
+    const gsBox = document.getElementById('giveawaySummitBox');
+    if (gsBox) {
+      const gv = d.giveaway || {};
+      const sm = d.summit || {};
+      const lb = gv.leaderboard || [];
+      const spks = sm.speakers || [];
+      gsBox.innerHTML =
+        '<div class="grid4" style="margin-bottom:14px">' +
+          '<div class="sub-box"><div class="meta">Monthly Giveaway Entrants</div><div style="font-size:22px;font-weight:700;color:#FFF">' + Number(gv.entrants || 0) + '</div><div class="meta">Total Tickets: <strong style="color:#E2BE78">' + Number(gv.tickets || 0) + '</strong></div></div>' +
+          '<div class="sub-box"><div class="meta">Store Order Multipliers</div><div style="font-size:22px;font-weight:700;color:#4ADE80">' + Number(gv.storeOrders || 0) + '</div><div class="meta">Referrals: <strong style="color:#E2BE78">' + Number(gv.totalReferrals || 0) + '</strong> (+10/friend)</div></div>' +
+          '<div class="sub-box"><div class="meta">Arda Lore Summit Passes</div><div style="font-size:22px;font-weight:700;color:#FFF">' + Number(sm.attendees || 0) + '</div><div class="meta">VIP / AAP Interest: <strong style="color:#E2BE78">' + Number(sm.vipInterest || 0) + '</strong></div></div>' +
+          '<div class="sub-box"><div class="meta">Creator Speaker Pitches</div><div style="font-size:22px;font-weight:700;color:#E2BE78">' + Number(sm.speakerApplications || 0) + '</div><div class="meta">50% Affiliate Partner Funnel</div></div>' +
+        '</div>' +
+        '<div class="grid2">' +
+          '<div class="sub-box"><strong style="color:#E2BE78;display:block;margin-bottom:6px">Monthly Leaderboard Top 5 (Guaranteed Top-3 Merch!)</strong>' +
+            (lb.length ? lb.slice(0, 5).map(r => '<div class="row" style="justify-content:space-between;font-size:12px;padding:4px 0;border-bottom:1px solid rgba(15,23,42,0.08)"><span><strong>#' + r.rank + '</strong> ' + r.handle + (r.storeBoosted ? ' <span class="tag gold">STORE VIP</span>' : '') + '</span><strong style="color:#4ADE80">' + r.tickets + ' tickets</strong></div>').join('') : '<div class="meta">No monthly entries yet — share https://chroniclesofarda.com/giveaway across your 5 live channels!</div>') +
+          '</div>' +
+          '<div class="sub-box"><strong style="color:#E2BE78;display:block;margin-bottom:6px">Latest Summit Speaker Applications</strong>' +
+            (spks.length ? spks.slice(0, 5).map(s => '<div style="font-size:12px;padding:4px 0;border-bottom:1px solid rgba(15,23,42,0.08)"><strong style="color:#FFF">' + s.name + '</strong> (' + (s.audience_size || '') + ') · <a href="' + s.channel_url + '" target="_blank">Channel ↗</a><div class="meta" style="font-size:11px">' + (s.topic_pitch || '').slice(0, 90) + '</div></div>').join('') : '<div class="meta">Share <code>https://chroniclesofarda.com/summit#apply-speaker</code> with Tolkien creators!</div>') +
+          '</div>' +
+        '</div>';
+    }
   } catch (e) {
     box.innerHTML = '<div class="meta">Could not load traffic stats right now: ' + String(e) + '</div>';
   }

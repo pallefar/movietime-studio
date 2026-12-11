@@ -4,120 +4,189 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { SITE } from "@/lib/content";
 import { ViralShareBar } from "@/components/ViralShareBar";
-import { Gift, CheckCircle2, Sparkles, Play, Trophy, Ticket } from "lucide-react";
+import { Gift, CheckCircle2, Sparkles, Trophy, Ticket, ShoppingBag, Flame, Users, Copy, Check, Clock, Award } from "lucide-react";
 
-const PRIZES = [
+const GRAND_PRIZES = [
   {
-    id: "hoodie",
-    name: "Heavyweight First Age Hoodie",
-    value: "$54 Value · Free Worldwide Shipping",
+    id: "collector_vault",
+    name: "Deluxe Illustrated Tolkien Box Set + Full Arda Merch Chest",
+    value: "$500+ Grand Prize · This Month's Vault",
     image: "/images/merch_hoodie.jpg",
-    desc: "Choose Starlight Crest, High King Fingolfin, or Obsidian Crown Hoodie in your exact size.",
+    desc: "Illustrated Collector's Edition Silmarillion & Hobbit/LOTR Box Set paired with our Heavyweight Hoodie, Engraved Starlight Pendant & Two Trees Desk Mat.",
   },
   {
-    id: "pendant",
-    name: "Engraved Starlight Crest Necklace",
-    value: "$49 Value · Collector's Keepsake Box",
+    id: "replica_blade",
+    name: "Collector Display Sword / Weta Statue Choice + Hoodie Bundle",
+    value: "Upcoming Monthly Rotation · $550–$850 Value",
     image: "/images/merch_pendant.jpg",
-    desc: "Antique gold-plated engraved Starlight Crest pendant delivered in a luxury keepsake box.",
+    desc: "Vote & lock your preferred grand prize style — wall-mounted Collector Display Replica or Weta Polystone Collectible shipped worldwide.",
   },
   {
-    id: "deskmat",
-    name: "Two Trees Panoramic Desk Mat + Mug",
-    value: "$48 Bundle · Runner-Up Favorite",
+    id: "runner_up_top3",
+    name: "Guaranteed Top-3 Leaderboard Merch Prizes (No Luck Needed!)",
+    value: "Guaranteed for #1, #2 & #3 on Leaderboard",
     image: "/images/merch_deskmat.jpg",
-    desc: "Telperion & Laurelin panoramic gaming/study desk mat paired with our 15oz collector's mug.",
+    desc: "Finish in the Top 3 ticket holders at month-end and win official Chronicles of Arda Hoodies, Pendants & Desk Mats guaranteed — even outside the Grand Draw!",
   },
 ];
 
-const BONUS_TASKS = [
-  {
-    id: "subscribe",
-    label: "Subscribe to @ChroniclesOfArdaTV on YouTube",
-    points: 3,
-    href: SITE.youtubeSubscribe,
-    external: true,
-    cta: "Open YouTube →",
-  },
-  {
-    id: "languages",
-    label: "Try 1 lesson in the 8-Language Middle-earth Academy",
-    points: 2,
-    href: "/languages",
-    external: false,
-    cta: "Try Elvish →",
-  },
-  {
-    id: "games",
-    label: "Play today's Arda-dle or Great House Quiz",
-    points: 2,
-    href: "/games",
-    external: false,
-    cta: "Play Now →",
-  },
-  {
-    id: "share",
-    label: "Share this Giveaway with a fellow Tolkien fan",
-    points: 2,
-    href: "#share-giveaway",
-    external: false,
-    cta: "Share Below ↓",
-  },
+const QUEST_TASKS = [
+  { id: "subscribe", label: "Subscribe to @ChroniclesOfArdaTV on YouTube", points: 5, href: SITE.youtubeSubscribe, external: true, cta: "Subscribe →" },
+  { id: "comment_yt", label: "Leave a lore comment on our latest YouTube video or Short", points: 4, href: SITE.youtubeChannel, external: true, cta: "Comment YT →" },
+  { id: "comment_tiktok", label: "Follow & comment on TikTok (@karstenhaldan)", points: 3, href: "https://www.tiktok.com/@karstenhaldan", external: true, cta: "TikTok →" },
+  { id: "comment_x", label: "Follow & reply on X / Twitter (@karstenhaldan)", points: 3, href: "https://x.com/karstenhaldan", external: true, cta: "X →" },
+  { id: "comment_bsky", label: "Follow & comment on Bluesky (@pallefar.bsky.social)", points: 3, href: "https://bsky.app/profile/pallefar.bsky.social", external: true, cta: "Bluesky →" },
+  { id: "comment_pin", label: "Follow & save a Pin on Pinterest (Chronicles of Arda)", points: 3, href: "https://dk.pinterest.com/karstenhaldan/", external: true, cta: "Pinterest →" },
+  { id: "comment_reddit", label: "Join & comment inside r/ChroniclesOfArdaTV on Reddit", points: 3, href: "https://www.reddit.com/r/ChroniclesOfArdaTV/", external: true, cta: "Reddit →" },
+  { id: "languages", label: "Complete 1 Elvish lesson in the 8-Language Academy", points: 2, href: "/languages", external: false, cta: "Elvish →" },
+  { id: "games", label: "Play today's Arda-dle or Great House Quiz", points: 2, href: "/games", external: false, cta: "Play →" },
 ];
+
+const MILESTONES = [
+  { tickets: 10, title: "17-Page First Age Art Book PDF", icon: "📖" },
+  { tickets: 25, title: "4K Arda Wallpaper Vault + Elvish Seal", icon: "🖼️" },
+  { tickets: 50, title: "Early Private Access to Next Episode", icon: "🎬" },
+  { tickets: 100, title: "Guaranteed Name in Episode End Credits", icon: "👑" },
+];
+
+type LeaderboardRow = {
+  rank: number;
+  handle: string;
+  tickets: number;
+  referrals: number;
+  streak: number;
+  storeBoosted: boolean;
+};
 
 export function GiveawayHub() {
-  const [prizeChoice, setPrizeChoice] = useState("hoodie");
+  const [prizeChoice, setPrizeChoice] = useState("collector_vault");
   const [email, setEmail] = useState("");
   const [youtubeHandle, setYoutubeHandle] = useState("");
-  const [bonusActions, setBonusActions] = useState<string[]>(["subscribe"]);
+  const [bonusActions, setBonusActions] = useState<string[]>(["subscribe", "comment_yt"]);
+  const [shopifyTier, setShopifyTier] = useState<"none" | "tier1" | "tier2" | "tier3">("none");
+  const [shopifyOrderRef, setShopifyOrderRef] = useState("");
+  const [referredBy, setReferredBy] = useState("");
   const [busy, setBusy] = useState(false);
+  const [checkinMsg, setCheckinMsg] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [copiedRef, setCopiedRef] = useState(false);
+  const [countdown, setCountdown] = useState("Calculating...");
   const [submitted, setSubmitted] = useState<{
     entries: number;
+    referralCode: string;
+    referralUrl: string;
+    checkinStreak: number;
     pdfUrl: string;
     wallpapersUrl: string;
   } | null>(null);
-  const [stats, setStats] = useState<{ entrants: number; tickets: number } | null>(null);
+  const [stats, setStats] = useState<{
+    entrants: number;
+    tickets: number;
+    storeOrders: number;
+    totalReferrals: number;
+    endsAt: string;
+    leaderboard: LeaderboardRow[];
+  } | null>(null);
 
   useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const r = params.get("ref");
+    if (r) setReferredBy(r.trim().toUpperCase());
+    const em = params.get("email");
+    if (em) setEmail(em);
+
     fetch("/api/giveaway")
-      .then((r) => r.json())
+      .then((res) => res.json())
       .then((d) => {
-        if (d && d.ok) setStats({ entrants: d.entrants, tickets: d.tickets });
+        if (d && d.ok) {
+          setStats({
+            entrants: d.entrants || 0,
+            tickets: d.tickets || 0,
+            storeOrders: d.storeOrders || 0,
+            totalReferrals: d.totalReferrals || 0,
+            endsAt: d.campaign?.ends_at || "2026-12-31T23:59:59Z",
+            leaderboard: d.leaderboard || [],
+          });
+        }
       })
       .catch(() => null);
   }, []);
+
+  useEffect(() => {
+    const endsAt = stats?.endsAt || "2026-12-31T23:59:59Z";
+    const tick = () => {
+      const diff = Math.max(0, new Date(endsAt).getTime() - Date.now());
+      const days = Math.floor(diff / 86400000);
+      const hrs = Math.floor((diff % 86400000) / 3600000);
+      const mins = Math.floor((diff % 3600000) / 60000);
+      const secs = Math.floor((diff % 60000) / 1000);
+      setCountdown(`${days}d ${hrs}h ${mins}m ${secs}s`);
+    };
+    tick();
+    const id = setInterval(tick, 1000);
+    return () => clearInterval(id);
+  }, [stats?.endsAt]);
 
   const toggleBonus = (id: string) => {
     setBonusActions((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
   };
 
-  const potentialTickets =
-    1 +
-    BONUS_TASKS.filter((t) => bonusActions.includes(t.id)).reduce((sum, t) => sum + t.points, 0);
+  const shopBonus = shopifyOrderRef.trim().length >= 4
+    ? shopifyTier === "tier3" ? 100 : shopifyTier === "tier2" ? 50 : shopifyTier === "tier1" ? 25 : 0
+    : 0;
+  const questTotal = QUEST_TASKS.filter((t) => bonusActions.includes(t.id)).reduce((s, t) => s + t.points, 0);
+  const potentialTickets = 1 + 2 + questTotal + shopBonus;
+  const activeTickets = submitted?.entries ?? potentialTickets;
 
   const onSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
     setBusy(true);
     try {
+      let trafficSource = "direct";
+      try {
+        const stored = JSON.parse(window.localStorage.getItem("arda_traffic_attr_v1") || "{}");
+        if (stored?.source) trafficSource = stored.source;
+      } catch {}
       const res = await fetch("/api/giveaway", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email, youtubeHandle, prizeChoice, bonusActions }),
+        body: JSON.stringify({
+          email,
+          youtubeHandle,
+          prizeChoice,
+          bonusActions,
+          shopifyTier,
+          shopifyOrderRef,
+          referredBy,
+          trafficSource,
+        }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Could not submit entry");
       setSubmitted({
         entries: data.entries,
+        referralCode: data.referralCode,
+        referralUrl: data.referralUrl,
+        checkinStreak: data.checkinStreak || 1,
         pdfUrl: data.pdfUrl,
         wallpapersUrl: data.wallpapersUrl,
       });
-      setStats((prev) =>
-        prev
-          ? { entrants: prev.entrants + 1, tickets: prev.tickets + data.entries }
-          : { entrants: 1, tickets: data.entries }
-      );
+      fetch("/api/giveaway")
+        .then((r) => r.json())
+        .then((d) => {
+          if (d?.ok) {
+            setStats({
+              entrants: d.entrants || 0,
+              tickets: d.tickets || 0,
+              storeOrders: d.storeOrders || 0,
+              totalReferrals: d.totalReferrals || 0,
+              endsAt: d.campaign?.ends_at || "2026-12-31T23:59:59Z",
+              leaderboard: d.leaderboard || [],
+            });
+          }
+        })
+        .catch(() => null);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not record entry");
     } finally {
@@ -125,26 +194,58 @@ export function GiveawayHub() {
     }
   };
 
+  const doDailyCheckin = async () => {
+    if (!email.trim()) {
+      setCheckinMsg("Enter your email below first to claim your +2 daily streak tickets!");
+      return;
+    }
+    try {
+      const r = await fetch("/api/giveaway/checkin", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email }),
+      });
+      const d = await r.json();
+      if (!r.ok) {
+        setCheckinMsg(d.error || "Enter once below first to activate daily streaks.");
+      } else if (d.alreadyCheckedIn) {
+        setCheckinMsg(`Streak active (${d.checkinStreak}d)! Come back tomorrow for +2 more tickets.`);
+      } else {
+        setCheckinMsg(`+2 Streak Tickets claimed! Total: ${d.entries} tickets (${d.checkinStreak}-day streak 🔥)`);
+        if (submitted) setSubmitted({ ...submitted, entries: d.entries, checkinStreak: d.checkinStreak });
+      }
+    } catch {
+      setCheckinMsg("Could not check in right now.");
+    }
+  };
+
+  const copyRef = () => {
+    if (!submitted?.referralUrl) return;
+    navigator.clipboard.writeText(submitted.referralUrl);
+    setCopiedRef(true);
+    setTimeout(() => setCopiedRef(false), 2000);
+  };
+
   return (
     <div className="space-y-10">
-      {/* Live Milestone Banner */}
-      <div className="folio-frame grid gap-4 p-6 sm:grid-cols-3">
+      {/* Live Countdown & Vault Telemetry Strip */}
+      <div className="folio-frame grid gap-4 p-6 sm:grid-cols-4">
+        <div className="flex items-center gap-3">
+          <div className="flex h-11 w-11 shrink-0 items-center justify-center border border-[#C8A15A]/45 bg-[#191510] text-[#E7CA88]">
+            <Clock className="h-5 w-5" />
+          </div>
+          <div>
+            <div className="font-serif-display text-[10px] font-semibold uppercase tracking-[0.2em] text-[#C8A15A]">Monthly Draw In</div>
+            <div className="font-serif-display text-lg font-semibold text-[#F1E9DA]">{countdown}</div>
+          </div>
+        </div>
         <div className="flex items-center gap-3">
           <div className="flex h-11 w-11 shrink-0 items-center justify-center border border-[#C8A15A]/45 bg-[#191510] text-[#E7CA88]">
             <Trophy className="h-5 w-5" />
           </div>
           <div>
-            <div className="font-serif-display text-[10px] font-semibold uppercase tracking-[0.2em] text-[#C8A15A]">Milestone Draw</div>
-            <div className="font-serif-display text-lg font-semibold text-[#F1E9DA]">At 1,000 YouTube Subs</div>
-          </div>
-        </div>
-        <div className="flex items-center gap-3">
-          <div className="flex h-11 w-11 shrink-0 items-center justify-center border border-[#C8A15A]/45 bg-[#191510] text-[#E7CA88]">
-            <Gift className="h-5 w-5" />
-          </div>
-          <div>
-            <div className="font-serif-display text-[10px] font-semibold uppercase tracking-[0.2em] text-[#C8A15A]">Guaranteed Gift</div>
-            <div className="font-serif-display text-lg font-semibold text-[#F1E9DA]">17-Page Art Book Free</div>
+            <div className="font-serif-display text-[10px] font-semibold uppercase tracking-[0.2em] text-[#C8A15A]">Grand Prize Pool</div>
+            <div className="font-serif-display text-lg font-semibold text-[#F1E9DA]">$500+ Monthly Vault</div>
           </div>
         </div>
         <div className="flex items-center gap-3">
@@ -152,21 +253,35 @@ export function GiveawayHub() {
             <Ticket className="h-5 w-5" />
           </div>
           <div>
-            <div className="font-serif-display text-[10px] font-semibold uppercase tracking-[0.2em] text-[#C8A15A]">Max Tickets / Fan</div>
+            <div className="font-serif-display text-[10px] font-semibold uppercase tracking-[0.2em] text-[#C8A15A]">Tickets In Draw</div>
             <div className="font-serif-display text-lg font-semibold text-[#F1E9DA]">
-              Up to 10 Entries {stats && stats.entrants > 0 ? `(${stats.entrants} joined)` : ""}
+              {stats ? `${stats.tickets.toLocaleString()} (${stats.entrants} fans)` : "Live Pool"}
             </div>
+          </div>
+        </div>
+        <div className="flex items-center gap-3">
+          <div className="flex h-11 w-11 shrink-0 items-center justify-center border border-[#C8A15A]/45 bg-[#191510] text-[#E7CA88]">
+            <Users className="h-5 w-5" />
+          </div>
+          <div>
+            <div className="font-serif-display text-[10px] font-semibold uppercase tracking-[0.2em] text-[#C8A15A]">Viral Referrals</div>
+            <div className="font-serif-display text-lg font-semibold text-[#F1E9DA]">+10 Tickets / Friend</div>
           </div>
         </div>
       </div>
 
-      {/* Prize Picker */}
+      {/* Prize Showcase */}
       <section>
-        <div className="text-xs font-bold uppercase tracking-widest text-[#C8A15A]">
-          Step 1 · Choose Your Preferred Grand Prize (Free Worldwide Shipping)
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="text-xs font-bold uppercase tracking-widest text-[#C8A15A]">
+            Step 1 · Select Your Grand Prize Preference (New Collector Vault Every Month!)
+          </div>
+          <Link href="/summit" className="text-xs font-semibold text-[#E7CA88] hover:underline">
+            Also get +5 to +75 tickets via The Arda Lore Summit →
+          </Link>
         </div>
         <div className="mt-4 grid gap-4 md:grid-cols-3">
-          {PRIZES.map((p) => {
+          {GRAND_PRIZES.map((p) => {
             const active = prizeChoice === p.id;
             return (
               <button
@@ -175,16 +290,12 @@ export function GiveawayHub() {
                 onClick={() => setPrizeChoice(p.id)}
                 className={`group overflow-hidden border text-left transition ${
                   active
-                    ? "border-[#E7CA88] bg-[#1A1610] shadow-[0_18px_40px_rgba(200,161,90,0.14)]"
+                    ? "border-[#E7CA88] bg-[#1A1610] shadow-[0_18px_40px_rgba(200,161,90,0.16)]"
                     : "border-[#2C261D] bg-[#110F0C] hover:border-[#C8A15A]/60"
                 }`}
               >
                 <div className="aspect-[16/10] overflow-hidden bg-[#0A0B0F]">
-                  <img
-                    src={p.image}
-                    alt={p.name}
-                    className="h-full w-full object-cover transition duration-500 group-hover:scale-105"
-                  />
+                  <img src={p.image} alt={p.name} className="h-full w-full object-cover transition duration-500 group-hover:scale-105" />
                 </div>
                 <div className="p-4">
                   <div className="flex items-center justify-between gap-2">
@@ -200,40 +311,109 @@ export function GiveawayHub() {
         </div>
       </section>
 
-      {/* Entry Form + Bonus Multiplier */}
-      <section className="grid gap-6 lg:grid-cols-12">
-        <div className="rounded-2xl border border-[#2C261D] bg-[#110F0C] p-6 lg:col-span-6">
-          <div className="text-xs font-bold uppercase tracking-widest text-[#C8A15A]">
-            Step 2 · Multiply Your Odds (Up to 10x Tickets!)
+      {/* Store Order Multiplier Banner */}
+      <section className="rounded-2xl border border-[#C8A15A]/55 bg-gradient-to-br from-[#1B160E] via-[#120F0A] to-[#0C0A08] p-6">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className="max-w-2xl">
+            <div className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-widest text-[#E7CA88]">
+              <ShoppingBag className="h-4 w-4" /> Step 2 · Official Store Ticket Multiplier (Up to +100 Instant Tickets!)
+            </div>
+            <h2 className="font-serif-display mt-1 text-2xl font-bold text-[#F1E9DA]">
+              Grab Official Merch &amp; Skyrocket to the Top of the Leaderboard
+            </h2>
+            <p className="mt-1.5 text-xs leading-relaxed text-[#CFC6B4]">
+              Every product ordered from <strong>shop.chroniclesofarda.com</strong> unlocks massive verified bonus
+              tickets for this month&apos;s high-end collector draw — enter your Shopify Order # below to stack them
+              immediately!
+            </p>
           </div>
+          <a
+            href={`${SITE.shopifyStore}?utm_source=giveaway_multiplier&utm_medium=site&utm_campaign=monthly_vault`}
+            target="_blank"
+            rel="noreferrer"
+            className="rounded-md bg-[#C8A15A] px-5 py-2.5 font-serif-display text-xs font-bold uppercase tracking-[0.14em] text-[#080706] transition hover:bg-[#E7CA88]"
+          >
+            Visit Official Store ↗
+          </a>
+        </div>
+
+        <div className="mt-5 grid gap-3 sm:grid-cols-4">
+          {[
+            { id: "none", title: "Free Entry Only", sub: "No purchase required", badge: "+0 Store Bonus" },
+            { id: "tier1", title: "Mug / Tee / Print", sub: "$15–$39 Store Order", badge: "+25 TICKETS" },
+            { id: "tier2", title: "Hoodie / Pendant", sub: "$40–$79 Store Order", badge: "+50 TICKETS" },
+            { id: "tier3", title: "Collector Bundle", sub: "$80+ Store Order", badge: "+100 TICKETS" },
+          ].map((opt) => (
+            <button
+              key={opt.id}
+              type="button"
+              onClick={() => setShopifyTier(opt.id as "none" | "tier1" | "tier2" | "tier3")}
+              className={`rounded-xl border p-3.5 text-left transition ${
+                shopifyTier === opt.id
+                  ? "border-[#E7CA88] bg-[#C8A15A]/15"
+                  : "border-[#2C261D] bg-[#0B0907] hover:border-[#C8A15A]/50"
+              }`}
+            >
+              <div className="text-[11px] font-bold uppercase tracking-wider text-[#E7CA88]">{opt.badge}</div>
+              <div className="mt-1 text-sm font-semibold text-[#F1E9DA]">{opt.title}</div>
+              <div className="text-[11px] text-[#9A9080]">{opt.sub}</div>
+            </button>
+          ))}
+        </div>
+
+        {shopifyTier !== "none" && (
+          <div className="mt-4 max-w-md">
+            <label className="block text-[11px] font-bold uppercase tracking-wider text-[#E7CA88]">
+              Shopify Order Number (e.g. #1042 — verified at draw)
+            </label>
+            <input
+              type="text"
+              value={shopifyOrderRef}
+              onChange={(e) => setShopifyOrderRef(e.target.value)}
+              placeholder="#1042 or COA-1042"
+              className="mt-1.5 w-full rounded-lg border border-[#C8A15A]/55 bg-[#080706] px-3.5 py-2.5 text-sm text-[#F1E9DA] placeholder-[#6E6659] focus:border-[#E7CA88] focus:outline-none"
+            />
+          </div>
+        )}
+      </section>
+
+      {/* Multi-Platform Action Quests + Entry Card */}
+      <section className="grid gap-6 lg:grid-cols-12">
+        <div className="rounded-2xl border border-[#2C261D] bg-[#110F0C] p-6 lg:col-span-7">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="text-xs font-bold uppercase tracking-widest text-[#C8A15A]">
+              Step 3 · Complete Multi-Platform Quests (+28 Free Tickets)
+            </div>
+            <button
+              type="button"
+              onClick={doDailyCheckin}
+              className="inline-flex items-center gap-1.5 rounded-md border border-[#C8A15A]/60 bg-[#1B1711] px-3 py-1 text-[11px] font-bold text-[#E7CA88] hover:bg-[#C8A15A] hover:text-[#080706]"
+            >
+              <Flame className="h-3.5 w-3.5" /> Daily Check-In (+2/day)
+            </button>
+          </div>
+          {checkinMsg && <div className="mt-2 rounded-lg border border-[#C8A15A]/40 bg-[#C8A15A]/10 px-3 py-2 text-xs text-[#E7CA88]">{checkinMsg}</div>}
           <p className="mt-1 text-xs text-[#9A9080]">
-            Complete any of these free actions and check them off to add bonus tickets to your entry:
+            Subscribe, follow, and leave a lore comment across any of our official channels to stack extra tickets:
           </p>
 
-          <div className="mt-4 space-y-2.5">
-            {BONUS_TASKS.map((t) => {
+          <div className="mt-4 space-y-2">
+            {QUEST_TASKS.map((t) => {
               const checked = bonusActions.includes(t.id);
               return (
                 <div
                   key={t.id}
-                  className={`flex items-center justify-between gap-3 border p-3.5 transition ${
+                  className={`flex items-center justify-between gap-3 rounded-lg border p-3 transition ${
                     checked ? "border-[#C8A15A]/65 bg-[#C8A15A]/10" : "border-[#2C261D] bg-[#0C0A08]"
                   }`}
                 >
                   <label className="flex cursor-pointer items-center gap-3 text-xs text-[#F1E9DA]">
                     <span
                       className={`flex h-4 w-4 shrink-0 items-center justify-center border transition ${
-                        checked
-                          ? "border-[#E7CA88] bg-[#C8A15A] text-[#080706]"
-                          : "border-[#5A4C36] bg-[#15120E]"
+                        checked ? "border-[#E7CA88] bg-[#C8A15A] text-[#080706]" : "border-[#5A4C36] bg-[#15120E]"
                       }`}
                     >
-                      <input
-                        type="checkbox"
-                        checked={checked}
-                        onChange={() => toggleBonus(t.id)}
-                        className="sr-only"
-                      />
+                      <input type="checkbox" checked={checked} onChange={() => toggleBonus(t.id)} className="sr-only" />
                       {checked && <span className="text-[10px] font-bold leading-none">✓</span>}
                     </span>
                     <span>
@@ -245,14 +425,14 @@ export function GiveawayHub() {
                       href={t.href}
                       target="_blank"
                       rel="noreferrer"
-                      className="shrink-0 border border-[#C8A15A]/55 bg-[#1B1711] px-2.5 py-1 font-serif-display text-[10px] uppercase tracking-[0.12em] text-[#E7CA88] hover:bg-[#C8A15A] hover:text-[#080706]"
+                      className="shrink-0 rounded border border-[#C8A15A]/55 bg-[#1B1711] px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-[#E7CA88] hover:bg-[#C8A15A] hover:text-[#080706]"
                     >
                       {t.cta}
                     </a>
                   ) : (
                     <Link
                       href={t.href}
-                      className="shrink-0 border border-[#352E22] bg-[#181511] px-2.5 py-1 font-serif-display text-[10px] uppercase tracking-[0.12em] text-[#D8CEBC] hover:border-[#C8A15A] hover:text-[#E7CA88]"
+                      className="shrink-0 rounded border border-[#352E22] bg-[#181511] px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-[#D8CEBC] hover:border-[#C8A15A] hover:text-[#E7CA88]"
                     >
                       {t.cta}
                     </Link>
@@ -263,113 +443,207 @@ export function GiveawayHub() {
           </div>
         </div>
 
-        <div className="rounded-2xl border border-[#C8A15A]/50 bg-[#110F0C] p-6 shadow-2xl lg:col-span-6">
-          {!submitted ? (
-            <form onSubmit={onSubmit} className="space-y-4">
-              <div className="flex items-center justify-between gap-2">
-                <div className="font-serif-display text-2xl font-bold text-[#E7CA88]">
-                  Step 3 · Lock In Your Entry
+        {/* Registration + Viral Referral Engine */}
+        <div className="rounded-2xl border border-[#C8A15A]/45 bg-[#14110D] p-6 lg:col-span-5">
+          <div className="text-xs font-bold uppercase tracking-widest text-[#E7CA88]">
+            Step 4 · Lock In Your Tickets &amp; Get Your Viral Referral Link
+          </div>
+
+          <div className="mt-3 flex items-center justify-between rounded-xl border border-[#C8A15A]/35 bg-[#0C0A08] p-4">
+            <div>
+              <div className="text-[11px] uppercase tracking-wider text-[#9A9080]">Your Estimated Tickets</div>
+              <div className="font-serif-display text-3xl font-bold text-[#E7CA88]">{activeTickets} Tickets</div>
+            </div>
+            <Sparkles className="h-7 w-7 text-[#E7CA88]" />
+          </div>
+
+          {submitted ? (
+            <div className="mt-5 space-y-4">
+              <div className="rounded-xl border border-emerald-500/40 bg-emerald-950/30 p-4 text-xs text-emerald-100">
+                <div className="font-serif-display text-base font-bold text-emerald-300">
+                  🎉 {submitted.entries} Tickets Locked Into This Month&apos;s Vault Draw!
                 </div>
-                <span className="rounded-full bg-[#C8A15A]/20 px-3 py-1 text-xs font-bold text-[#E7CA88]">
-                  {potentialTickets} {potentialTickets === 1 ? "Ticket" : "Tickets"}
-                </span>
+                <p className="mt-1">
+                  Daily Streak: <strong>{submitted.checkinStreak} day(s)</strong>. Share your personal referral link
+                  below — every friend who enters earns you <strong>+10 Unlimited Bonus Tickets</strong>!
+                </p>
               </div>
 
-              <div>
-                <label className="mb-1 block text-xs text-[#B6AC9A]">Your YouTube @handle *</label>
-                <input
-                  type="text"
-                  required
-                  value={youtubeHandle}
-                  onChange={(e) => setYoutubeHandle(e.target.value)}
-                  placeholder="@YourYouTubeHandle"
-                  className="w-full rounded-xl border border-[#352E22] bg-[#080706] px-3.5 py-2.5 text-sm text-[#F1E9DA] placeholder:text-[#767268] focus:border-[#C8A15A] focus:outline-none"
-                />
+              <div className="rounded-xl border border-[#C8A15A]/45 bg-[#0B0907] p-4">
+                <div className="text-[10px] font-bold uppercase tracking-widest text-[#E7CA88]">
+                  Your Personal +10 Ticket Referral Link (Code: {submitted.referralCode})
+                </div>
+                <div className="mt-2 flex gap-2">
+                  <input
+                    readOnly
+                    value={submitted.referralUrl}
+                    className="w-full rounded-lg border border-[#2C261D] bg-[#14110D] px-3 py-2 font-mono text-xs text-[#E7CA88]"
+                  />
+                  <button
+                    type="button"
+                    onClick={copyRef}
+                    className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-[#C8A15A] px-3 py-2 text-xs font-bold text-[#080706] hover:bg-[#E7CA88]"
+                  >
+                    {copiedRef ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
+                    {copiedRef ? "Copied" : "Copy"}
+                  </button>
+                </div>
               </div>
 
+              <div className="grid gap-2 sm:grid-cols-2">
+                <a
+                  href={submitted.pdfUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="rounded-lg bg-[#C8A15A] px-4 py-2.5 text-center text-xs font-bold text-[#080706] hover:bg-[#E7CA88]"
+                >
+                  📖 Download Free Art Book PDF
+                </a>
+                <a
+                  href={submitted.wallpapersUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="rounded-lg border border-[#C8A15A]/55 px-4 py-2.5 text-center text-xs font-bold text-[#E7CA88] hover:bg-[#C8A15A]/15"
+                >
+                  🖼️ Download 4K Wallpapers
+                </a>
+              </div>
+            </div>
+          ) : (
+            <form onSubmit={onSubmit} className="mt-4 space-y-3.5">
+              {referredBy && (
+                <div className="rounded-lg border border-emerald-500/35 bg-emerald-950/25 px-3 py-2 text-xs text-emerald-200">
+                  ✨ Invited by referral code <strong>{referredBy}</strong> — your entry credits them +10 bonus tickets!
+                </div>
+              )}
               <div>
-                <label className="mb-1 block text-xs text-[#B6AC9A]">Email Address (for Winner Notification &amp; Free Art Book) *</label>
+                <label className="block text-[11px] font-bold uppercase tracking-wider text-[#9A9080]">Email Address (Winner Notification)</label>
                 <input
                   type="email"
                   required
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="you@example.com"
-                  className="w-full rounded-xl border border-[#352E22] bg-[#080706] px-3.5 py-2.5 text-sm text-[#F1E9DA] placeholder:text-[#767268] focus:border-[#C8A15A] focus:outline-none"
+                  className="mt-1 w-full rounded-lg border border-[#2C261D] bg-[#0B0907] px-3.5 py-2.5 text-sm text-[#F1E9DA] focus:border-[#E7CA88] focus:outline-none"
                 />
               </div>
-
-              {error && <div className="text-xs text-rose-400">{error}</div>}
-
+              <div>
+                <label className="block text-[11px] font-bold uppercase tracking-wider text-[#9A9080]">YouTube or Social @Handle</label>
+                <input
+                  type="text"
+                  required
+                  value={youtubeHandle}
+                  onChange={(e) => setYoutubeHandle(e.target.value)}
+                  placeholder="@YourHandle"
+                  className="mt-1 w-full rounded-lg border border-[#2C261D] bg-[#0B0907] px-3.5 py-2.5 text-sm text-[#F1E9DA] focus:border-[#E7CA88] focus:outline-none"
+                />
+              </div>
+              {error && <div className="rounded-lg border border-red-500/40 bg-red-950/30 p-3 text-xs text-red-200">{error}</div>}
               <button
                 type="submit"
                 disabled={busy}
-                className="w-full rounded-xl bg-[#C8A15A] py-3.5 text-sm font-bold text-[#080706] shadow-lg shadow-[#C8A15A]/20 transition hover:bg-[#E7CA88] disabled:opacity-50"
+                className="w-full rounded-lg bg-gradient-to-r from-[#C8A15A] to-[#E7CA88] px-5 py-3 font-serif-display text-sm font-bold uppercase tracking-[0.14em] text-[#080706] transition hover:brightness-110 disabled:opacity-60"
               >
-                {busy
-                  ? "Recording Your Tickets..."
-                  : `Enter Giveaway (${potentialTickets} Tickets) + Unlock Free Art Book →`}
+                {busy ? "Locking Tickets..." : `Lock In ${potentialTickets} Tickets & Unlock Art Book`}
               </button>
-
-              <p className="text-center text-[11px] text-[#8A8070]">
-                100% free to enter · No purchase necessary · Open worldwide · Winners verified &amp; announced on @ChroniclesOfArdaTV.
+              <p className="text-[10.5px] leading-relaxed text-[#7F7667]">
+                Official Rules &amp; Free AMOE: No purchase is necessary to enter or win; a purchase increases ticket count
+                via the Store Multiplier while free quests, daily streaks &amp; referrals are open worldwide (18+ or with
+                parental consent). Free mail-in AMOE available via hello@chroniclesofarda.com.
               </p>
             </form>
-          ) : (
-            <div className="space-y-4 animate-fade-up">
-              <div className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-emerald-400">
-                <CheckCircle2 className="h-4 w-4" /> Entry Confirmed in Cloudflare Vault!
-              </div>
-              <h3 className="font-serif-display text-2xl font-bold text-[#F1E9DA]">
-                You&apos;re In With {submitted.entries} Giveaway Tickets!
-              </h3>
-              <p className="text-xs leading-relaxed text-[#D0C6B4]">
-                As a thank-you for joining the Road to 1,000 Subscribers, download your guaranteed{" "}
-                <strong>17-Page Collector&apos;s First Age Art Book PDF</strong> and{" "}
-                <strong>10 HD Desktop Wallpapers</strong> right now:
-              </p>
-              <a
-                href={submitted.pdfUrl}
-                download
-                className="block rounded-xl bg-[#C8A15A] py-3 text-center text-xs font-bold text-[#080706] hover:bg-[#E7CA88]"
-              >
-                Download 17-Page Collector&apos;s Art Book (PDF)
-              </a>
-              <a
-                href={submitted.wallpapersUrl}
-                download
-                className="block rounded-xl border border-[#C8A15A]/60 py-2.5 text-center text-xs font-semibold text-[#E7CA88] hover:bg-[#1B1711]"
-              >
-                Download 10 HD Wallpapers (.zip)
-              </a>
-              <div className="flex flex-wrap gap-2 pt-2">
-                <a
-                  href={SITE.youtubeSubscribe}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-red-600/20 px-3 py-1.5 text-xs font-bold text-red-200 hover:bg-red-600/30"
-                >
-                  <Play className="h-3.5 w-3.5 fill-current" /> Make Sure You&apos;re Subscribed!
-                </a>
-                <a
-                  href={SITE.shopifyStore}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-[#352E22] px-3 py-1.5 text-xs font-semibold text-[#E7CA88] hover:border-[#C8A15A]"
-                >
-                  <Sparkles className="h-3.5 w-3.5" /> Browse shop.chroniclesofarda.com
-                </a>
-              </div>
-            </div>
           )}
+        </div>
+      </section>
+
+      {/* ContestBurner Milestone Ladder + Live Leaderboard */}
+      <section className="grid gap-6 lg:grid-cols-12">
+        <div className="rounded-2xl border border-[#2C261D] bg-[#110F0C] p-6 lg:col-span-5">
+          <div className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-widest text-[#C8A15A]">
+            <Award className="h-4 w-4" /> Milestone Unlocks (Guaranteed Rewards!)
+          </div>
+          <p className="mt-1 text-xs text-[#9A9080]">
+            Everyone wins rewards as your ticket count climbs — zero luck needed:
+          </p>
+          <div className="mt-4 space-y-2.5">
+            {MILESTONES.map((m) => {
+              const unlocked = activeTickets >= m.tickets;
+              return (
+                <div
+                  key={m.tickets}
+                  className={`flex items-center justify-between rounded-xl border p-3.5 ${
+                    unlocked ? "border-emerald-500/45 bg-emerald-950/25" : "border-[#2C261D] bg-[#0B0907]"
+                  }`}
+                >
+                  <div className="flex items-center gap-3">
+                    <span className="text-lg">{m.icon}</span>
+                    <div>
+                      <div className="text-xs font-bold text-[#F1E9DA]">{m.title}</div>
+                      <div className="text-[11px] text-[#9A9080]">Unlocks at {m.tickets} tickets</div>
+                    </div>
+                  </div>
+                  <span className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase ${unlocked ? "bg-emerald-500/20 text-emerald-300" : "bg-[#1C1812] text-[#9A9080]"}`}>
+                    {unlocked ? "Unlocked ✓" : `${Math.max(0, m.tickets - activeTickets)} left`}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+
+        <div className="rounded-2xl border border-[#2C261D] bg-[#110F0C] p-6 lg:col-span-7">
+          <div className="flex items-center justify-between gap-2">
+            <div className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-widest text-[#E7CA88]">
+              <Trophy className="h-4 w-4" /> Live Monthly Ticket Leaderboard (Top 3 Win Guaranteed Merch!)
+            </div>
+          </div>
+          <div className="mt-4 overflow-x-auto">
+            {stats && stats.leaderboard.length > 0 ? (
+              <table className="w-full text-left text-xs">
+                <thead>
+                  <tr className="border-b border-[#2C261D] text-[10px] uppercase tracking-wider text-[#9A9080]">
+                    <th className="pb-2">Rank</th>
+                    <th className="pb-2">Fellow</th>
+                    <th className="pb-2">Tickets</th>
+                    <th className="pb-2">Referrals</th>
+                    <th className="pb-2">Badges</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {stats.leaderboard.map((row) => (
+                    <tr key={row.rank} className="border-b border-[#1E1A14]">
+                      <td className="py-2.5 font-bold text-[#E7CA88]">
+                        {row.rank === 1 ? "🥇 #1" : row.rank === 2 ? "🥈 #2" : row.rank === 3 ? "🥉 #3" : `#${row.rank}`}
+                      </td>
+                      <td className="py-2.5 font-mono text-[#F1E9DA]">{row.handle}</td>
+                      <td className="py-2.5 font-bold text-emerald-400">{row.tickets.toLocaleString()}</td>
+                      <td className="py-2.5 text-[#CFC6B4]">{row.referrals}</td>
+                      <td className="py-2.5">
+                        {row.storeBoosted && (
+                          <span className="mr-1 rounded bg-[#C8A15A]/20 px-1.5 py-0.5 text-[10px] font-bold text-[#E7CA88]">STORE VIP</span>
+                        )}
+                        {row.streak > 0 && (
+                          <span className="rounded bg-orange-500/20 px-1.5 py-0.5 text-[10px] font-bold text-orange-300">🔥 {row.streak}d</span>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            ) : (
+              <div className="rounded-xl border border-dashed border-[#2C261D] p-8 text-center text-xs text-[#9A9080]">
+                Be the first on this month&apos;s leaderboard — claim <strong>#1</strong> right now above!
+              </div>
+            )}
+          </div>
         </div>
       </section>
 
       <div id="share-giveaway">
         <ViralShareBar
-          title="Chronicles of Arda 1,000-Subscriber Tolkien Merch & Starlight Necklace Giveaway!"
-          text="Win an official First Age Heavyweight Hoodie or Starlight Crest Necklace (+ instant FREE 17-page Silmarillion Art Book for every entrant!):"
-          path="/giveaway"
+          title="Share & Earn +10 Unlimited Referral Tickets Per Friend"
+          text="I just entered the $500+ Chronicles of Arda Monthly Tolkien Collector's Giveaway — enter free & unlock the 17-page First Age Art Book!"
+          path={submitted?.referralUrl || "/giveaway"}
         />
       </div>
     </div>

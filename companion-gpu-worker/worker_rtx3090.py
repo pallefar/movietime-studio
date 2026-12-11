@@ -37,7 +37,7 @@ import uvicorn
 
 from companion_ui import PRO_DASHBOARD_HTML
 
-APP_VERSION = "2.9.0"
+APP_VERSION = "2.10.0"
 IS_MAC = platform.system() == "Darwin"
 IS_APPLE_SILICON = IS_MAC and platform.machine().lower() in ("arm64", "aarch64")
 CONFIG_PATH = Path(__file__).parent / "companion_config.json"
@@ -839,26 +839,129 @@ RUNTIME_DEPS_SPEC = [
     ("ftfy", "ftfy"),
     ("scipy", "scipy"),
     ("safetensors", "safetensors"),
+    ("huggingface_hub", "huggingface_hub"),
+    ("hf_transfer", "hf-transfer"),
+    ("peft", "peft"),
+    ("timm", "timm"),
     ("imageio", "imageio[ffmpeg]"),
     ("imageio_ffmpeg", "imageio-ffmpeg"),
+    ("static_ffmpeg", "static-ffmpeg"),
     ("av", "av"),
+    ("cv2", "opencv-python-headless"),
+    ("soundfile", "soundfile"),
+    ("librosa", "librosa"),
+    ("pydub", "pydub"),
+    ("onnxruntime", "onnxruntime"),
+    ("kokoro_onnx", "kokoro-onnx"),
+    ("faster_whisper", "faster-whisper"),
+    ("vocos", "vocos"),
+    ("f5_tts", "f5-tts"),
     ("numpy", "numpy"),
+    ("PIL", "pillow"),
     ("diffusers", "diffusers"),
     ("transformers", "transformers"),
     ("accelerate", "accelerate"),
 ]
 
+MAC_RUNTIME_DEPS_SPEC = [
+    ("numpy", "numpy"),
+    ("PIL", "pillow"),
+    ("huggingface_hub", "huggingface_hub"),
+    ("hf_transfer", "hf-transfer"),
+    ("tiktoken", "tiktoken"),
+    ("sentencepiece", "sentencepiece"),
+    ("google.protobuf", "protobuf"),
+    ("imageio", "imageio[ffmpeg]"),
+    ("imageio_ffmpeg", "imageio-ffmpeg"),
+    ("static_ffmpeg", "static-ffmpeg"),
+    ("av", "av"),
+    ("soundfile", "soundfile"),
+    ("scipy", "scipy"),
+    ("onnxruntime", "onnxruntime"),
+    ("kokoro_onnx", "kokoro-onnx"),
+    ("faster_whisper", "faster-whisper"),
+]
+
+OPTIONAL_RESILIENT_PIPS = {"kokoro-onnx", "faster-whisper", "vocos", "f5-tts", "librosa", "pydub", "static-ffmpeg", "bitsandbytes"}
+
+
+def resolve_ffmpeg_binary(auto_shim: bool = True) -> str:
+    """Resolve FFmpeg from system PATH, workspace ffmpeg-static, static_ffmpeg, or imageio-ffmpeg and expose it on PATH."""
+    import sys as _sys
+
+    exe_name = "ffmpeg.exe" if os.name == "nt" else "ffmpeg"
+    ws_ffmpeg = Path(__file__).parent.parent / "node_modules/ffmpeg-static" / exe_name
+    if ws_ffmpeg.exists():
+        pdir = str(ws_ffmpeg.parent)
+        if pdir not in os.environ.get("PATH", ""):
+            os.environ["PATH"] = pdir + os.pathsep + os.environ.get("PATH", "")
+        os.environ.setdefault("IMAGEIO_FFMPEG_EXE", str(ws_ffmpeg))
+        return str(ws_ffmpeg)
+
+    venv_bin_dir = Path(_sys.executable).parent
+    venv_ffmpeg = venv_bin_dir / exe_name
+    if venv_ffmpeg.exists():
+        if str(venv_bin_dir) not in os.environ.get("PATH", ""):
+            os.environ["PATH"] = str(venv_bin_dir) + os.pathsep + os.environ.get("PATH", "")
+        os.environ.setdefault("IMAGEIO_FFMPEG_EXE", str(venv_ffmpeg))
+        return str(venv_ffmpeg)
+
+    sys_ff = shutil.which("ffmpeg")
+    if sys_ff:
+        os.environ.setdefault("IMAGEIO_FFMPEG_EXE", sys_ff)
+        return sys_ff
+
+    # Try static_ffmpeg (bundles both ffmpeg + ffprobe)
+    try:
+        import static_ffmpeg  # type: ignore
+        static_ffmpeg.add_paths()
+        sys_ff = shutil.which("ffmpeg")
+        if sys_ff:
+            os.environ.setdefault("IMAGEIO_FFMPEG_EXE", sys_ff)
+            return sys_ff
+    except Exception:
+        pass
+
+    # Try imageio-ffmpeg bundled binary & auto-shim into venv Scripts/bin so all subprocesses find `ffmpeg`
+    try:
+        import imageio_ffmpeg  # type: ignore
+        ff_exe = imageio_ffmpeg.get_ffmpeg_exe()
+        if ff_exe and Path(ff_exe).exists():
+            os.environ["IMAGEIO_FFMPEG_EXE"] = ff_exe
+            if auto_shim:
+                try:
+                    shutil.copy2(ff_exe, venv_ffmpeg)
+                    if os.name != "nt":
+                        os.chmod(venv_ffmpeg, 0o755)
+                    if str(venv_bin_dir) not in os.environ.get("PATH", ""):
+                        os.environ["PATH"] = str(venv_bin_dir) + os.pathsep + os.environ.get("PATH", "")
+                    return str(venv_ffmpeg)
+                except Exception:
+                    pdir = str(Path(ff_exe).parent)
+                    if pdir not in os.environ.get("PATH", ""):
+                        os.environ["PATH"] = pdir + os.pathsep + os.environ.get("PATH", "")
+            return ff_exe
+    except Exception:
+        pass
+
+    # Common macOS Homebrew locations (when launched from Finder / .command without Homebrew on PATH)
+    if os.name != "nt":
+        for cand in ("/opt/homebrew/bin/ffmpeg", "/usr/local/bin/ffmpeg"):
+            if Path(cand).exists():
+                pdir = str(Path(cand).parent)
+                if pdir not in os.environ.get("PATH", ""):
+                    os.environ["PATH"] = pdir + os.pathsep + os.environ.get("PATH", "")
+                os.environ.setdefault("IMAGEIO_FFMPEG_EXE", cand)
+                return cand
+    return ""
+
 
 def audit_runtime_dependencies() -> dict:
-    """Fast (<20ms) audit of Python packages needed by FLUX, LTX, Wan 2.1, CogVideoX, Hunyuan & video export."""
+    """Fast (<30ms) audit of FFmpeg + all Python packages needed by FLUX, LTX, Wan 2.1, CogVideoX, Hunyuan, Kokoro, F5-TTS, Whisper & MusicGen."""
     installed: list[str] = []
     missing_mods: list[str] = []
     missing_pip: list[str] = []
-    specs = (
-        [("numpy", "numpy"), ("PIL", "pillow"), ("huggingface_hub", "huggingface_hub")]
-        if IS_APPLE_SILICON
-        else RUNTIME_DEPS_SPEC
-    )
+    specs = MAC_RUNTIME_DEPS_SPEC if IS_APPLE_SILICON else RUNTIME_DEPS_SPEC
     for mod, pip_name in specs:
         try:
             ok = importlib.util.find_spec(mod) is not None
@@ -869,6 +972,8 @@ def audit_runtime_dependencies() -> dict:
         else:
             missing_mods.append(mod)
             missing_pip.append(pip_name)
+    ffmpeg_path = resolve_ffmpeg_binary(auto_shim=True)
+    ffmpeg_ok = bool(ffmpeg_path)
     diffusers_ver = ""
     torch_ver = ""
     try:
@@ -884,10 +989,12 @@ def audit_runtime_dependencies() -> dict:
     except Exception:
         pass
     return {
-        "ok": len(missing_pip) == 0,
+        "ok": len(missing_pip) == 0 and ffmpeg_ok,
         "installed": installed,
         "missing": missing_mods,
         "missingPip": missing_pip,
+        "ffmpegOk": ffmpeg_ok,
+        "ffmpegPath": ffmpeg_path,
         "diffusersVersion": diffusers_ver,
         "torchVersion": torch_ver,
         "installing": bool(STATE.get("depsInstalling")) if "STATE" in globals() else False,
@@ -962,23 +1069,29 @@ def check_diffusers_pipeline_support(repo_id: str, kind: str, modality: str = ""
 
 
 def model_required_deps(repo_id: str, kind: str) -> list[tuple[str, str]]:
+    low = repo_id.lower()
     if kind == "voice":
-        if "kokoro" in repo_id.lower():
+        if "kokoro" in low:
             ws_kokoro = Path(__file__).parent.parent / "local_engines/kokoro-venv/bin/python3"
             if ws_kokoro.exists():
-                return [("numpy", "numpy")]
-            return [("onnxruntime", "onnxruntime"), ("soundfile", "soundfile"), ("numpy", "numpy")]
+                return [("numpy", "numpy"), ("soundfile", "soundfile")]
+            return [("kokoro_onnx", "kokoro-onnx"), ("onnxruntime", "onnxruntime"), ("soundfile", "soundfile"), ("scipy", "scipy"), ("numpy", "numpy")]
+        if "f5-tts" in low:
+            return [("f5_tts", "f5-tts"), ("vocos", "vocos"), ("soundfile", "soundfile"), ("scipy", "scipy"), ("librosa", "librosa"), ("pydub", "pydub"), ("numpy", "numpy")]
         return [("soundfile", "soundfile"), ("numpy", "numpy")]
     if kind == "audio":
-        return [("transformers", "transformers"), ("safetensors", "safetensors"), ("numpy", "numpy")]
+        if "whisper" in low:
+            return [("faster_whisper", "faster-whisper"), ("soundfile", "soundfile"), ("imageio_ffmpeg", "imageio-ffmpeg"), ("numpy", "numpy")]
+        if "musicgen" in low:
+            return [("transformers", "transformers"), ("scipy", "scipy"), ("soundfile", "soundfile"), ("sentencepiece", "sentencepiece"), ("google.protobuf", "protobuf")]
+        return [("transformers", "transformers"), ("safetensors", "safetensors"), ("soundfile", "soundfile"), ("numpy", "numpy")]
     if IS_APPLE_SILICON and repo_id in ("dgrauet/ltx-2.3-mlx-q4", "Tongyi-MAI/Z-Image-Turbo"):
-        return [("numpy", "numpy"), ("PIL", "pillow")]
-    base = [("diffusers", "diffusers"), ("transformers", "transformers"), ("accelerate", "accelerate"), ("safetensors", "safetensors")]
-    low = repo_id.lower()
-    if "flux" in low or "ltx" in low or "wan" in low or "cogvideo" in low or "hunyuan" in low:
-        base.extend([("tiktoken", "tiktoken"), ("sentencepiece", "sentencepiece"), ("google.protobuf", "protobuf"), ("einops", "einops")])
+        return [("numpy", "numpy"), ("PIL", "pillow"), ("imageio_ffmpeg", "imageio-ffmpeg")]
+    base = [("diffusers", "diffusers"), ("transformers", "transformers"), ("accelerate", "accelerate"), ("safetensors", "safetensors"), ("peft", "peft")]
+    if "flux" in low or "ltx" in low or "wan" in low or "cogvideo" in low or "hunyuan" in low or "minimax" in low:
+        base.extend([("tiktoken", "tiktoken"), ("sentencepiece", "sentencepiece"), ("google.protobuf", "protobuf"), ("einops", "einops"), ("ftfy", "ftfy")])
     if kind == "video":
-        base.extend([("imageio", "imageio[ffmpeg]"), ("imageio_ffmpeg", "imageio-ffmpeg"), ("av", "av")])
+        base.extend([("imageio", "imageio[ffmpeg]"), ("imageio_ffmpeg", "imageio-ffmpeg"), ("static_ffmpeg", "static-ffmpeg"), ("av", "av"), ("cv2", "opencv-python-headless"), ("timm", "timm")])
     return base
 
 
@@ -2152,24 +2265,76 @@ def get_image_pipeline():
 
 
 def install_missing_deps_sync(extra_packages: Optional[list[str]] = None) -> dict:
-    """Install any missing Python runtime packages (tiktoken, sentencepiece, protobuf, einops, av, etc.) into this venv."""
+    """Install FFmpeg + all missing Python runtime & per-model supportive packages cleanly without breaking CUDA PyTorch."""
     import sys as _sys
     audit = audit_runtime_dependencies()
     pkgs = list(dict.fromkeys((audit.get("missingPip") or []) + (extra_packages or [])))
-    if not pkgs:
-        return {"ok": True, "installed": [], "message": "All required Python packages are already installed!"}
+    need_ffmpeg = not bool(audit.get("ffmpegOk"))
+    if need_ffmpeg:
+        for fpkg in ("imageio-ffmpeg", "static-ffmpeg"):
+            if fpkg not in pkgs:
+                pkgs.insert(0, fpkg)
+    if not pkgs and not need_ffmpeg:
+        return {"ok": True, "installed": [], "failed": [], "ffmpegPath": audit.get("ffmpegPath", ""), "message": "FFmpeg & all required model packages are already installed!"}
+
     STATE["depsInstalling"] = True
-    log(f"Installing missing Python packages: {', '.join(pkgs)} ...")
+    installed_ok: list[str] = []
+    failed_pkgs: list[str] = []
+    core_pkgs = [p for p in pkgs if p not in OPTIONAL_RESILIENT_PIPS]
+    opt_pkgs = [p for p in pkgs if p in OPTIONAL_RESILIENT_PIPS]
+    log(f"Installing missing model dependencies & FFmpeg ({len(pkgs)} packages): {', '.join(pkgs)} ...")
     try:
-        subprocess.check_call([_sys.executable, "-m", "pip", "install", "--upgrade", *pkgs], timeout=600)
+        if core_pkgs:
+            try:
+                subprocess.check_call([_sys.executable, "-m", "pip", "install", "--upgrade", *core_pkgs], timeout=600)
+                installed_ok.extend(core_pkgs)
+            except Exception as e:
+                log(f"Batch pip install partial error ({e}) — retrying core packages individually...")
+                for p in core_pkgs:
+                    try:
+                        subprocess.check_call([_sys.executable, "-m", "pip", "install", p], timeout=300)
+                        installed_ok.append(p)
+                    except Exception as pe:
+                        log(f"  [WARN] Could not install {p}: {pe}")
+                        failed_pkgs.append(p)
+
+        for p in opt_pkgs:
+            try:
+                # Never let f5-tts overwrite existing Windows CUDA torch with CPU torch!
+                cmd = [_sys.executable, "-m", "pip", "install", p]
+                if p == "f5-tts" and os.name == "nt":
+                    cmd = [_sys.executable, "-m", "pip", "install", "--upgrade-strategy", "only-if-needed", p]
+                subprocess.check_call(cmd, timeout=360)
+                installed_ok.append(p)
+            except Exception as oe:
+                log(f"  [WARN] Optional package {p} skipped: {oe}")
+                failed_pkgs.append(p)
+
         importlib.invalidate_caches()
-        log(f"Successfully installed: {', '.join(pkgs)}!")
+        ff_path = resolve_ffmpeg_binary(auto_shim=True)
+        if not ff_path:
+            # System-level fallback: winget (Windows) or brew (macOS)
+            if os.name == "nt" and shutil.which("winget"):
+                log("Attempting system FFmpeg install via winget (Gyan.FFmpeg)...")
+                subprocess.call(["winget", "install", "-e", "--id", "Gyan.FFmpeg", "--accept-source-agreements", "--accept-package-agreements"], timeout=240)
+            elif platform.system() == "Darwin" and shutil.which("brew"):
+                log("Attempting system FFmpeg install via Homebrew...")
+                subprocess.call(["brew", "install", "ffmpeg"], timeout=240)
+            ff_path = resolve_ffmpeg_binary(auto_shim=True)
+
+        log(f"Dependency install finished! Installed: {len(installed_ok)} | FFmpeg: {ff_path or 'Not found'}" + (f" | Skipped: {', '.join(failed_pkgs)}" if failed_pkgs else ""))
         send_heartbeat_once()
-        return {"ok": True, "installed": pkgs, "audit": audit_runtime_dependencies()}
+        return {
+            "ok": len(installed_ok) > 0 or bool(ff_path),
+            "installed": installed_ok,
+            "failed": failed_pkgs,
+            "ffmpegPath": ff_path,
+            "audit": audit_runtime_dependencies(),
+        }
     except Exception as e:
         STATE["lastError"] = f"Package install error: {e}"
         log(f"ERROR installing packages: {e}")
-        return {"ok": False, "error": str(e), "packages": pkgs}
+        return {"ok": False, "error": str(e), "packages": pkgs, "installed": installed_ok, "failed": failed_pkgs}
     finally:
         STATE["depsInstalling"] = False
         send_heartbeat_once()
@@ -2229,8 +2394,8 @@ def run_startup_preflight_check() -> dict:
     dep = audit_runtime_dependencies()
     models = get_models_status()
     mlx = detect_mac_mlx_engines() if IS_APPLE_SILICON else {}
-    ws_ffmpeg = Path(__file__).parent.parent / "node_modules/ffmpeg-static/ffmpeg"
-    ffmpeg_ok = ws_ffmpeg.exists() or bool(shutil.which("ffmpeg"))
+    ffmpeg_bin = resolve_ffmpeg_binary(auto_shim=True)
+    ffmpeg_ok = bool(ffmpeg_bin)
     hf_tok = get_hf_token()
     if hf_tok:
         os.environ["HF_TOKEN"] = hf_tok
@@ -2275,8 +2440,9 @@ def run_startup_preflight_check() -> dict:
             "id": "ffmpeg",
             "title": "FFmpeg & Filmstrips",
             "ok": ffmpeg_ok,
-            "severity": "ok" if ffmpeg_ok else "warn",
-            "detail": "FFmpeg ready for MP4 export & 4-frame filmstrips" if ffmpeg_ok else "FFmpeg not on PATH (install ffmpeg for 4-frame filmstrips)",
+            "severity": "ok" if ffmpeg_ok else "err",
+            "detail": f"FFmpeg ready ({Path(ffmpeg_bin).name} · MP4 export & 4-frame filmstrips)" if ffmpeg_ok else "FFmpeg not installed — click Fix to auto-install bundled FFmpeg + ffprobe!",
+            "action": "install_deps" if not ffmpeg_ok else None,
         },
         {
             "id": "storage",
@@ -2608,8 +2774,7 @@ def upload_bytes_to_cloud_r2(studio_url: str, r2_key: str, data: bytes, content_
 
 def extract_4frame_filmstrip_jpg(mp4_bytes: bytes) -> Optional[bytes]:
     """Extract a 2x2 4-frame motion contact filmstrip (0s, 1.5s, 3.0s, 4.8s) for 3-Agent Council temporal audit."""
-    ws_ffmpeg = Path(__file__).parent.parent / "node_modules/ffmpeg-static/ffmpeg"
-    ffmpeg_bin = str(ws_ffmpeg) if ws_ffmpeg.exists() else (shutil.which("ffmpeg") or "")
+    ffmpeg_bin = resolve_ffmpeg_binary(auto_shim=True)
     if not ffmpeg_bin or not mp4_bytes:
         return None
     tmp_dir = Path(tempfile.mkdtemp(prefix="mt_strip_"))
@@ -3447,7 +3612,12 @@ def quick_smoke_render():
 def trigger_install_deps(upgrade_diffusers: bool = False):
     if STATE.get("depsInstalling"):
         return {"ok": True, "status": "already_installing"}
-    extra = ["diffusers", "transformers", "accelerate", "tiktoken", "sentencepiece", "protobuf", "einops", "ftfy", "scipy", "imageio[ffmpeg]", "imageio-ffmpeg", "av"] if upgrade_diffusers else None
+    extra = [
+        "diffusers", "transformers", "accelerate", "peft", "timm", "hf-transfer",
+        "tiktoken", "sentencepiece", "protobuf", "einops", "ftfy", "scipy",
+        "imageio[ffmpeg]", "imageio-ffmpeg", "static-ffmpeg", "av", "opencv-python-headless",
+        "soundfile", "librosa", "pydub", "onnxruntime", "kokoro-onnx", "faster-whisper", "vocos", "f5-tts",
+    ] if upgrade_diffusers else None
     def _bg():
         install_missing_deps_sync(extra)
         run_startup_preflight_check()
@@ -4332,8 +4502,7 @@ def get_diagnostics():
         mps_ok = bool(hasattr(torch.backends, "mps") and torch.backends.mps.is_available())
     except Exception:
         pass
-    ws_ffmpeg = Path(__file__).parent.parent / "node_modules/ffmpeg-static/ffmpeg"
-    ffmpeg_path = str(ws_ffmpeg) if ws_ffmpeg.exists() else (shutil.which("ffmpeg") or "")
+    ffmpeg_path = resolve_ffmpeg_binary(auto_shim=True)
     models_now = get_models_status()
     return {
         "ok": True,

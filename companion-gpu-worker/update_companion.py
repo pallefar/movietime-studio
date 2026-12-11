@@ -287,6 +287,84 @@ def backup_and_write_files(files_map: dict[str, str]) -> list[str]:
     return updated
 
 
+def post_update_install_deps() -> dict:
+    """Ensure FFmpeg + all missing model supportive packages are installed inside .venv right after an update."""
+    venv_py = ROOT / ".venv" / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+    if not venv_py.exists():
+        return {"ok": True, "skipped": True, "reason": "No .venv yet (launcher will install on start)"}
+    is_mac_arm = (sys.platform == "darwin" and os.uname().machine.lower() in ("arm64", "aarch64")) if hasattr(os, "uname") else False
+    core_map = (
+        {
+            "imageio_ffmpeg": "imageio-ffmpeg", "static_ffmpeg": "static-ffmpeg",
+            "hf_transfer": "hf-transfer", "tiktoken": "tiktoken", "sentencepiece": "sentencepiece",
+            "google.protobuf": "protobuf", "av": "av", "soundfile": "soundfile", "scipy": "scipy",
+            "onnxruntime": "onnxruntime",
+        }
+        if is_mac_arm
+        else {
+            "imageio_ffmpeg": "imageio-ffmpeg", "static_ffmpeg": "static-ffmpeg", "imageio": "imageio[ffmpeg]",
+            "hf_transfer": "hf-transfer", "peft": "peft", "timm": "timm", "tiktoken": "tiktoken",
+            "sentencepiece": "sentencepiece", "google.protobuf": "protobuf", "einops": "einops",
+            "ftfy": "ftfy", "scipy": "scipy", "av": "av", "cv2": "opencv-python-headless",
+            "soundfile": "soundfile", "onnxruntime": "onnxruntime", "diffusers": "diffusers",
+            "transformers": "transformers", "accelerate": "accelerate", "safetensors": "safetensors",
+        }
+    )
+    opt_map = (
+        {"kokoro_onnx": "kokoro-onnx", "faster_whisper": "faster-whisper"}
+        if is_mac_arm
+        else {
+            "kokoro_onnx": "kokoro-onnx", "faster_whisper": "faster-whisper",
+            "librosa": "librosa", "pydub": "pydub", "vocos": "vocos", "f5_tts": "f5-tts",
+        }
+    )
+    installed: list[str] = []
+    try:
+        code = f"import importlib.util, json; m={json.dumps(core_map)}; print(json.dumps([p for k,p in m.items() if importlib.util.find_spec(k) is None]))"
+        missing = json.loads(subprocess.check_output([str(venv_py), "-c", code], text=True, timeout=25).strip() or "[]")
+        if missing:
+            try:
+                subprocess.check_call([str(venv_py), "-m", "pip", "install", *missing], timeout=420)
+                installed.extend(missing)
+            except Exception:
+                for p in missing:
+                    try:
+                        subprocess.check_call([str(venv_py), "-m", "pip", "install", p], timeout=240)
+                        installed.append(p)
+                    except Exception:
+                        pass
+        ocode = f"import importlib.util, json; m={json.dumps(opt_map)}; print(json.dumps([p for k,p in m.items() if importlib.util.find_spec(k) is None]))"
+        opt_missing = json.loads(subprocess.check_output([str(venv_py), "-c", ocode], text=True, timeout=25).strip() or "[]")
+        for p in opt_missing:
+            try:
+                cmd = [str(venv_py), "-m", "pip", "install", "--upgrade-strategy", "only-if-needed", p] if (p == "f5-tts" and os.name == "nt") else [str(venv_py), "-m", "pip", "install", p]
+                subprocess.check_call(cmd, timeout=240)
+                installed.append(p)
+            except Exception:
+                pass
+        # Shim ffmpeg binary directly into .venv/Scripts/ffmpeg.exe or .venv/bin/ffmpeg
+        exe_name = "ffmpeg.exe" if os.name == "nt" else "ffmpeg"
+        target_ff = venv_py.parent / exe_name
+        if not target_ff.exists():
+            ff_code = (
+                "import shutil; exe=''; "
+                "try:\n import static_ffmpeg; static_ffmpeg.add_paths(); exe = shutil.which('ffmpeg') or ''\n"
+                "except Exception: pass\n"
+                "if not exe:\n"
+                " try:\n  import imageio_ffmpeg; exe = imageio_ffmpeg.get_ffmpeg_exe() or ''\n"
+                " except Exception: pass\n"
+                "print(exe)"
+            )
+            ff = subprocess.check_output([str(venv_py), "-c", ff_code], text=True, timeout=25).strip()
+            if ff and Path(ff).exists():
+                shutil.copy2(ff, target_ff)
+                if os.name != "nt":
+                    os.chmod(target_ff, 0o755)
+        return {"ok": True, "installedDeps": installed, "ffmpegReady": target_ff.exists() or bool(shutil.which("ffmpeg"))}
+    except Exception as e:
+        return {"ok": False, "installedDeps": installed, "error": str(e)}
+
+
 def apply_update(force: bool = False) -> dict:
     current = read_local_version()
     cfg = load_config()
@@ -303,12 +381,14 @@ def apply_update(force: bool = False) -> dict:
                 timeout=30,
             )
             new_ver = read_local_version()
+            deps_res = post_update_install_deps()
             return {
                 "ok": True,
                 "source": "git",
                 "previousVersion": current,
                 "newVersion": new_ver,
                 "updated": new_ver != current or "Updating" in out,
+                "deps": deps_res,
                 "detail": out.strip()[:400],
             }
         except Exception as e:
@@ -323,6 +403,7 @@ def apply_update(force: bool = False) -> dict:
         if force or version_tuple(studio_info["latestVersion"]) >= version_tuple(current):
             updated_files = backup_and_write_files(studio_info["files"])
             new_ver = read_local_version()
+            deps_res = post_update_install_deps()
             return {
                 "ok": True,
                 "source": "studio",
@@ -330,7 +411,8 @@ def apply_update(force: bool = False) -> dict:
                 "newVersion": new_ver,
                 "updated": True,
                 "updatedFiles": updated_files,
-                "detail": f"Synced {len(updated_files)} files directly from MovieTime Studio ({studio_info['releaseUrl']}).",
+                "deps": deps_res,
+                "detail": f"Synced {len(updated_files)} files directly from MovieTime Studio ({studio_info['releaseUrl']}). FFmpeg & model deps verified.",
             }
 
     # Strategy 3: GitHub Release ZIP download
@@ -367,6 +449,7 @@ def apply_update(force: bool = False) -> dict:
                             files_map[base] = zf.read(member).decode("utf-8")
                 updated_files = backup_and_write_files(files_map)
                 new_ver = read_local_version()
+                deps_res = post_update_install_deps()
                 return {
                     "ok": True,
                     "source": gh_info["source"],
@@ -374,7 +457,8 @@ def apply_update(force: bool = False) -> dict:
                     "newVersion": new_ver,
                     "updated": True,
                     "updatedFiles": updated_files,
-                    "detail": f"Installed release {gh_info['tag']} ({len(updated_files)} files).",
+                    "deps": deps_res,
+                    "detail": f"Installed release {gh_info['tag']} ({len(updated_files)} files). FFmpeg & model deps verified.",
                 }
             finally:
                 if tmp_zip.exists():

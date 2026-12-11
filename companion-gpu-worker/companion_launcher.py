@@ -31,31 +31,92 @@ IS_WIN = os.name == "nt"
 IS_MAC = platform.system() == "Darwin"
 IS_APPLE_SILICON = IS_MAC and platform.machine().lower() in ("arm64", "aarch64")
 VENV_PY = VENV_DIR / ("Scripts/python.exe" if IS_WIN else "bin/python")
-DEPS_MARKER = VENV_DIR / (".deps_installed_mac_v4" if IS_MAC else ".deps_installed_win_v4")
+DEPS_MARKER = VENV_DIR / (".deps_installed_mac_v5" if IS_MAC else ".deps_installed_win_v5")
 
 EXTRA_AI_PACKAGES = [
     "fastapi", "uvicorn", "pydantic", "pillow", "psutil", "numpy",
-    "huggingface_hub", "safetensors", "diffusers", "transformers", "accelerate",
-    "tiktoken", "sentencepiece", "protobuf", "einops", "ftfy", "scipy",
-    "imageio[ffmpeg]", "imageio-ffmpeg", "av", "soundfile", "onnxruntime",
+    "huggingface_hub", "hf-transfer", "safetensors", "diffusers", "transformers", "accelerate",
+    "peft", "timm", "tiktoken", "sentencepiece", "protobuf", "einops", "ftfy", "scipy",
+    "imageio[ffmpeg]", "imageio-ffmpeg", "static-ffmpeg", "av", "opencv-python-headless",
+    "soundfile", "onnxruntime",
+]
+
+OPTIONAL_MODEL_PACKAGES = [
+    ("kokoro_onnx", "kokoro-onnx"),
+    ("faster_whisper", "faster-whisper"),
+    ("librosa", "librosa"),
+    ("pydub", "pydub"),
+    ("vocos", "vocos"),
+    ("f5_tts", "f5-tts"),
 ]
 
 
+def ensure_ffmpeg_shim():
+    """Ensure FFmpeg binary is available inside .venv/Scripts (Windows) or .venv/bin (macOS) so `ffmpeg` always works on PATH."""
+    if not VENV_PY.exists():
+        return
+    exe_name = "ffmpeg.exe" if IS_WIN else "ffmpeg"
+    target = VENV_PY.parent / exe_name
+    if target.exists() or shutil.which("ffmpeg"):
+        return
+    try:
+        code = (
+            "import shutil, os, pathlib, sys; "
+            "exe = ''; "
+            "try:\n"
+            "  import static_ffmpeg; static_ffmpeg.add_paths(); exe = shutil.which('ffmpeg') or ''\n"
+            "except Exception: pass\n"
+            "if not exe:\n"
+            "  try:\n"
+            "    import imageio_ffmpeg; exe = imageio_ffmpeg.get_ffmpeg_exe() or ''\n"
+            "  except Exception: pass\n"
+            "print(exe)"
+        )
+        ff = subprocess.check_output([str(VENV_PY), "-c", code], text=True, timeout=25).strip()
+        if ff and Path(ff).exists():
+            shutil.copy2(ff, target)
+            if not IS_WIN:
+                os.chmod(target, 0o755)
+            log(f"Auto-configured bundled FFmpeg binary at {target}")
+            return
+    except Exception as e:
+        log(f"[WARN] Bundled FFmpeg shim check note: {e}")
+    # Fallback to system package manager only if bundled binary wasn't resolved
+    if IS_WIN and shutil.which("winget"):
+        try:
+            log("Installing FFmpeg via winget (Gyan.FFmpeg)...")
+            subprocess.call(["winget", "install", "-e", "--id", "Gyan.FFmpeg", "--accept-source-agreements", "--accept-package-agreements"], timeout=180)
+        except Exception:
+            pass
+    elif IS_MAC and shutil.which("brew"):
+        try:
+            log("Installing FFmpeg via Homebrew...")
+            subprocess.call(["brew", "install", "ffmpeg"], timeout=180)
+        except Exception:
+            pass
+
+
 def ensure_missing_runtime_packages():
-    """Fast (<0.5s) self-healing check on every launch — installs ONLY missing packages (e.g. tiktoken) without touching PyTorch!"""
+    """Fast self-healing check on every launch & update — installs FFmpeg + ALL missing model packages without touching CUDA PyTorch!"""
     if not VENV_PY.exists():
         return
     check_map = (
-        {"fastapi": "fastapi", "uvicorn": "uvicorn", "PIL": "pillow", "psutil": "psutil", "huggingface_hub": "huggingface_hub", "numpy": "numpy"}
+        {
+            "fastapi": "fastapi", "uvicorn": "uvicorn", "PIL": "pillow", "psutil": "psutil",
+            "huggingface_hub": "huggingface_hub", "hf_transfer": "hf-transfer", "numpy": "numpy",
+            "tiktoken": "tiktoken", "sentencepiece": "sentencepiece", "google.protobuf": "protobuf",
+            "imageio": "imageio[ffmpeg]", "imageio_ffmpeg": "imageio-ffmpeg", "static_ffmpeg": "static-ffmpeg",
+            "av": "av", "soundfile": "soundfile", "scipy": "scipy", "onnxruntime": "onnxruntime",
+        }
         if MAC_NATIVE_MLX
         else {
             "fastapi": "fastapi", "uvicorn": "uvicorn", "PIL": "pillow", "psutil": "psutil", "numpy": "numpy",
-            "huggingface_hub": "huggingface_hub", "safetensors": "safetensors",
+            "huggingface_hub": "huggingface_hub", "hf_transfer": "hf-transfer", "safetensors": "safetensors",
             "diffusers": "diffusers", "transformers": "transformers", "accelerate": "accelerate",
-            "tiktoken": "tiktoken", "sentencepiece": "sentencepiece", "google.protobuf": "protobuf",
-            "einops": "einops", "ftfy": "ftfy", "scipy": "scipy",
-            "imageio": "imageio[ffmpeg]", "imageio_ffmpeg": "imageio-ffmpeg", "av": "av",
-            "soundfile": "soundfile", "onnxruntime": "onnxruntime",
+            "peft": "peft", "timm": "timm", "tiktoken": "tiktoken", "sentencepiece": "sentencepiece",
+            "google.protobuf": "protobuf", "einops": "einops", "ftfy": "ftfy", "scipy": "scipy",
+            "imageio": "imageio[ffmpeg]", "imageio_ffmpeg": "imageio-ffmpeg", "static_ffmpeg": "static-ffmpeg",
+            "av": "av", "cv2": "opencv-python-headless", "soundfile": "soundfile", "onnxruntime": "onnxruntime",
         }
     )
     code = (
@@ -64,12 +125,39 @@ def ensure_missing_runtime_packages():
         "print(json.dumps([pip for mod, pip in m.items() if importlib.util.find_spec(mod) is None]))"
     )
     try:
-        out = subprocess.check_output([str(VENV_PY), "-c", code], text=True, timeout=20).strip()
+        out = subprocess.check_output([str(VENV_PY), "-c", code], text=True, timeout=25).strip()
         missing = json.loads(out) if out else []
         if missing:
-            log(f"Installing missing Python runtime packages ({', '.join(missing)})...")
-            run_streamed([str(VENV_PY), "-m", "pip", "install", *missing])
-            log("All missing Python runtime packages installed cleanly!")
+            log(f"Installing missing core runtime & FFmpeg packages ({', '.join(missing)})...")
+            try:
+                run_streamed([str(VENV_PY), "-m", "pip", "install", *missing])
+            except Exception as be:
+                log(f"[WARN] Batch install had an issue ({be}) — installing remaining packages individually...")
+                for p in missing:
+                    try:
+                        run_streamed([str(VENV_PY), "-m", "pip", "install", p])
+                    except Exception as pe:
+                        log(f"[WARN] Could not install {p}: {pe}")
+            log("Core runtime packages check complete!")
+
+        # Resiliently install supportive voice/audio model packages (Kokoro, Whisper, F5-TTS, Vocos)
+        opt_specs = OPTIONAL_MODEL_PACKAGES[:2] if MAC_NATIVE_MLX else OPTIONAL_MODEL_PACKAGES
+        opt_code = (
+            "import importlib.util, json; "
+            f"m = {json.dumps(dict(opt_specs))}; "
+            "print(json.dumps([pip for mod, pip in m.items() if importlib.util.find_spec(mod) is None]))"
+        )
+        opt_out = subprocess.check_output([str(VENV_PY), "-c", opt_code], text=True, timeout=25).strip()
+        opt_missing = json.loads(opt_out) if opt_out else []
+        for p in opt_missing:
+            try:
+                log(f"Installing supportive model package: {p} ...")
+                cmd = [str(VENV_PY), "-m", "pip", "install", "--upgrade-strategy", "only-if-needed", p] if (p == "f5-tts" and IS_WIN) else [str(VENV_PY), "-m", "pip", "install", p]
+                run_streamed(cmd)
+            except Exception as oe:
+                log(f"[WARN] Optional model package {p} skipped: {oe}")
+
+        ensure_ffmpeg_shim()
     except Exception as e:
         log(f"[WARN] Could not auto-verify runtime packages: {e}")
 
@@ -213,11 +301,14 @@ def installer_thread():
                 log("Detected local mflux / ltx-2-mlx — fast-pathing Companion UI startup!")
                 set_step("torch", "done", 70)
                 set_step("deps", "running", 78)
-                INSTALL_STATE["phase"] = "Installing FastAPI, Uvicorn, Pillow, psutil & HuggingFace Hub..."
+                INSTALL_STATE["phase"] = "Installing Companion UI, FFmpeg & supportive model packages..."
                 run_streamed([
                     str(VENV_PY), "-m", "pip", "install",
                     "fastapi", "uvicorn", "pydantic", "pillow", "psutil", "numpy", "huggingface_hub",
+                    "hf-transfer", "tiktoken", "sentencepiece", "protobuf",
+                    "imageio[ffmpeg]", "imageio-ffmpeg", "static-ffmpeg", "av", "soundfile", "scipy", "onnxruntime",
                 ])
+                ensure_ffmpeg_shim()
             elif IS_MAC:
                 INSTALL_STATE["phase"] = "Installing PyTorch for Apple Silicon Metal (MPS)..."
                 run_streamed([str(VENV_PY), "-m", "pip", "install", "torch", "torchvision"])
@@ -239,14 +330,17 @@ def installer_thread():
                     log("PyTorch CUDA already installed in .venv — reusing!")
                 set_step("torch", "done", 70)
                 set_step("deps", "running", 78)
-                INSTALL_STATE["phase"] = "Installing Diffusers, Transformers, tiktoken, sentencepiece, protobuf & video tools..."
+                INSTALL_STATE["phase"] = "Installing Diffusers, Transformers, FFmpeg & all supportive model packages..."
                 run_streamed([str(VENV_PY), "-m", "pip", "install", *EXTRA_AI_PACKAGES])
+                ensure_ffmpeg_shim()
 
             DEPS_MARKER.write_text("ok", encoding="utf-8")
             set_step("deps", "done", 92)
         else:
-            log("Dependencies already installed — skipping pip.")
+            log("Base dependencies installed — verifying FFmpeg & any new model supportive packages...")
             set_step("torch", "done", 70)
+            set_step("deps", "running", 82)
+            ensure_missing_runtime_packages()
             set_step("deps", "done", 92)
 
         # Step 4: Hand off port to worker_rtx3090.py

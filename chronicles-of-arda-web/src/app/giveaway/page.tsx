@@ -3,16 +3,16 @@ import { SITE } from "@/lib/content";
 import { GiveawayHub } from "@/components/GiveawayHub";
 
 export const metadata: Metadata = {
-  title: "1,000-Subscriber Starlight Merch & Art Book Giveaway",
+  title: "Monthly High-End Tolkien Collector's Giveaway & Ticket Leaderboard",
   description:
-    "Enter the official Chronicles of Arda 1,000-Subscriber Giveaway to win an illustrated First Age Heavyweight Hoodie, Engraved Starlight Crest Necklace, or Two Trees Desk Mat — plus instant FREE download of our 17-Page Collector's Art Book!",
+    "Enter the Chronicles of Arda Monthly Collector's Giveaway ($500+ grand prize drawn every month). Earn massive ticket multipliers with Official Store orders, YouTube & social comments, daily streaks, and viral friend referrals!",
   alternates: { canonical: `${SITE.url}/giveaway` },
   openGraph: {
-    title: "Win Official Chronicles of Arda Hoodies & Starlight Jewelry (1K Giveaway!)",
+    title: "Monthly High-End Tolkien Collector's Vault Giveaway ($500+ Prize!)",
     description:
-      "Free worldwide entry + guaranteed instant 17-Page First Age Art Book PDF for every entrant!",
+      "New collector grand prize every month! Stack tickets via store multipliers, multi-platform quests, daily check-ins & +10 referral bonuses.",
     images: [
-      "/api/og?title=1%2C000-Sub%20Starlight%20Giveaway&subtitle=Win%20Official%20Hoodies%20%26%20Jewelry%20%C2%B7%20Free%2017-Page%20Art%20Book%20for%20All",
+      "/api/og?title=Monthly%20Collector%27s%20Vault%20Giveaway&subtitle=%24500%2B%20Tolkien%20Grand%20Prize%20Every%20Month%20%C2%B7%20Store%20Multipliers%20%26%20Leaderboard",
     ],
   },
 };
@@ -22,15 +22,17 @@ export default function GiveawayPage() {
     <div className="mx-auto max-w-6xl space-y-10 px-5 py-14">
       <div className="max-w-3xl">
         <div className="text-xs font-bold uppercase tracking-widest text-[#C8A15A]">
-          Official Community Milestone Celebration · Free Worldwide Entry
+          New High-End Collector Draw Every Month · Worldwide Entry · Leaderboard &amp; Milestones
         </div>
         <h1 className="font-serif-display mt-2 text-4xl font-bold leading-tight text-[#F1E9DA] md:text-5xl">
-          The 1,000-Subscriber Starlight Collector&apos;s Giveaway
+          The Monthly Collector&apos;s Vault Giveaway
         </h1>
         <p className="mt-4 text-base leading-relaxed text-[#D0C6B4]">
-          To celebrate our journey to <strong>1,000 subscribers on @ChroniclesOfArdaTV</strong>, we are giving away
-          official illustrated apparel, engraved Starlight Crest jewelry, and Two Trees desk art shipped free worldwide
-          — and <strong>every entrant instantly unlocks our 17-Page Illustrated Art Book PDF!</strong>
+          Every single month we award a <strong>\$500–\$1,500+ high-end Tolkien Collector Grand Prize</strong> plus{" "}
+          <strong>Guaranteed Runner-Up Merch Prizes for the Top 3 on the Ticket Leaderboard</strong>. Boost your odds
+          with Official Store Order Multipliers (<strong>+25 to +100 tickets</strong>), subscribe &amp; comment across
+          YouTube, TikTok, X, Bluesky, Pinterest &amp; Reddit, keep a daily streak, and earn{" "}
+          <strong>+10 tickets for every friend</strong> who joins via your personal link!
         </p>
       </div>
 

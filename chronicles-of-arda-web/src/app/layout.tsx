@@ -159,7 +159,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
                 </div>
                 <ul className="mt-4 space-y-2.5 text-xs">
                   <li><a href={SITE.youtubeSubscribe} target="_blank" rel="noreferrer" className="transition hover:text-[#E7CA88]">YouTube · @ChroniclesOfArdaTV</a></li>
-                  <li><Link href="/giveaway" className="font-medium text-[#E7CA88] transition hover:underline">1,000-Sub Starlight Giveaway</Link></li>
+                  <li><Link href="/giveaway" className="font-medium text-[#E7CA88] transition hover:underline">Monthly High-End Collector Giveaway</Link></li>
+                  <li><Link href="/summit" className="font-medium text-[#E7CA88] transition hover:underline">The Arda Lore Summit (Creator Festival)</Link></li>
                   <li><Link href="/free-guide" className="transition hover:text-[#E7CA88]">Free 17-Page Collector&apos;s Art Book</Link></li>
                   <li><Link href="/membership" className="transition hover:text-[#E7CA88]">Inner Circle &amp; Member Vault</Link></li>
                   <li><a href={SITE.shopifyStore} target="_blank" rel="noreferrer" className="transition hover:text-[#E7CA88]">Official Shop (shop.chroniclesofarda.com)</a></li>

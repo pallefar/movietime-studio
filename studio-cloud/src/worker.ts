@@ -1973,11 +1973,12 @@ ${itemsXml}
 
     if (pathname === "/api/promotion/traffic-stats" && request.method === "GET") {
       try {
-        const res = await fetch("https://chroniclesofarda.com/api/utm-stats", {
-          headers: { "User-Agent": "MovieTimeStudio-Cloud/2.9" },
-        });
-        const data = (await res.json()) as Record<string, unknown>;
-        return json({ ok: true, ...data });
+        const [tr, gv, sm] = await Promise.all([
+          fetch("https://chroniclesofarda.com/api/utm-stats", { headers: { "User-Agent": "MovieTimeStudio-Cloud/2.10" } }).then((r) => r.json()).catch(() => ({})),
+          fetch("https://chroniclesofarda.com/api/giveaway", { headers: { "User-Agent": "MovieTimeStudio-Cloud/2.10" } }).then((r) => r.json()).catch(() => ({})),
+          fetch("https://chroniclesofarda.com/api/summit", { headers: { "User-Agent": "MovieTimeStudio-Cloud/2.10" } }).then((r) => r.json()).catch(() => ({})),
+        ]);
+        return json({ ok: true, ...(tr as Record<string, unknown>), giveaway: gv, summit: sm });
       } catch (err) {
         return json({ ok: false, error: err instanceof Error ? err.message : "Failed to fetch traffic stats" }, 200);
       }
