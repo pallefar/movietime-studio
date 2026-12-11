@@ -241,6 +241,68 @@ async function handleGiveaway(request, env) {
   }
 }
 
+async function handleUtmClick(request, env) {
+  if (request.method !== "POST") return json({ error: "Method not allowed" }, 405);
+  try {
+    const body = await request.json().catch(() => ({}));
+    const source = String(body.source || "direct").slice(0, 64);
+    const medium = String(body.medium || "bio").slice(0, 64);
+    const campaign = String(body.campaign || "links_hub").slice(0, 120);
+    const targetId = String(body.targetId || "page_view").slice(0, 80);
+    const path = String(body.path || "/links").slice(0, 120);
+    const now = new Date().toISOString();
+    if (env.DB) {
+      await env.DB.prepare(
+        `CREATE TABLE IF NOT EXISTS utm_events (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          source TEXT NOT NULL,
+          medium TEXT NOT NULL,
+          campaign TEXT NOT NULL,
+          target_id TEXT NOT NULL,
+          path TEXT NOT NULL,
+          created_at TEXT NOT NULL
+        )`
+      ).run();
+      await env.DB.prepare(
+        "INSERT INTO utm_events (source, medium, campaign, target_id, path, created_at) VALUES (?, ?, ?, ?, ?, ?)"
+      )
+        .bind(source, medium, campaign, targetId, path, now)
+        .run();
+    }
+    return json({ ok: true });
+  } catch (err) {
+    return json({ ok: false, error: err instanceof Error ? err.message : "utm log failed" }, 500);
+  }
+}
+
+async function handleUtmStats(env) {
+  if (!env.DB) return json({ ok: true, bySource: [], byTarget: [] });
+  try {
+    await env.DB.prepare(
+      `CREATE TABLE IF NOT EXISTS utm_events (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        source TEXT NOT NULL,
+        medium TEXT NOT NULL,
+        campaign TEXT NOT NULL,
+        target_id TEXT NOT NULL,
+        path TEXT NOT NULL,
+        created_at TEXT NOT NULL
+      )`
+    ).run();
+    const [bySource, byTarget] = await Promise.all([
+      env.DB.prepare(
+        "SELECT source, medium, COUNT(*) AS hits FROM utm_events GROUP BY source, medium ORDER BY hits DESC LIMIT 30"
+      ).all(),
+      env.DB.prepare(
+        "SELECT target_id, COUNT(*) AS clicks FROM utm_events GROUP BY target_id ORDER BY clicks DESC LIMIT 30"
+      ).all(),
+    ]);
+    return json({ ok: true, bySource: bySource.results || [], byTarget: byTarget.results || [] });
+  } catch {
+    return json({ ok: true, bySource: [], byTarget: [] });
+  }
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -248,6 +310,8 @@ export default {
     if (url.pathname === "/api/leads") return handleLeads(request, env);
     if (url.pathname === "/api/members") return handleMembers(request, env);
     if (url.pathname === "/api/giveaway") return handleGiveaway(request, env);
+    if (url.pathname === "/api/utm-click") return handleUtmClick(request, env);
+    if (url.pathname === "/api/utm-stats") return handleUtmStats(env);
     return env.ASSETS.fetch(request);
   },
 };
