@@ -215,7 +215,7 @@ def installer_thread():
                 INSTALL_STATE["phase"] = "Installing FastAPI, Uvicorn, Pillow, psutil & HuggingFace Hub..."
                 run_streamed([
                     str(VENV_PY), "-m", "pip", "install",
-                    "fastapi", "uvicorn", "pydantic", "pillow", "psutil", "huggingface_hub",
+                    "fastapi", "uvicorn", "pydantic", "pillow", "psutil", "numpy", "huggingface_hub",
                 ])
             elif IS_MAC:
                 INSTALL_STATE["phase"] = "Installing PyTorch for Apple Silicon Metal (MPS)..."

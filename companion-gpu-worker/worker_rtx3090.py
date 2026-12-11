@@ -552,7 +552,7 @@ def audit_model_readiness(entry: dict, cinfo: Optional[dict], mlx: dict) -> dict
     exp_gb = float(entry.get("sizeGb") or 5.0)
     if rid in DOWNLOADING_MODELS:
         return {"state": "downloading", "ready": False, "label": "DOWNLOADING", "missingDeps": [], "issues": [], "pipelineClass": ""}
-    if not cinfo:
+    if not cinfo or (int(cinfo.get("nbFiles") or 0) == 0 and float(cinfo.get("diskSizeGb") or 0.0) == 0.0):
         return {"state": "not_downloaded", "ready": False, "label": "NOT DOWNLOADED", "missingDeps": [], "issues": [], "pipelineClass": ""}
 
     issues: list[str] = []
@@ -1370,6 +1370,7 @@ def install_missing_deps_sync(extra_packages: Optional[list[str]] = None) -> dic
     log(f"Installing missing Python packages: {', '.join(pkgs)} ...")
     try:
         subprocess.check_call([_sys.executable, "-m", "pip", "install", "--upgrade", *pkgs], timeout=600)
+        importlib.invalidate_caches()
         log(f"Successfully installed: {', '.join(pkgs)}!")
         send_heartbeat_once()
         return {"ok": True, "installed": pkgs, "audit": audit_runtime_dependencies()}
