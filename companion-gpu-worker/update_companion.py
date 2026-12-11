@@ -347,15 +347,23 @@ def post_update_install_deps() -> dict:
         target_ff = venv_py.parent / exe_name
         if not target_ff.exists():
             ff_code = (
-                "import shutil; exe=''; "
-                "try:\n import static_ffmpeg; static_ffmpeg.add_paths(); exe = shutil.which('ffmpeg') or ''\n"
-                "except Exception: pass\n"
+                "import shutil\n"
+                "exe = ''\n"
+                "try:\n"
+                "    import imageio_ffmpeg\n"
+                "    exe = imageio_ffmpeg.get_ffmpeg_exe() or ''\n"
+                "except Exception:\n"
+                "    pass\n"
                 "if not exe:\n"
-                " try:\n  import imageio_ffmpeg; exe = imageio_ffmpeg.get_ffmpeg_exe() or ''\n"
-                " except Exception: pass\n"
-                "print(exe)"
+                "    try:\n"
+                "        import static_ffmpeg\n"
+                "        static_ffmpeg.add_paths()\n"
+                "        exe = shutil.which('ffmpeg') or ''\n"
+                "    except Exception:\n"
+                "        pass\n"
+                "print(exe)\n"
             )
-            ff = subprocess.check_output([str(venv_py), "-c", ff_code], text=True, timeout=25).strip()
+            ff = subprocess.check_output([str(venv_py), "-c", ff_code], text=True, timeout=180).strip()
             if ff and Path(ff).exists():
                 shutil.copy2(ff, target_ff)
                 if os.name != "nt":

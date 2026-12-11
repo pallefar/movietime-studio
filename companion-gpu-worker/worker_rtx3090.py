@@ -1002,18 +1002,7 @@ def resolve_ffmpeg_binary(auto_shim: bool = True) -> str:
         os.environ.setdefault("IMAGEIO_FFMPEG_EXE", sys_ff)
         return sys_ff
 
-    # Try static_ffmpeg (bundles both ffmpeg + ffprobe)
-    try:
-        import static_ffmpeg  # type: ignore
-        static_ffmpeg.add_paths()
-        sys_ff = shutil.which("ffmpeg")
-        if sys_ff:
-            os.environ.setdefault("IMAGEIO_FFMPEG_EXE", sys_ff)
-            return sys_ff
-    except Exception:
-        pass
-
-    # Try imageio-ffmpeg bundled binary & auto-shim into venv Scripts/bin so all subprocesses find `ffmpeg`
+    # Try imageio-ffmpeg bundled binary FIRST (instant 0ms — already inside .venv wheel!) & auto-shim into venv Scripts/bin
     try:
         import imageio_ffmpeg  # type: ignore
         ff_exe = imageio_ffmpeg.get_ffmpeg_exe()
@@ -1032,6 +1021,17 @@ def resolve_ffmpeg_binary(auto_shim: bool = True) -> str:
                     if pdir not in os.environ.get("PATH", ""):
                         os.environ["PATH"] = pdir + os.pathsep + os.environ.get("PATH", "")
             return ff_exe
+    except Exception:
+        pass
+
+    # Fallback to static_ffmpeg only if imageio_ffmpeg wasn't available
+    try:
+        import static_ffmpeg  # type: ignore
+        static_ffmpeg.add_paths()
+        sys_ff = shutil.which("ffmpeg")
+        if sys_ff:
+            os.environ.setdefault("IMAGEIO_FFMPEG_EXE", sys_ff)
+            return sys_ff
     except Exception:
         pass
 
@@ -2406,11 +2406,8 @@ def install_missing_deps_sync(extra_packages: Optional[list[str]] = None) -> dic
         if not ff_path:
             # System-level fallback: winget (Windows) or brew (macOS)
             if os.name == "nt" and shutil.which("winget"):
-                log("Attempting system FFmpeg install via winget (Gyan.FFmpeg)...")
-                subprocess.call(["winget", "install", "-e", "--id", "Gyan.FFmpeg", "--accept-source-agreements", "--accept-package-agreements"], timeout=240)
-            elif platform.system() == "Darwin" and shutil.which("brew"):
-                log("Attempting system FFmpeg install via Homebrew...")
-                subprocess.call(["brew", "install", "ffmpeg"], timeout=240)
+                log("Attempting silent system FFmpeg install via winget (Gyan.FFmpeg)...")
+                subprocess.call(["winget", "install", "-e", "--id", "Gyan.FFmpeg", "--accept-source-agreements", "--accept-package-agreements", "--silent"], stdin=subprocess.DEVNULL, timeout=240)
             ff_path = resolve_ffmpeg_binary(auto_shim=True)
 
         log(f"Dependency install finished! Installed: {len(installed_ok)} | FFmpeg: {ff_path or 'Not found'}" + (f" | Skipped: {', '.join(failed_pkgs)}" if failed_pkgs else ""))

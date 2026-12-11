@@ -61,18 +61,23 @@ def ensure_ffmpeg_shim():
         return
     try:
         code = (
-            "import shutil, os, pathlib, sys; "
-            "exe = ''; "
+            "import shutil\n"
+            "exe = ''\n"
             "try:\n"
-            "  import static_ffmpeg; static_ffmpeg.add_paths(); exe = shutil.which('ffmpeg') or ''\n"
-            "except Exception: pass\n"
+            "    import imageio_ffmpeg\n"
+            "    exe = imageio_ffmpeg.get_ffmpeg_exe() or ''\n"
+            "except Exception:\n"
+            "    pass\n"
             "if not exe:\n"
-            "  try:\n"
-            "    import imageio_ffmpeg; exe = imageio_ffmpeg.get_ffmpeg_exe() or ''\n"
-            "  except Exception: pass\n"
-            "print(exe)"
+            "    try:\n"
+            "        import static_ffmpeg\n"
+            "        static_ffmpeg.add_paths()\n"
+            "        exe = shutil.which('ffmpeg') or ''\n"
+            "    except Exception:\n"
+            "        pass\n"
+            "print(exe)\n"
         )
-        ff = subprocess.check_output([str(VENV_PY), "-c", code], text=True, timeout=25).strip()
+        ff = subprocess.check_output([str(VENV_PY), "-c", code], text=True, timeout=180).strip()
         if ff and Path(ff).exists():
             shutil.copy2(ff, target)
             if not IS_WIN:
@@ -81,17 +86,15 @@ def ensure_ffmpeg_shim():
             return
     except Exception as e:
         log(f"[WARN] Bundled FFmpeg shim check note: {e}")
-    # Fallback to system package manager only if bundled binary wasn't resolved
+    # Fallback to non-interactive system package manager only if bundled binary wasn't resolved
     if IS_WIN and shutil.which("winget"):
         try:
             log("Installing FFmpeg via winget (Gyan.FFmpeg)...")
-            subprocess.call(["winget", "install", "-e", "--id", "Gyan.FFmpeg", "--accept-source-agreements", "--accept-package-agreements"], timeout=180)
-        except Exception:
-            pass
-    elif IS_MAC and shutil.which("brew"):
-        try:
-            log("Installing FFmpeg via Homebrew...")
-            subprocess.call(["brew", "install", "ffmpeg"], timeout=180)
+            subprocess.call(
+                ["winget", "install", "-e", "--id", "Gyan.FFmpeg", "--accept-source-agreements", "--accept-package-agreements", "--silent"],
+                stdin=subprocess.DEVNULL,
+                timeout=180,
+            )
         except Exception:
             pass
 
