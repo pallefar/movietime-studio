@@ -353,7 +353,9 @@ export function renderStudioDashboardHtml(adminEmail: string, mustChangePassword
   html[data-theme="light"] .brand h1,
   html[data-theme="light"] .card h2,
   html[data-theme="light"] .card h3,
-  html[data-theme="light"] .stat .val { color: #0F172A !important; }
+  html[data-theme="light"] .stat .val,
+  html[data-theme="light"] .stat strong,
+  html[data-theme="light"] td strong { color: #0F172A !important; }
   html[data-theme="light"] nav button { color: #475569; }
   html[data-theme="light"] nav button:hover { background: rgba(15,23,42,0.05); color: #0F172A; }
   html[data-theme="light"] nav button.active {

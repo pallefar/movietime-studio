@@ -417,6 +417,8 @@ PRO_DASHBOARD_HTML = r"""<!doctype html>
   html[data-theme="light"] .card h3,
   html[data-theme="light"] .update-title,
   html[data-theme="light"] .stat .val,
+  html[data-theme="light"] .stat strong,
+  html[data-theme="light"] td strong,
   html[data-theme="light"] .model-card h3 { color: #0F172A !important; }
   html[data-theme="light"] .nav button { color: #475569; }
   html[data-theme="light"] .nav button:hover { background: rgba(15, 23, 42, 0.05); color: #0F172A; }
@@ -442,11 +444,26 @@ PRO_DASHBOARD_HTML = r"""<!doctype html>
     box-shadow: 0 4px 18px rgba(15, 23, 42, 0.045) !important;
   }
   html[data-theme="light"] .sub-box,
+  html[data-theme="light"] .active-box,
+  html[data-theme="light"] .guide-box,
   html[data-theme="light"] .pf-item,
   html[data-theme="light"] .kv,
   html[data-theme="light"] .tier-mod {
     background: #F8FAFC !important;
-    border-color: rgba(15, 23, 42, 0.09) !important;
+    color: #0F172A !important;
+    border-color: rgba(15, 23, 42, 0.11) !important;
+  }
+  html[data-theme="light"] .active-box.running {
+    background: rgba(194, 65, 12, 0.08) !important;
+    border-color: rgba(194, 65, 12, 0.40) !important;
+  }
+  html[data-theme="light"] [style*="background:rgba(15,23,42"],
+  html[data-theme="light"] [style*="background:rgba(18,21,30"],
+  html[data-theme="light"] [style*="background:rgba(7,8,11"],
+  html[data-theme="light"] [style*="background:#12151E"],
+  html[data-theme="light"] [style*="background:#161A24"] {
+    background: #F8FAFC !important;
+    color: #0F172A !important;
   }
   html[data-theme="light"] .pf-item.ok { border-color: rgba(16, 185, 129, 0.35) !important; background: rgba(16, 185, 129, 0.05) !important; }
   html[data-theme="light"] .pf-item.warn { border-color: rgba(217, 119, 6, 0.40) !important; background: rgba(245, 158, 11, 0.06) !important; }
