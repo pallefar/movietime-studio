@@ -37,7 +37,7 @@ import uvicorn
 
 from companion_ui import PRO_DASHBOARD_HTML
 
-APP_VERSION = "2.10.0"
+APP_VERSION = "2.10.1"
 IS_MAC = platform.system() == "Darwin"
 IS_APPLE_SILICON = IS_MAC and platform.machine().lower() in ("arm64", "aarch64")
 CONFIG_PATH = Path(__file__).parent / "companion_config.json"
@@ -604,15 +604,27 @@ def find_catalog_entry(repo_id: str) -> dict:
 
 def get_hf_hub_dirs() -> list[Path]:
     dirs: list[Path] = []
-    for cand in (
+    local_mc = Path(__file__).parent / "models_cache"
+    cands = [
         os.environ.get("HF_HUB_CACHE"),
+        os.environ.get("HUGGINGFACE_HUB_CACHE"),
         os.path.join(os.environ.get("HF_HOME", ""), "hub") if os.environ.get("HF_HOME") else "",
+        os.environ.get("HF_HOME"),
+        os.path.join(os.environ.get("XDG_CACHE_HOME", ""), "huggingface", "hub") if os.environ.get("XDG_CACHE_HOME") else "",
         os.path.join(CONFIG.get("model_cache_dir", ""), "hub") if "CONFIG" in globals() and CONFIG.get("model_cache_dir") else "",
         CONFIG.get("model_cache_dir", "") if "CONFIG" in globals() else "",
+        str(local_mc / "hub"),
+        str(local_mc),
         str(Path.home() / ".cache/huggingface/hub"),
-    ):
+    ]
+    if os.name == "nt" and os.environ.get("USERPROFILE"):
+        cands.append(os.path.join(os.environ["USERPROFILE"], ".cache", "huggingface", "hub"))
+    for cand in cands:
         if cand:
-            p = Path(cand)
+            try:
+                p = Path(cand).expanduser()
+            except Exception:
+                p = Path(cand)
             if p not in dirs:
                 dirs.append(p)
     return dirs
@@ -620,17 +632,74 @@ def get_hf_hub_dirs() -> list[Path]:
 
 def get_hf_repo_cache_dir(repo_id: str) -> Path:
     folder = f"models--{repo_id.replace('/', '--')}"
+    folder_low = folder.lower()
+    best: Optional[Path] = None
+    best_score = -1
     for d in get_hf_hub_dirs():
-        if (d / folder).exists():
-            return d / folder
+        if not d.exists():
+            continue
+        cand = d / folder
+        if not cand.exists():
+            try:
+                for ch in d.iterdir():
+                    if ch.is_dir() and ch.name.lower() == folder_low:
+                        cand = ch
+                        break
+            except OSError:
+                pass
+        if cand.exists():
+            info = inspect_repo_folder(cand)
+            score = int(info.get("nbFiles", 0)) * 1000 + int(float(info.get("diskSizeGb", 0.0)) * 100)
+            if score > best_score:
+                best_score = score
+                best = cand
+    if best is not None:
+        return best
     hub_dir = Path(os.environ.get("HF_HUB_CACHE") or (Path.home() / ".cache/huggingface/hub"))
     return hub_dir / folder
 
 
+def _pick_best_snapshot(repo_dir: Path) -> Optional[Path]:
+    """Pick the richest non-empty snapshot directory (never fooled by a newer empty metadata snapshot on Windows!)."""
+    snaps_dir = repo_dir / "snapshots"
+    if not snaps_dir.exists():
+        return repo_dir if repo_dir.exists() else None
+    snaps = [p for p in snaps_dir.iterdir() if p.is_dir()]
+    if not snaps:
+        return repo_dir
+    if len(snaps) == 1:
+        return snaps[0]
+    best_p = snaps[0]
+    best_key = (-1, -1, -1.0)
+    for sp in snaps:
+        fcnt = 0
+        bsize = 0
+        try:
+            for f in sp.rglob("*"):
+                if f.is_file() or f.is_symlink():
+                    try:
+                        sz = f.stat().st_size
+                        if sz > 0:
+                            fcnt += 1
+                            bsize += sz
+                    except OSError:
+                        pass
+            mt = sp.stat().st_mtime
+        except OSError:
+            mt = 0.0
+        key = (fcnt, bsize, mt)
+        if key > best_key:
+            best_key = key
+            best_p = sp
+    return best_p
+
+
 def inspect_repo_folder(repo_dir: Path) -> dict:
-    """Deep-inspect a model cache directory for .incomplete shards, weight files, config, sub-components & *.index.json shard completeness."""
-    total_bytes = 0
-    nb_files = 0
+    """Deep-inspect a model cache directory (works cleanly on macOS symlinks AND Windows symlink-free snapshots!)."""
+    blob_bytes = 0
+    blob_files = 0
+    snap_bytes = 0
+    snap_files = 0
     incomplete_files = 0
     weight_files = 0
     has_config = False
@@ -639,96 +708,98 @@ def inspect_repo_folder(repo_dir: Path) -> dict:
     shards_expected = 0
     shards_present = 0
     missing_shards: list[str] = []
-    scan_root: Optional[Path] = None
 
     blobs_dir = repo_dir / "blobs"
     if blobs_dir.exists():
-        for p in blobs_dir.iterdir():
-            if p.is_file():
-                try:
-                    st = p.stat()
-                    total_bytes += st.st_size
-                    nb_files += 1
-                    latest_mtime = max(latest_mtime, st.st_mtime)
-                    if p.name.endswith(".incomplete"):
-                        incomplete_files += 1
-                except OSError:
-                    pass
-
-    snaps_dir = repo_dir / "snapshots"
-    if snaps_dir.exists():
-        snaps = sorted([p for p in snaps_dir.iterdir() if p.is_dir()], key=lambda x: x.stat().st_mtime, reverse=True)
-        if snaps:
-            scan_root = snaps[0]
-            snapshot_dir = str(scan_root)
-    elif repo_dir.exists():
-        scan_root = repo_dir
-        snapshot_dir = str(repo_dir)
-
-    if scan_root and scan_root.exists():
-        for p in scan_root.rglob("*"):
-            if p.is_file() or p.is_symlink():
-                nm = p.name.lower()
-                if nm in ("model_index.json", "config.json", "config.yaml"):
-                    has_config = True
-                if nm.endswith((".safetensors", ".bin", ".gguf", ".npz", ".pt", ".pth", ".ckpt", ".onnx")):
-                    weight_files += 1
-                if nm.endswith(".incomplete"):
-                    incomplete_files += 1
-                if nm.endswith(".index.json"):
-                    try:
-                        import re as _re
-                        idx_data = json.loads(p.read_text(encoding="utf-8", errors="ignore"))
-                        wmap = idx_data.get("weight_map") if isinstance(idx_data, dict) else None
-                        if isinstance(wmap, dict) and wmap:
-                            req_files = sorted(set(str(v) for v in wmap.values() if v))
-                            rel_parent = p.parent.relative_to(scan_root)
-                            present_here = []
-                            missing_here = []
-                            for sf in req_files:
-                                sp = p.parent / sf
-                                ok_shard = False
-                                try:
-                                    ok_shard = sp.exists() and sp.stat().st_size > 0
-                                except OSError:
-                                    ok_shard = False
-                                if ok_shard:
-                                    present_here.append(sf)
-                                else:
-                                    missing_here.append(str(rel_parent / sf) if str(rel_parent) != "." else sf)
-                            # Handle quantized MLX repos (e.g. mlx-community/gemma-3-12b-it-4bit) that ship a stale pre-quant index.json
-                            # while containing a complete self-consistent N-of-N numbered safetensors shard set on disk!
-                            if not present_here and missing_here:
-                                local_sf = sorted(
-                                    f.name for f in p.parent.iterdir()
-                                    if (f.is_file() or f.is_symlink()) and f.name.endswith(".safetensors") and f.stat().st_size > 0
-                                )
-                                groups: dict[str, tuple[int, set[int]]] = {}
-                                for lnm in local_sf:
-                                    mm = _re.match(r"^(.+)-(\d+)-of-(\d+)\.safetensors$", lnm)
-                                    if mm:
-                                        pref, idx_n, tot_n = mm.group(1), int(mm.group(2)), int(mm.group(3))
-                                        tot_prev, sset = groups.get(pref, (tot_n, set()))
-                                        sset.add(idx_n)
-                                        groups[pref] = (tot_prev, sset)
-                                if groups and all(len(sset) == tot_n and tot_n > 0 for tot_n, sset in groups.values()):
-                                    tot_local = sum(tot_n for tot_n, _ in groups.values())
-                                    shards_expected += tot_local
-                                    shards_present += tot_local
-                                    continue
-                            shards_expected += len(req_files)
-                            shards_present += len(present_here)
-                            missing_shards.extend(missing_here)
-                    except Exception:
-                        pass
-                if not blobs_dir.exists():
+        try:
+            for p in blobs_dir.iterdir():
+                if p.is_file():
                     try:
                         st = p.stat()
-                        total_bytes += st.st_size
-                        nb_files += 1
+                        blob_bytes += st.st_size
+                        latest_mtime = max(latest_mtime, st.st_mtime)
+                        if p.name.endswith(".incomplete"):
+                            incomplete_files += 1
+                        else:
+                            blob_files += 1
+                    except OSError:
+                        pass
+        except OSError:
+            pass
+
+    scan_root = _pick_best_snapshot(repo_dir)
+    if scan_root and scan_root.exists():
+        snapshot_dir = str(scan_root)
+        try:
+            for p in scan_root.rglob("*"):
+                if p.is_file() or p.is_symlink():
+                    nm = p.name.lower()
+                    # Always count snapshot files & bytes independently — on Windows without Developer Mode,
+                    # huggingface_hub leaves blobs/ empty and stores every real file inside snapshots/<commit>/!
+                    try:
+                        st = p.stat()
+                        if st.st_size > 0:
+                            snap_bytes += st.st_size
+                            if not nm.endswith(".incomplete"):
+                                snap_files += 1
                         latest_mtime = max(latest_mtime, st.st_mtime)
                     except OSError:
                         pass
+                    if nm in ("model_index.json", "config.json", "config.yaml"):
+                        has_config = True
+                    if nm.endswith((".safetensors", ".bin", ".gguf", ".npz", ".pt", ".pth", ".ckpt", ".onnx")):
+                        weight_files += 1
+                    if nm.endswith(".incomplete"):
+                        incomplete_files += 1
+                    if nm.endswith(".index.json"):
+                        try:
+                            import re as _re
+                            idx_data = json.loads(p.read_text(encoding="utf-8", errors="ignore"))
+                            wmap = idx_data.get("weight_map") if isinstance(idx_data, dict) else None
+                            if isinstance(wmap, dict) and wmap:
+                                req_files = sorted(set(str(v) for v in wmap.values() if v))
+                                rel_parent = p.parent.relative_to(scan_root)
+                                present_here = []
+                                missing_here = []
+                                for sf in req_files:
+                                    sp = p.parent / sf
+                                    ok_shard = False
+                                    try:
+                                        ok_shard = sp.exists() and sp.stat().st_size > 0
+                                    except OSError:
+                                        ok_shard = False
+                                    if ok_shard:
+                                        present_here.append(sf)
+                                    else:
+                                        missing_here.append(str(rel_parent / sf) if str(rel_parent) != "." else sf)
+                                if not present_here and missing_here:
+                                    local_sf = sorted(
+                                        f.name for f in p.parent.iterdir()
+                                        if (f.is_file() or f.is_symlink()) and f.name.endswith(".safetensors") and f.stat().st_size > 0
+                                    )
+                                    groups: dict[str, tuple[int, set[int]]] = {}
+                                    for lnm in local_sf:
+                                        mm = _re.match(r"^(.+)-(\d+)-of-(\d+)\.safetensors$", lnm)
+                                        if mm:
+                                            pref, idx_n, tot_n = mm.group(1), int(mm.group(2)), int(mm.group(3))
+                                            tot_prev, sset = groups.get(pref, (tot_n, set()))
+                                            sset.add(idx_n)
+                                            groups[pref] = (tot_prev, sset)
+                                    if groups and all(len(sset) == tot_n and tot_n > 0 for tot_n, sset in groups.values()):
+                                        tot_local = sum(tot_n for tot_n, _ in groups.values())
+                                        shards_expected += tot_local
+                                        shards_present += tot_local
+                                        continue
+                                shards_expected += len(req_files)
+                                shards_present += len(present_here)
+                                missing_shards.extend(missing_here)
+                        except Exception:
+                            pass
+        except OSError:
+            pass
+
+    total_bytes = max(blob_bytes, snap_bytes)
+    nb_files = max(blob_files, snap_files)
 
     return {
         "diskSizeGb": round(total_bytes / (1024 ** 3), 2),
@@ -806,28 +877,48 @@ def measure_dir_bytes(path: Path) -> tuple[int, str, int]:
 
 def get_model_cache_map() -> dict[str, dict]:
     out: dict[str, dict] = {}
-    # 1. Standard huggingface_hub scan across all known hub roots
+    out_lower: dict[str, str] = {}
+
+    def _merge(rid: str, info: dict):
+        key_low = rid.lower()
+        existing_key = out_lower.get(key_low)
+        if existing_key:
+            prev = out[existing_key]
+            if (info["diskSizeGb"], info["nbFiles"], info["weightFiles"]) > (prev["diskSizeGb"], prev["nbFiles"], prev["weightFiles"]):
+                out[existing_key] = info
+        else:
+            out[rid] = info
+            out_lower[key_low] = rid
+
+    # 1. Standard huggingface_hub scan across all known hub roots (case-insensitive on Windows!)
     for hub_d in get_hf_hub_dirs():
         if not hub_d.exists():
             continue
         try:
             for child in hub_d.iterdir():
-                if child.is_dir() and child.name.startswith("models--"):
+                if not child.is_dir():
+                    continue
+                if child.name.lower().startswith("models--"):
                     rid = child.name[len("models--"):].replace("--", "/", 1)
-                    info = inspect_repo_folder(child)
-                    prev = out.get(rid)
-                    if not prev or info["diskSizeGb"] > prev["diskSizeGb"]:
-                        out[rid] = info
+                    _merge(rid, inspect_repo_folder(child))
         except Exception:
             pass
     try:
         from huggingface_hub import scan_cache_dir
         info = scan_cache_dir()
         for r in info.repos:
-            if r.repo_id not in out:
-                out[r.repo_id] = inspect_repo_folder(Path(r.repo_path))
+            _merge(r.repo_id, inspect_repo_folder(Path(r.repo_path)))
     except Exception:
         pass
+    # Also resolve direct catalog matches case-insensitively so callers can look up by exact catalog ID
+    for m in active_catalog() + MODEL_CATALOG + MAC_MODEL_CATALOG:
+        rid = m["id"]
+        if rid not in out and rid.lower() in out_lower:
+            out[rid] = out[out_lower[rid.lower()]]
+        for cdef in (m.get("companionRepos") or []):
+            cid = cdef["id"]
+            if cid not in out and cid.lower() in out_lower:
+                out[cid] = out[out_lower[cid.lower()]]
     return out
 
 
@@ -1111,7 +1202,7 @@ def audit_model_readiness(entry: dict, cinfo: Optional[dict], mlx: dict, cache_m
             "components": [], "companions": [], "shardsExpected": 0, "shardsPresent": 0,
             "issues": [], "pipelineClass": "",
         }
-    if not cinfo or (int(cinfo.get("nbFiles") or 0) == 0 and float(cinfo.get("diskSizeGb") or 0.0) == 0.0):
+    if not cinfo or (int(cinfo.get("nbFiles") or 0) == 0 and float(cinfo.get("diskSizeGb") or 0.0) == 0.0 and int(cinfo.get("weightFiles") or 0) == 0):
         return {
             "state": "not_downloaded", "ready": False, "label": "NOT DOWNLOADED",
             "missingDeps": [], "missingComponents": req_comps, "missingShards": [],
