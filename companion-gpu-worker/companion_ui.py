@@ -10,7 +10,7 @@ Views:
   6. Diagnostics & Debug (12-card Telemetry Inspector, Console Stream, Raw JSON Support Bundle)
 """
 
-PRO_DASHBOARD_HTML = """<!doctype html>
+PRO_DASHBOARD_HTML = r"""<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8" />
