@@ -5,6 +5,7 @@ CREATE TABLE IF NOT EXISTS admin_users (
   email TEXT NOT NULL UNIQUE,
   password_hash TEXT NOT NULL,
   role TEXT NOT NULL DEFAULT 'admin',
+  must_change_password INTEGER NOT NULL DEFAULT 0,
   created_at TEXT NOT NULL DEFAULT (datetime('now')),
   updated_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
@@ -99,4 +100,31 @@ CREATE TABLE IF NOT EXISTS companion_releases (
   version TEXT NOT NULL,
   files_json TEXT NOT NULL,
   updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS podcast_episodes (
+  id TEXT PRIMARY KEY,
+  slug TEXT NOT NULL UNIQUE,
+  episode_number INTEGER NOT NULL DEFAULT 1,
+  title TEXT NOT NULL,
+  description TEXT NOT NULL DEFAULT '',
+  r2_key TEXT NOT NULL,
+  size_bytes INTEGER NOT NULL DEFAULT 0,
+  duration_sec INTEGER NOT NULL DEFAULT 0,
+  youtube_url TEXT,
+  pub_date TEXT NOT NULL DEFAULT (datetime('now')),
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS syndication_queue (
+  id TEXT PRIMARY KEY,
+  platform TEXT NOT NULL, -- 'tiktok' | 'instagram' | 'facebook' | 'x' | 'pinterest' | 'spotify'
+  lang TEXT NOT NULL DEFAULT 'en',
+  title TEXT NOT NULL,
+  caption TEXT NOT NULL DEFAULT '',
+  hashtags TEXT NOT NULL DEFAULT '',
+  r2_key TEXT,
+  status TEXT NOT NULL DEFAULT 'ready', -- 'ready' | 'posted' | 'failed'
+  external_url TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );

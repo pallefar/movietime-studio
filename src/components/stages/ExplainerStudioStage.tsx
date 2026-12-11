@@ -81,6 +81,7 @@ export function ExplainerStudioStage({ bundle }: { bundle: ProjectBundle }) {
   const [heygenApiKey, setHeygenApiKey] = useState("");
   const [format, setFormat] = useState<"16x9" | "9x16">("16x9");
   const [enableMusic, setEnableMusic] = useState(true);
+  const [foleyPreset, setFoleyPreset] = useState<"valinor_harp" | "rain_hearth" | "battle_wind" | "none">("valinor_harp");
   const [debateQuestion, setDebateQuestion] = useState("");
   const [scriptText, setScriptText] = useState("");
   const [useStructuredSegments, setUseStructuredSegments] = useState(false);
@@ -176,6 +177,7 @@ export function ExplainerStudioStage({ bundle }: { bundle: ProjectBundle }) {
         heygenApiKey: heygenApiKey.trim() || undefined,
         format,
         enableMusic,
+        foleyPreset,
         debateQuestion: debateQuestion.trim(),
         tags: selectedRecipe?.tags,
       };
@@ -527,7 +529,7 @@ export function ExplainerStudioStage({ bundle }: { bundle: ProjectBundle }) {
           </div>
 
           <div className="grid gap-3 sm:grid-cols-12">
-            <div className="sm:col-span-8">
+            <div className="sm:col-span-6">
               <label className="mb-1 block font-mono text-[10px] uppercase tracking-wider text-[#8A877E]">
                 Tribal Debate Pinned Comment Prompt
               </label>
@@ -540,11 +542,31 @@ export function ExplainerStudioStage({ bundle }: { bundle: ProjectBundle }) {
               />
             </div>
 
-            <div className="flex items-end sm:col-span-4">
+            <div className="sm:col-span-3">
+              <label className="mb-1 block font-mono text-[10px] uppercase tracking-wider text-[#8A877E]">
+                Cinema Foley &amp; Sidechain
+              </label>
+              <select
+                value={foleyPreset}
+                onChange={(e) =>
+                  setFoleyPreset(
+                    e.target.value as "valinor_harp" | "rain_hearth" | "battle_wind" | "none"
+                  )
+                }
+                className="w-full rounded-lg border border-[#E5E2DA] bg-[#FAF9F6] px-2.5 py-2 text-xs text-[#161614]"
+              >
+                <option value="valinor_harp">Valinor Harp + Sidechain (-14 LUFS)</option>
+                <option value="rain_hearth">Cozy Rain &amp; Hearth (Sleep/Lore)</option>
+                <option value="battle_wind">Highland Battle Wind &amp; Sub-Drone</option>
+                <option value="none">No Procedural Foley</option>
+              </select>
+            </div>
+
+            <div className="flex items-end sm:col-span-3">
               <label className="flex w-full cursor-pointer items-center justify-between rounded-lg border border-[#E5E2DA] bg-[#FAF9F6] px-3 py-2 text-xs text-[#161614]">
                 <span className="flex items-center gap-1.5 font-medium">
                   <Music className="h-3.5 w-3.5 text-[#C84B31]" />
-                  Valinor Score Bed
+                  Valinor Score
                 </span>
                 <input
                   type="checkbox"

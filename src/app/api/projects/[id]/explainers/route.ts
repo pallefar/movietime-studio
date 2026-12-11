@@ -241,6 +241,7 @@ export async function POST(
     lang?: string;
     format?: "16x9" | "9x16";
     enableMusic?: boolean;
+    foleyPreset?: "valinor_harp" | "rain_hearth" | "battle_wind" | "none";
     debateQuestion?: string;
     tags?: string[];
   };
@@ -307,6 +308,7 @@ export async function POST(
     heygenApiKey: body.heygenApiKey || undefined,
     format: fmt,
     enableMusic: body.enableMusic !== false,
+    foleyPreset: body.foleyPreset || "valinor_harp",
     debateQuestion: body.debateQuestion,
     tags: body.tags,
     sourceClips:

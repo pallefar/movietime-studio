@@ -338,8 +338,31 @@ def launch_worker(open_ui: bool = True):
         break
 
 
+def find_running_companion_port(preferred: int = 8789) -> int | None:
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    for p in range(preferred, preferred + 15):
+        try:
+            with opener.open(f"http://127.0.0.1:{p}/health", timeout=0.6) as resp:
+                if resp.status == 200:
+                    data = json.loads(resp.read().decode("utf-8", errors="ignore"))
+                    if data.get("ok") and data.get("workerName"):
+                        return p
+        except Exception:
+            continue
+    return None
+
+
 def main():
     no_browser = "--no-browser" in sys.argv
+    force_new = "--force-new" in sys.argv
+    if not force_new:
+        running_port = find_running_companion_port(int(os.environ.get("COMPANION_PORT", "8789")))
+        if running_port:
+            url = f"http://127.0.0.1:{running_port}"
+            log(f"MovieTime GPU Companion is already running at {url} — opening Dashboard UI!")
+            if not no_browser:
+                webbrowser.open(url)
+            return
     if DEPS_MARKER.exists() and VENV_PY.exists():
         launch_worker(open_ui=not no_browser)
         return

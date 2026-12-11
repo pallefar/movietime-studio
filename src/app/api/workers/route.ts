@@ -96,10 +96,9 @@ async function discoverWorkersOnLan(studioLanUrl: string): Promise<GpuWorkerReco
   const prefix = parts.slice(0, 3).join(".");
   const found: GpuWorkerRecord[] = [];
 
-  const probeHost = async (hostNum: number) => {
-    const url = `http://${prefix}.${hostNum}:8787`;
+  const probeUrl = async (url: string, idSuffix: string) => {
     const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), 500);
+    const timer = setTimeout(() => ctrl.abort(), 700);
     try {
       const t0 = Date.now();
       const res = await fetch(`${url}/health`, { signal: ctrl.signal, cache: "no-store" });
@@ -107,15 +106,14 @@ async function discoverWorkersOnLan(studioLanUrl: string): Promise<GpuWorkerReco
       const d = (await res.json()) as Record<string, unknown>;
       if (!d || d.ok !== true) return;
       const latencyMs = Date.now() - t0;
-      // Tell the discovered Companion our exact Studio LAN URL so it locks on immediately
       fetch(`${url}/config`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ studioUrl: studioLanUrl }),
       }).catch(() => null);
       found.push({
-        id: `gpu_${prefix.replace(/\./g, "_")}_${hostNum}`,
-        name: String(d.workerName || `RTX Worker (${prefix}.${hostNum})`),
+        id: `gpu_${idSuffix}`,
+        name: String(d.workerName || `GPU Worker (${idSuffix})`),
         url,
         gpuName: String(d.gpuName || "NVIDIA CUDA GPU"),
         vramTotalMb: Number(d.vramTotalMb ?? 0),
@@ -129,6 +127,9 @@ async function discoverWorkersOnLan(studioLanUrl: string): Promise<GpuWorkerReco
         activeJob: (d.activeJob as string | null) ?? null,
         jobsCompleted: Number(d.jobsCompleted ?? 0),
         avgRenderSec: Number(d.avgRenderSec ?? 0),
+        videoModel: typeof d.videoModel === "string" ? d.videoModel : undefined,
+        imageModel: typeof d.imageModel === "string" ? d.imageModel : undefined,
+        models: Array.isArray(d.models) ? (d.models as GpuModelEntry[]) : undefined,
         lastSeenAt: new Date().toISOString(),
         online: true,
         latencyMs,
@@ -138,6 +139,19 @@ async function discoverWorkersOnLan(studioLanUrl: string): Promise<GpuWorkerReco
     } finally {
       clearTimeout(timer);
     }
+  };
+
+  // Probe local Mac Companion immediately on port 8789, then scan LAN /24 on both 8789 & 8787
+  await Promise.all([
+    probeUrl("http://127.0.0.1:8789", "local_mac_8789"),
+    probeUrl(`http://${lanIp}:8789`, `${lanIp.replace(/\./g, "_")}_8789`),
+  ]);
+
+  const probeHost = async (hostNum: number) => {
+    await Promise.all([
+      probeUrl(`http://${prefix}.${hostNum}:8789`, `${prefix.replace(/\./g, "_")}_${hostNum}_8789`),
+      probeUrl(`http://${prefix}.${hostNum}:8787`, `${prefix.replace(/\./g, "_")}_${hostNum}_8787`),
+    ]);
   };
 
   // Scan 254 IPs in 4 parallel waves of 64 (~1.5s total)

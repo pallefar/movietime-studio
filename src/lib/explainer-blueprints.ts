@@ -260,4 +260,104 @@ export const VIRAL_EXPLAINER_BLUEPRINTS: ViralExplainerBlueprint[] = [
       },
     ],
   },
+  {
+    id: "bp_nirnaeth_tactical_battle",
+    category: "documentary",
+    title: "The Battle of Unnumbered Tears: Tactical Breakdown of Tolkien's Deadliest War (Nirnaeth Arnoediad)",
+    subtitle: "Kings & Generals-style tactical map breakdown of Maedhros's grand anvil-and-hammer plan, Glaurung's dragons, Uldor's betrayal, and Húrin's legendary last stand.",
+    format: "16x9",
+    suggestedDurationMin: 16,
+    debateQuestion: "If Uldor had never betrayed the East, could the Union of Maedhros have actually breached Angband?",
+    tags: ["Nirnaeth Arnoediad", "Battle of Unnumbered Tears", "The Silmarillion", "Tolkien Battles", "Fingon", "Hurin", "Morgoth"],
+    segments: [
+      {
+        chapterLabel: "TACTICAL BRIEFING · FIRST AGE 472",
+        headline: "The Anvil of Fingon & The Hammer of Maedhros",
+        subline: "THE GRAND UNION OF BELERIAND VS. ANGBAND",
+        sourceTag: "part3c",
+        plateTag: "angband",
+        narration:
+          "Every Battle in The Lord of the Rings — Helm's Deep, the Pelennor Fields, even the Black Gate — was a mere skirmish compared to the Fifth Battle of Beleriand: Nirnaeth Arnoediad, the Battle of Unnumbered Tears. In First Age 472, Maedhros conceived the boldest military pincer in Tolkien's entire mythology: two massive allied hosts of Elves, Dwarves, and Men marching simultaneously from West and East to crush Morgoth's armies between Fingon's anvil and Maedhros's hammer.",
+      },
+      {
+        chapterLabel: "PHASE I · MORGOTH'S CRUEL PROVOCATION",
+        headline: "The Murder of Gelmir & Gwindor's Fatal Charge",
+        subline: "THE WESTERN PLAIN OF ANFAUGLITH",
+        sourceTag: "part3c",
+        plateTag: "helcaraxe",
+        narration:
+          "Morgoth knew he could not afford to fight both armies at once. So his captains dragged Gelmir, a blinded Elven captive from Nargothrond, directly in front of the Western lines and executed him in view of his own brother Gwindor. Blinded by grief, Gwindor sounded his horn too early. His cavalry charged straight across the ash-plain, punching all the way to the very doors of Angband — forcing High King Fingon to commit his entire western army before Maedhros had even reached the battlefield.",
+      },
+      {
+        chapterLabel: "PHASE II · THE TIDE TURNS — AND BETRAYAL STRIKES",
+        headline: "Gondolin Arrives, Then Uldor Breaks the East",
+        subline: "UTÚLIE'N AURË! · THE DAY HAS COME!",
+        sourceTag: "part3b",
+        plateTag: "gondolin",
+        quoteText: "Utúlie'n aurë! Aiya Eldalië ar Atanatári, utúlie'n aurë! The day has come!",
+        quoteSource: "High King Fingon · The Silmarillion",
+        narration:
+          "For one breathtaking hour, victory looked within reach. Out of the hidden southern passes marched ten thousand gleaming blades of Gondolin under King Turgon, cutting straight through Morgoth's flank to reunite with Fingon. Then Morgoth unleashed his reserve: Glaurung the Father of Dragons, Gothmog Lord of Balrogs, and the poisoned dagger of treachery. In the East, Uldor the Accursed turned his Easterling host straight into the back of Maedhros's army — shattering the Union forever.",
+      },
+      {
+        chapterLabel: "PHASE III · AURË ENTULUVA!",
+        headline: "Húrin's Last Stand — Seventy Trolls in the Fen of Serech",
+        subline: "DAY SHALL COME AGAIN!",
+        sourceTag: "part3c",
+        plateTag: "doriath",
+        ctaBadge: "LEARN ELVISH BATTLE CRIES AT CHRONICLESOFARDA.COM",
+        narration:
+          "To buy Turgon time to retreat safely back to Gondolin, Húrin and his brother Huor planted the Men of Dor-lómin across the Fens of Serech. Every single warrior stood until nightfall. Last of all stood Húrin alone, wielding a two-handed battle-axe; seventy times he hewed down the troll-guard of Gothmog, shouting with every stroke: 'Aurë entuluva! Day shall come again!' Only when he was buried beneath a mountain of slain foes was he taken alive to face Morgoth. Tell us below: could Maedhros have won without Uldor's treachery? Subscribe and explore our interactive Beleriand battle map at chroniclesofarda.com!",
+      },
+    ],
+  },
+  {
+    id: "bp_power_hierarchy_scale",
+    category: "lotr_bridge",
+    title: "Tolkien's Cosmic Power Hierarchy Explained: From Hobbits to Eru Ilúvatar (Complete Scale)",
+    subtitle: "Visual power ladder climbing from Shire Hobbits and Númenórean Kings through Nazgûl, Balrogs, Gandalf, Sauron, Valar, Ungoliant, and Eru Ilúvatar.",
+    format: "16x9",
+    suggestedDurationMin: 14,
+    debateQuestion: "Who is the single most underrated powerhouse in Tolkien's Legendarium — Fingolfin, Melian, Luthien, or Ungoliant?",
+    tags: ["Tolkien Power Scale", "Strongest Characters LOTR", "Morgoth vs Sauron", "Eru Iluvatar", "Lord of the Rings", "The Silmarillion"],
+    segments: [
+      {
+        chapterLabel: "TIER 1–2 · MORTAL COURAGE & HIGH ELVES",
+        headline: "Hobbits, Númenóreans & The Light of Valinor",
+        subline: "FROM BAG END TO GLORFINDEL & GALADRIEL",
+        sourceTag: "part2a",
+        plateTag: "tirion",
+        narration:
+          "In J.R.R. Tolkien's universe, power is never just raw muscle — it is spiritual authority, ancient light, and the willpower to shape reality itself. At the base of the ladder stand Hobbits and mortal Men, whose hidden superpower is resilience against corruption. Above them rise the Númenóreans like Aragorn, and higher still the High Elves who actually beheld the Two Trees of Valinor — warriors like Glorfindel, Galadriel, and High King Fingolfin, who rode to the gates of Angband and wounded a literal god seven times in single combat.",
+      },
+      {
+        chapterLabel: "TIER 3 · THE MAIAR (ANGELS IN FLESH)",
+        headline: "Balrogs, Gandalf, Melian & Sauron at Full Might",
+        subline: "IMMORTAL SPIRITS OLDER THAN THE WORLD",
+        sourceTag: "part1a",
+        plateTag: "timeless_halls",
+        narration:
+          "Above every Elf and Man stand the Maiar — immortal angelic beings who helped sing the cosmos into existence before the world began. Durin's Bane, the Balrog of Moria, is a fallen Maia of fire. Gandalf the White is a Maia sent in mortal robes to restrain his full radiance. Melian wove an impenetrable magical barrier around an entire kingdom. And at the peak of the Maiar stands Sauron — greatest lieutenant of Morgoth, who poured his native angelic power into the One Ring to dominate every will in Middle-earth.",
+      },
+      {
+        chapterLabel: "TIER 4–5 · THE VALAR, MORGOTH & UNGOLIANT",
+        headline: "The Powers That Shaped Continents — And The Void Spider",
+        subline: "MANWË · ULMO · TULKAS · MELKOR · UNGOLIANT",
+        sourceTag: "part2b",
+        plateTag: "valinor",
+        narration:
+          "Yet Sauron himself was only a servant compared to the fourteen Valar — archangels who raised mountain ranges, lit the Sun and Moon, and forged the oceans. Greatest of all created beings was originally Melkor, later named Morgoth: so vast that in the First Age he poured his very essence into the physical matter of the entire planet, making all of Middle-earth 'Morgoth's Ring.' Only once did Morgoth scream in terror — when Ungoliant, the primordial spider of the Outer Void, drank the Two Trees dry and nearly devoured the Dark Lord alive.",
+      },
+      {
+        chapterLabel: "TIER 6 · THE ONE ABOVE ALL",
+        headline: "Eru Ilúvatar & The Flame Imperishable",
+        subline: "OUTSIDE TIME · THE AUTHOR OF THE MUSIC",
+        sourceTag: "part1a",
+        plateTag: "vingilot",
+        ctaBadge: "VOTE YOUR #1 POWERHOUSE + FREE ART BOOK",
+        narration:
+          "And at the summit — infinitely beyond Morgoth, beyond Ungoliant, and beyond time itself — stands Eru Ilúvatar, the One. Eru alone holds the Flame Imperishable, the true power of creation; with a single thought He reshaped the flat world into a sphere, drowned Númenor beneath the sea, and sent Gandalf back across death itself. Who do you think is the most underrated powerhouse in Tolkien's universe? Drop your pick below, subscribe for Part IV of The Silmarillion Illustrated, and test your lore mastery at chroniclesofarda.com!",
+      },
+    ],
+  },
 ];

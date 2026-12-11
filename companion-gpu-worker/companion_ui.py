@@ -151,12 +151,13 @@ PRO_DASHBOARD_HTML = r"""<!doctype html>
     <div class="brand">
       <div class="brand-row">
         <h1>MovieTime</h1>
-        <span class="ver-pill" id="appVer">v1.7.0</span>
+        <span class="ver-pill" id="appVer">v1.9.0</span>
       </div>
       <div class="brand-sub" id="sideChip">GPU Companion Node</div>
     </div>
     <nav class="nav" id="sideNav">
       <button class="active" onclick="switchView('overview', this)"><span>Overview</span><span class="cnt" id="cntJobs">0</span></button>
+      <button onclick="switchView('wizard', this)"><span>Setup Wizard</span><span class="cnt">4</span></button>
       <button onclick="switchView('gallery', this)"><span>Generated Media</span><span class="cnt" id="cntMedia">0</span></button>
       <button onclick="switchView('models', this)"><span>Models &amp; Engines</span><span class="cnt" id="cntModels">0</span></button>
       <button onclick="switchView('connection', this)"><span>Studio &amp; Cloud Sync</span></button>
@@ -165,7 +166,7 @@ PRO_DASHBOARD_HTML = r"""<!doctype html>
   </div>
 
   <div class="side-foot">
-    <a id="openLocalLink" href="http://192.168.1.182:3100" target="_blank" class="sync-chip">
+    <a id="openLocalLink" href="http://127.0.0.1:3100" target="_blank" class="sync-chip">
       <span><span class="dot" id="localDot"></span>Local Studio</span>
       <span class="meta" id="localMs">— ↗</span>
     </a>
@@ -245,6 +246,27 @@ PRO_DASHBOARD_HTML = r"""<!doctype html>
       </div>
     </section>
 
+    <!-- VIEW 1b: GUIDED WORKFLOW & MODEL SETUP WIZARD -->
+    <section id="view-wizard" class="view">
+      <div class="card">
+        <h2>
+          <span>Guided Workflow &amp; Model Setup Wizard</span>
+          <span class="tag ok">Auto-Syncs Local &amp; Cloud</span>
+        </h2>
+        <div class="meta" style="margin-bottom:14px">Pick what you want to produce on this machine — the wizard automatically links your Local Mac Studio (<code>127.0.0.1:3100</code>), optimizes GPU/RAM/SSD settings, activates cached models, and lets you download any missing models in 1 click.</div>
+        <div class="grid4" id="compWizCards" style="margin-bottom:16px"></div>
+        <div style="padding:16px;border-radius:12px;border:1px solid var(--border);background:var(--card-soft)">
+          <div id="compWizDetail" class="meta">Select a workflow preset above to inspect required models...</div>
+          <div class="row" style="margin-top:14px">
+            <button class="btn accent" onclick="runCompanionWizard(false)">Optimize &amp; Activate Ready Models</button>
+            <button class="btn" onclick="runCompanionWizard(true)">Auto-Download Missing Models &amp; Apply</button>
+            <button class="btn ghost" onclick="useThisMacLocal()">Connect Local Studio (127.0.0.1:3100)</button>
+          </div>
+          <div id="compWizStatus" class="meta" style="margin-top:10px;font-weight:600;color:var(--ok)"></div>
+        </div>
+      </div>
+    </section>
+
     <!-- VIEW 2: GENERATED MEDIA GALLERY -->
     <section id="view-gallery" class="view">
       <div class="card">
@@ -286,11 +308,33 @@ PRO_DASHBOARD_HTML = r"""<!doctype html>
     <!-- VIEW 4: CONNECTION & CLOUD SYNC -->
     <section id="view-connection" class="view">
       <div class="card">
+        <h2>
+          <span>1-Click Cloud Studio Sign In (No Token Needed!)</span>
+          <span class="tag ok" id="cloudAuthBadge">Sign in once</span>
+        </h2>
+        <div class="meta" style="margin-bottom:12px">Sign in with your Cloud Studio admin email &amp; password — Companion automatically pairs with <code>studio.chroniclesofarda.com</code> AND learns your Mac's LAN address.</div>
+        <div class="grid2" style="margin-bottom:12px">
+          <div>
+            <label class="fld">Cloud Studio Email</label>
+            <input id="loginEmail" type="email" style="width:100%" value="karsten.haldan@gmail.com" placeholder="karsten.haldan@gmail.com" />
+          </div>
+          <div>
+            <label class="fld">Cloud Studio Password</label>
+            <input id="loginPassword" type="password" style="width:100%" placeholder="Your Cloud Studio admin password" />
+          </div>
+        </div>
+        <div class="row">
+          <button class="btn accent" id="cloudLoginBtn" onclick="signInCloudCompanion()">Sign In &amp; Connect Automatically</button>
+          <span class="meta" id="cloudLoginMsg" style="font-weight:600"></span>
+        </div>
+      </div>
+
+      <div class="card">
         <h2>Dual-Studio Connection (Local Mac LAN + Cloudflare Cloud Studio)</h2>
         <div class="grid2" style="margin-bottom:12px">
           <div>
-            <label class="fld">Local LAN MovieTime Studio URL</label>
-            <input id="studioUrl" style="width:100%" placeholder="http://192.168.1.182:3100" />
+            <label class="fld">Local Mac MovieTime Studio URL</label>
+            <input id="studioUrl" style="width:100%" placeholder="http://127.0.0.1:3100 (Mac) or http://192.168.1.182:3100 (Windows)" />
           </div>
           <div>
             <label class="fld">Cloud Cloudflare Studio URL</label>
@@ -299,19 +343,21 @@ PRO_DASHBOARD_HTML = r"""<!doctype html>
         </div>
         <div class="grid2" style="margin-bottom:14px">
           <div>
-            <label class="fld">Cloud Worker Bearer Token</label>
-            <input id="workerToken" type="password" style="width:100%" placeholder="mtw_... (saved locally in companion_secrets.json)" />
-          </div>
-          <div>
             <label class="fld">Worker Display Name</label>
             <input id="workerName" style="width:100%" placeholder="e.g. Windows Desktop (RTX 3090)" />
+          </div>
+          <div>
+            <label class="fld">Advanced: Manual Worker Token (Optional)</label>
+            <input id="workerToken" type="password" style="width:100%" placeholder="Auto-filled when you Sign In above" />
           </div>
         </div>
         <div class="row">
           <button class="btn accent" onclick="saveStudio()">Save &amp; Sync Both Studios</button>
-          <button class="btn ghost" onclick="scanStudio()">Auto-Scan LAN for Studio</button>
+          <button class="btn ghost" onclick="useThisMacLocal()">Use This Mac (127.0.0.1:3100)</button>
+          <button class="btn ghost" onclick="scanStudio()">Auto-Scan Local &amp; LAN</button>
           <button class="btn ghost" onclick="analyzeSystem()">Analyze &amp; Optimize Hardware</button>
         </div>
+        <div class="meta" id="scanStatus" style="margin-top:8px;font-weight:600"></div>
         <div class="meta" id="profileBox" style="margin-top:12px;padding:10px 12px;border-radius:10px;background:var(--card-soft);border:1px solid var(--border);display:none"></div>
       </div>
     </section>
@@ -352,11 +398,61 @@ let allGallery = [];
 
 const VIEW_TITLES = {
   overview: 'Overview',
+  wizard: 'Workflow & Model Setup Wizard',
   gallery: 'Generated Media Gallery',
   models: 'Models & AI Engines',
   connection: 'Dual Studio & Cloud Sync',
   debug: 'Diagnostics & Debug Inspector',
 };
+let selectedCompWf = 'series';
+const COMP_WFS = [
+  { id: 'series', name: '1. Daily Animated Series', badge: 'Series Fast', desc: 'Fast Silmarillion chapter renders using native LTX-2.3 MLX / LTX Distilled + Z-Image-Turbo.' },
+  { id: 'shorts', name: '2. Viral Shorts & Explainers', badge: 'Zero-GPU CPU', desc: 'High-CTR 1080p documentaries, Elvish Shorts & EN/ES/PT-BR dubs with cinema audio.' },
+  { id: 'cinema', name: '3. Phase 3 Feature Movie', badge: 'Cinema Tier', desc: 'MiniMax H3 + Wan 2.1 14B + FLUX.1-dev with 3-tier VRAM/RAM/NVMe SSD streaming.' },
+  { id: 'podcast', name: '4. Podcast & 5-Hr Sleep', badge: 'Cloudflare R2', desc: 'Zero-egress Spotify/Apple RSS + 5-Hour Sleep Marathons + 9-platform syndication.' },
+];
+
+function renderCompWizard(d) {
+  const wrap = document.getElementById('compWizCards');
+  if (!wrap) return;
+  wrap.innerHTML = COMP_WFS.map(w => {
+    const act = selectedCompWf === w.id;
+    return `<div onclick="selectedCompWf='${w.id}';renderCompWizard(lastHealth)" style="cursor:pointer;padding:13px;border-radius:12px;border:${act ? '2px solid var(--accent)' : '1px solid var(--border)'};background:${act ? 'var(--accent-soft)' : '#FFF'}">
+      <div style="font-weight:700;font-size:13px;margin-bottom:4px">${w.name}</div>
+      <span class="tag ${act ? 'run' : 'ok'}" style="margin-bottom:6px">${w.badge}</span>
+      <div class="meta">${w.desc}</div>
+    </div>`;
+  }).join('');
+  const det = document.getElementById('compWizDetail');
+  if (!d) return;
+  const models = d.models || [];
+  const cached = models.filter(m => m.downloaded).map(m => m.name);
+  det.innerHTML = `<strong>Machine Detected:</strong> ${d.gpuName} (${d.isAppleSilicon ? 'Apple Silicon MLX' : 'NVIDIA CUDA'}) · ` +
+    `<strong>Local Studio:</strong> ${d.studioConnected ? 'Synced (' + d.studioUrl + ')' : 'Not connected yet'} · ` +
+    `<strong>Cloud Studio:</strong> ${d.cloudConnected ? 'Synced (' + d.cloudStudioUrl + ')' : 'Paste Worker Token'}<br/>` +
+    `<strong>Cached Models Ready Now (${cached.length}/${models.length}):</strong> ${cached.length ? cached.join(', ') : 'None yet — click Auto-Download below!'}`;
+}
+
+async function runCompanionWizard(autoDownload) {
+  const st = document.getElementById('compWizStatus');
+  st.textContent = autoDownload ? 'Applying workflow, linking Local Studio & starting model downloads...' : 'Optimizing hardware & activating ready models...';
+  const r = await fetch('/wizard/apply', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({ workflowId: selectedCompWf, autoDownload }),
+  });
+  const d = await r.json();
+  st.textContent = `Done! Local Studio: ${d.studioConnected ? d.studioUrl : 'Not found'} · Activated: ${(d.activated || []).join(', ') || 'None'} · Downloading: ${(d.queuedDownloads || []).join(', ') || 'None'}`;
+  if (d.studioUrl) document.getElementById('studioUrl').value = d.studioUrl;
+  refresh();
+}
+
+async function useThisMacLocal() {
+  document.getElementById('studioUrl').value = 'http://127.0.0.1:3100';
+  await saveStudio();
+  const s = document.getElementById('scanStatus');
+  if (s) s.textContent = 'Linked to Local Studio at http://127.0.0.1:3100!';
+}
 
 function switchView(name, btn) {
   document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
@@ -476,6 +572,7 @@ async function refresh() {
       }).join('');
     }
 
+    renderCompWizard(d);
     // Logs
     const lb = document.getElementById('logs');
     lb.textContent = (d.logs || []).join('\n') || 'Worker online — ready.';
@@ -602,8 +699,48 @@ async function applyUpdateNow() {
   } catch { setTimeout(() => location.reload(), 3000); }
 }
 
+async function signInCloudCompanion() {
+  const email = document.getElementById('loginEmail').value.trim();
+  const password = document.getElementById('loginPassword').value;
+  const cloudStudioUrl = document.getElementById('cloudStudioUrl').value.trim() || 'https://studio.chroniclesofarda.com';
+  const msg = document.getElementById('cloudLoginMsg');
+  const btn = document.getElementById('cloudLoginBtn');
+  if (!email || !password) { msg.textContent = 'Enter your Cloud Studio email and password.'; msg.style.color = '#9E2A1C'; return; }
+  btn.disabled = true;
+  msg.textContent = 'Signing into Cloud Studio & pairing Companion...';
+  msg.style.color = 'var(--ink-soft)';
+  try {
+    const r = await fetch('/cloud/login', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({ email, password, cloudStudioUrl }),
+    });
+    const d = await r.json();
+    if (!r.ok || !d.ok) throw new Error(d.detail || d.error || 'Invalid email or password');
+    document.getElementById('loginPassword').value = '';
+    if (d.studioUrl) document.getElementById('studioUrl').value = d.studioUrl;
+    msg.textContent = 'Connected to Cloud Studio as ' + d.email + '!' + (d.suggestedLocalStudioUrl ? ' (Mac LAN: ' + d.suggestedLocalStudioUrl + ')' : '');
+    msg.style.color = '#15803D';
+    refresh();
+  } catch (ex) {
+    msg.textContent = ex.message || 'Sign in failed';
+    msg.style.color = '#9E2A1C';
+  } finally {
+    btn.disabled = false;
+  }
+}
+
 async function scanStudio() {
-  await fetch('/discover', { method: 'POST' });
+  const s = document.getElementById('scanStatus');
+  if (s) s.textContent = 'Scanning localhost (127.0.0.1:3100) & LAN subnet for MovieTime Studio...';
+  const r = await fetch('/discover', { method: 'POST' });
+  const d = await r.json();
+  if (d.studioUrl) {
+    document.getElementById('studioUrl').value = d.studioUrl;
+    if (s) s.textContent = 'Found & connected to MovieTime Studio at ' + d.studioUrl + '!';
+  } else {
+    if (s) s.textContent = 'No MovieTime Studio responded on port 3100 yet — ensure MovieTime Studio is running.';
+  }
   refresh();
 }
 async function saveStudio() {

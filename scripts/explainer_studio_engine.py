@@ -557,6 +557,7 @@ def build_explainer(spec: dict[str, Any]) -> dict[str, Any]:
     heygen_key = spec.get("heygenApiKey") or os.environ.get("HEYGEN_API_KEY")
     speed = float(spec.get("speed", 0.98 if fmt == "16x9" else 1.05))
     enable_music = bool(spec.get("enableMusic", True))
+    foley_preset = (spec.get("foleyPreset") or ("valinor_harp" if enable_music else "none")).strip().lower()
 
     # Resolve source media pool
     default_sources = discover_default_sources()
@@ -780,42 +781,59 @@ def build_explainer(spec: dict[str, Any]) -> dict[str, Any]:
     total_dur = probe_dur(raw_mp4)
     out_mp4 = str(out_dir / f"{slug}.mp4")
 
-    # Mix 3-Layer Audio Immersion (Narration + Original Valinor Orchestral Bed ducked softly under voice)
-    if enable_music:
-        bed_wav = str(tmp_dir / "music_bed.wav")
-        build_music_bed(total_dur + 0.5, bed_wav)
+    # Mix 3-Layer Cinema Broadcast Audio (Narration + Original Valinor Orchestral Bed + Procedural Foley with True Sidechain Ducking & -14 LUFS!)
+    if enable_music or (foley_preset and foley_preset != "none"):
+        voice_full_wav = str(tmp_dir / "voice_full.wav")
         subprocess.run(
-            [
-                FFMPEG,
-                "-y",
-                "-v",
-                "error",
-                "-i",
-                raw_mp4,
-                "-i",
-                bed_wav,
-                "-filter_complex",
-                "[0:a]volume=1.0[vo];[1:a]volume=0.85[bed];[vo][bed]amix=inputs=2:duration=first:dropout_transition=2,alimiter=limit=0.95[aout]",
-                "-map",
-                "0:v:0",
-                "-map",
-                "[aout]",
-                "-c:v",
-                "copy",
-                "-c:a",
-                "aac",
-                "-b:a",
-                "192k",
-                "-ar",
-                "48000",
-                "-ac",
-                "2",
-                "-movflags",
-                "+faststart",
-                out_mp4,
-            ],
+            [FFMPEG, "-y", "-v", "error", "-i", raw_mp4, "-vn", "-ar", "48000", "-ac", "2", voice_full_wav],
             check=True,
         )
+        bed_wav = None
+        if enable_music:
+            bed_wav = str(tmp_dir / "music_bed.wav")
+            build_music_bed(total_dur + 0.5, bed_wav)
+        foley_wav = None
+        if foley_preset in ("rain_hearth", "valinor_harp", "battle_wind"):
+            try:
+                from cinema_audio_master import generate_foley_bed, master_cinema_audio
+
+                foley_wav = str(tmp_dir / f"foley_{foley_preset}.wav")
+                generate_foley_bed(foley_preset, total_dur + 0.5, foley_wav)
+                mastered_wav = str(tmp_dir / "cinema_master_14lufs.wav")
+                master_cinema_audio(voice_full_wav, bed_wav, foley_wav, mastered_wav)
+                subprocess.run(
+                    [
+                        FFMPEG, "-y", "-v", "error",
+                        "-i", raw_mp4, "-i", mastered_wav,
+                        "-map", "0:v:0", "-map", "1:a:0",
+                        "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-ac", "2",
+                        "-movflags", "+faststart", out_mp4,
+                    ],
+                    check=True,
+                )
+            except Exception as e:
+                print(f"[CinemaAudio fallback] {e}", flush=True)
+                foley_wav = None
+
+        if not os.path.exists(out_mp4) or os.path.getsize(out_mp4) < 10_000:
+            if bed_wav:
+                subprocess.run(
+                    [
+                        FFMPEG, "-y", "-v", "error",
+                        "-i", raw_mp4, "-i", bed_wav,
+                        "-filter_complex",
+                        "[0:a]volume=1.0[vo];[1:a]volume=0.85[bed];[vo][bed]amix=inputs=2:duration=first:dropout_transition=2,loudnorm=I=-14:TP=-1.0:LRA=9,alimiter=limit=0.95[aout]",
+                        "-map", "0:v:0", "-map", "[aout]",
+                        "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-ac", "2",
+                        "-movflags", "+faststart", out_mp4,
+                    ],
+                    check=True,
+                )
+            else:
+                subprocess.run(
+                    [FFMPEG, "-y", "-v", "error", "-i", raw_mp4, "-c", "copy", "-movflags", "+faststart", out_mp4],
+                    check=True,
+                )
     else:
         subprocess.run(
             [FFMPEG, "-y", "-v", "error", "-i", raw_mp4, "-c", "copy", "-movflags", "+faststart", out_mp4],

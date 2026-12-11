@@ -20,6 +20,7 @@ import subprocess
 import tempfile
 import threading
 import time
+import urllib.error
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
@@ -33,7 +34,7 @@ import uvicorn
 
 from companion_ui import PRO_DASHBOARD_HTML
 
-APP_VERSION = "1.7.0"
+APP_VERSION = "1.9.0"
 IS_MAC = platform.system() == "Darwin"
 IS_APPLE_SILICON = IS_MAC and platform.machine().lower() in ("arm64", "aarch64")
 CONFIG_PATH = Path(__file__).parent / "companion_config.json"
@@ -194,7 +195,7 @@ def load_config() -> dict:
     return {
         "worker_name": default_name,
         "port": 8789,
-        "studio_url": "http://192.168.1.182:3100",
+        "studio_url": "http://127.0.0.1:3100" if IS_MAC else "http://192.168.1.182:3100",
         "cloud_studio_url": "https://studio.chroniclesofarda.com",
         "video_model": default_vid,
         "image_model": "Tongyi-MAI/Z-Image-Turbo",
@@ -718,31 +719,45 @@ def send_heartbeat_once():
         "worker": build_health_payload(),
     }).encode("utf-8")
 
-    # 1. Local LAN MovieTime Studio Heartbeat (direct, bypassing proxy!)
+    # 1. Local MovieTime Studio Heartbeat (auto-heals to 127.0.0.1:3100 on same Mac if LAN IP changed!)
     studio_url = (CONFIG.get("studio_url") or "").strip().rstrip("/")
+    candidates = []
     if studio_url:
+        candidates.append(studio_url)
+    for fallback in ("http://127.0.0.1:3100", "http://localhost:3100", f"http://{get_lan_ip()}:3100"):
+        if fallback not in candidates:
+            candidates.append(fallback)
+
+    last_local_err = None
+    for cand_url in candidates:
         try:
             req = urllib.request.Request(
-                f"{studio_url}/api/workers",
+                f"{cand_url}/api/workers",
                 data=health_body,
                 headers={"Content-Type": "application/json", "User-Agent": f"MovieTime-GPU-Companion/{APP_VERSION}"},
                 method="POST",
             )
             t_l0 = time.time()
-            with open_url(req, timeout=4) as resp:
+            with open_url(req, timeout=3.5) as resp:
                 if resp.status == 200:
                     STATE["localLatencyMs"] = max(1, int((time.time() - t_l0) * 1000))
+                    if cand_url != studio_url:
+                        CONFIG["studio_url"] = cand_url
+                        save_config(CONFIG)
+                        log(f"Auto-healed Local MovieTime Studio link -> {cand_url}")
                     if not STATE["studioConnected"]:
-                        log(f"Connected to Local MovieTime Studio at {studio_url}")
+                        log(f"Connected to Local MovieTime Studio at {cand_url}")
                     STATE["studioConnected"] = True
                     STATE["lastHeartbeat"] = time.strftime("%H:%M:%S")
                     STATE["lastError"] = None
                     local_ok = True
+                    break
         except Exception as e:
-            STATE["studioConnected"] = False
-            STATE["lastError"] = f"Local Studio unreachable ({studio_url}): {e}"
-    else:
+            last_local_err = f"Local Studio unreachable ({cand_url}): {e}"
+    if not local_ok:
         STATE["studioConnected"] = False
+        if studio_url:
+            STATE["lastError"] = last_local_err
 
     # 2. Online Cloudflare Cloud Studio Heartbeat (HTTPS + Worker Bearer Token)
     cloud_url = (CONFIG.get("cloud_studio_url") or "").strip().rstrip("/")
@@ -876,6 +891,23 @@ def cloud_pull_once():
             out_bytes = resp_obj.body
             r2_key = f"projects/{proj_id}/cloud_renders/{job_id}.mp4"
             upload_bytes_to_cloud_r2(studio_url, r2_key, out_bytes, "video/mp4", label, proj_id)
+        elif jtype == "download_model":
+            mid = str(params.get("modelId") or prompt).strip()
+            if not mid:
+                raise RuntimeError("Missing modelId for download_model job")
+            DOWNLOADING_MODELS.add(mid)
+            try:
+                from huggingface_hub import snapshot_download
+                snapshot_download(repo_id=mid)
+            finally:
+                DOWNLOADING_MODELS.discard(mid)
+            r2_key = f"models/{mid}"
+            send_heartbeat_once()
+        elif jtype == "select_model":
+            mid = str(params.get("modelId") or prompt).strip()
+            kind = str(params.get("kind") or "video").strip().lower()
+            select_model(ModelSelectRequest(kind=kind, modelId=mid))
+            r2_key = f"models/{mid}"
         else:
             raise RuntimeError(f"Unsupported cloud job type: {jtype}")
 
@@ -912,22 +944,40 @@ def cloud_pull_loop():
 SCAN_LOCK = threading.Lock()
 
 
+def get_all_lan_prefixes() -> list[str]:
+    """Collect all private IPv4 /24 prefixes (Wi-Fi + Ethernet, skipping loopback/link-local) so Windows WSL/Docker/VPN never hides the real LAN!"""
+    prefixes: list[str] = []
+    primary = get_lan_ip()
+    if primary and primary != "127.0.0.1" and len(primary.split(".")) == 4:
+        prefixes.append(".".join(primary.split(".")[:3]))
+    try:
+        import psutil
+        for addrs in psutil.net_if_addrs().values():
+            for a in addrs:
+                if a.family == socket.AF_INET and a.address:
+                    ip = a.address
+                    if ip.startswith(("192.168.", "10.", "172.")):
+                        pref = ".".join(ip.split(".")[:3])
+                        if pref not in prefixes:
+                            prefixes.append(pref)
+    except Exception:
+        pass
+    # Always prioritize 192.168.x home subnets before 172.x Docker/WSL subnets
+    prefixes.sort(key=lambda p: (0 if p.startswith("192.168.") else (1 if p.startswith("10.") else 2)))
+    return prefixes[:3]
+
+
 def discover_studio_on_lan() -> Optional[str]:
-    """Scan local /24 subnet on port 3100 for MovieTime Studio (/api/workers)."""
+    """Check localhost/127.0.0.1 first (instant hit on same Mac!), then scan ALL real LAN /24 subnets on port 3100."""
     if not SCAN_LOCK.acquire(blocking=False):
         return None
     try:
         lan_ip = get_lan_ip()
-        parts = lan_ip.split(".")
-        if len(parts) != 4:
-            return None
-        prefix = ".".join(parts[:3])
-        log(f"Scanning LAN ({prefix}.1–254:3100) for MovieTime Studio...")
+        log("Searching localhost & local network (:3100) for MovieTime Studio...")
 
-        def probe(host_num: int) -> Optional[str]:
-            url = f"http://{prefix}.{host_num}:3100"
+        def probe_url(url: str, timeout: float = 0.9) -> Optional[str]:
             try:
-                with open_url(f"{url}/api/workers", timeout=0.45) as resp:
+                with open_url(f"{url}/api/workers", timeout=timeout) as resp:
                     if resp.status == 200:
                         data = json.loads(resp.read().decode("utf-8", errors="ignore"))
                         if "studioLanUrl" in data or "localNode" in data:
@@ -936,22 +986,43 @@ def discover_studio_on_lan() -> Optional[str]:
                 return None
             return None
 
-        found = None
-        with ThreadPoolExecutor(max_workers=64) as ex:
-            futs = [ex.submit(probe, i) for i in range(1, 255)]
-            for fut in as_completed(futs):
-                res = fut.result()
-                if res:
-                    found = res
-                    break
-        if found:
-            CONFIG["studio_url"] = found
-            save_config(CONFIG)
-            log(f"Auto-discovered MovieTime Studio at {found}!")
-            send_heartbeat_once()
-        else:
-            log("LAN scan finished — MovieTime Studio not found yet (will retry automatically).")
-        return found
+        # Step 1: Instant check for Local Studio on THIS machine + saved URL + current LAN IP (<20ms!)
+        direct_cands = ["http://127.0.0.1:3100", "http://localhost:3100", f"http://{lan_ip}:3100"]
+        if CONFIG.get("studio_url"):
+            direct_cands.insert(0, str(CONFIG["studio_url"]).rstrip("/"))
+        seen_direct: set[str] = set()
+        for direct in direct_cands:
+            if direct in seen_direct:
+                continue
+            seen_direct.add(direct)
+            hit = probe_url(direct, timeout=1.2)
+            if hit:
+                CONFIG["studio_url"] = hit
+                save_config(CONFIG)
+                log(f"Found Local MovieTime Studio at {hit}!")
+                send_heartbeat_once()
+                return hit
+
+        # Step 2: Scan real LAN /24 subnets (handles Windows PCs with WSL/Docker/VPN adapters!)
+        for prefix in get_all_lan_prefixes():
+            log(f"Scanning LAN ({prefix}.1–254:3100) for MovieTime Studio...")
+            found = None
+            with ThreadPoolExecutor(max_workers=64) as ex:
+                futs = [ex.submit(probe_url, f"http://{prefix}.{i}:3100", 0.9) for i in range(1, 255)]
+                for fut in as_completed(futs):
+                    res = fut.result()
+                    if res:
+                        found = res
+                        break
+            if found:
+                CONFIG["studio_url"] = found
+                save_config(CONFIG)
+                log(f"Auto-discovered MovieTime Studio on LAN at {found}!")
+                send_heartbeat_once()
+                return found
+
+        log("LAN scan finished — Local MovieTime Studio not found on port 3100 (Cloud Studio works from anywhere!).")
+        return None
     finally:
         SCAN_LOCK.release()
 
@@ -1097,6 +1168,109 @@ def select_model(req: ModelSelectRequest):
 def trigger_discover():
     found = discover_studio_on_lan()
     return {"ok": bool(found), "studioUrl": found, **build_health_payload()}
+
+
+class WizardApplyRequest(BaseModel):
+    workflowId: str = "series"
+    autoDownload: bool = False
+
+
+@app.post("/wizard/apply")
+def apply_setup_wizard(req: WizardApplyRequest):
+    """Apply a guided workflow preset: optimize hardware, connect Local+Cloud Studio, activate/download models."""
+    profile = analyze_and_optimize_system(apply_settings=True)
+    discover_studio_on_lan()
+    wf_models = {
+        "series": (
+            ("dgrauet/ltx-2.3-mlx-q4", "Tongyi-MAI/Z-Image-Turbo")
+            if IS_APPLE_SILICON
+            else ("Lightricks/LTX-Video-0.9.7-distilled", "Tongyi-MAI/Z-Image-Turbo")
+        ),
+        "shorts": (
+            ("dgrauet/ltx-2.3-mlx-q4", "Tongyi-MAI/Z-Image-Turbo")
+            if IS_APPLE_SILICON
+            else ("Lightricks/LTX-Video-0.9.7-distilled", "Tongyi-MAI/Z-Image-Turbo")
+        ),
+        "cinema": (
+            ("MiniMaxAI/MiniMax-H3", "black-forest-labs/FLUX.1-schnell")
+            if IS_APPLE_SILICON
+            else ("MiniMaxAI/MiniMax-H3", "black-forest-labs/FLUX.1-dev")
+        ),
+        "podcast": (CONFIG.get("video_model", ""), CONFIG.get("image_model", "")),
+    }
+    rec_vid, rec_img = wf_models.get(req.workflowId, wf_models["series"])
+    statuses = {m["id"]: m for m in get_models_status()}
+    queued_downloads: list[str] = []
+    activated: list[str] = []
+
+    for kind, mid in (("video", rec_vid), ("image", rec_img)):
+        if not mid or mid not in statuses:
+            continue
+        if statuses[mid]["downloaded"]:
+            select_model(ModelSelectRequest(kind=kind, modelId=mid))
+            activated.append(mid)
+        elif req.autoDownload:
+            download_model(ModelDownloadRequest(modelId=mid))
+            queued_downloads.append(mid)
+
+    send_heartbeat_once()
+    return {
+        "ok": True,
+        "workflowId": req.workflowId,
+        "activated": activated,
+        "queuedDownloads": queued_downloads,
+        "profile": profile,
+        **build_health_payload(),
+    }
+
+
+class CloudLoginRequest(BaseModel):
+    email: str
+    password: str
+    cloudStudioUrl: Optional[str] = None
+
+
+@app.post("/cloud/login")
+def cloud_login_pair(req: CloudLoginRequest):
+    """Sign into Cloud Studio with Email + Password -> auto-fetches & saves secure Worker Token + Mac LAN URL!"""
+    cloud_url = (req.cloudStudioUrl or CONFIG.get("cloud_studio_url") or "https://studio.chroniclesofarda.com").strip().rstrip("/")
+    payload = json.dumps({
+        "email": req.email.strip(),
+        "password": req.password,
+        "workerName": CONFIG.get("worker_name", socket.gethostname()),
+    }).encode("utf-8")
+    hreq = urllib.request.Request(
+        f"{cloud_url}/api/workers/pair-login",
+        data=payload,
+        headers={"Content-Type": "application/json", "User-Agent": f"MovieTime-GPU-Companion/{APP_VERSION}"},
+        method="POST",
+    )
+    try:
+        with open_url(hreq, timeout=15) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+    except urllib.error.HTTPError as e:
+        try:
+            err_body = json.loads(e.read().decode("utf-8", errors="ignore"))
+            msg = err_body.get("error") or f"HTTP {e.code}"
+        except Exception:
+            msg = f"HTTP {e.code}"
+        raise HTTPException(status_code=e.code, detail=msg)
+    except Exception as e:
+        raise HTTPException(status_code=502, detail=f"Could not reach Cloud Studio ({cloud_url}): {e}")
+
+    tok = (data.get("workerToken") or "").strip()
+    if not tok:
+        raise HTTPException(status_code=500, detail="Cloud Studio did not return a pairing token.")
+
+    save_worker_token(tok)
+    CONFIG["cloud_studio_url"] = cloud_url
+    suggested_local = (data.get("suggestedLocalStudioUrl") or "").strip().rstrip("/")
+    if suggested_local and not STATE["studioConnected"] and not IS_MAC:
+        CONFIG["studio_url"] = suggested_local
+    save_config(CONFIG)
+    log(f"Signed into Cloud Studio ({cloud_url}) as {data.get('email')} — Companion paired automatically!")
+    send_heartbeat_once()
+    return {"ok": True, "email": data.get("email"), "suggestedLocalStudioUrl": suggested_local, **build_health_payload()}
 
 
 @app.post("/config")
