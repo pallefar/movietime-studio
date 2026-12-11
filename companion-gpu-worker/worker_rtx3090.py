@@ -34,7 +34,7 @@ import uvicorn
 
 from companion_ui import PRO_DASHBOARD_HTML
 
-APP_VERSION = "2.0.0"
+APP_VERSION = "2.1.0"
 IS_MAC = platform.system() == "Darwin"
 IS_APPLE_SILICON = IS_MAC and platform.machine().lower() in ("arm64", "aarch64")
 CONFIG_PATH = Path(__file__).parent / "companion_config.json"
@@ -893,6 +893,52 @@ def cloud_pull_once():
             out_bytes = resp_obj.body
             r2_key = f"projects/{proj_id}/cloud_renders/{job_id}.mp4"
             upload_bytes_to_cloud_r2(studio_url, r2_key, out_bytes, "video/mp4", label, proj_id)
+        elif jtype == "character_portrait":
+            col = str(params.get("collection") or "explainer_hd").strip()
+            if col == "series_canon":
+                raise RuntimeError("LOCKED: Refusing to overwrite series_canon portraits.")
+            slug = str(params.get("characterSlug") or job_id[:8]).strip()
+            resp_obj = render_image(RenderImageRequest(
+                prompt=prompt,
+                width=int(params.get("width", 1024)),
+                height=int(params.get("height", 1024)),
+                steps=int(params.get("steps", 16)),
+                seed=params.get("seed"),
+                jobLabel=label,
+            ))
+            out_bytes = resp_obj.body
+            r2_key = f"projects/{proj_id}/characters/{col}/{slug}.png"
+            upload_bytes_to_cloud_r2(studio_url, r2_key, out_bytes, "image/png", label, proj_id)
+        elif jtype == "explainer":
+            ws = Path(__file__).parent.parent.resolve()
+            eng = ws / "scripts/explainer_studio_engine.py"
+            py_bin = ws / "local_engines/kokoro-venv/bin/python3"
+            if not eng.exists() or not py_bin.exists():
+                raise RuntimeError("Explainer CPU engine is only available on the Studio workstation host.")
+            exp_slug = f"cloud_{job_id[:8]}"
+            spec_p = Path(tempfile.gettempdir()) / f"{exp_slug}_spec.json"
+            out_dir = ws / f"data/projects/{proj_id}/youtube_release/explainers"
+            spec_p.write_text(json.dumps({
+                "slug": exp_slug,
+                "title": str(params.get("title") or label),
+                "script": str(params.get("script") or prompt),
+                "outDir": str(out_dir),
+                "format": str(params.get("format") or "16x9"),
+                "lang": str(params.get("lang") or "en-gb"),
+                "foleyPreset": str(params.get("foleyPreset") or "valinor_harp"),
+                "voiceProvider": str(params.get("voiceProvider") or "auto"),
+                "avatarProvider": str(params.get("avatarProvider") or "none"),
+                "debateQuestion": str(params.get("debateQuestion") or ""),
+                "enableMusic": bool(params.get("enableMusic", True)),
+            }), encoding="utf-8")
+            try:
+                subprocess.check_call([str(py_bin), str(eng), "--spec", str(spec_p)], timeout=600)
+                mp4_p = out_dir / f"{exp_slug}.mp4"
+                r2_key = f"projects/{proj_id}/explainers/{exp_slug}.mp4"
+                upload_bytes_to_cloud_r2(studio_url, r2_key, mp4_p.read_bytes(), "video/mp4", str(params.get("title") or label), proj_id)
+            finally:
+                if spec_p.exists():
+                    spec_p.unlink()
         elif jtype == "download_model":
             mid = str(params.get("modelId") or prompt).strip()
             if not mid:

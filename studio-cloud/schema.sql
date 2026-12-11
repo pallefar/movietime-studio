@@ -128,3 +128,53 @@ CREATE TABLE IF NOT EXISTS syndication_queue (
   external_url TEXT,
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
+
+-- Strict Multi-Collection Character & Cast Registry (keeps Animated Series Canon LOCKED & separate from Explainer/Movie!)
+CREATE TABLE IF NOT EXISTS cast_profiles (
+  id TEXT PRIMARY KEY,
+  project_id TEXT NOT NULL DEFAULT '5c5af5a5-878c-466f-b648-4421502771f7',
+  character_slug TEXT NOT NULL,
+  name TEXT NOT NULL,
+  role TEXT NOT NULL DEFAULT 'Lead',
+  collection TEXT NOT NULL DEFAULT 'explainer_hd', -- 'series_canon' (LOCKED) | 'explainer_hd' | 'feature_movie'
+  locked INTEGER NOT NULL DEFAULT 0,
+  prompt_dna TEXT NOT NULL DEFAULT '',
+  wardrobe TEXT NOT NULL DEFAULT '',
+  r2_key TEXT,
+  series_r2_key TEXT,
+  model_used TEXT,
+  updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+  UNIQUE(project_id, character_slug, collection)
+);
+
+-- Unified Channels, Shopify Stores, Website & Published Videos/Shorts Registry
+CREATE TABLE IF NOT EXISTS published_links (
+  id TEXT PRIMARY KEY,
+  project_id TEXT NOT NULL DEFAULT '5c5af5a5-878c-466f-b648-4421502771f7',
+  category TEXT NOT NULL DEFAULT 'youtube_long', -- 'channel' | 'store' | 'website' | 'podcast' | 'youtube_long' | 'youtube_short' | 'social'
+  platform TEXT NOT NULL DEFAULT 'YouTube',
+  title TEXT NOT NULL,
+  url TEXT NOT NULL UNIQUE,
+  views INTEGER NOT NULL DEFAULT 0,
+  status TEXT NOT NULL DEFAULT 'live',
+  notes TEXT NOT NULL DEFAULT '',
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+-- AI Director Chat Provider Settings & Conversation History
+CREATE TABLE IF NOT EXISTS ai_settings (
+  id TEXT PRIMARY KEY DEFAULT 'default',
+  provider TEXT NOT NULL DEFAULT 'local_director', -- 'openai' | 'gemini' | 'custom_openai' | 'local_director'
+  model TEXT NOT NULL DEFAULT 'gpt-4o',
+  base_url TEXT NOT NULL DEFAULT '',
+  api_key TEXT NOT NULL DEFAULT '',
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS ai_chat_messages (
+  id TEXT PRIMARY KEY,
+  role TEXT NOT NULL, -- 'user' | 'assistant'
+  content TEXT NOT NULL,
+  actions_json TEXT NOT NULL DEFAULT '[]',
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);

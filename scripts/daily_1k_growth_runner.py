@@ -276,6 +276,13 @@ def main():
         print(f"PUBLISHED SHORT [{key}] ({lang}): https://youtube.com/shorts/{vid} (Related -> {target_vid})", flush=True)
         sent_shorts += 1
 
+    # Auto-sync newly published YouTube URLs into Cloud Studio's Published Links Hub
+    try:
+        import subprocess as _sp
+        _sp.run([sys.executable, str(ROOT / "scripts/sync_ecosystem_to_cloud.py")], check=False, timeout=90)
+    except Exception:
+        pass
+
 
 if __name__ == "__main__":
     main()

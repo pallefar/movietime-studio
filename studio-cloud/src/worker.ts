@@ -527,6 +527,31 @@ ${itemsXml}
         )
           .bind(body.outputR2Key || null, Number(body.renderSec || 0), body.jobId)
           .run();
+
+        // If this was a non-locked character_portrait job, attach the newly rendered portrait to that collection!
+        const jobRow = await env.DB.prepare("SELECT job_type, params_json FROM render_jobs WHERE id = ?")
+          .bind(body.jobId)
+          .first<{ job_type: string; params_json: string }>();
+        if (jobRow?.job_type === "character_portrait" && body.outputR2Key) {
+          try {
+            const p = JSON.parse(jobRow.params_json || "{}") as {
+              characterSlug?: string;
+              collection?: string;
+              modelUsed?: string;
+            };
+            if (p.characterSlug && p.collection && p.collection !== "series_canon") {
+              await env.DB.prepare(
+                `UPDATE cast_profiles
+                 SET r2_key = ?, model_used = COALESCE(?, model_used), updated_at = datetime('now')
+                 WHERE character_slug = ? AND collection = ? AND locked = 0`
+              )
+                .bind(body.outputR2Key, p.modelUsed || null, p.characterSlug, p.collection)
+                .run();
+            }
+          } catch {
+            // ignore metadata parse error
+          }
+        }
       } else {
         await env.DB.prepare(
           `UPDATE render_jobs
@@ -599,19 +624,29 @@ ${itemsXml}
 
     // 11. Dashboard Overview Data
     if (pathname === "/api/dashboard" && request.method === "GET") {
-      const [projects, episodes, workers, jobs, media, comp, podcastEps, syndItems] = await Promise.all([
-        env.DB.prepare("SELECT * FROM projects ORDER BY updated_at DESC").all(),
-        env.DB.prepare("SELECT * FROM episodes ORDER BY episode_number ASC").all(),
-        env.DB.prepare("SELECT * FROM gpu_workers ORDER BY last_seen_at DESC").all(),
-        env.DB.prepare("SELECT * FROM render_jobs ORDER BY created_at DESC LIMIT 40").all(),
-        env.DB.prepare("SELECT * FROM media_assets ORDER BY created_at DESC LIMIT 200").all(),
-        env.DB.prepare("SELECT version, updated_at FROM companion_releases WHERE id = 'latest'").first<{
-          version: string;
-          updated_at: string;
-        }>(),
-        env.DB.prepare("SELECT * FROM podcast_episodes ORDER BY episode_number DESC").all(),
-        env.DB.prepare("SELECT * FROM syndication_queue ORDER BY created_at DESC LIMIT 60").all(),
-      ]);
+      const [projects, episodes, workers, jobs, media, comp, podcastEps, syndItems, castRows, linkRows, aiCfg, chatRows] =
+        await Promise.all([
+          env.DB.prepare("SELECT * FROM projects ORDER BY updated_at DESC").all(),
+          env.DB.prepare("SELECT * FROM episodes ORDER BY episode_number ASC").all(),
+          env.DB.prepare("SELECT * FROM gpu_workers ORDER BY last_seen_at DESC").all(),
+          env.DB.prepare("SELECT * FROM render_jobs ORDER BY created_at DESC LIMIT 60").all(),
+          env.DB.prepare("SELECT * FROM media_assets ORDER BY created_at DESC LIMIT 200").all(),
+          env.DB.prepare("SELECT version, updated_at FROM companion_releases WHERE id = 'latest'").first<{
+            version: string;
+            updated_at: string;
+          }>(),
+          env.DB.prepare("SELECT * FROM podcast_episodes ORDER BY episode_number DESC").all(),
+          env.DB.prepare("SELECT * FROM syndication_queue ORDER BY created_at DESC LIMIT 60").all(),
+          env.DB.prepare("SELECT * FROM cast_profiles ORDER BY collection ASC, name ASC").all(),
+          env.DB.prepare("SELECT * FROM published_links ORDER BY category ASC, views DESC, title ASC LIMIT 200").all(),
+          env.DB.prepare("SELECT provider, model, base_url, api_key FROM ai_settings WHERE id = 'default'").first<{
+            provider: string;
+            model: string;
+            base_url: string;
+            api_key: string;
+          }>(),
+          env.DB.prepare("SELECT * FROM ai_chat_messages ORDER BY created_at ASC LIMIT 50").all(),
+        ]);
       const parsedWorkers = (workers.results || []).map((w: Record<string, unknown>) => {
         let meta: Record<string, unknown> = {};
         try {
@@ -639,8 +674,26 @@ ${itemsXml}
         media: media.results,
         podcastEpisodes: podcastEps.results,
         syndicationQueue: syndItems.results,
+        castProfiles: castRows.results,
+        publishedLinks: linkRows.results,
+        aiSettings: {
+          provider: aiCfg?.provider || "local_director",
+          model: aiCfg?.model || "gpt-4o",
+          baseUrl: aiCfg?.base_url || "",
+          hasApiKey: Boolean(aiCfg?.api_key),
+        },
+        aiMessages: (chatRows.results || []).map((m: Record<string, unknown>) => ({
+          ...m,
+          actions: (() => {
+            try {
+              return JSON.parse(String(m.actions_json || "[]"));
+            } catch {
+              return [];
+            }
+          })(),
+        })),
         podcastFeedUrl: `${url.origin}/podcast/feed.xml`,
-        companionVersion: comp?.version || "1.8.0",
+        companionVersion: comp?.version || "2.1.0",
       });
     }
 
@@ -749,7 +802,11 @@ ${itemsXml}
         params?: Record<string, unknown>;
       };
       const jobType = body.jobType || "image";
-      if (!["image", "video", "explainer", "ffmpeg_assemble", "download_model", "select_model"].includes(jobType)) {
+      if (
+        !["image", "video", "explainer", "ffmpeg_assemble", "download_model", "select_model", "character_portrait"].includes(
+          jobType
+        )
+      ) {
         return json({ ok: false, error: "Invalid jobType" }, 400);
       }
       const id = crypto.randomUUID();
@@ -884,6 +941,491 @@ ${itemsXml}
       }
 
       return json({ ok: true });
+    }
+
+    // 14. Sync Cast Profiles (Locked Series Canon + Editable Explainer Cast) & Live Channels/Stores/YouTube Links
+    if (pathname === "/api/sync/ecosystem" && request.method === "POST") {
+      const b = (await request.json().catch(() => ({}))) as {
+        projectId?: string;
+        seriesCast?: Array<{
+          slug: string;
+          name: string;
+          role?: string;
+          promptDna?: string;
+          wardrobe?: string;
+          r2Key?: string;
+        }>;
+        links?: Array<{
+          category: string;
+          platform: string;
+          title: string;
+          url: string;
+          views?: number;
+          status?: string;
+          notes?: string;
+        }>;
+      };
+      const projId = b.projectId || "5c5af5a5-878c-466f-b648-4421502771f7";
+
+      if (Array.isArray(b.seriesCast)) {
+        for (const c of b.seriesCast) {
+          if (!c.slug || !c.name) continue;
+          // 1. Upsert LOCKED Series Canon (Silmarillion Parts I-XII — read-only in UI!)
+          await env.DB.prepare(
+            `INSERT INTO cast_profiles (id, project_id, character_slug, name, role, collection, locked, prompt_dna, wardrobe, r2_key, series_r2_key, model_used, updated_at)
+             VALUES (?, ?, ?, ?, ?, 'series_canon', 1, ?, ?, ?, ?, 'Z-Image-Turbo (Series Canon)', datetime('now'))
+             ON CONFLICT(project_id, character_slug, collection) DO UPDATE SET
+               name = excluded.name, role = excluded.role, locked = 1,
+               prompt_dna = excluded.prompt_dna, wardrobe = excluded.wardrobe,
+               r2_key = COALESCE(excluded.r2_key, cast_profiles.r2_key),
+               series_r2_key = COALESCE(excluded.series_r2_key, cast_profiles.series_r2_key),
+               updated_at = datetime('now')`
+          )
+            .bind(
+              crypto.randomUUID(),
+              projId,
+              c.slug,
+              c.name.slice(0, 140),
+              (c.role || "Lead").slice(0, 80),
+              (c.promptDna || "").slice(0, 2000),
+              (c.wardrobe || "").slice(0, 1000),
+              c.r2Key || null,
+              c.r2Key || null
+            )
+            .run();
+
+          // 2. Seed editable Explainer / Documentary Next-Gen Cast (preserving any newly rendered explainer portrait!)
+          const expPrompt = `Ultra-detailed 65mm cinematic documentary character portrait of ${c.name}. ${c.promptDna || ""} Wearing ${c.wardrobe || "mythic First Age regalia"}. Masterpiece painterly realism, dramatic chiaroscuro rim lighting, sharp eyes, rich fabric texture, dark obsidian atmospheric backdrop, zero text, zero watermark.`;
+          await env.DB.prepare(
+            `INSERT INTO cast_profiles (id, project_id, character_slug, name, role, collection, locked, prompt_dna, wardrobe, r2_key, series_r2_key, model_used, updated_at)
+             VALUES (?, ?, ?, ?, ?, 'explainer_hd', 0, ?, ?, NULL, ?, 'Pending Next-Gen Render', datetime('now'))
+             ON CONFLICT(project_id, character_slug, collection) DO UPDATE SET
+               series_r2_key = COALESCE(excluded.series_r2_key, cast_profiles.series_r2_key)`
+          )
+            .bind(
+              crypto.randomUUID(),
+              projId,
+              c.slug,
+              c.name.slice(0, 140),
+              (c.role || "Lead").slice(0, 80),
+              expPrompt.slice(0, 2400),
+              (c.wardrobe || "").slice(0, 1000),
+              c.r2Key || null
+            )
+            .run();
+        }
+      }
+
+      if (Array.isArray(b.links)) {
+        for (const l of b.links) {
+          if (!l.url || !l.title) continue;
+          await env.DB.prepare(
+            `INSERT INTO published_links (id, project_id, category, platform, title, url, views, status, notes, updated_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
+             ON CONFLICT(url) DO UPDATE SET
+               category = excluded.category, platform = excluded.platform, title = excluded.title,
+               views = MAX(published_links.views, excluded.views), status = excluded.status,
+               notes = CASE WHEN excluded.notes != '' THEN excluded.notes ELSE published_links.notes END,
+               updated_at = datetime('now')`
+          )
+            .bind(
+              crypto.randomUUID(),
+              projId,
+              l.category || "youtube_long",
+              l.platform || "YouTube",
+              l.title.slice(0, 200),
+              l.url.slice(0, 500),
+              Number(l.views || 0),
+              l.status || "live",
+              (l.notes || "").slice(0, 500)
+            )
+            .run();
+        }
+      }
+
+      return json({ ok: true });
+    }
+
+    // 15. Cast & Characters Studio (STRICT lock protecting Animated Series Canon!)
+    if (pathname === "/api/cast/generate" && request.method === "POST") {
+      const b = (await request.json().catch(() => ({}))) as {
+        collection?: string;
+        characterSlug?: string;
+        batchAll?: boolean;
+        targetBackend?: string;
+        promptOverride?: string;
+        width?: number;
+        height?: number;
+        steps?: number;
+      };
+      const col = (b.collection || "explainer_hd").trim();
+      if (col === "series_canon") {
+        return json(
+          {
+            ok: false,
+            error:
+              "LOCKED: Animated Series Canon portraits stay strictly with The Silmarillion Illustrated Parts I–XII. Switch to 'Explainer & Documentary Cast' or 'Phase 3 Feature Film Cast' to regenerate with newer models.",
+          },
+          403
+        );
+      }
+      if (!["explainer_hd", "feature_movie"].includes(col)) {
+        return json({ ok: false, error: "Invalid collection" }, 400);
+      }
+
+      const backend = b.targetBackend || "nvidia_cuda";
+      const w = Number(b.width || 1024);
+      const h = Number(b.height || 1024);
+      const steps = Number(b.steps || 20);
+      const projId = "5c5af5a5-878c-466f-b648-4421502771f7";
+
+      let targets: Array<Record<string, unknown>> = [];
+      if (b.batchAll) {
+        const rows = await env.DB.prepare(
+          "SELECT * FROM cast_profiles WHERE collection = ? AND locked = 0 ORDER BY name ASC"
+        )
+          .bind(col)
+          .all<Record<string, unknown>>();
+        targets = rows.results || [];
+      } else if (b.characterSlug) {
+        const row = await env.DB.prepare(
+          "SELECT * FROM cast_profiles WHERE character_slug = ? AND collection = ? AND locked = 0"
+        )
+          .bind(b.characterSlug, col)
+          .first<Record<string, unknown>>();
+        if (row) targets = [row];
+      }
+
+      if (!targets.length) {
+        return json({ ok: false, error: "No editable cast profiles matched." }, 404);
+      }
+
+      const queuedIds: string[] = [];
+      for (const c of targets) {
+        const prompt = (
+          (!b.batchAll && b.promptOverride?.trim()) ||
+          String(c.prompt_dna || `65mm cinema character portrait of ${c.name}`)
+        ).slice(0, 2800);
+        if (!b.batchAll && b.promptOverride?.trim()) {
+          await env.DB.prepare("UPDATE cast_profiles SET prompt_dna = ?, updated_at = datetime('now') WHERE id = ? AND locked = 0")
+            .bind(prompt, c.id)
+            .run();
+        }
+        const jid = crypto.randomUUID();
+        await env.DB.prepare(
+          `INSERT INTO render_jobs (id, project_id, job_type, target_backend, priority, label, prompt, params_json)
+           VALUES (?, ?, 'character_portrait', ?, 15, ?, ?, ?)`
+        )
+          .bind(
+            jid,
+            projId,
+            backend,
+            `[${col === "explainer_hd" ? "Explainer Cast" : "Movie Cast"}] ${c.name}`,
+            prompt,
+            JSON.stringify({
+              characterSlug: c.character_slug,
+              characterName: c.name,
+              collection: col,
+              width: w,
+              height: h,
+              steps,
+            })
+          )
+          .run();
+        queuedIds.push(jid);
+      }
+      return json({ ok: true, queuedCount: queuedIds.length, jobIds: queuedIds, collection: col });
+    }
+
+    if (pathname === "/api/cast/new" && request.method === "POST") {
+      const b = (await request.json().catch(() => ({}))) as {
+        name?: string;
+        role?: string;
+        collection?: string;
+        promptDna?: string;
+        wardrobe?: string;
+      };
+      const col = b.collection === "feature_movie" ? "feature_movie" : "explainer_hd";
+      const name = (b.name || "").trim();
+      if (!name) return json({ ok: false, error: "Character name required" }, 400);
+      const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "").slice(0, 60);
+      const projId = "5c5af5a5-878c-466f-b648-4421502771f7";
+      await env.DB.prepare(
+        `INSERT INTO cast_profiles (id, project_id, character_slug, name, role, collection, locked, prompt_dna, wardrobe, model_used, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?, 'Ready to Render', datetime('now'))
+         ON CONFLICT(project_id, character_slug, collection) DO UPDATE SET
+           name = excluded.name, role = excluded.role, prompt_dna = excluded.prompt_dna, wardrobe = excluded.wardrobe, updated_at = datetime('now')`
+      )
+        .bind(
+          crypto.randomUUID(),
+          projId,
+          slug,
+          name.slice(0, 140),
+          (b.role || "Explainer Lead").slice(0, 80),
+          (b.promptDna || `Ultra-detailed 65mm cinematic portrait of ${name}, dramatic rim lighting, masterpiece realism, zero text.`).slice(0, 2400),
+          (b.wardrobe || "").slice(0, 1000)
+        )
+        .run();
+      return json({ ok: true, slug, collection: col });
+    }
+
+    // 16. Cloud Explainer & Documentary Dispatch (runs CPU engine on Companion -> streams 1080p MP4 to R2!)
+    if (pathname === "/api/explainers/generate" && request.method === "POST") {
+      const b = (await request.json().catch(() => ({}))) as {
+        title?: string;
+        script?: string;
+        lang?: string;
+        format?: string;
+        foleyPreset?: string;
+        voiceProvider?: string;
+        avatarProvider?: string;
+        debateQuestion?: string;
+        targetBackend?: string;
+      };
+      if (!b.title?.trim() || !b.script?.trim()) {
+        return json({ ok: false, error: "Title and narration script are required." }, 400);
+      }
+      const jid = crypto.randomUUID();
+      await env.DB.prepare(
+        `INSERT INTO render_jobs (id, project_id, job_type, target_backend, priority, label, prompt, params_json)
+         VALUES (?, '5c5af5a5-878c-466f-b648-4421502771f7', 'explainer', ?, 12, ?, ?, ?)`
+      )
+        .bind(
+          jid,
+          b.targetBackend || "apple_mlx_mps",
+          `[Explainer] ${b.title.trim().slice(0, 120)}`,
+          b.script.trim().slice(0, 2800),
+          JSON.stringify({
+            title: b.title.trim(),
+            script: b.script.trim(),
+            lang: b.lang || "en-gb",
+            format: b.format === "9x16" ? "9x16" : "16x9",
+            foleyPreset: b.foleyPreset || "valinor_harp",
+            voiceProvider: b.voiceProvider || "auto",
+            avatarProvider: b.avatarProvider || "none",
+            debateQuestion: b.debateQuestion || "",
+            enableMusic: true,
+          })
+        )
+        .run();
+      return json({ ok: true, id: jid });
+    }
+
+    // 17. Published Links, Channels & Shopify Stores Registry
+    if (pathname === "/api/links" && request.method === "POST") {
+      const b = (await request.json().catch(() => ({}))) as {
+        category?: string;
+        platform?: string;
+        title?: string;
+        url?: string;
+        notes?: string;
+      };
+      if (!b.title?.trim() || !b.url?.trim()) {
+        return json({ ok: false, error: "Title and URL are required." }, 400);
+      }
+      await env.DB.prepare(
+        `INSERT INTO published_links (id, category, platform, title, url, status, notes, updated_at)
+         VALUES (?, ?, ?, ?, ?, 'live', ?, datetime('now'))
+         ON CONFLICT(url) DO UPDATE SET
+           category = excluded.category, platform = excluded.platform, title = excluded.title, notes = excluded.notes, updated_at = datetime('now')`
+      )
+        .bind(
+          crypto.randomUUID(),
+          b.category || "channel",
+          b.platform || "YouTube",
+          b.title.trim().slice(0, 180),
+          b.url.trim().slice(0, 500),
+          (b.notes || "").slice(0, 400)
+        )
+        .run();
+      return json({ ok: true });
+    }
+
+    const delLinkMatch = pathname.match(/^\/api\/links\/([^/]+)$/);
+    if (delLinkMatch && request.method === "DELETE") {
+      await env.DB.prepare("DELETE FROM published_links WHERE id = ?").bind(delLinkMatch[1]).run();
+      return json({ ok: true });
+    }
+
+    // 18. AI Director Chat Settings & Conversational Generation Engine
+    if (pathname === "/api/ai/settings" && request.method === "POST") {
+      const b = (await request.json().catch(() => ({}))) as {
+        provider?: string;
+        model?: string;
+        baseUrl?: string;
+        apiKey?: string;
+      };
+      const cur = await env.DB.prepare("SELECT api_key FROM ai_settings WHERE id = 'default'").first<{ api_key: string }>();
+      const nextKey = b.apiKey && b.apiKey.trim() ? b.apiKey.trim() : (cur?.api_key || "");
+      await env.DB.prepare(
+        `INSERT INTO ai_settings (id, provider, model, base_url, api_key, updated_at)
+         VALUES ('default', ?, ?, ?, ?, datetime('now'))
+         ON CONFLICT(id) DO UPDATE SET
+           provider = excluded.provider, model = excluded.model, base_url = excluded.base_url,
+           api_key = excluded.api_key, updated_at = datetime('now')`
+      )
+        .bind(b.provider || "local_director", b.model || "gpt-4o", (b.baseUrl || "").trim(), nextKey)
+        .run();
+      return json({ ok: true, hasApiKey: Boolean(nextKey) });
+    }
+
+    if (pathname === "/api/ai/clear" && request.method === "POST") {
+      await env.DB.prepare("DELETE FROM ai_chat_messages").run();
+      return json({ ok: true });
+    }
+
+    if (pathname === "/api/ai/chat" && request.method === "POST") {
+      const b = (await request.json().catch(() => ({}))) as { message?: string };
+      const userMsg = (b.message || "").trim();
+      if (!userMsg) return json({ ok: false, error: "Message is required." }, 400);
+
+      await env.DB.prepare("INSERT INTO ai_chat_messages (id, role, content, actions_json) VALUES (?, 'user', ?, '[]')")
+        .bind(crypto.randomUUID(), userMsg.slice(0, 6000))
+        .run();
+
+      const cfg = await env.DB.prepare("SELECT provider, model, base_url, api_key FROM ai_settings WHERE id = 'default'").first<{
+        provider: string;
+        model: string;
+        base_url: string;
+        api_key: string;
+      }>();
+
+      const systemPrompt =
+        "You are the Executive AI Film Director inside MovieTime Studio Cloud for Chronicles of Arda (Tolkien Legendarium). " +
+        "Help the producer brainstorm scripts, Shorts hooks, character redesigns (ALWAYS strictly in 'explainer_hd' or 'feature_movie' — NEVER altering 'series_canon'!), and cinema shots. " +
+        "Respond ONLY with valid JSON: {\"reply\": \"concise markdown advice\", \"actions\": [{\"type\": \"image\"|\"video\"|\"character_portrait\"|\"explainer\", \"label\": \"short title\", \"targetBackend\": \"nvidia_cuda\"|\"apple_mlx_mps\"|\"any\", \"prompt\": \"rich cinematic prompt or narration script\", \"collection\": \"explainer_hd\", \"characterSlug\": \"optional_slug\", \"format\": \"16x9\"|\"9x16\"}]}.";
+
+      let replyText = "";
+      let actions: Array<Record<string, unknown>> = [];
+
+      // Check if user pasted a direct ChatGPT Plus JSON plan!
+      const jsonFence = userMsg.match(/\{[\s\S]*"actions"\s*:\s*\[[\s\S]*\]\s*\}/);
+      if (jsonFence) {
+        try {
+          const parsed = JSON.parse(jsonFence[0]) as { reply?: string; actions?: Array<Record<string, unknown>> };
+          replyText = parsed.reply || "Imported your ChatGPT Plus director plan — click any action card below to dispatch straight to your RTX 3090 or Mac M5 Max!";
+          actions = Array.isArray(parsed.actions) ? parsed.actions : [];
+        } catch {
+          // fall through
+        }
+      }
+
+      if (!replyText && cfg?.api_key && (cfg.provider === "openai" || cfg.provider === "custom_openai")) {
+        try {
+          const ep = (cfg.base_url || "https://api.openai.com/v1").replace(/\/+$/, "") + "/chat/completions";
+          const res = await fetch(ep, {
+            method: "POST",
+            headers: { "Content-Type": "application/json", Authorization: `Bearer ${cfg.api_key}` },
+            body: JSON.stringify({
+              model: cfg.model || "gpt-4o",
+              response_format: { type: "json_object" },
+              messages: [
+                { role: "system", content: systemPrompt },
+                { role: "user", content: userMsg },
+              ],
+            }),
+          });
+          if (res.ok) {
+            const j = (await res.json()) as { choices?: Array<{ message?: { content?: string } }> };
+            const raw = j.choices?.[0]?.message?.content || "";
+            const p = JSON.parse(raw) as { reply?: string; actions?: Array<Record<string, unknown>> };
+            replyText = p.reply || raw;
+            actions = Array.isArray(p.actions) ? p.actions : [];
+          } else {
+            replyText = `OpenAI API returned HTTP ${res.status} — verify your API key/model in AI Provider Settings.`;
+          }
+        } catch (e) {
+          replyText = `Could not reach OpenAI endpoint: ${String(e)}`;
+        }
+      } else if (!replyText && cfg?.api_key && cfg.provider === "gemini") {
+        try {
+          const model = cfg.model || "gemini-2.5-flash";
+          const res = await fetch(
+            `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(cfg.api_key)}`,
+            {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                contents: [{ parts: [{ text: `${systemPrompt}\n\nProducer request: ${userMsg}` }] }],
+                generationConfig: { response_mime_type: "application/json", temperature: 0.5 },
+              }),
+            }
+          );
+          if (res.ok) {
+            const j = (await res.json()) as { candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }> };
+            const raw = j.candidates?.[0]?.content?.parts?.[0]?.text || "";
+            const p = JSON.parse(raw) as { reply?: string; actions?: Array<Record<string, unknown>> };
+            replyText = p.reply || raw;
+            actions = Array.isArray(p.actions) ? p.actions : [];
+          } else {
+            replyText = `Gemini API returned HTTP ${res.status} — verify your Gemini API key in AI Provider Settings.`;
+          }
+        } catch (e) {
+          replyText = `Could not reach Gemini API: ${String(e)}`;
+        }
+      }
+
+      // Built-In Smart Studio Director (works with $0 keys — turns natural requests straight into GPU dispatch cards!)
+      if (!replyText) {
+        const lower = userMsg.toLowerCase();
+        if (lower.includes("character") || lower.includes("cast") || lower.includes("portrait")) {
+          const cleanName = userMsg.replace(/.*?(character|portrait|cast)\s*(of|for)?\s*/i, "").trim().slice(0, 60) || "Galadriel";
+          const slug = cleanName.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "");
+          replyText =
+            `Prepared a next-gen **Explainer & Documentary Cast** portrait card for **${cleanName}** (strictly isolated in \`explainer_hd\` so your Animated Series Canon remains untouched!). Click below to render directly on your RTX 3090 or Mac M5 Max — or add an OpenAI / Gemini API key on the right for full conversational scripting.`;
+          actions = [
+            {
+              type: "character_portrait",
+              label: `[Explainer Cast] ${cleanName}`,
+              targetBackend: "nvidia_cuda",
+              collection: "explainer_hd",
+              characterSlug: slug,
+              prompt: `Ultra-detailed 65mm cinematic documentary portrait of ${cleanName}, Tolkien First Age mythic realism, dramatic chiaroscuro gold rim lighting, sharp expressive eyes, intricate period regalia, dark atmospheric studio backdrop, zero text, zero watermark.`,
+            },
+          ];
+        } else if (lower.includes("explainer") || lower.includes("documentary") || lower.includes("short") || lower.includes("script")) {
+          const isShort = lower.includes("short") || lower.includes("tiktok") || lower.includes("reel");
+          replyText =
+            `Drafted a ready-to-render **${isShort ? "9:16 Viral Short" : "16:9 Cinema Explainer"}** from your brief (Zero-GPU CPU engine with Valinor Harp sidechain -14 LUFS mastering!). Click **Dispatch Render** below to start generating right away.`;
+          actions = [
+            {
+              type: "explainer",
+              label: userMsg.slice(0, 72),
+              targetBackend: "apple_mlx_mps",
+              format: isShort ? "9x16" : "16x9",
+              prompt: `${userMsg}\n\nHidden deep inside J.R.R. Tolkien's First Age chronicles is a truth most Lord of the Rings fans never hear. Explore the complete interactive Tolkien Atlas, 8-Language Elvish Academy, and claim your free 17-page Illustrated Art Book at chroniclesofarda.com.`,
+            },
+          ];
+        } else if (lower.includes("video") || lower.includes("shot") || lower.includes("scene") || lower.includes("animate")) {
+          replyText = "Prepared a **Cinema Motion Shot** ready for your GPU Fleet (Mac M5 Max MLX or Windows RTX 3090). Click below to queue it immediately:";
+          actions = [
+            {
+              type: "video",
+              label: `Cinema Shot: ${userMsg.slice(0, 60)}`,
+              targetBackend: "nvidia_cuda",
+              prompt: `65mm anamorphic mythic fantasy cinema motion shot: ${userMsg}. Slow sweeping camera movement, volumetric gold-and-obsidian lighting, atmospheric dust motes, film grain, zero text.`,
+            },
+          ];
+        } else {
+          replyText =
+            "Prepared a **Next-Gen Keyframe / Concept Plate** from your prompt! Click below to generate it on your RTX 3090 (or switch to OpenAI / Gemini API or paste a ChatGPT Plus plan on the right for full multi-shot scripting).";
+          actions = [
+            {
+              type: "image",
+              label: `Concept Plate: ${userMsg.slice(0, 60)}`,
+              targetBackend: "nvidia_cuda",
+              prompt: `Epic 65mm mythic fantasy cinema concept art: ${userMsg}. Painterly realism, luminous chiaroscuro lighting, ultra-crisp detail, zero text, zero watermark.`,
+            },
+          ];
+        }
+      }
+
+      const aid = crypto.randomUUID();
+      await env.DB.prepare("INSERT INTO ai_chat_messages (id, role, content, actions_json) VALUES (?, 'assistant', ?, ?)")
+        .bind(aid, replyText.slice(0, 8000), JSON.stringify(actions))
+        .run();
+
+      return json({ ok: true, id: aid, reply: replyText, actions });
     }
 
     return json({ ok: false, error: "Not found" }, 404);

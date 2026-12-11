@@ -1,6 +1,5 @@
-## What's New in MovieTime GPU Companion v2.0.0
-- **Cinema Workstation UI Redesign:** Full obsidian-glass & champagne-gold Pro Studio interface inspired by Frame.io, Linear, and DaVinci Resolve Cloud.
-- **Automatic Update Banner & What's New Changelog:** Companion automatically checks for new releases on startup and every 30 minutes, displaying a live banner with full bulleted release notes and 1-click Update & Restart.
-- **1-Click Cloud Studio Email + Password Sign In:** Pair your Mac or Windows RTX 3090 directly with your Cloud Studio credentials — zero manual token copy-pasting, plus automatic Mac LAN address sync.
-- **Interactive Workflow & Model Setup Wizard:** Choose Series, Viral Shorts, Phase 3 Feature Film, or Podcast/Sleep workflows, inspect cached vs. missing AI models across every machine, and trigger 1-click local or remote downloads.
-- **Multi-Subnet Local Studio Auto-Discovery:** Instant `127.0.0.1:3100` lock on macOS plus multi-adapter LAN scanning on Windows (bypassing Docker/WSL2/VPN virtual adapters).
+## What's New in MovieTime GPU Companion v2.1.0
+- **Next-Gen Explainer & Feature Cast Rendering:** Executes Cloud Studio `character_portrait` jobs on your RTX 3090 or Mac M5 Max into isolated `characters/explainer_hd/` and `characters/feature_movie/` vaults — strictly protecting your Locked Animated Series Canon (`series_canon`).
+- **Cloud Explainer Studio Execution:** Pulls and assembles 1080p24 documentaries & viral Shorts directly from Cloud Studio on CPU with `-14 LUFS` cinema sidechain mastering and streams finished MP4s straight into Cloudflare R2.
+- **Full Cloud Studio Platform (`studio.chroniclesofarda.com`):** Added AI Director Chat (with OpenAI API, Gemini Free Tier, Ollama & 1-click ChatGPT Plus Bridge), Published Channels/Shopify/YouTube Links Hub, Cast Continuity Studio, and Explainer Builder.
+- **Executive Obsidian & Champagne Gold Cinema UI + Auto What's New Updater:** Amber-gold active render beacon, automatic 30-minute update checks with bulleted release notes, and 1-click Email + Password Cloud Studio pairing.
