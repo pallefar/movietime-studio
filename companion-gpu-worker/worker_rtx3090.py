@@ -27,14 +27,18 @@ from typing import Optional
 
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import HTMLResponse, Response
+from fastapi.responses import FileResponse, HTMLResponse, Response
 from pydantic import BaseModel
 import uvicorn
 
-APP_VERSION = "1.6.0"
+from companion_ui import PRO_DASHBOARD_HTML
+
+APP_VERSION = "1.7.0"
 IS_MAC = platform.system() == "Darwin"
 IS_APPLE_SILICON = IS_MAC and platform.machine().lower() in ("arm64", "aarch64")
 CONFIG_PATH = Path(__file__).parent / "companion_config.json"
+OUTPUTS_DIR = (Path(__file__).parent / "generated_outputs").resolve()
+OUTPUTS_DIR.mkdir(parents=True, exist_ok=True)
 DEFAULT_CACHE_DIR = str((Path(__file__).parent / "models_cache").resolve())
 DEFAULT_OFFLOAD_DIR = str((Path(__file__).parent / "ssd_offload").resolve())
 
@@ -506,8 +510,10 @@ STATE = {
     "logs": [],
     "studioConnected": False,
     "lastHeartbeat": None,
+    "localLatencyMs": None,
     "cloudConnected": False,
     "lastCloudHeartbeat": None,
+    "cloudLatencyMs": None,
     "cloudError": None,
     "lastError": None,
     "videoModelStatus": "not_loaded",
@@ -526,7 +532,7 @@ def log(msg: str):
         STATE["logs"] = STATE["logs"][-200:]
 
 
-def record_job(label: str, job_type: str, duration_sec: float, status: str, detail: str = ""):
+def record_job(label: str, job_type: str, duration_sec: float, status: str, detail: str = "", local_url: str = "", cloud_url: str = ""):
     STATE["recentJobs"].insert(0, {
         "time": time.strftime("%H:%M:%S"),
         "label": label,
@@ -534,6 +540,8 @@ def record_job(label: str, job_type: str, duration_sec: float, status: str, deta
         "durationSec": round(duration_sec, 1),
         "status": status,
         "detail": detail[:140],
+        "localUrl": local_url,
+        "cloudUrl": cloud_url,
     })
     STATE["recentJobs"] = STATE["recentJobs"][:25]
 
@@ -674,8 +682,10 @@ def build_health_payload() -> dict:
         "hasWorkerToken": bool(get_worker_token()),
         "studioConnected": STATE["studioConnected"],
         "lastHeartbeat": STATE["lastHeartbeat"],
+        "localLatencyMs": STATE["localLatencyMs"],
         "cloudConnected": STATE["cloudConnected"],
         "lastCloudHeartbeat": STATE["lastCloudHeartbeat"],
+        "cloudLatencyMs": STATE["cloudLatencyMs"],
         "cloudError": STATE["cloudError"],
         "paused": STATE["paused"],
         "busy": STATE["busy"],
@@ -718,8 +728,10 @@ def send_heartbeat_once():
                 headers={"Content-Type": "application/json", "User-Agent": f"MovieTime-GPU-Companion/{APP_VERSION}"},
                 method="POST",
             )
+            t_l0 = time.time()
             with open_url(req, timeout=4) as resp:
                 if resp.status == 200:
+                    STATE["localLatencyMs"] = max(1, int((time.time() - t_l0) * 1000))
                     if not STATE["studioConnected"]:
                         log(f"Connected to Local MovieTime Studio at {studio_url}")
                     STATE["studioConnected"] = True
@@ -743,8 +755,10 @@ def send_heartbeat_once():
                 headers=cloud_headers(),
                 method="POST",
             )
+            t_c0 = time.time()
             with open_url(req, timeout=6) as resp:
                 if resp.status == 200:
+                    STATE["cloudLatencyMs"] = max(1, int((time.time() - t_c0) * 1000))
                     try:
                         rdata = json.loads(resp.read().decode("utf-8", errors="ignore"))
                         if isinstance(rdata, dict) and "paused" in rdata:
@@ -1179,11 +1193,14 @@ def render_image(req: RenderImageRequest):
             img.save(buf, format="PNG")
             png_bytes = buf.getvalue()
         elapsed = time.time() - t0
+        safe_fn = f"{int(time.time())}_{''.join(c if c.isalnum() else '_' for c in label[:36])}.png"
+        (OUTPUTS_DIR / safe_fn).write_bytes(png_bytes)
+        local_url = f"/media-file?slot=companion&name={safe_fn}"
         STATE["jobsCompleted"] += 1
         STATE["totalRenderSec"] += elapsed
         STATE["avgRenderSec"] = STATE["totalRenderSec"] / STATE["jobsCompleted"]
         STATE["lastError"] = None
-        record_job(label, "Image", elapsed, "OK", f"{req.width}x{req.height}")
+        record_job(label, "Image", elapsed, "OK", f"{req.width}x{req.height}", local_url=local_url)
         log(f"Finished Image job: {label} ({elapsed:.1f}s)")
         return Response(content=png_bytes, media_type="image/png", headers={"X-Render-Seconds": f"{elapsed:.2f}"})
     except Exception as e:
@@ -1272,11 +1289,14 @@ def render_video(req: RenderVideoRequest):
                 if os.path.exists(out_path):
                     os.remove(out_path)
         elapsed = time.time() - t0
+        safe_fn = f"{int(time.time())}_{''.join(c if c.isalnum() else '_' for c in label[:36])}.mp4"
+        (OUTPUTS_DIR / safe_fn).write_bytes(mp4_bytes)
+        local_url = f"/media-file?slot=companion&name={safe_fn}"
         STATE["jobsCompleted"] += 1
         STATE["totalRenderSec"] += elapsed
         STATE["avgRenderSec"] = STATE["totalRenderSec"] / STATE["jobsCompleted"]
         STATE["lastError"] = None
-        record_job(label, "Video", elapsed, "OK", f"{num_frames}f {req.width}x{req.height}")
+        record_job(label, "Video", elapsed, "OK", f"{num_frames}f {req.width}x{req.height}", local_url=local_url)
         log(f"Finished Video job: {label} ({elapsed:.1f}s)")
         return Response(content=mp4_bytes, media_type="video/mp4", headers={"X-Render-Seconds": f"{elapsed:.2f}"})
     except Exception as e:
@@ -1576,9 +1596,142 @@ setInterval(refresh, 2000);
 """
 
 
+def get_media_slots() -> dict[str, Path]:
+    ws = Path(__file__).parent.parent.resolve()
+    proj = ws / "data/projects/5c5af5a5-878c-466f-b648-4421502771f7"
+    return {
+        "companion": OUTPUTS_DIR,
+        "explainers": proj / "youtube_release/explainers",
+        "shorts": proj / "youtube_release/global_shorts_kit",
+        "thumbs": proj / "youtube_release/viral_thumbnails_wave2",
+        "plates": ws / "chronicles-of-arda-web/public/images/plates",
+        "videos": proj / "videos",
+        "keyframes": proj / "keyframes",
+    }
+
+
+def load_cloud_sync_map() -> dict:
+    ws = Path(__file__).parent.parent.resolve()
+    sf = ws / "data/projects/5c5af5a5-878c-466f-b648-4421502771f7/.cloud_sync_state.json"
+    if sf.exists():
+        try:
+            return json.loads(sf.read_text(encoding="utf-8")).get("uploaded", {})
+        except Exception:
+            pass
+    return {}
+
+
+@app.get("/gallery")
+def list_generated_gallery():
+    import urllib.parse
+    slots = get_media_slots()
+    synced = load_cloud_sync_map()
+    cloud_base = (CONFIG.get("cloud_studio_url") or "https://studio.chroniclesofarda.com").rstrip("/")
+    proj_id = "5c5af5a5-878c-466f-b648-4421502771f7"
+    items = []
+
+    def add_dir(slot_key: str, category: str, globs: list[str], limit: int = 24, r2_prefix: str = ""):
+        base = slots.get(slot_key)
+        if not base or not base.exists():
+            return
+        found = []
+        for g in globs:
+            found.extend(base.rglob(g) if slot_key == "shorts" else base.glob(g))
+        found = [p for p in found if p.is_file() and not p.name.startswith("_") and p.stat().st_size > 5000]
+        found.sort(key=lambda p: p.stat().st_mtime, reverse=True)
+        for p in found[:limit]:
+            rel = str(p.relative_to(base)).replace("\\", "/")
+            st = p.stat()
+            r2_key = f"projects/{proj_id}/{r2_prefix}/{rel}" if r2_prefix else ""
+            cloud_url = f"{cloud_base}/api/r2/object/{urllib.parse.quote(r2_key)}" if (r2_key and r2_key in synced) else ""
+            items.append({
+                "slot": slot_key,
+                "category": category,
+                "filename": p.name,
+                "title": p.stem.replace("_", " "),
+                "isVideo": p.suffix.lower() == ".mp4",
+                "sizeMb": round(st.st_size / (1024 * 1024), 2),
+                "mtime": st.st_mtime,
+                "modifiedAt": time.strftime("%b %d %H:%M", time.localtime(st.st_mtime)),
+                "localUrl": f"/media-file?slot={slot_key}&name={urllib.parse.quote(rel)}",
+                "cloudUrl": cloud_url,
+            })
+
+    add_dir("companion", "companion", ["*.mp4", "*.png", "*.jpg"], limit=24)
+    add_dir("explainers", "explainer", ["*.mp4"], limit=16, r2_prefix="explainers")
+    add_dir("thumbs", "image", ["*.jpg", "*.png"], limit=16, r2_prefix="thumbnails")
+    add_dir("plates", "image", ["*.jpg", "*.png"], limit=16, r2_prefix="plates")
+    add_dir("shorts", "short", ["*.mp4"], limit=18, r2_prefix="shorts")
+    add_dir("videos", "shot", ["shot_*.mp4"], limit=18, r2_prefix="videos")
+    add_dir("keyframes", "image", ["kf_*.png"], limit=16)
+
+    items.sort(key=lambda x: x["mtime"], reverse=True)
+    return {"ok": True, "count": len(items), "items": items[:80]}
+
+
+@app.get("/media-file")
+def serve_media_file(slot: str, name: str):
+    slots = get_media_slots()
+    base = slots.get(slot)
+    if not base or not base.exists():
+        raise HTTPException(status_code=404, detail="Invalid media slot")
+    target = (base / name).resolve()
+    if not str(target).startswith(str(base.resolve())) or not target.exists() or not target.is_file():
+        raise HTTPException(status_code=404, detail="Media file not found")
+    return FileResponse(str(target))
+
+
+@app.get("/diagnostics")
+def get_diagnostics():
+    import sys as _sys
+    mlx = detect_mac_mlx_engines() if IS_APPLE_SILICON else {}
+    ssl_file = os.environ.get("SSL_CERT_FILE", "")
+    ssl_ok = (not ssl_file) or os.path.exists(ssl_file)
+    ltx_cache = Path.home() / ".cache/huggingface/hub/models--dgrauet--ltx-2.3-mlx-q4"
+    cuda_ok = False
+    mps_ok = False
+    try:
+        import torch
+        cuda_ok = bool(torch.cuda.is_available())
+        mps_ok = bool(hasattr(torch.backends, "mps") and torch.backends.mps.is_available())
+    except Exception:
+        pass
+    ws_ffmpeg = Path(__file__).parent.parent / "node_modules/ffmpeg-static/ffmpeg"
+    ffmpeg_path = str(ws_ffmpeg) if ws_ffmpeg.exists() else (shutil.which("ffmpeg") or "")
+    return {
+        "ok": True,
+        "version": APP_VERSION,
+        "hostname": socket.gethostname(),
+        "platform": f"{platform.system()} {platform.release()} ({platform.machine()})",
+        "pythonVersion": _sys.version.split()[0],
+        "pythonExecutable": _sys.executable,
+        "port": int(CONFIG.get("port", 8789)),
+        "lanIp": get_lan_ip(),
+        "localStudioUrl": CONFIG.get("studio_url", ""),
+        "localStudioConnected": STATE["studioConnected"],
+        "localLatencyMs": STATE["localLatencyMs"],
+        "cloudStudioUrl": CONFIG.get("cloud_studio_url", ""),
+        "cloudStudioConnected": STATE["cloudConnected"],
+        "cloudLatencyMs": STATE["cloudLatencyMs"],
+        "hasWorkerToken": bool(get_worker_token()),
+        "isAppleSilicon": IS_APPLE_SILICON,
+        "mlxEngines": mlx,
+        "cudaAvailable": cuda_ok,
+        "mpsAvailable": mps_ok,
+        "ffmpegPath": ffmpeg_path,
+        "httpProxySet": bool(os.environ.get("HTTP_PROXY") or os.environ.get("HTTPS_PROXY")),
+        "sslCertOk": ssl_ok,
+        "ltxCachedLocally": ltx_cache.exists(),
+        "startupLogPath": str((Path(__file__).parent / "companion_startup.log").resolve()),
+        "outputsDir": str(OUTPUTS_DIR),
+        "lastError": STATE["lastError"],
+        "cloudError": STATE["cloudError"],
+    }
+
+
 @app.get("/", response_class=HTMLResponse)
 def dashboard():
-    return DASHBOARD_HTML
+    return PRO_DASHBOARD_HTML
 
 
 def main():

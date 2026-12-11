@@ -31,6 +31,7 @@ GITHUB_REPO = "pallefar/movietime-studio"
 
 UPDATABLE_FILES = {
     "worker_rtx3090.py",
+    "companion_ui.py",
     "companion_launcher.py",
     "update_companion.py",
     "start_companion.bat",

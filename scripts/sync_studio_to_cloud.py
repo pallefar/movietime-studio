@@ -35,6 +35,7 @@ UA = "MovieTime-Studio-Sync/1.6"
 
 BUNDLE_FILES = [
     "worker_rtx3090.py",
+    "companion_ui.py",
     "companion_launcher.py",
     "update_companion.py",
     "start_companion.bat",
