@@ -1605,9 +1605,9 @@ const COMP_COMMANDS = [
   { label: 'Open Live Download Manager Modal', kbd: 'DL', fn: () => openDownloadsModal() },
   { label: 'Jump to AI Models & Integrity Audit', kbd: '4', fn: () => switchView('models', document.querySelectorAll('#sideNav button')[3]) },
   { label: 'Jump to Cinema Gallery', kbd: '3', fn: () => switchView('gallery', document.querySelectorAll('#sideNav button')[2]) },
-  { label: 'Jump to Setup Wizard', kbd: '2', fn: () => switchView('wizard', document.querySelectorAll('#sideNav button')[1]) },
+  { label: 'Jump to Quality-Tier Setup (Hardware Model Provisioner)', kbd: '2', fn: () => switchView('wizard', document.querySelectorAll('#sideNav button')[1]) },
   { label: 'Jump to Studio & Cloud Sync', kbd: '5', fn: () => switchView('connection', document.querySelectorAll('#sideNav button')[4]) },
-  { label: 'Open Online Cloud Studio (studio.chroniclesofarda.com)', kbd: 'WEB', fn: () => window.open('https://studio.chroniclesofarda.com', '_blank') },
+  { label: 'Open Cloud Studio -> Growth, Social & Paid Ads Hub', kbd: 'GROW', fn: () => window.open('https://studio.chroniclesofarda.com', '_blank') },
   { label: 'Check Companion Updates & What\'s New', kbd: 'UPD', fn: () => checkAndPromptUpdate() },
 ];
 function openCmdPalette() {

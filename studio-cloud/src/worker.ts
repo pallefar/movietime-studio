@@ -470,6 +470,39 @@ ${itemsXml}
       });
     }
 
+    // Public read-only R2 streaming strictly for published promotion videos, social brand kit & podcast audio
+    // (required by TikTok PULL_FROM_URL, Meta Graph Reels video_url, Ayrshare & Pinterest APIs — private project files remain 100% locked!)
+    if (pathname.startsWith("/public/media/") && (request.method === "GET" || request.method === "HEAD")) {
+      const r2Key = sanitizeR2Key(decodeURIComponent(pathname.slice("/public/media/".length)));
+      const allowed =
+        r2Key &&
+        (r2Key.startsWith("promotion/") ||
+          r2Key.startsWith("branding/social/") ||
+          r2Key.startsWith("podcast/") ||
+          r2Key.startsWith("release/global_shorts_kit/"));
+      if (!allowed) return json({ ok: false, error: "Public access restricted to promotion/branding/podcast assets" }, 403);
+      const rangeHeader = request.headers.get("Range");
+      const obj = await env.MEDIA.get(r2Key, rangeHeader ? { range: request.headers } : undefined);
+      if (!obj) return new Response("Not found", { status: 404 });
+      const headers = new Headers();
+      obj.writeHttpMetadata(headers);
+      if (!headers.get("Content-Type")) {
+        headers.set("Content-Type", r2Key.endsWith(".mp4") ? "video/mp4" : r2Key.endsWith(".jpg") ? "image/jpeg" : r2Key.endsWith(".png") ? "image/png" : "application/octet-stream");
+      }
+      headers.set("ETag", obj.httpEtag);
+      headers.set("Accept-Ranges", "bytes");
+      headers.set("Cache-Control", "public, max-age=86400");
+      if (rangeHeader && obj.range && "offset" in obj.range) {
+        const start = obj.range.offset ?? 0;
+        const length = obj.range.length ?? (obj.size - start);
+        headers.set("Content-Range", `bytes ${start}-${start + length - 1}/${obj.size}`);
+        headers.set("Content-Length", String(length));
+        return new Response(request.method === "HEAD" ? null : obj.body, { status: 206, headers });
+      }
+      headers.set("Content-Length", String(obj.size));
+      return new Response(request.method === "HEAD" ? null : obj.body, { status: 200, headers });
+    }
+
     if (
       (pathname === "/podcast/cover.jpg" || pathname.startsWith("/podcast/audio/")) &&
       (request.method === "GET" || request.method === "HEAD")
@@ -894,6 +927,7 @@ ${itemsXml}
           }
         } else if (jobRow?.job_type === "youtube_publish" && body.youtubeUrl) {
           const isShort = Boolean(body.isShort || body.youtubeUrl.includes("/shorts/"));
+          const pubTitle = (body.youtubeTitle || jobRow.label || "Published Video").slice(0, 200);
           await env.DB.prepare(
             `INSERT INTO published_links (id, category, platform, title, url, views, status, notes, updated_at)
              VALUES (?, ?, ?, ?, ?, 0, 'public', 'Published 1-Click from Cloud Studio', datetime('now'))
@@ -903,10 +937,42 @@ ${itemsXml}
               crypto.randomUUID(),
               isShort ? "youtube_short" : "youtube_long",
               isShort ? "YouTube Shorts" : "YouTube Film",
-              (body.youtubeTitle || jobRow.label || "Published Video").slice(0, 200),
+              pubTitle,
               body.youtubeUrl.slice(0, 500)
             )
             .run();
+          // Automated Workflow Promotion Hook: queue cross-platform social promotion drafts immediately after every YouTube upload!
+          const promoPlatforms: Array<[string, string]> = [
+            ["TikTok", `${pubTitle}\n\nWatch the full episode on YouTube & grab our FREE 17-page Art Book via link in bio!`],
+            ["Instagram Reels", `${pubTitle}\n\nSave this Reel & grab our FREE First Age Art Book via link in bio!`],
+            ["X (Twitter)", `TWEET 1 (Attach Video — NO LINK): ${pubTitle}\n\nDrop your Tolkien take below 👇\n\n--- REPLY TWEET 2 (Paste Link Here) ---\nFull video on YouTube: ${body.youtubeUrl}`],
+            ["Facebook Reels", `${pubTitle}\n\nWatch the full video on YouTube: ${body.youtubeUrl}`],
+            ["Pinterest", `${pubTitle} — Watch & explore chroniclesofarda.com`],
+            ["Bluesky", `${pubTitle}\n\nWatch on YouTube: ${body.youtubeUrl}`],
+          ];
+          for (const [plat, cap] of promoPlatforms) {
+            const dup = await env.DB.prepare("SELECT id FROM syndication_queue WHERE platform = ? AND title = ?").bind(plat, `[Auto-Promo] ${pubTitle}`.slice(0, 180)).first();
+            if (!dup) {
+              await env.DB.prepare(
+                `INSERT INTO syndication_queue (id, platform, lang, title, caption, hashtags, r2_key, status, external_url)
+                 VALUES (?, ?, 'en', ?, ?, '#LordOfTheRings #TheSilmarillion #TolkienLore', ?, 'ready', ?)`
+              )
+                .bind(crypto.randomUUID(), plat, `[Auto-Promo] ${pubTitle}`.slice(0, 180), cap.slice(0, 1500), body.outputR2Key || null, body.youtubeUrl.slice(0, 500))
+                .run();
+            }
+          }
+        } else if (jobRow?.job_type === "social_publish") {
+          let sp: Record<string, unknown> = {};
+          try { sp = JSON.parse(String(jobRow.params_json || "{}")); } catch { sp = {}; }
+          const syndId = String(sp.syndicationId || "").trim();
+          const postUrl = String((body as Record<string, unknown>).postUrl || "").trim();
+          if (syndId) {
+            await env.DB.prepare(
+              "UPDATE syndication_queue SET status = 'posted', external_url = COALESCE(NULLIF(?, ''), external_url) WHERE id = ?"
+            )
+              .bind(postUrl, syndId)
+              .run();
+          }
         }
 
         // Sync completion into Model Combination A/B Lab variant (+ 4-frame video filmstrip + Closed-Loop Auto-Evolution!)
@@ -1433,7 +1499,7 @@ ${itemsXml}
     if (pathname === "/api/dashboard" && request.method === "GET") {
       const activeBrand = await resolveBrand(env, url.searchParams.get("brand"));
       const pid = activeBrand.project_id;
-      const [allBrands, projects, episodes, workers, jobs, media, comp, podcastEps, syndItems, castRows, linkRows, aiCfg, chatRows, wfProfs, provRows] =
+      const [allBrands, projects, episodes, workers, jobs, media, comp, podcastEps, syndItems, castRows, linkRows, aiCfg, chatRows, wfProfs, provRows, socialProfs, paidCamps] =
         await Promise.all([
           env.DB.prepare("SELECT * FROM brands ORDER BY created_at ASC").all<BrandRecord>(),
           env.DB.prepare("SELECT * FROM projects WHERE id = ? ORDER BY updated_at DESC").bind(pid).all(),
@@ -1446,7 +1512,7 @@ ${itemsXml}
             updated_at: string;
           }>(),
           env.DB.prepare("SELECT * FROM podcast_episodes ORDER BY episode_number DESC").all(),
-          env.DB.prepare("SELECT * FROM syndication_queue ORDER BY created_at DESC LIMIT 60").all(),
+          env.DB.prepare("SELECT * FROM syndication_queue ORDER BY created_at DESC LIMIT 180").all(),
           env.DB.prepare("SELECT * FROM cast_profiles WHERE project_id = ? ORDER BY collection ASC, name ASC").bind(pid).all(),
           env.DB.prepare("SELECT * FROM published_links WHERE project_id = ? ORDER BY category ASC, views DESC, title ASC LIMIT 200").bind(pid).all(),
           env.DB.prepare("SELECT provider, model, base_url, api_key FROM ai_settings WHERE id = 'default'").first<{
@@ -1460,6 +1526,8 @@ ${itemsXml}
             .bind(activeBrand.id)
             .all(),
           env.DB.prepare("SELECT * FROM api_providers ORDER BY category ASC, display_name ASC").all<Record<string, unknown>>(),
+          env.DB.prepare("SELECT * FROM social_profiles WHERE brand_id = ? ORDER BY platform ASC").bind(activeBrand.id).all(),
+          env.DB.prepare("SELECT * FROM paid_campaigns WHERE brand_id = ? ORDER BY daily_budget_usd DESC, platform ASC").bind(activeBrand.id).all(),
         ]);
       const parsedWorkers = (workers.results || []).map((w: Record<string, unknown>) => {
         let meta: Record<string, unknown> = {};
@@ -1517,6 +1585,8 @@ ${itemsXml}
         media: media.results,
         podcastEpisodes: podcastEps.results,
         syndicationQueue: syndItems.results,
+        socialProfiles: socialProfs.results || [],
+        paidCampaigns: paidCamps.results || [],
         castProfiles: castRows.results,
         publishedLinks: linkRows.results,
         aiSettings: {
@@ -1630,6 +1700,181 @@ ${itemsXml}
       return json({ ok: true });
     }
 
+    // 11c. Multi-Platform Social Profiles, Paid Promotion Campaigns & 1-Click Auto-Repurpose / Auto-Post (v2.7.0)
+    if (pathname === "/api/promotion/profiles" && request.method === "POST") {
+      const b = (await request.json().catch(() => ({}))) as {
+        id?: string;
+        brandId?: string;
+        platform?: string;
+        handle?: string;
+        profileUrl?: string;
+        bio?: string;
+        linkInBioUrl?: string;
+        cadence?: string;
+        status?: string;
+        followers?: number;
+        notes?: string;
+      };
+      const brand = await resolveBrand(env, b.brandId);
+      const id = (b.id || "").trim() || `sp_${brand.id}_${(b.platform || "social").toLowerCase().replace(/[^a-z0-9]+/g, "_")}`;
+      if (!b.platform?.trim()) return json({ ok: false, error: "platform required" }, 400);
+      await env.DB.prepare(
+        `INSERT INTO social_profiles (id, brand_id, platform, handle, profile_url, bio, link_in_bio_url, cadence, status, followers, notes, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
+         ON CONFLICT(id) DO UPDATE SET
+           handle = excluded.handle,
+           profile_url = excluded.profile_url,
+           bio = excluded.bio,
+           link_in_bio_url = excluded.link_in_bio_url,
+           cadence = excluded.cadence,
+           status = excluded.status,
+           followers = excluded.followers,
+           notes = excluded.notes,
+           updated_at = datetime('now')`
+      )
+        .bind(
+          id,
+          brand.id,
+          b.platform.trim().slice(0, 60),
+          (b.handle || "").trim().slice(0, 100),
+          (b.profileUrl || "").trim().slice(0, 300),
+          (b.bio || "").trim().slice(0, 500),
+          (b.linkInBioUrl || "").trim().slice(0, 400),
+          (b.cadence || "2x/day").trim().slice(0, 80),
+          (b.status || "setup_ready").trim().slice(0, 40),
+          Number(b.followers || 0),
+          (b.notes || "").trim().slice(0, 400)
+        )
+        .run();
+      return json({ ok: true, id });
+    }
+
+    if (pathname === "/api/promotion/campaigns" && request.method === "POST") {
+      const b = (await request.json().catch(() => ({}))) as {
+        id?: string;
+        brandId?: string;
+        platform?: string;
+        campaignType?: string;
+        name?: string;
+        objective?: string;
+        dailyBudgetUsd?: number;
+        targetingSummary?: string;
+        destinationUrl?: string;
+        creativeR2Key?: string;
+        adCopy?: string;
+        status?: string;
+        spendUsd?: number;
+        clicks?: number;
+        conversions?: number;
+        notes?: string;
+      };
+      const brand = await resolveBrand(env, b.brandId);
+      const id = (b.id || "").trim() || `pc_${crypto.randomUUID().slice(0, 10)}`;
+      if (!b.name?.trim() || !b.platform?.trim()) return json({ ok: false, error: "platform and name required" }, 400);
+      await env.DB.prepare(
+        `INSERT INTO paid_campaigns (
+           id, brand_id, platform, campaign_type, name, objective, daily_budget_usd, targeting_summary,
+           destination_url, creative_r2_key, ad_copy, status, spend_usd, clicks, conversions, notes, updated_at
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
+         ON CONFLICT(id) DO UPDATE SET
+           name = excluded.name,
+           daily_budget_usd = excluded.daily_budget_usd,
+           targeting_summary = excluded.targeting_summary,
+           destination_url = excluded.destination_url,
+           ad_copy = excluded.ad_copy,
+           status = excluded.status,
+           spend_usd = excluded.spend_usd,
+           clicks = excluded.clicks,
+           conversions = excluded.conversions,
+           notes = excluded.notes,
+           updated_at = datetime('now')`
+      )
+        .bind(
+          id,
+          brand.id,
+          b.platform.trim().slice(0, 80),
+          (b.campaignType || "Paid Test").trim().slice(0, 80),
+          b.name.trim().slice(0, 160),
+          (b.objective || "").trim().slice(0, 200),
+          Number(b.dailyBudgetUsd || 5.0),
+          (b.targetingSummary || "").trim().slice(0, 600),
+          (b.destinationUrl || "").trim().slice(0, 400),
+          (b.creativeR2Key || "").trim().slice(0, 300),
+          (b.adCopy || "").trim().slice(0, 1000),
+          (b.status || "ready").trim().slice(0, 40),
+          Number(b.spendUsd || 0),
+          Number(b.clicks || 0),
+          Number(b.conversions || 0),
+          (b.notes || "").trim().slice(0, 400)
+        )
+        .run();
+      return json({ ok: true, id });
+    }
+
+    if (pathname === "/api/promotion/repurpose" && request.method === "POST") {
+      const b = (await request.json().catch(() => ({}))) as { brandId?: string; limit?: number };
+      const brand = await resolveBrand(env, b.brandId);
+      const jid = crypto.randomUUID();
+      await env.DB.prepare(
+        `INSERT INTO render_jobs (id, project_id, job_type, target_backend, priority, label, prompt, params_json)
+         VALUES (?, ?, 'repurpose_social', 'apple_mlx_mps', 16, ?, ?, ?)`
+      )
+        .bind(
+          jid,
+          brand.project_id,
+          `Repurpose Shorts -> 6 Platforms (${brand.name})`,
+          `Repurpose existing Shorts into TikTok, IG Reels, X Threads, FB Reels, Pinterest & Bluesky`,
+          JSON.stringify({ brandId: brand.id, limit: Number(b.limit || 24) })
+        )
+        .run();
+      return json({ ok: true, id: jid }, 201);
+    }
+
+    const socialPubMatch = pathname.match(/^\/api\/promotion\/publish\/([^/]+)$/);
+    if (socialPubMatch && request.method === "POST") {
+      const syndId = decodeURIComponent(socialPubMatch[1]);
+      const b = (await request.json().catch(() => ({}))) as { provider?: string };
+      const item = await env.DB.prepare("SELECT * FROM syndication_queue WHERE id = ?").bind(syndId).first<Record<string, unknown>>();
+      if (!item) return json({ ok: false, error: "Syndication item not found" }, 404);
+      const plat = String(item.platform || "");
+      const defaultProv =
+        plat.toLowerCase().includes("bluesky")
+          ? "bluesky_atproto"
+          : plat.toLowerCase().includes("x ") || plat.toLowerCase() === "x"
+            ? "x_api"
+            : plat.toLowerCase().includes("instagram") || plat.toLowerCase().includes("facebook")
+              ? "meta_graph"
+              : plat.toLowerCase().includes("tiktok")
+                ? "tiktok_api"
+                : "social_gateway";
+      const provider = (b.provider || "").trim() || defaultProv;
+      const r2Key = String(item.r2_key || "");
+      const mediaUrl = r2Key ? `${url.origin}/public/media/${encodeURI(r2Key)}` : "";
+      const jid = crypto.randomUUID();
+      await env.DB.prepare(
+        `INSERT INTO render_jobs (id, project_id, job_type, target_backend, priority, label, prompt, params_json, input_r2_key)
+         VALUES (?, '5c5af5a5-878c-466f-b648-4421502771f7', 'social_publish', 'any', 20, ?, ?, ?, ?)`
+      )
+        .bind(
+          jid,
+          `[Auto-Post ${plat}] ${String(item.title || "").slice(0, 70)}`,
+          String(item.caption || ""),
+          JSON.stringify({
+            syndicationId: syndId,
+            provider,
+            platform: plat,
+            title: item.title,
+            caption: item.caption,
+            hashtags: item.hashtags,
+            mediaUrl,
+            linkUrl: item.external_url || "https://chroniclesofarda.com",
+          }),
+          r2Key || null
+        )
+        .run();
+      return json({ ok: true, id: jid, provider, mediaUrl }, 201);
+    }
+
     // 12. Enqueue New Pull-Queue Render Job
     if (pathname === "/api/jobs" && request.method === "POST") {
       const body = (await request.json().catch(() => ({}))) as {
@@ -1649,6 +1894,7 @@ ${itemsXml}
         ![
           "image",
           "video",
+          "t2v",
           "explainer",
           "ffmpeg_assemble",
           "download_model",
@@ -1657,6 +1903,8 @@ ${itemsXml}
           "youtube_publish",
           "ab_video_combo",
           "install_deps",
+          "repurpose_social",
+          "social_publish",
         ].includes(jobType)
       ) {
         return json({ ok: false, error: "Invalid jobType" }, 400);

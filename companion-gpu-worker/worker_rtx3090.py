@@ -37,7 +37,7 @@ import uvicorn
 
 from companion_ui import PRO_DASHBOARD_HTML
 
-APP_VERSION = "2.6.0"
+APP_VERSION = "2.7.0"
 IS_MAC = platform.system() == "Darwin"
 IS_APPLE_SILICON = IS_MAC and platform.machine().lower() in ("arm64", "aarch64")
 CONFIG_PATH = Path(__file__).parent / "companion_config.json"
@@ -2713,6 +2713,69 @@ def cloud_pull_once():
             kind = str(params.get("kind") or "video").strip().lower()
             select_model(ModelSelectRequest(kind=kind, modelId=mid))
             r2_key = f"models/{mid}"
+        elif jtype == "repurpose_social":
+            ws = Path(__file__).parent.parent.resolve()
+            rep_script = ws / "scripts/social_repurpose_engine.py"
+            py_bin = ws / "local_engines/kokoro-venv/bin/python3"
+            import sys as _sys
+            py_exec = str(py_bin) if py_bin.exists() else _sys.executable
+            if not rep_script.exists():
+                raise RuntimeError("Social Repurpose Engine runs on the Studio workstation host.")
+            env = dict(os.environ)
+            env["MOVIETIME_WORKER_TOKEN"] = token
+            limit_n = str(int(params.get("limit", 24)))
+            subprocess.check_call([py_exec, str(rep_script), "--limit", limit_n], env=env, timeout=600)
+            r2_key = "branding/social/social_avatar_1080x1080.jpg"
+        elif jtype == "social_publish":
+            prov = str(params.get("provider") or "social_gateway").strip()
+            # Seamless fallback: if direct social API key isn't saved, try unified social_gateway or social_webhook!
+            resolved_prov = prov
+            creds = fetch_cloud_provider_creds(studio_url, resolved_prov)
+            if not creds or not creds.get("apiKey"):
+                for alt in ("social_gateway", "social_webhook"):
+                    if alt == resolved_prov:
+                        continue
+                    ac = fetch_cloud_provider_creds(studio_url, alt)
+                    if ac and (ac.get("apiKey") or ac.get("baseUrl")):
+                        resolved_prov = alt
+                        creds = ac
+                        break
+            if not creds or not (creds.get("apiKey") or (resolved_prov == "social_webhook" and creds.get("baseUrl"))):
+                raise RuntimeError(f"Connect '{prov}' (or unified Ayrshare / Webhook) in Cloud Studio -> API Hub & Mix-Match before Auto-Posting!")
+            local_poster = Path(__file__).parent.resolve() / "social_auto_poster.py"
+            ws = Path(__file__).parent.parent.resolve()
+            poster = local_poster if local_poster.exists() else (ws / "scripts/social_auto_poster.py")
+            import sys as _sys
+            p_env = dict(os.environ)
+            p_env["SOCIAL_API_KEY"] = str(creds.get("apiKey") or "")
+            p_env["SOCIAL_API_SECRET"] = str(creds.get("apiSecret") or "")
+            out = subprocess.check_output(
+                [
+                    _sys.executable, str(poster),
+                    "--provider", resolved_prov,
+                    "--platform", str(params.get("platform") or "TikTok"),
+                    "--title", str(params.get("title") or label),
+                    "--caption", str(params.get("caption") or prompt),
+                    "--hashtags", str(params.get("hashtags") or ""),
+                    "--media-url", str(params.get("mediaUrl") or ""),
+                    "--link-url", str(params.get("linkUrl") or ""),
+                    "--base-url", str(creds.get("baseUrl") or ""),
+                    "--account-id", str(creds.get("defaultVoiceOrAvatar") or ""),
+                ],
+                env=p_env,
+                text=True,
+                timeout=180,
+            )
+            post_url = ""
+            for ln in reversed(out.splitlines()):
+                if ln.startswith("SOCIAL_POST_RESULT:"):
+                    try:
+                        post_url = str(json.loads(ln[len("SOCIAL_POST_RESULT:"):]).get("postUrl") or "")
+                    except Exception:
+                        pass
+                    break
+            r2_key = str(job.get("input_r2_key") or "promotion/posted")
+            extra_complete = {"postUrl": post_url}
         else:
             raise RuntimeError(f"Unsupported cloud job type: {jtype}")
 

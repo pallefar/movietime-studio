@@ -356,7 +356,52 @@ INSERT OR IGNORE INTO api_providers (
   ('elevenlabs', 'voice', 'ElevenLabs Pro (Multilingual v2 Voices, Cloning & Cinema SFX)', 'https://api.elevenlabs.io/v1', 'eleven_multilingual_v2', 'JBFqnCBsd6RMkjVDRZzb', '~$0.08 / min audio', 'https://elevenlabs.io/app/settings/api-keys', 0),
   ('heygen', 'avatar', 'HeyGen API v2 (AI Presenter Avatars & Lip-Sync Explainers)', 'https://api.heygen.com/v2', 'heygen-avatar-v2', '', '~$0.50–$1.00 / min video', 'https://app.heygen.com/settings?nav=API', 0),
   ('openai_media', 'image', 'OpenAI GPT Image 1 & HD Voices', 'https://api.openai.com/v1', 'gpt-image-1', 'onyx', '~$0.04 / image', 'https://platform.openai.com/api-keys', 0),
-  ('hedra', 'avatar', 'Hedra Character-3 (Expressive Talking Mythic Portraits)', 'https://api.hedra.com/web-app/public', 'character-3', '', '~$0.20 / 10s talking portrait', 'https://www.hedra.com/api', 0);
+  ('hedra', 'avatar', 'Hedra Character-3 (Expressive Talking Mythic Portraits)', 'https://api.hedra.com/web-app/public', 'character-3', '', '~$0.20 / 10s talking portrait', 'https://www.hedra.com/api', 0),
+  ('social_gateway', 'social', 'Ayrshare / Unified Social Auto-Poster (1 Key -> TikTok + IG + X + FB + Pinterest + Bluesky)', 'https://app.ayrshare.com/api', 'unified-post', '', '~$0–$49/mo flat', 'https://www.ayrshare.com/docs/introduction/overview', 0),
+  ('bluesky_atproto', 'social', 'Bluesky Native ATProto API (100% Free Auto-Post via App Password)', 'https://bsky.social', 'app.bsky.feed.post', '', '$0.00 FREE', 'https://bsky.app/settings/app-passwords', 0),
+  ('x_api', 'social', 'X / Twitter API v2 (Auto 2-Tweet Video Thread + Reply Link)', 'https://api.x.com/2', 'tweets-v2', '', '$0 Free Tier (500 posts/mo)', 'https://developer.x.com/en/portal/dashboard', 0),
+  ('meta_graph', 'social', 'Meta Graph API (Instagram Reels + Facebook Reels Auto-Publish)', 'https://graph.facebook.com/v21.0', 'reels-publish', '', '$0.00 FREE API', 'https://developers.facebook.com/apps/', 0),
+  ('tiktok_api', 'social', 'TikTok Content Posting API v2 (Direct R2 Video Pull)', 'https://open.tiktokapis.com/v2', 'inbox-video-pull', '', '$0.00 FREE API', 'https://developers.tiktok.com/', 0),
+  ('social_webhook', 'social', 'Make.com / n8n / Postiz / Zapier Webhook Auto-Syndicator', 'https://hook.eu2.make.com/your-webhook', 'webhook-json', '', '$0–$9/mo', 'https://www.make.com/', 0);
+
+-- Multi-Platform Social Profiles & Proven Paid Promotion Campaigns (v2.7.0)
+CREATE TABLE IF NOT EXISTS social_profiles (
+  id TEXT PRIMARY KEY,
+  brand_id TEXT NOT NULL DEFAULT 'chronicles_of_arda',
+  platform TEXT NOT NULL,
+  handle TEXT NOT NULL DEFAULT '',
+  profile_url TEXT NOT NULL DEFAULT '',
+  bio TEXT NOT NULL DEFAULT '',
+  link_in_bio_url TEXT NOT NULL DEFAULT '',
+  cadence TEXT NOT NULL DEFAULT '2x/day',
+  status TEXT NOT NULL DEFAULT 'setup_ready',
+  followers INTEGER NOT NULL DEFAULT 0,
+  notes TEXT NOT NULL DEFAULT '',
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS paid_campaigns (
+  id TEXT PRIMARY KEY,
+  brand_id TEXT NOT NULL DEFAULT 'chronicles_of_arda',
+  platform TEXT NOT NULL,
+  campaign_type TEXT NOT NULL,
+  name TEXT NOT NULL,
+  objective TEXT NOT NULL DEFAULT '',
+  daily_budget_usd REAL NOT NULL DEFAULT 5.0,
+  targeting_summary TEXT NOT NULL DEFAULT '',
+  destination_url TEXT NOT NULL DEFAULT '',
+  creative_r2_key TEXT NOT NULL DEFAULT '',
+  ad_copy TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL DEFAULT 'ready',
+  spend_usd REAL NOT NULL DEFAULT 0.0,
+  clicks INTEGER NOT NULL DEFAULT 0,
+  conversions INTEGER NOT NULL DEFAULT 0,
+  notes TEXT NOT NULL DEFAULT '',
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE INDEX IF NOT EXISTS idx_social_profiles_brand ON social_profiles(brand_id, platform);
+CREATE INDEX IF NOT EXISTS idx_paid_campaigns_brand ON paid_campaigns(brand_id, status);
 
 -- Pre-seed 4 proven starter production workflows (safe idempotent inserts!)
 INSERT OR IGNORE INTO workflow_profiles (

@@ -276,10 +276,11 @@ def main():
         print(f"PUBLISHED SHORT [{key}] ({lang}): https://youtube.com/shorts/{vid} (Related -> {target_vid})", flush=True)
         sent_shorts += 1
 
-    # Auto-sync newly published YouTube URLs into Cloud Studio's Published Links Hub
+    # Auto-sync newly published YouTube URLs & repurpose top Shorts across TikTok, IG, X, FB, Pinterest & Bluesky!
     try:
         import subprocess as _sp
         _sp.run([sys.executable, str(ROOT / "scripts/sync_ecosystem_to_cloud.py")], check=False, timeout=90)
+        _sp.run([sys.executable, str(ROOT / "scripts/social_repurpose_engine.py"), "--limit", "30"], check=False, timeout=240)
     except Exception:
         pass
 

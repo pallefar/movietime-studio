@@ -322,7 +322,7 @@ export function renderStudioDashboardHtml(adminEmail: string, mustChangePassword
       <button onclick="showTab('fleet', this)">GPU Fleet &amp; Models</button>
       <button onclick="showTab('queue', this)">Render Queue</button>
       <button onclick="showTab('media', this)">R2 Vault</button>
-      <button onclick="showTab('syndication', this)">Podcast &amp; 9-Platform</button>
+      <button onclick="showTab('syndication', this)">Growth, Social &amp; Paid Ads</button>
       <button onclick="showTab('admin', this)">Admin</button>
     </nav>
     <div class="row">
@@ -561,7 +561,7 @@ export function renderStudioDashboardHtml(adminEmail: string, mustChangePassword
       <div class="stat"><label>Online GPU Fleet</label><strong id="st-workers">0</strong><div class="sub" id="st-workers-sub">Mac M5 Max + Windows RTX 3090</div></div>
       <div class="stat"><label>Active Render Queue</label><strong id="st-jobs">0</strong><div class="sub" id="st-jobs-sub">Pull-queue ready ($0 GPU cloud fees)</div></div>
       <div class="stat"><label>Cloudflare R2 Vault</label><strong id="st-media">0</strong><div class="sub" id="st-media-sub">movietime-studio-media · $0 egress</div></div>
-      <div class="stat"><label>Published Links &amp; Channels</label><strong id="st-links">0</strong><div class="sub" id="st-comp">Companion v2.6.0</div></div>
+      <div class="stat"><label>Published Links &amp; Channels</label><strong id="st-links">0</strong><div class="sub" id="st-comp">Companion v2.7.0</div></div>
     </div>
 
     <div class="card">
@@ -1175,8 +1175,59 @@ export function renderStudioDashboardHtml(adminEmail: string, mustChangePassword
     </div>
   </section>
 
-  <!-- TAB 4b: PODCAST RSS & 9-PLATFORM SYNDICATION -->
+  <!-- TAB 4b: GROWTH, SOCIAL PROFILES, PAID PROMOTION & PODCAST COMMAND CENTER (v2.7.0) -->
   <section id="tab-syndication" class="tab">
+    <div class="card">
+      <h2>
+        <span>Multi-Platform Social Profiles &amp; Brand Kit (TikTok · IG · X · FB · Pinterest · Bluesky · Reddit)</span>
+        <div class="row">
+          <a href="/public/media/branding/social/social_avatar_1080x1080.jpg" target="_blank" class="btn ghost sm">Avatar 1080px ↗</a>
+          <a href="/public/media/branding/social/x_header_1500x500.jpg" target="_blank" class="btn ghost sm">X Header ↗</a>
+          <a href="/public/media/branding/social/fb_cover_1640x924.jpg" target="_blank" class="btn ghost sm">FB Cover ↗</a>
+          <a href="/public/media/branding/social/pinterest_banner_1600x900.jpg" target="_blank" class="btn ghost sm">Pinterest Banner ↗</a>
+          <button class="btn accent sm" onclick="triggerRepurposeShorts()">Repurpose &amp; Queue All Shorts (Zero GPU)</button>
+        </div>
+      </h2>
+      <p class="meta" style="margin:0 0 14px">Every profile below comes pre-loaded with scroll-stopping Bio copy, UTM-tracked Link-in-Bio, posting cadence &amp; platform algorithm rules. Download the branded avatar/banners above, create or connect each profile, and connect <strong>Bluesky (Free)</strong>, <strong>X</strong>, <strong>Meta</strong>, <strong>TikTok</strong>, or <strong>Ayrshare</strong> inside <strong>API Hub &amp; Mix-Match</strong> for 1-click Auto-Posting!</p>
+      <div id="socialProfilesGrid" class="grid2"><div class="meta">Loading social profile launchpad...</div></div>
+    </div>
+
+    <div class="card">
+      <h2>
+        <span>Proven Paid Acquisition Funnels &amp; ROI Tracker (Skip YouTube Promote Trap!)</span>
+        <span class="tag gold">Google Manual Views · Meta Reels · TikTok Spark · Reddit · Pinterest</span>
+      </h2>
+      <div class="sub-box" style="margin-bottom:14px;border-color:rgba(245,158,11,0.42)">
+        <strong style="color:#F59E0B">Golden Paid Rule:</strong>
+        <span class="meta"> Never use YouTube Studio's built-in "Promote" button (burns budget on low-retention clicks). Use <strong>Google Ads Manual Video Views (In-Feed ONLY on Tolkien channels)</strong> for high-AVD subscribers, <strong>Meta Reels</strong> -> <code>chroniclesofarda.com/giveaway</code> for \$0.35–\$0.85 email leads, and <strong>TikTok Spark Ads</strong> ONLY on organic winners (&gt;30% completion).</span>
+      </div>
+      <div id="paidCampaignsGrid" class="grid2"><div class="meta">Loading paid acquisition playbooks...</div></div>
+    </div>
+
+    <div class="card">
+      <h2>
+        <span>Automated Multi-Platform Shorts &amp; Lore Queue (Reuse Existing Shorts + Auto-Promotes New Uploads)</span>
+        <div class="row">
+          <select id="syndPlatFilter" onchange="renderSyndicationQueue()" style="width:auto;padding:5px 11px;font-size:11.5px">
+            <option value="all">All Platforms</option>
+            <option value="TikTok">TikTok</option>
+            <option value="Instagram Reels">Instagram Reels</option>
+            <option value="X (Twitter)">X (Twitter 2-Tweet Threads)</option>
+            <option value="Facebook Reels">Facebook Reels</option>
+            <option value="Pinterest">Pinterest Video/Art Pins</option>
+            <option value="Bluesky">Bluesky (Free API)</option>
+          </select>
+          <button class="btn accent sm" onclick="triggerRepurposeShorts()">+ Scan &amp; Repurpose Shorts</button>
+        </div>
+      </h2>
+      <div style="max-height:460px;overflow-y:auto;border:1px solid var(--border);border-radius:10px;background:#090B10">
+        <table>
+          <thead><tr><th>Platform</th><th>Lang</th><th>Title, Native Caption / Thread &amp; UTM Link</th><th>Video / Art</th><th>Auto-Post &amp; Status</th></tr></thead>
+          <tbody id="syndBody"><tr><td colspan="5" class="meta">No cross-post items queued yet.</td></tr></tbody>
+        </table>
+      </div>
+    </div>
+
     <div class="card">
       <h2>
         <span>Live Spotify &amp; Apple Podcasts RSS Feed (Cloudflare R2 · $0 Egress)</span>
@@ -1186,14 +1237,6 @@ export function renderStudioDashboardHtml(adminEmail: string, mustChangePassword
       <table>
         <thead><tr><th>Ep</th><th>Podcast Episode</th><th>Direct R2 Audio Stream</th><th>Size</th></tr></thead>
         <tbody id="podcastBody"><tr><td colspan="4" class="meta">No podcast episodes published yet.</td></tr></tbody>
-      </table>
-    </div>
-
-    <div class="card">
-      <h2>9-Platform Distribution Queue (TikTok · IG Reels · FB Reels · X · Pinterest)</h2>
-      <table>
-        <thead><tr><th>Platform</th><th>Lang</th><th>Title &amp; Hashtags</th><th>Media</th><th>Status</th></tr></thead>
-        <tbody id="syndBody"><tr><td colspan="5" class="meta">No cross-post items queued yet.</td></tr></tbody>
       </table>
     </div>
   </section>
@@ -1442,7 +1485,7 @@ async function loadAll() {
   document.getElementById('st-jobs').textContent = activeJobsCount;
   document.getElementById('st-media').textContent = (d.media || []).length;
   document.getElementById('st-links').textContent = (d.publishedLinks || []).length;
-  document.getElementById('st-comp').textContent = 'Companion v' + (d.companionVersion || '2.6.0');
+  document.getElementById('st-comp').textContent = 'Companion v' + (d.companionVersion || '2.7.0');
 
   window.__links = d.publishedLinks || [];
   window.__cast = d.castProfiles || [];
@@ -1600,20 +1643,222 @@ async function loadAll() {
       }).join('');
     }
   });
-  const syndSig = JSON.stringify((d.syndicationQueue || []).map(it => [it.id, it.status]));
-  setIfChanged('synd', syndSig, () => {
-    const sb = document.getElementById('syndBody');
-    if (d.syndicationQueue?.length) {
-      sb.innerHTML = d.syndicationQueue.map(it => {
-        const lnk = it.r2_key ? '<a href="/api/r2/object/' + encodeURI(it.r2_key) + '" target="_blank" class="btn ghost sm">Media ↗</a>' : '—';
-        const markBtn = it.status === 'posted' ? '<span class="tag ok">POSTED</span>' : '<button class="btn ghost sm" onclick="markSyndPosted(\\'' + it.id + '\\')">Mark Posted</button>';
-        return '<tr><td><span class="tag gold">' + it.platform + '</span></td><td><code>' + it.lang + '</code></td><td><strong>' + it.title + '</strong><div class="meta">' + (it.hashtags || '') + '</div></td><td>' + lnk + '</td><td>' + markBtn + '</td></tr>';
-      }).join('');
-    }
-  });
+  window.__syndQueue = d.syndicationQueue || [];
+  window.__socialProfiles = d.socialProfiles || [];
+  window.__paidCampaigns = d.paidCampaigns || [];
+  renderSocialProfiles();
+  renderPaidCampaigns();
+  renderSyndicationQueue();
 
   scheduleNextPoll(activeJobsCount > 0 || workers.some(w => w.busy));
   if (document.getElementById('tab-lab')?.classList.contains('active')) loadWorkflowLab(true);
+}
+
+function copyTextPromo(txt, label) {
+  navigator.clipboard.writeText(txt || '');
+  showBanner('Copied ' + (label || 'text') + ' to clipboard!');
+}
+
+function renderSocialProfiles() {
+  const grid = document.getElementById('socialProfilesGrid');
+  if (!grid) return;
+  if (grid.contains(document.activeElement) && ['INPUT', 'SELECT'].includes(document.activeElement.tagName)) return;
+  const list = window.__socialProfiles || [];
+  const sig = JSON.stringify(list.map(p => [p.id, p.handle, p.status, p.followers, p.profile_url]));
+  setIfChanged('socialProfiles', sig, () => {
+    if (!list.length) { grid.innerHTML = '<div class="meta">No social profiles configured for this brand yet.</div>'; return; }
+    grid.innerHTML = list.map((p, idx) => {
+      const stCls = p.status === 'api_connected' ? 'ok' : (p.status === 'live' ? 'gold' : 'wait');
+      const stLbl = p.status === 'api_connected' ? 'API AUTO-POST' : (p.status === 'live' ? 'LIVE PROFILE' : 'SETUP READY');
+      return '<div class="sub-box" style="' + (p.status !== 'setup_ready' ? 'border-color:rgba(34,197,94,0.38)' : '') + '">' +
+        '<div class="row" style="justify-content:space-between;margin-bottom:6px">' +
+          '<strong style="color:#FFF;font-size:13.8px">' + p.platform + '</strong>' +
+          '<span class="row" style="gap:6px"><span class="tag ' + stCls + '">' + stLbl + '</span>' + (p.profile_url ? '<a href="' + p.profile_url + '" target="_blank" class="btn ghost sm">Open ↗</a>' : '') + '</span>' +
+        '</div>' +
+        '<div class="meta" style="margin-bottom:8px">Cadence: <strong style="color:#E2BE78">' + (p.cadence || '2x/day') + '</strong> · Followers: <strong style="color:#FFF">' + Number(p.followers || 0).toLocaleString() + '</strong></div>' +
+        '<div class="grid2" style="grid-template-columns:1fr 1fr;gap:7px;margin-bottom:8px">' +
+          '<div><label class="fld">Handle</label><input id="sp_h_' + p.id + '" value="' + (p.handle || '').replace(/"/g, '&quot;') + '" style="padding:6px 9px;font-size:12px" /></div>' +
+          '<div><label class="fld">Status</label><select id="sp_s_' + p.id + '" style="padding:6px 9px;font-size:12px">' +
+            '<option value="setup_ready" ' + (p.status === 'setup_ready' ? 'selected' : '') + '>Setup Ready</option>' +
+            '<option value="live" ' + (p.status === 'live' ? 'selected' : '') + '>Live Profile</option>' +
+            '<option value="api_connected" ' + (p.status === 'api_connected' ? 'selected' : '') + '>API Auto-Post Connected</option>' +
+          '</select></div>' +
+        '</div>' +
+        '<div class="grid2" style="grid-template-columns:2fr 1fr;gap:7px;margin-bottom:8px">' +
+          '<div><label class="fld">Live Profile URL</label><input id="sp_u_' + p.id + '" value="' + (p.profile_url || '').replace(/"/g, '&quot;') + '" style="padding:6px 9px;font-size:12px" /></div>' +
+          '<div><label class="fld">Followers</label><input id="sp_f_' + p.id + '" type="number" value="' + Number(p.followers || 0) + '" style="padding:6px 9px;font-size:12px" /></div>' +
+        '</div>' +
+        '<div class="meta" style="padding:8px 10px;border-radius:8px;background:#080A0F;font-size:11.2px;line-height:1.45;margin-bottom:8px"><strong style="color:#E2BE78">Bio:</strong> ' + (p.bio || '') + '<div style="margin-top:4px"><strong style="color:#4ADE80">UTM Link:</strong> <code>' + (p.link_in_bio_url || '') + '</code></div></div>' +
+        (p.notes ? '<div class="meta" style="font-size:11px;margin-bottom:9px">💡 ' + p.notes + '</div>' : '') +
+        '<div class="row" style="gap:6px">' +
+          '<button class="btn accent sm" onclick="saveSocialProfile(' + idx + ')">Save Status</button>' +
+          '<button class="btn ghost sm" onclick="copyProfileBio(' + idx + ')">Copy Bio</button>' +
+          '<button class="btn ghost sm" onclick="copyProfileUtm(' + idx + ')">Copy UTM Link</button>' +
+        '</div></div>';
+    }).join('');
+  });
+}
+
+function copyProfileBio(idx) {
+  const p = (window.__socialProfiles || [])[idx];
+  if (p) copyTextPromo(p.bio, p.platform + ' Bio');
+}
+function copyProfileUtm(idx) {
+  const p = (window.__socialProfiles || [])[idx];
+  if (p) copyTextPromo(p.link_in_bio_url, p.platform + ' UTM Link-in-Bio');
+}
+
+async function saveSocialProfile(idx) {
+  const p = (window.__socialProfiles || [])[idx];
+  if (!p) return;
+  const r = await fetch('/api/promotion/profiles', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      id: p.id,
+      brandId: getActiveBrandId(),
+      platform: p.platform,
+      handle: document.getElementById('sp_h_' + p.id).value.trim(),
+      profileUrl: document.getElementById('sp_u_' + p.id).value.trim(),
+      bio: p.bio,
+      linkInBioUrl: p.link_in_bio_url,
+      cadence: p.cadence,
+      status: document.getElementById('sp_s_' + p.id).value,
+      followers: Number(document.getElementById('sp_f_' + p.id).value || 0),
+      notes: p.notes,
+    }),
+  });
+  if (!r.ok) { showBanner('Could not update profile', false); return; }
+  showBanner('Updated ' + p.platform + ' profile status!');
+  loadAll();
+}
+
+function renderPaidCampaigns() {
+  const grid = document.getElementById('paidCampaignsGrid');
+  if (!grid) return;
+  if (grid.contains(document.activeElement) && ['INPUT', 'SELECT'].includes(document.activeElement.tagName)) return;
+  const list = window.__paidCampaigns || [];
+  const sig = JSON.stringify(list.map(c => [c.id, c.status, c.daily_budget_usd, c.spend_usd, c.clicks, c.conversions]));
+  setIfChanged('paidCampaigns', sig, () => {
+    if (!list.length) { grid.innerHTML = '<div class="meta">No paid acquisition campaigns configured yet.</div>'; return; }
+    grid.innerHTML = list.map((c, idx) => {
+      const cpa = (c.conversions > 0 && c.spend_usd > 0) ? ('$' + (c.spend_usd / c.conversions).toFixed(2) + '/conv') : 'Test Ready';
+      const stCls = c.status === 'scaling' ? 'ok' : (c.status === 'testing' ? 'run' : (c.status === 'paused' ? 'wait' : 'gold'));
+      const vidBtn = c.creative_r2_key ? '<a href="/public/media/' + encodeURI(c.creative_r2_key) + '" target="_blank" class="btn ghost sm">Ad Creative MP4 ↗</a>' : '';
+      return '<div class="sub-box" style="border-color:rgba(226,190,120,0.34)">' +
+        '<div class="row" style="justify-content:space-between;margin-bottom:6px">' +
+          '<strong style="color:#FFF;font-size:13.4px">' + c.platform + ' · ' + c.campaign_type + '</strong>' +
+          '<span class="tag ' + stCls + '">' + c.status.toUpperCase() + ' · $' + Number(c.daily_budget_usd || 0).toFixed(0) + '/day</span>' +
+        '</div>' +
+        '<div style="font-weight:600;color:#E2BE78;font-size:12.5px;margin-bottom:5px">' + c.name + '</div>' +
+        '<div class="meta" style="margin-bottom:7px"><strong>Target KPI:</strong> ' + (c.objective || '') + ' · <strong>Live CPA:</strong> <code>' + cpa + '</code></div>' +
+        '<div class="meta" style="padding:8px 10px;border-radius:8px;background:#080A0F;font-size:11.2px;line-height:1.48;margin-bottom:8px"><strong>Targeting:</strong> ' + (c.targeting_summary || '') + '<div style="margin-top:5px"><strong style="color:#E2BE78">Ad Copy:</strong> ' + (c.ad_copy || '') + '</div></div>' +
+        '<div class="grid4" style="grid-template-columns:repeat(4,1fr);gap:6px;margin-bottom:9px">' +
+          '<div><label class="fld">Status</label><select id="pc_st_' + c.id + '" style="padding:5px 6px;font-size:11.5px">' +
+            ['ready', 'testing', 'scaling', 'paused'].map(s => '<option value="' + s + '" ' + (c.status === s ? 'selected' : '') + '>' + s + '</option>').join('') +
+          '</select></div>' +
+          '<div><label class="fld">$/Day</label><input id="pc_b_' + c.id + '" type="number" step="1" value="' + Number(c.daily_budget_usd || 5) + '" style="padding:5px 7px;font-size:11.5px" /></div>' +
+          '<div><label class="fld">Spend $</label><input id="pc_sp_' + c.id + '" type="number" step="0.5" value="' + Number(c.spend_usd || 0) + '" style="padding:5px 7px;font-size:11.5px" /></div>' +
+          '<div><label class="fld">Subs/Leads</label><input id="pc_cv_' + c.id + '" type="number" value="' + Number(c.conversions || 0) + '" style="padding:5px 7px;font-size:11.5px" /></div>' +
+        '</div>' +
+        '<div class="row" style="gap:6px">' +
+          '<button class="btn accent sm" onclick="savePaidCampaign(' + idx + ')">Save KPIs</button>' +
+          '<button class="btn ghost sm" onclick="copyPaidAd(' + idx + ')">Copy Ad + UTM</button>' +
+          vidBtn +
+        '</div></div>';
+    }).join('');
+  });
+}
+
+function copyPaidAd(idx) {
+  const c = (window.__paidCampaigns || [])[idx];
+  if (!c) return;
+  copyTextPromo(c.ad_copy + '\\n\\nDestination URL: ' + c.destination_url + '\\n\\nTargeting: ' + c.targeting_summary, c.platform + ' Ad Copy & UTM');
+}
+
+async function savePaidCampaign(idx) {
+  const c = (window.__paidCampaigns || [])[idx];
+  if (!c) return;
+  const r = await fetch('/api/promotion/campaigns', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      id: c.id,
+      brandId: getActiveBrandId(),
+      platform: c.platform,
+      campaignType: c.campaign_type,
+      name: c.name,
+      objective: c.objective,
+      dailyBudgetUsd: Number(document.getElementById('pc_b_' + c.id).value || 5),
+      targetingSummary: c.targeting_summary,
+      destinationUrl: c.destination_url,
+      creativeR2Key: c.creative_r2_key,
+      adCopy: c.ad_copy,
+      status: document.getElementById('pc_st_' + c.id).value,
+      spendUsd: Number(document.getElementById('pc_sp_' + c.id).value || 0),
+      clicks: c.clicks || 0,
+      conversions: Number(document.getElementById('pc_cv_' + c.id).value || 0),
+      notes: c.notes,
+    }),
+  });
+  if (!r.ok) { showBanner('Could not save campaign metrics', false); return; }
+  showBanner('Saved KPIs for ' + c.platform + ' campaign!');
+  loadAll();
+}
+
+function renderSyndicationQueue() {
+  const sb = document.getElementById('syndBody');
+  if (!sb) return;
+  const flt = document.getElementById('syndPlatFilter')?.value || 'all';
+  const all = window.__syndQueue || [];
+  const items = all.filter(it => flt === 'all' || (it.platform || '').toLowerCase().includes(flt.toLowerCase()));
+  const sig = flt + '|' + JSON.stringify(items.map(it => [it.id, it.status]));
+  setIfChanged('synd', sig, () => {
+    if (!items.length) {
+      sb.innerHTML = '<tr><td colspan="5" class="meta">No queued promotion posts in this filter — click "Repurpose & Queue All Shorts" above!</td></tr>';
+      return;
+    }
+    sb.innerHTML = items.map(it => {
+      const idx = all.indexOf(it);
+      const isPub = it.r2_key && (it.r2_key.startsWith('promotion/') || it.r2_key.startsWith('release/global_shorts_kit/'));
+      const href = it.r2_key ? (isPub ? '/public/media/' + encodeURI(it.r2_key) : '/api/r2/object/' + encodeURI(it.r2_key)) : '';
+      const lnk = href ? '<a href="' + href + '" target="_blank" class="btn ghost sm">MP4 / Art ↗</a>' : '—';
+      const actBtns = it.status === 'posted'
+        ? '<span class="tag ok">POSTED</span>' + (it.external_url ? ' <a href="' + it.external_url + '" target="_blank" class="btn ghost sm">Live ↗</a>' : '')
+        : '<div class="row" style="gap:5px"><button class="btn accent sm" onclick="dispatchSocialAutoPost(\\'' + it.id + '\\')">Auto-Post</button><button class="btn ghost sm" onclick="copySyndCaption(' + idx + ')">Copy</button><button class="btn ghost sm" onclick="markSyndPosted(\\'' + it.id + '\\')">Posted</button></div>';
+      return '<tr><td><span class="tag gold">' + it.platform + '</span></td><td><code>' + it.lang + '</code></td><td><strong>' + it.title + '</strong><div class="meta" style="font-size:11px;margin-top:3px;max-width:500px;white-space:pre-line">' + String(it.caption || '').slice(0, 220) + (String(it.caption || '').length > 220 ? '...' : '') + '</div><div class="meta" style="color:#E2BE78;font-size:10.5px;margin-top:2px">' + (it.hashtags || '') + '</div></td><td>' + lnk + '</td><td>' + actBtns + '</td></tr>';
+    }).join('');
+  });
+}
+
+function copySyndCaption(idx) {
+  const it = (window.__syndQueue || [])[idx];
+  if (!it) return;
+  copyTextPromo((it.caption || '') + '\\n\\n' + (it.hashtags || ''), it.platform + ' Caption');
+}
+
+async function triggerRepurposeShorts() {
+  const r = await fetch('/api/promotion/repurpose', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ brandId: getActiveBrandId(), limit: 30 }),
+  });
+  const d = await r.json();
+  if (!r.ok) { showBanner(d.error || 'Could not queue repurpose job', false); return; }
+  showBanner('Queued Multi-Platform Shorts Repurpose (' + d.id.slice(0, 8) + ') — Companion will scan & queue all new Shorts on CPU!');
+  loadAll();
+}
+
+async function dispatchSocialAutoPost(syndId) {
+  const r = await fetch('/api/promotion/publish/' + encodeURIComponent(syndId), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({}),
+  });
+  const d = await r.json();
+  if (!r.ok) { showBanner(d.error || 'Could not dispatch Auto-Post', false); return; }
+  showBanner('Dispatched Auto-Post via ' + d.provider + ' (' + d.id.slice(0, 8) + ') — ensure your API key is saved in API Hub & Mix-Match!');
+  loadAll();
 }
 
 async function markSyndPosted(id) {
@@ -1853,6 +2098,7 @@ function renderApiHub() {
       { key: 'voice', title: '3. Voice Narration & Sound FX APIs (ElevenLabs Pro)' },
       { key: 'avatar', title: '4. AI Presenter & Talking Portrait APIs (HeyGen v2 · Hedra Character-3)' },
       { key: 'image', title: '5. Cloud Image & HD Voice APIs (OpenAI GPT Image 1)' },
+      { key: 'social', title: '6. Multi-Platform Social Auto-Posting APIs (Ayrshare · Bluesky Free · X · Meta Reels · TikTok · Webhook)' },
     ];
     grid.innerHTML = groups.map(g => {
       const items = list.filter(p => p.category === g.key);
@@ -1864,8 +2110,8 @@ function renderApiHub() {
             : (p.lastTestOk === false
                 ? '<span class="tag err">TEST FAILED</span>'
                 : (p.hasKey ? '<span class="tag gold">KEY SAVED</span>' : '<span class="tag wait">NOT SET</span>'));
-          const needsSecret = p.providerId === 'kling_direct';
-          const needsVoice = ['voice', 'avatar', 'image'].includes(p.category);
+          const needsSecret = p.providerId === 'kling_direct' || p.providerId === 'bluesky_atproto';
+          const needsVoice = ['voice', 'avatar', 'image', 'social'].includes(p.category);
           return '<div class="sub-box" style="' + (p.hasKey ? 'border-color:rgba(226,190,120,0.4)' : '') + '">' +
             '<div class="row" style="justify-content:space-between;margin-bottom:6px">' +
               '<strong style="color:#FFF;font-size:13.2px">' + p.displayName + '</strong>' +
@@ -2963,6 +3209,8 @@ function getCloudCommands() {
     { label: 'Explainer & Documentary Builder', tag: 'EXP', fn: () => showTab('explainers', document.querySelectorAll('#tabs button')[4]) },
     { label: 'AI Director Chat', tag: 'AI', fn: () => showTab('ai', document.querySelectorAll('#tabs button')[1]) },
     { label: 'R2 Cinema Vault & 1-Click YouTube Publish', tag: 'R2', fn: () => showTab('media', document.querySelectorAll('#tabs button')[9]) },
+    { label: 'Growth, Social Profiles & Paid Ads Command Center', tag: 'GROWTH', fn: () => showTab('syndication', document.querySelectorAll('#tabs button')[10]) },
+    { label: 'Repurpose & Queue All Existing Shorts -> 6 Social Platforms', tag: 'PROMO', fn: () => triggerRepurposeShorts() },
     { label: 'Open Live Fleet Downloads Modal', tag: 'DL', fn: () => openCloudDlModal() },
     { label: 'Launch New Channel / Brand Workspace (+ Channel)', tag: 'BRAND', fn: () => openBrandModal(true) },
     { label: 'Export Active Brand Empire Blueprint JSON', tag: 'JSON', fn: () => exportBrandBlueprint() },

@@ -34,6 +34,7 @@ UPDATABLE_FILES = {
     "companion_ui.py",
     "companion_launcher.py",
     "cloud_video_api_bridge.py",
+    "social_auto_poster.py",
     "update_companion.py",
     "start_companion.bat",
     "start_mac.command",
