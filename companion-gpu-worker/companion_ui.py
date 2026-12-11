@@ -1177,7 +1177,21 @@ function closeDownloadsModal() {
 function renderDownloadsModalBody(d) {
   const active = Array.isArray(d.activeDownloads) ? d.activeDownloads : [];
   const resumable = Array.isArray(d.resumableDownloads) ? d.resumableDownloads : [];
-  const hist = Array.isArray(d.downloadHistory) ? d.downloadHistory : [];
+  const rawHist = Array.isArray(d.downloadHistory) ? d.downloadHistory : [];
+  const activeIds = new Set(active.map(a => String(a.modelId || '').toLowerCase()));
+  const readyIds = new Set((d.models || []).filter(m => m.verifiedReady || (m.readiness && (m.readiness.state === 'ready' || m.readiness.state === 'needs_deps'))).map(m => String(m.id || '').toLowerCase()));
+  const dedupMap = new Map();
+  for (const h of rawHist) {
+    const key = String(h.modelId || h.name || '').toLowerCase();
+    if (!key) continue;
+    const isOk = String(h.status || '').toLowerCase() === 'completed';
+    if (!isOk && (activeIds.has(key) || readyIds.has(key))) continue;
+    const prev = dedupMap.get(key);
+    if (!prev || (isOk && String(prev.status || '').toLowerCase() !== 'completed')) {
+      dedupMap.set(key, h);
+    }
+  }
+  const hist = Array.from(dedupMap.values());
   const body = document.getElementById('dlModalBody');
   let html = '';
 

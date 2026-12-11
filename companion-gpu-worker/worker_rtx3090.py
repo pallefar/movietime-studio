@@ -37,7 +37,7 @@ import uvicorn
 
 from companion_ui import PRO_DASHBOARD_HTML
 
-APP_VERSION = "2.10.2"
+APP_VERSION = "2.10.3"
 IS_MAC = platform.system() == "Darwin"
 IS_APPLE_SILICON = IS_MAC and platform.machine().lower() in ("arm64", "aarch64")
 CONFIG_PATH = Path(__file__).parent / "companion_config.json"
@@ -553,14 +553,54 @@ def save_download_queue_entry(rid: str, patch: dict):
         os.replace(tmp, DOWNLOAD_QUEUE_PATH)
 
 
+def _purge_download_history(rid: str, only_failed: bool = False):
+    key = str(rid or "").strip().lower()
+    if not key:
+        return
+    with DOWNLOAD_STATE_LOCK:
+        if only_failed:
+            DOWNLOAD_HISTORY[:] = [
+                h for h in DOWNLOAD_HISTORY
+                if not (str(h.get("modelId") or "").strip().lower() == key and str(h.get("status") or "").lower() != "completed")
+            ]
+        else:
+            DOWNLOAD_HISTORY[:] = [
+                h for h in DOWNLOAD_HISTORY
+                if str(h.get("modelId") or "").strip().lower() != key
+            ]
+
+
+def _record_download_history(entry: dict):
+    key = str(entry.get("modelId") or "").strip().lower()
+    with DOWNLOAD_STATE_LOCK:
+        if key:
+            DOWNLOAD_HISTORY[:] = [
+                h for h in DOWNLOAD_HISTORY
+                if str(h.get("modelId") or "").strip().lower() != key
+            ]
+        DOWNLOAD_HISTORY.insert(0, dict(entry))
+        del DOWNLOAD_HISTORY[15:]
+
+
 def get_resumable_downloads(models: Optional[list[dict]] = None) -> list[dict]:
     """List interrupted, paused, errored, or partial (.incomplete) downloads ready for 1-click byte-exact resume."""
+    ready_ids: set[str] = set()
+    if models:
+        for m in models:
+            rd = m.get("readiness") or {}
+            if m.get("verifiedReady") or rd.get("state") in ("ready", "needs_deps"):
+                ready_ids.add(str(m.get("id") or "").strip().lower())
     qstate = load_download_queue_state()
     out: dict[str, dict] = {}
     for rid, rec in qstate.items():
         if rid in DOWNLOADING_MODELS:
             continue
         st = str(rec.get("status") or "")
+        if rid.strip().lower() in ready_ids:
+            if st in ("downloading", "queued", "stalled_retrying", "paused", "error"):
+                save_download_queue_entry(rid, {"status": "completed", "lastError": ""})
+            _purge_download_history(rid, only_failed=True)
+            continue
         if st in ("downloading", "queued", "stalled_retrying", "paused", "error"):
             entry = find_catalog_entry(rid)
             out[rid] = {
@@ -577,7 +617,7 @@ def get_resumable_downloads(models: Optional[list[dict]] = None) -> list[dict]:
     if models:
         for m in models:
             rid = m["id"]
-            if rid in DOWNLOADING_MODELS or rid in out:
+            if rid in DOWNLOADING_MODELS or rid in out or rid.strip().lower() in ready_ids:
                 continue
             rd = m.get("readiness") or {}
             if rd.get("state") == "partial" and (m.get("incompleteFiles", 0) > 0 or float(m.get("diskSizeGb") or 0) > 0.05):
@@ -1428,6 +1468,8 @@ def run_tracked_model_download(
     }
     DOWNLOADING_MODELS.add(rid)
     DOWNLOAD_PROGRESS[rid] = prog
+    # Clear any prior failed/stale history entry for this model when starting or resuming
+    _purge_download_history(rid)
     save_download_queue_entry(rid, {
         "status": "downloading",
         "source": source_label,
@@ -1505,7 +1547,7 @@ def run_tracked_model_download(
                 )
                 DOWNLOAD_PROCS[rid] = proc
 
-                prev_bytes, _, prev_fcnt = _measure_multi_repo_bytes(all_repos)
+                prev_bytes, prev_file, prev_fcnt = _measure_multi_repo_bytes(all_repos)
                 prev_t = time.time()
                 last_progress_t = prev_t
                 smooth_speed = 0.0
@@ -1517,16 +1559,26 @@ def run_tracked_model_download(
                     cur_bytes, cur_file, fcnt = _measure_multi_repo_bytes(all_repos)
                     dt = max(0.25, now - prev_t)
                     delta = max(0, cur_bytes - prev_bytes)
-                    if delta > 4096 or fcnt > prev_fcnt:
+                    if delta > 4096 or fcnt > prev_fcnt or (cur_file and cur_file != prev_file):
                         last_progress_t = now
                     inst_mbps = (delta / (1024 * 1024)) / dt
                     smooth_speed = inst_mbps if smooth_speed == 0.0 else (0.65 * smooth_speed + 0.35 * inst_mbps)
-                    prev_bytes, prev_fcnt, prev_t = cur_bytes, fcnt, now
+                    prev_bytes, prev_file, prev_fcnt, prev_t = cur_bytes, cur_file, fcnt, now
                     stalled_sec = int(max(0.0, now - last_progress_t))
                     tot = max(prog["totalBytes"], cur_bytes, 1)
                     pct = min(99.5, round((cur_bytes / tot) * 100.0, 1))
+                    # At >=95% HuggingFace hashes SHA-256 & copies multi-GB blobs into snapshots/ on Windows —
+                    # allow up to 7 minutes for finalization so the watchdog never kills a healthy 99% finish!
+                    finalizing = pct >= 95.0
+                    eff_stall_timeout = max(stall_timeout_sec, 420) if finalizing else stall_timeout_sec
                     rem_mb = max(0.0, (tot - cur_bytes) / (1024 * 1024))
                     eta = int(rem_mb / smooth_speed) if smooth_speed > 0.2 else None
+                    if finalizing and stalled_sec >= 15:
+                        file_status = f"Finalizing & verifying SHA-256 weights on disk ({stalled_sec}s)..."
+                    elif stalled_sec >= 20:
+                        file_status = f"[Stalled {stalled_sec}s · auto-resume at {eff_stall_timeout}s] " + (cur_file or f"Streaming {target_repo}...")
+                    else:
+                        file_status = cur_file or f"Streaming {target_repo}..."
                     prog.update({
                         "downloadedBytes": cur_bytes,
                         "totalBytes": tot,
@@ -1535,11 +1587,11 @@ def run_tracked_model_download(
                         "percent": pct,
                         "speedMbps": round(smooth_speed, 1),
                         "etaSec": eta,
-                        "currentFile": (f"[Stalled {stalled_sec}s · auto-resume at {stall_timeout_sec}s] " if stalled_sec >= 20 else "")
-                        + (cur_file or f"Streaming {target_repo}..."),
+                        "currentFile": file_status,
                         "filesDone": fcnt,
                         "elapsedSec": round(now - t0, 1),
-                        "stalledSec": stalled_sec,
+                        "stalledSec": 0 if finalizing and stalled_sec < 180 else stalled_sec,
+                        "stallTimeoutSec": eff_stall_timeout,
                     })
                     if now - last_persist_t >= 10.0:
                         last_persist_t = now
@@ -1565,7 +1617,7 @@ def run_tracked_model_download(
                         attempt_forced_restart = True
                         break
 
-                    if stalled_sec >= stall_timeout_sec:
+                    if stalled_sec >= eff_stall_timeout:
                         log(
                             f"[Download Watchdog] {rid} stalled for {stalled_sec}s at {prog['downloadedGb']}/{prog['totalGb']} GB "
                             f"— terminating hung socket & auto-resuming from byte offset (attempt {attempt + 1}/{max_attempts})!"
@@ -1641,8 +1693,7 @@ def run_tracked_model_download(
                     "resumes": resumes,
                     "lastError": "",
                 })
-                DOWNLOAD_HISTORY.insert(0, dict(prog))
-                del DOWNLOAD_HISTORY[15:]
+                _record_download_history(prog)
                 return prog
 
             # Failed or stalled on this attempt -> preserve bytes & auto-resume!
@@ -1687,8 +1738,7 @@ def run_tracked_model_download(
             "resumes": resumes,
             "lastError": str(e)[:240],
         })
-        DOWNLOAD_HISTORY.insert(0, dict(prog))
-        del DOWNLOAD_HISTORY[15:]
+        _record_download_history(prog)
         raise
     finally:
         DOWNLOAD_PROCS.pop(rid, None)

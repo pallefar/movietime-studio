@@ -117,9 +117,13 @@ def post_via_bluesky(handle: str, app_password: str, base_url: str, caption: str
             )
             sa_tok = sa.get("token")
             if sa_tok:
-                vreq = urllib.request.Request(media_url, headers={"User-Agent": UA})
-                with urllib.request.urlopen(vreq, timeout=60) as vr:
-                    vbytes = vr.read()
+                if os.path.exists(media_url):
+                    with open(media_url, "rb") as vf:
+                        vbytes = vf.read()
+                else:
+                    vreq = urllib.request.Request(media_url, headers={"User-Agent": UA})
+                    with urllib.request.urlopen(vreq, timeout=60) as vr:
+                        vbytes = vr.read()
                 if len(vbytes) <= 49 * 1024 * 1024:
                     up_url = f"https://video.bsky.app/xrpc/app.bsky.video.uploadVideo?did={urllib.parse.quote(did)}&name=short.mp4"
                     ureq = urllib.request.Request(

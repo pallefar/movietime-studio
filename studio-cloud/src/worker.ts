@@ -878,9 +878,22 @@ ${itemsXml}
           .bind(body.outputR2Key || null, Number(body.renderSec || 0), body.jobId)
           .run();
 
-        const jobRow = await env.DB.prepare("SELECT job_type, shot_id, label, params_json FROM render_jobs WHERE id = ?")
+        const jobRow = await env.DB.prepare("SELECT job_type, shot_id, label, prompt, target_backend, params_json FROM render_jobs WHERE id = ?")
           .bind(body.jobId)
-          .first<{ job_type: string; shot_id: string | null; label: string; params_json: string }>();
+          .first<{ job_type: string; shot_id: string | null; label: string; prompt: string | null; target_backend: string | null; params_json: string }>();
+
+        if (jobRow?.job_type === "download_model") {
+          // Clear any earlier failed download records for this same model on the same node so only the completed record remains!
+          await env.DB.prepare(
+            `DELETE FROM render_jobs
+             WHERE job_type = 'download_model' AND status = 'failed' AND id != ?
+               AND (prompt = ? OR label = ?)
+               AND COALESCE(target_backend, '') = COALESCE(?, '')`
+          )
+            .bind(body.jobId, jobRow.prompt || "", jobRow.label || "", jobRow.target_backend || "")
+            .run()
+            .catch(() => null);
+        }
 
         if (jobRow?.job_type === "character_portrait" && body.outputR2Key) {
           try {

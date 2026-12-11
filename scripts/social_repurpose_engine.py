@@ -296,7 +296,7 @@ def build_platform_posts(short_records: list[dict]) -> list[dict]:
         # 2. Instagram Reels (Algorithm-safe: debate + follow CTA in body; link via bio/First Comment!)
         ig_cta = (
             f"{debate}\n\n"
-            "👉 Follow @karstebhaldan for daily illustrated First Age lore!\n"
+            "👉 Follow @chroniclesofardatv for daily illustrated First Age lore!\n"
             "🎁 Every comment & follow = +3 TICKETS into our Monthly $500+ Tolkien Collector's Giveaway + FREE 17-Page Art Book (link in bio: chroniclesofarda.com/go/ig)!\n\n"
             "--- PINNED FIRST COMMENT ---\n"
             "⚔️ Watch the FULL illustrated Silmarillion series on YouTube 👉 chroniclesofarda.com/go/ig/yt\n"

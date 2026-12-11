@@ -3000,7 +3000,19 @@ function collectFleetDownloads(workers, jobs) {
         });
       }
     });
-    (w.downloadHistory || []).forEach(h => history.push({ ...h, workerName: w.worker_name }));
+    const readyOnNode = new Set((w.models || []).filter(m => m.verifiedReady || m.downloaded).map(m => String(m.id || '').toLowerCase()));
+    const activeOnNode = new Set(active.filter(a => a.workerName === w.worker_name).map(a => String(a.modelId || '').toLowerCase()));
+    (w.downloadHistory || []).forEach(h => {
+      const mid = String(h.modelId || h.name || '').toLowerCase();
+      const isOk = String(h.status || '').toLowerCase() === 'completed';
+      if (!isOk && (readyOnNode.has(mid) || activeOnNode.has(mid))) return;
+      const idx = history.findIndex(x => x.workerName === w.worker_name && String(x.modelId || x.name || '').toLowerCase() === mid);
+      if (idx === -1) {
+        history.push({ ...h, workerName: w.worker_name });
+      } else if (isOk && String(history[idx].status || '').toLowerCase() !== 'completed') {
+        history[idx] = { ...h, workerName: w.worker_name };
+      }
+    });
   });
   (jobs || []).forEach(j => {
     if (j.job_type === 'download_model' && (j.status === 'queued' || j.status === 'claimed')) {
