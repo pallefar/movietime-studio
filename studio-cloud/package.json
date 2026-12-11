@@ -1,0 +1,15 @@
+{
+  "name": "movietime-studio-cloud",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "types": "wrangler types",
+    "typecheck": "tsc --noEmit",
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy"
+  },
+  "devDependencies": {
+    "typescript": "^5.8.0",
+    "wrangler": "^4.173.1"
+  }
+}

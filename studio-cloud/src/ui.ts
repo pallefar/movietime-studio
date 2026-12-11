@@ -1,0 +1,475 @@
+export const LOGIN_HTML = `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>MovieTime Studio Cloud — Admin Sign In</title>
+<style>
+  * { box-sizing:border-box; }
+  body { font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif; background:#F6F5F1; color:#161614; margin:0; min-height:100vh; display:flex; align-items:center; justify-content:center; padding:24px; }
+  .card { width:100%; max-width:420px; background:#FFFFFF; border:1px solid #E5E2DA; border-radius:18px; padding:32px; box-shadow:0 12px 36px rgba(22,22,20,0.06); }
+  .badge { display:inline-block; font-family:ui-monospace,Consolas,monospace; font-size:10px; font-weight:700; letter-spacing:0.12em; text-transform:uppercase; color:#C84B31; background:#FDF3F0; border:1px solid #EED4CC; padding:4px 10px; border-radius:999px; margin-bottom:14px; }
+  h1 { font-family:Georgia,serif; font-weight:400; font-size:26px; margin:0 0 6px; letter-spacing:-0.01em; }
+  p { font-size:13px; color:#5E5C55; margin:0 0 22px; line-height:1.5; }
+  label { display:block; font-family:ui-monospace,Consolas,monospace; font-size:10px; font-weight:700; text-transform:uppercase; letter-spacing:0.08em; color:#6B6960; margin-bottom:6px; }
+  input { width:100%; padding:11px 13px; border-radius:10px; border:1px solid #D6D2C6; background:#FAF9F6; font-size:14px; color:#161614; margin-bottom:16px; outline:none; }
+  input:focus { border-color:#161614; background:#FFFFFF; }
+  button { width:100%; padding:12px; border-radius:10px; border:none; background:#161614; color:#FFFFFF; font-size:14px; font-weight:600; cursor:pointer; transition:background 0.15s; }
+  button:hover { background:#C84B31; }
+  button:disabled { opacity:0.5; cursor:default; }
+  .err { display:none; margin-bottom:14px; padding:10px 12px; border-radius:10px; background:#FDF2F0; border:1px solid #E7B7AE; color:#9E2A1C; font-size:12.5px; }
+  .foot { margin-top:18px; text-align:center; font-size:11.5px; color:#8A877E; }
+</style>
+</head>
+<body>
+  <div class="card">
+    <div class="badge">Cloudflare Workers + R2 · Private Studio</div>
+    <h1>MovieTime Studio</h1>
+    <p>Admin sign in to orchestrate projects, dispatch Mac M5 Max &amp; Windows RTX 3090 render jobs, and stream R2 cinema assets.</p>
+    <div id="err" class="err"></div>
+    <form id="loginForm">
+      <label for="email">Admin Email</label>
+      <input id="email" type="email" autocomplete="username" required placeholder="karsten.haldan@gmail.com" />
+      <label for="password">Password</label>
+      <input id="password" type="password" autocomplete="current-password" required placeholder="Enter admin password" />
+      <button id="submitBtn" type="submit">Sign In to Cloud Studio</button>
+    </form>
+    <div class="foot">Protected by PBKDF2-SHA256 &amp; HttpOnly HMAC Sessions</div>
+  </div>
+<script>
+document.getElementById('loginForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const err = document.getElementById('err');
+  const btn = document.getElementById('submitBtn');
+  err.style.display = 'none';
+  btn.disabled = true;
+  btn.textContent = 'Verifying...';
+  try {
+    const r = await fetch('/api/auth/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        email: document.getElementById('email').value.trim(),
+        password: document.getElementById('password').value,
+      }),
+    });
+    const d = await r.json();
+    if (!r.ok || !d.ok) {
+      throw new Error(d.error || 'Invalid credentials');
+    }
+    location.href = '/';
+  } catch (ex) {
+    err.textContent = ex.message || 'Sign in failed';
+    err.style.display = 'block';
+    btn.disabled = false;
+    btn.textContent = 'Sign In to Cloud Studio';
+  }
+});
+</script>
+</body>
+</html>`;
+
+export function renderStudioDashboardHtml(adminEmail: string): string {
+  const safeEmail = adminEmail.replace(/[<>&"']/g, "");
+  return `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>MovieTime Studio Cloud — Chronicles of Arda</title>
+<style>
+  * { box-sizing:border-box; }
+  body { font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif; background:#F6F5F1; color:#161614; margin:0; }
+  header { position:sticky; top:0; z-index:20; background:rgba(246,245,241,0.95); backdrop-filter:blur(8px); border-bottom:1px solid #E5E2DA; padding:12px 24px; }
+  .head-in { max-width:1360px; margin:0 auto; display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; }
+  .brand { display:flex; align-items:center; gap:10px; }
+  .brand h1 { font-family:Georgia,serif; font-weight:400; font-size:19px; margin:0; }
+  .pill { font-family:ui-monospace,Consolas,monospace; font-size:10px; font-weight:700; text-transform:uppercase; letter-spacing:0.08em; padding:4px 9px; border-radius:999px; background:#FDF3F0; color:#C84B31; border:1px solid #EED4CC; }
+  nav { display:flex; gap:4px; background:#EFECE6; border:1px solid #E5E2DA; padding:3px; border-radius:10px; flex-wrap:wrap; }
+  nav button { border:none; background:transparent; color:#5E5C55; font-size:12px; font-weight:600; padding:7px 12px; border-radius:7px; cursor:pointer; }
+  nav button.active { background:#FFFFFF; color:#161614; box-shadow:0 1px 3px rgba(0,0,0,0.06); }
+  .main { max-width:1360px; margin:0 auto; padding:24px; display:flex; flex-direction:column; gap:18px; }
+  .grid4 { display:grid; grid-template-columns:repeat(auto-fit,minmax(210px,1fr)); gap:12px; }
+  .grid2 { display:grid; grid-template-columns:repeat(auto-fit,minmax(360px,1fr)); gap:16px; }
+  .card { background:#FFFFFF; border:1px solid #E5E2DA; border-radius:14px; padding:20px 22px; }
+  .stat { background:#FFFFFF; border:1px solid #E5E2DA; border-radius:14px; padding:16px 18px; }
+  .stat label { display:block; font-family:ui-monospace,Consolas,monospace; font-size:10px; font-weight:700; text-transform:uppercase; letter-spacing:0.08em; color:#8A877E; margin-bottom:6px; }
+  .stat strong { font-size:22px; font-weight:700; }
+  .stat .sub { font-size:11.5px; color:#5E5C55; margin-top:4px; }
+  h2 { font-size:14px; font-weight:700; margin:0 0 12px; display:flex; align-items:center; justify-content:space-between; gap:8px; }
+  .meta { font-size:12px; color:#5E5C55; }
+  .btn { padding:8px 14px; border-radius:8px; border:none; font-size:12px; font-weight:600; cursor:pointer; background:#161614; color:#FFF; }
+  .btn.accent { background:#C84B31; }
+  .btn.ghost { background:#FAF9F6; color:#161614; border:1px solid #D6D2C6; }
+  .btn.sm { padding:5px 10px; font-size:11px; }
+  .row { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+  input, select, textarea { width:100%; padding:9px 12px; border-radius:9px; border:1px solid #D6D2C6; background:#FAF9F6; font-size:13px; color:#161614; font-family:inherit; }
+  textarea { resize:vertical; }
+  label.fld { display:block; font-family:ui-monospace,Consolas,monospace; font-size:10px; font-weight:700; text-transform:uppercase; letter-spacing:0.07em; color:#8A877E; margin-bottom:5px; }
+  table { width:100%; border-collapse:collapse; font-size:12.5px; }
+  th { text-align:left; font-family:ui-monospace,Consolas,monospace; font-size:10px; text-transform:uppercase; color:#8A877E; border-bottom:1px solid #E5E2DA; padding:7px 8px; }
+  td { padding:9px 8px; border-bottom:1px solid #F0EEE8; vertical-align:top; }
+  .tag { display:inline-block; padding:2px 8px; border-radius:999px; font-size:10.5px; font-weight:700; text-transform:uppercase; font-family:ui-monospace,Consolas,monospace; }
+  .tag.ok { background:#DCFCE7; color:#15803D; }
+  .tag.run { background:#FDF2F0; color:#C84B31; }
+  .tag.wait { background:#ECE9E1; color:#5E5C55; }
+  .tag.err { background:#FEE2E2; color:#B91C1C; }
+  .dot { display:inline-block; width:8px; height:8px; border-radius:50%; margin-right:6px; background:#9CA3AF; }
+  .dot.on { background:#16A34A; box-shadow:0 0 0 3px rgba(22,163,74,0.2); }
+  .dot.busy { background:#C84B31; box-shadow:0 0 0 3px rgba(200,75,49,0.2); }
+  .tab { display:none; }
+  .tab.active { display:flex; flex-direction:column; gap:16px; }
+  .media-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(270px,1fr)); gap:14px; }
+  .media-card { border:1px solid #E5E2DA; border-radius:12px; overflow:hidden; background:#FAF9F6; }
+  .media-card img, .media-card video { width:100%; height:160px; object-fit:cover; background:#111; display:block; }
+  .media-body { padding:10px 12px; }
+  code { background:#F0EEE8; padding:2px 6px; border-radius:5px; font-size:11.5px; }
+  .notice { padding:10px 14px; border-radius:10px; font-size:12.5px; display:none; }
+  .notice.ok { background:#F2F8F4; border:1px solid #CBE3D2; color:#1F5E34; }
+  .notice.err { background:#FDF2F0; border:1px solid #E7B7AE; color:#9E2A1C; }
+</style>
+</head>
+<body>
+<header>
+  <div class="head-in">
+    <div class="brand">
+      <h1>MovieTime Studio</h1>
+      <span class="pill">Cloudflare R2 + Pull-Queue</span>
+    </div>
+    <nav id="tabs">
+      <button class="active" onclick="showTab('overview', this)">Overview</button>
+      <button onclick="showTab('fleet', this)">GPU Fleet</button>
+      <button onclick="showTab('queue', this)">Render Queue</button>
+      <button onclick="showTab('media', this)">R2 Media Vault</button>
+      <button onclick="showTab('admin', this)">Security &amp; Admin</button>
+    </nav>
+    <div class="row">
+      <span class="meta">${safeEmail}</span>
+      <button class="btn ghost sm" onclick="loadAll()">Sync</button>
+      <button class="btn ghost sm" onclick="logout()">Sign Out</button>
+    </div>
+  </div>
+</header>
+
+<div class="main">
+  <div id="banner" class="notice"></div>
+
+  <!-- TAB 1: OVERVIEW -->
+  <section id="tab-overview" class="tab active">
+    <div class="grid4">
+      <div class="stat"><label>Online GPU Workers</label><strong id="st-workers">0</strong><div class="sub" id="st-workers-sub">Mac M5 Max + Windows RTX 3090</div></div>
+      <div class="stat"><label>Queued / Active Jobs</label><strong id="st-jobs">0</strong><div class="sub" id="st-jobs-sub">Pull-queue ready ($0 GPU cost)</div></div>
+      <div class="stat"><label>R2 Media Vault</label><strong id="st-media">0</strong><div class="sub" id="st-media-sub">movietime-studio-media · $0 egress</div></div>
+      <div class="stat"><label>Companion Bundle</label><strong id="st-comp">v1.5.0</strong><div class="sub">1-click self-update ready</div></div>
+    </div>
+
+    <div class="card">
+      <h2>Synced Projects &amp; Series Episodes</h2>
+      <div id="projectsList" class="meta">Loading projects from Cloudflare D1...</div>
+    </div>
+  </section>
+
+  <!-- TAB 2: GPU FLEET -->
+  <section id="tab-fleet" class="tab">
+    <div class="card">
+      <h2>Connected Render Nodes (Mac M5 Max &amp; Windows RTX 3090)</h2>
+      <p class="meta" style="margin:0 0 14px">Both your MacBook Pro and Windows Desktop connect outbound over HTTPS — zero router port-forwarding needed. Set Studio URL to <code>https://studio.chroniclesofarda.com</code> and paste your Worker Token in the Companion UI.</p>
+      <div id="fleetGrid" class="grid2"></div>
+    </div>
+  </section>
+
+  <!-- TAB 3: RENDER QUEUE -->
+  <section id="tab-queue" class="tab">
+    <div class="grid2">
+      <div class="card">
+        <h2>Dispatch New Render Job (From Anywhere)</h2>
+        <div style="display:flex;flex-direction:column;gap:12px">
+          <div class="row">
+            <div style="flex:1">
+              <label class="fld">Job Type</label>
+              <select id="jType">
+                <option value="image">Keyframe Image (PNG -> R2)</option>
+                <option value="video">Cinema Video Shot (MP4 -> R2)</option>
+              </select>
+            </div>
+            <div style="flex:1">
+              <label class="fld">Target GPU Node</label>
+              <select id="jBackend">
+                <option value="any">Auto (Fastest Free GPU)</option>
+                <option value="apple_mlx_mps">MacBook Pro (Apple Silicon MLX)</option>
+                <option value="nvidia_cuda">Windows Desktop (RTX 3090 CUDA)</option>
+              </select>
+            </div>
+          </div>
+          <div>
+            <label class="fld">Job Label</label>
+            <input id="jLabel" placeholder="e.g. Part V Scene 1 — Beren Meets Lúthien" />
+          </div>
+          <div>
+            <label class="fld">Cinematic Prompt</label>
+            <textarea id="jPrompt" rows="4" placeholder="Epic 65mm mythic fantasy cinema still or moving shot prompt..."></textarea>
+          </div>
+          <div class="row">
+            <div style="flex:1">
+              <label class="fld">Width x Height</label>
+              <select id="jSize">
+                <option value="1024x576">1024x576 (16:9 Keyframe)</option>
+                <option value="768x448">768x448 (LTX-2.3 Video)</option>
+                <option value="1280x720">1280x720 (HD 720p)</option>
+                <option value="576x1024">576x1024 (9:16 Short)</option>
+              </select>
+            </div>
+            <div style="flex:1">
+              <label class="fld">Input Keyframe R2 Key (Video I2V)</label>
+              <input id="jInputKey" placeholder="Optional: projects/.../kf.png" />
+            </div>
+          </div>
+          <button class="btn accent" onclick="enqueueJob()">Queue Job to GPU Fleet</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Live Pull-Queue Jobs</h2>
+        <div style="overflow-x:auto">
+          <table>
+            <thead><tr><th>Job</th><th>Node</th><th>Status</th><th>Output</th><th>Actions</th></tr></thead>
+            <tbody id="jobsBody"><tr><td colspan="5" class="meta">No jobs queued yet.</td></tr></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB 4: R2 MEDIA VAULT -->
+  <section id="tab-media" class="tab">
+    <div class="card">
+      <h2>
+        <span>Cloudflare R2 Media Vault (<code>movietime-studio-media</code> · $0 Egress)</span>
+        <label class="btn sm accent" style="cursor:pointer">
+          Upload File to R2
+          <input id="r2FileInput" type="file" style="display:none" onchange="uploadToR2(this)" />
+        </label>
+      </h2>
+      <div id="mediaGrid" class="media-grid"></div>
+    </div>
+  </section>
+
+  <!-- TAB 5: SECURITY & ADMIN -->
+  <section id="tab-admin" class="tab">
+    <div class="grid2">
+      <div class="card">
+        <h2>Change Admin Password</h2>
+        <div style="display:flex;flex-direction:column;gap:12px">
+          <div>
+            <label class="fld">Current Password</label>
+            <input id="curPw" type="password" />
+          </div>
+          <div>
+            <label class="fld">New Password (min 10 chars)</label>
+            <input id="newPw" type="password" />
+          </div>
+          <button class="btn" onclick="changePassword()">Update Admin Password</button>
+        </div>
+      </div>
+      <div class="card">
+        <h2>Connect Mac &amp; Windows GPU Companions</h2>
+        <p class="meta" style="line-height:1.6">
+          1. Open Companion Dashboard at <code>http://localhost:8787</code> on your Mac or Windows Desktop.<br/>
+          2. Set Studio URL to <code>https://studio.chroniclesofarda.com</code>.<br/>
+          3. Paste your <code>WORKER_API_TOKEN</code> into the Cloud Worker Token field and click <strong>Connect</strong>.<br/>
+          4. Your machine will automatically appear in <strong>GPU Fleet</strong>, claim queued jobs, render locally, and stream finished files directly into Cloudflare R2.
+        </p>
+      </div>
+    </div>
+  </section>
+</div>
+
+<script>
+function showBanner(msg, ok = true) {
+  const b = document.getElementById('banner');
+  b.className = 'notice ' + (ok ? 'ok' : 'err');
+  b.textContent = msg;
+  b.style.display = 'block';
+  setTimeout(() => { b.style.display = 'none'; }, 5000);
+}
+function showTab(name, btn) {
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  document.getElementById('tab-' + name).classList.add('active');
+  document.querySelectorAll('#tabs button').forEach(b => b.classList.remove('active'));
+  if (btn) btn.classList.add('active');
+}
+function isOnline(ts) {
+  if (!ts) return false;
+  const d = new Date(ts.endsWith('Z') ? ts : ts.replace(' ', 'T') + 'Z');
+  return (Date.now() - d.getTime()) < 45000;
+}
+function statusTag(s) {
+  if (s === 'completed' || s === 'approved' || s === 'ready') return '<span class="tag ok">' + s + '</span>';
+  if (s === 'claimed' || s === 'running') return '<span class="tag run">' + s + '</span>';
+  if (s === 'failed' || s === 'cancelled') return '<span class="tag err">' + s + '</span>';
+  return '<span class="tag wait">' + s + '</span>';
+}
+
+async function loadAll() {
+  const r = await fetch('/api/dashboard', { cache: 'no-store' });
+  if (r.status === 401) { location.href = '/login'; return; }
+  const d = await r.json();
+
+  const workers = d.workers || [];
+  const onlineCount = workers.filter(w => isOnline(w.last_seen_at)).length;
+  document.getElementById('st-workers').textContent = onlineCount + ' / ' + workers.length;
+  document.getElementById('st-jobs').textContent = (d.jobs || []).filter(j => j.status === 'queued' || j.status === 'claimed').length;
+  document.getElementById('st-media').textContent = (d.media || []).length;
+  document.getElementById('st-comp').textContent = 'v' + (d.companionVersion || '1.5.0');
+
+  // Projects + Episodes
+  const pl = document.getElementById('projectsList');
+  if (!d.projects?.length) {
+    pl.innerHTML = '<div class="meta">No projects synced yet. Run <code>scripts/sync_studio_to_cloud.py</code> on your Mac to sync The Silmarillion Illustrated.</div>';
+  } else {
+    pl.innerHTML = d.projects.map(p => {
+      const eps = (d.episodes || []).filter(e => e.project_id === p.id);
+      return '<div style="border:1px solid #E5E2DA;border-radius:12px;padding:16px;margin-bottom:12px;background:#FAF9F6">' +
+        '<div class="row" style="justify-content:space-between"><strong>' + p.title + '</strong><span class="tag ok">' + p.ready_shots + ' / ' + p.total_shots + ' shots ready</span></div>' +
+        '<div class="meta" style="margin:4px 0 12px">' + (p.author || '') + ' · ' + p.aspect_ratio + ' · ' + p.episode_count + ' parts · ' + p.cast_count + ' cast</div>' +
+        '<table><thead><tr><th>Part</th><th>Title</th><th>Progress</th><th>Status</th></tr></thead><tbody>' +
+        eps.map(e => '<tr><td>Part ' + e.episode_number + '</td><td><strong>' + e.title + '</strong></td><td>' + e.ready_shots + ' / ' + e.total_shots + ' shots</td><td>' + statusTag(e.status) + '</td></tr>').join('') +
+        '</tbody></table></div>';
+    }).join('');
+  }
+
+  // GPU Fleet
+  const fg = document.getElementById('fleetGrid');
+  if (!workers.length) {
+    fg.innerHTML = '<div class="meta">No GPU workers have checked in yet. Launch Companion v1.5.0 on your Mac or Windows Desktop and connect it to <code>https://studio.chroniclesofarda.com</code>.</div>';
+  } else {
+    fg.innerHTML = workers.map(w => {
+      const on = isOnline(w.last_seen_at);
+      const mem = w.vram_total_mb ? ((w.vram_used_mb/1024).toFixed(1) + ' / ' + (w.vram_total_mb/1024).toFixed(1) + ' GB') : (w.ram_total_gb + ' GB RAM');
+      return '<div style="border:1px solid #E5E2DA;border-radius:12px;padding:16px;background:#FAF9F6">' +
+        '<div class="row" style="justify-content:space-between"><strong><span class="dot ' + (w.busy ? 'busy' : (on ? 'on' : '')) + '"></span>' + w.worker_name + '</strong><span class="tag ' + (on ? 'ok' : 'wait') + '">' + (w.busy ? 'Rendering' : (on ? 'Online' : 'Offline')) + '</span></div>' +
+        '<div class="meta" style="margin:6px 0">' + w.gpu_name + ' · <code>' + w.backend + '</code> · v' + w.version + '</div>' +
+        '<div class="meta">Memory: <strong>' + mem + '</strong> · Jobs done: <strong>' + w.jobs_completed + '</strong></div>' +
+        '<div class="meta" style="margin-top:4px">Video: <code>' + (w.video_model || '—') + '</code> · Image: <code>' + (w.image_model || '—') + '</code></div>' +
+        '<div class="row" style="margin-top:10px">' +
+        '<button class="btn ghost sm" onclick="toggleWorkerPause(\'' + w.worker_id + '\',' + (w.paused ? 'false' : 'true') + ')">' + (w.paused ? 'Resume Node' : 'Pause Node') + '</button>' +
+        '<span class="meta">Last seen: ' + w.last_seen_at + ' UTC</span></div></div>';
+    }).join('');
+  }
+
+  // Jobs Table
+  const jb = document.getElementById('jobsBody');
+  if (!d.jobs?.length) {
+    jb.innerHTML = '<tr><td colspan="5" class="meta">No jobs queued yet — dispatch a keyframe or shot on the left!</td></tr>';
+  } else {
+    jb.innerHTML = d.jobs.map(j => {
+      const outLink = j.output_r2_key ? '<a href="/api/r2/object/' + encodeURI(j.output_r2_key) + '" target="_blank" style="color:#C84B31;font-weight:600">Open R2</a>' : (j.error ? '<span class="meta" style="color:#B91C1C">' + j.error.slice(0, 60) + '</span>' : '—');
+      const acts = j.status === 'failed'
+        ? '<button class="btn ghost sm" onclick="jobAction(\'' + j.id + '\',\'retry\')">Retry</button>'
+        : (j.status === 'queued' ? '<button class="btn ghost sm" onclick="jobAction(\'' + j.id + '\',\'cancel\')">Cancel</button>' : '');
+      return '<tr><td><strong>' + j.label + '</strong><div class="meta">' + j.job_type + ' · ' + (j.prompt || '').slice(0, 70) + '</div></td>' +
+        '<td><code>' + (j.claimed_by || j.target_backend) + '</code></td>' +
+        '<td>' + statusTag(j.status) + (j.render_sec ? '<div class="meta">' + j.render_sec.toFixed(1) + 's</div>' : '') + '</td>' +
+        '<td>' + outLink + '</td><td>' + acts + '</td></tr>';
+    }).join('');
+  }
+
+  // R2 Media Grid
+  const mg = document.getElementById('mediaGrid');
+  if (!d.media?.length) {
+    mg.innerHTML = '<div class="meta">R2 bucket <code>movietime-studio-media</code> is ready — upload a file or run a render job to see assets stream here at $0 egress.</div>';
+  } else {
+    mg.innerHTML = d.media.map(m => {
+      const url = '/api/r2/object/' + encodeURI(m.r2_key);
+      const preview = m.content_type.startsWith('video/')
+        ? '<video controls preload="metadata" src="' + url + '"></video>'
+        : (m.content_type.startsWith('image/')
+          ? '<img src="' + url + '" alt="" />'
+          : '<div style="height:160px;display:flex;align-items:center;justify-content:center;background:#161614;color:#F6F5F1;font-family:monospace;font-size:12px">' + m.kind.toUpperCase() + '</div>');
+      const mb = (m.size_bytes / (1024 * 1024)).toFixed(2);
+      return '<div class="media-card">' + preview +
+        '<div class="media-body"><strong style="font-size:12.5px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + m.title + '</strong>' +
+        '<div class="row" style="justify-content:space-between;margin-top:6px"><span class="meta">' + mb + ' MB</span>' +
+        '<a href="' + url + '" target="_blank" class="btn ghost sm" style="text-decoration:none">Open</a></div></div></div>';
+    }).join('');
+  }
+}
+
+async function enqueueJob() {
+  const [w, h] = document.getElementById('jSize').value.split('x').map(Number);
+  const body = {
+    jobType: document.getElementById('jType').value,
+    targetBackend: document.getElementById('jBackend').value,
+    label: document.getElementById('jLabel').value.trim() || 'Cloud Render Job',
+    prompt: document.getElementById('jPrompt').value.trim(),
+    inputR2Key: document.getElementById('jInputKey').value.trim() || undefined,
+    params: { width: w, height: h, steps: 8, durationSec: 5, fps: 24 },
+  };
+  if (!body.prompt) { showBanner('Please enter a cinematic prompt.', false); return; }
+  const r = await fetch('/api/jobs', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const d = await r.json();
+  if (!r.ok) { showBanner(d.error || 'Queue failed', false); return; }
+  document.getElementById('jLabel').value = '';
+  document.getElementById('jPrompt').value = '';
+  showBanner('Job queued (' + d.id.slice(0, 8) + ') — next free GPU worker will claim it automatically!');
+  loadAll();
+}
+
+async function jobAction(id, action) {
+  await fetch('/api/jobs/' + id + '/' + action, { method: 'POST' });
+  loadAll();
+}
+
+async function toggleWorkerPause(workerId, paused) {
+  await fetch('/api/workers/' + encodeURIComponent(workerId) + '/pause', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ paused }),
+  });
+  loadAll();
+}
+
+async function uploadToR2(input) {
+  const f = input.files?.[0];
+  if (!f) return;
+  const key = 'uploads/' + Date.now() + '_' + f.name.replace(/[^a-zA-Z0-9._-]/g, '_');
+  showBanner('Streaming ' + f.name + ' directly to Cloudflare R2...');
+  const r = await fetch('/api/r2/upload?key=' + encodeURIComponent(key) + '&title=' + encodeURIComponent(f.name), {
+    method: 'PUT',
+    headers: { 'Content-Type': f.type || 'application/octet-stream' },
+    body: f,
+  });
+  const d = await r.json();
+  input.value = '';
+  if (!r.ok) { showBanner(d.error || 'Upload failed', false); return; }
+  showBanner('Uploaded to Cloudflare R2: ' + d.r2Key);
+  loadAll();
+}
+
+async function changePassword() {
+  const r = await fetch('/api/auth/change-password', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      currentPassword: document.getElementById('curPw').value,
+      newPassword: document.getElementById('newPw').value,
+    }),
+  });
+  const d = await r.json();
+  if (!r.ok) { showBanner(d.error || 'Could not update password', false); return; }
+  document.getElementById('curPw').value = '';
+  document.getElementById('newPw').value = '';
+  showBanner('Admin password updated cleanly!');
+}
+
+async function logout() {
+  await fetch('/api/auth/logout', { method: 'POST' });
+  location.href = '/login';
+}
+
+loadAll();
+setInterval(loadAll, 5000);
+</script>
+</body>
+</html>`;
+}

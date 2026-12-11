@@ -85,7 +85,7 @@ def check_studio_bundle(cfg: dict) -> dict | None:
     studio_url = (cfg.get("studio_url") or "").strip().rstrip("/")
     if not studio_url:
         return None
-    headers = {"Accept": "application/json"}
+    headers = {"Accept": "application/json", "User-Agent": "MovieTime-GPU-Companion-Updater/1.5"}
     token = (cfg.get("worker_token") or os.environ.get("MOVIETIME_WORKER_TOKEN") or "").strip()
     if token:
         headers["Authorization"] = f"Bearer {token}"

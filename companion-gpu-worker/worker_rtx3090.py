@@ -31,7 +31,7 @@ from fastapi.responses import HTMLResponse, Response
 from pydantic import BaseModel
 import uvicorn
 
-APP_VERSION = "1.4.0"
+APP_VERSION = "1.5.0"
 IS_MAC = platform.system() == "Darwin"
 IS_APPLE_SILICON = IS_MAC and platform.machine().lower() in ("arm64", "aarch64")
 CONFIG_PATH = Path(__file__).parent / "companion_config.json"
@@ -665,7 +665,7 @@ def send_heartbeat_once():
             "action": "heartbeat",
             "worker": build_health_payload(),
         }).encode("utf-8")
-        headers = {"Content-Type": "application/json"}
+        headers = {"Content-Type": "application/json", "User-Agent": f"MovieTime-GPU-Companion/{APP_VERSION}"}
         token = (CONFIG.get("worker_token") or os.environ.get("MOVIETIME_WORKER_TOKEN") or "").strip()
         if token:
             headers["Authorization"] = f"Bearer {token}"
@@ -675,8 +675,14 @@ def send_heartbeat_once():
             headers=headers,
             method="POST",
         )
-        with urllib.request.urlopen(req, timeout=4) as resp:
+        with urllib.request.urlopen(req, timeout=5) as resp:
             if resp.status == 200:
+                try:
+                    rdata = json.loads(resp.read().decode("utf-8", errors="ignore"))
+                    if isinstance(rdata, dict) and "paused" in rdata:
+                        STATE["paused"] = bool(rdata["paused"])
+                except Exception:
+                    pass
                 if not STATE["studioConnected"]:
                     log(f"Connected to MovieTime Studio at {studio_url}")
                 STATE["studioConnected"] = True
@@ -687,6 +693,133 @@ def send_heartbeat_once():
         STATE["studioConnected"] = False
         STATE["lastError"] = f"Studio unreachable ({studio_url}): {e}"
     return False
+
+
+def cloud_headers(content_type: str = "application/json") -> dict:
+    h = {"Content-Type": content_type, "User-Agent": f"MovieTime-GPU-Companion/{APP_VERSION}"}
+    token = (CONFIG.get("worker_token") or os.environ.get("MOVIETIME_WORKER_TOKEN") or "").strip()
+    if token:
+        h["Authorization"] = f"Bearer {token}"
+    return h
+
+
+def upload_bytes_to_cloud_r2(studio_url: str, r2_key: str, data: bytes, content_type: str, title: str, project_id: str) -> str:
+    import urllib.parse
+    qs = urllib.parse.urlencode({"key": r2_key, "title": title[:160], "projectId": project_id})
+    req = urllib.request.Request(
+        f"{studio_url}/api/r2/upload?{qs}",
+        data=data,
+        headers=cloud_headers(content_type),
+        method="PUT",
+    )
+    with urllib.request.urlopen(req, timeout=180) as resp:
+        res = json.loads(resp.read().decode("utf-8"))
+        return res.get("r2Key", r2_key)
+
+
+def cloud_pull_once():
+    """Poll online Cloudflare MovieTime Studio for queued render jobs, execute locally, and stream output to R2."""
+    studio_url = (CONFIG.get("studio_url") or "").strip().rstrip("/")
+    token = (CONFIG.get("worker_token") or os.environ.get("MOVIETIME_WORKER_TOKEN") or "").strip()
+    if not studio_url or (not token and not studio_url.startswith("https://")):
+        return
+    if STATE["paused"] or STATE["busy"]:
+        return
+
+    wname = CONFIG.get("worker_name", socket.gethostname())
+    wid = "".join(c if c.isalnum() else "_" for c in wname.lower()).strip("_")[:60]
+    backend = "apple_mlx_mps" if IS_APPLE_SILICON else "nvidia_cuda"
+
+    try:
+        req = urllib.request.Request(
+            f"{studio_url}/api/workers/claim",
+            data=json.dumps({"workerId": wid, "workerName": wname, "backend": backend}).encode("utf-8"),
+            headers=cloud_headers(),
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=8) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+    except Exception:
+        return
+
+    job = data.get("job")
+    if not job:
+        return
+
+    job_id = job["id"]
+    jtype = job.get("job_type", "image")
+    label = job.get("label") or f"Cloud {jtype}"
+    prompt = job.get("prompt") or ""
+    params = job.get("params") or {}
+    proj_id = job.get("project_id") or "5c5af5a5-878c-466f-b648-4421502771f7"
+    t0 = time.time()
+    log(f"[Cloud Pull] Claimed {jtype} job '{label}' ({job_id[:8]}) from {studio_url}")
+
+    try:
+        if jtype == "image":
+            resp_obj = render_image(RenderImageRequest(
+                prompt=prompt,
+                width=int(params.get("width", 1024)),
+                height=int(params.get("height", 576)),
+                steps=int(params.get("steps", 8)),
+                seed=params.get("seed"),
+                jobLabel=label,
+            ))
+            out_bytes = resp_obj.body
+            r2_key = f"projects/{proj_id}/cloud_renders/{job_id}.png"
+            upload_bytes_to_cloud_r2(studio_url, r2_key, out_bytes, "image/png", label, proj_id)
+        elif jtype == "video":
+            kf_b64 = params.get("keyframeBase64", "")
+            in_key = job.get("input_r2_key")
+            if not kf_b64 and in_key:
+                kreq = urllib.request.Request(f"{studio_url}/api/r2/object/{in_key}", headers=cloud_headers("application/octet-stream"))
+                with urllib.request.urlopen(kreq, timeout=60) as kresp:
+                    kf_b64 = base64.b64encode(kresp.read()).decode("ascii")
+            resp_obj = render_video(RenderVideoRequest(
+                prompt=prompt,
+                keyframeBase64=kf_b64,
+                durationSec=float(params.get("durationSec", 5.0)),
+                width=int(params.get("width", 768)),
+                height=int(params.get("height", 448)),
+                fps=int(params.get("fps", 24)),
+                steps=int(params.get("steps", 20)),
+                seed=params.get("seed"),
+                jobLabel=label,
+            ))
+            out_bytes = resp_obj.body
+            r2_key = f"projects/{proj_id}/cloud_renders/{job_id}.mp4"
+            upload_bytes_to_cloud_r2(studio_url, r2_key, out_bytes, "video/mp4", label, proj_id)
+        else:
+            raise RuntimeError(f"Unsupported cloud job type: {jtype}")
+
+        elapsed = round(time.time() - t0, 1)
+        creq = urllib.request.Request(
+            f"{studio_url}/api/workers/complete",
+            data=json.dumps({"jobId": job_id, "ok": True, "outputR2Key": r2_key, "renderSec": elapsed}).encode("utf-8"),
+            headers=cloud_headers(),
+            method="POST",
+        )
+        urllib.request.urlopen(creq, timeout=15).read()
+        log(f"[Cloud Pull] Uploaded R2 output {r2_key} & completed job {job_id[:8]} ({elapsed}s)!")
+    except Exception as e:
+        elapsed = round(time.time() - t0, 1)
+        log(f"[Cloud Pull] FAILED job {job_id[:8]}: {e}")
+        try:
+            creq = urllib.request.Request(
+                f"{studio_url}/api/workers/complete",
+                data=json.dumps({"jobId": job_id, "ok": False, "error": str(e), "renderSec": elapsed}).encode("utf-8"),
+                headers=cloud_headers(),
+                method="POST",
+            )
+            urllib.request.urlopen(creq, timeout=10).read()
+        except Exception:
+            pass
+
+
+def cloud_pull_loop():
+    while True:
+        cloud_pull_once()
+        time.sleep(5)
 
 
 SCAN_LOCK = threading.Lock()
@@ -1372,6 +1505,7 @@ def main():
     if not CONFIG.get("system_profile"):
         threading.Thread(target=analyze_and_optimize_system, kwargs={"apply_settings": True}, daemon=True).start()
     threading.Thread(target=heartbeat_loop, daemon=True).start()
+    threading.Thread(target=cloud_pull_loop, daemon=True).start()
     uvicorn.run(app, host="0.0.0.0", port=args.port, log_level="warning")
 
 
