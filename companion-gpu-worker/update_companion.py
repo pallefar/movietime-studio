@@ -38,8 +38,43 @@ UPDATABLE_FILES = {
     "start_mac.command",
     "update_windows.bat",
     "update_mac.command",
+    "RELEASE_NOTES.md",
     "README.md",
 }
+
+
+def parse_changelog_bullets(raw_md: str) -> list[str]:
+    bullets: list[str] = []
+    for line in (raw_md or "").splitlines():
+        s = line.strip()
+        if s.startswith(("- ", "* ")):
+            clean = re.sub(r"\*\*(.+?)\*\*", r"\1", s[2:].strip())
+            clean = clean.replace("`", "")
+            if clean:
+                bullets.append(clean)
+    return bullets[:10]
+
+
+def read_local_release_notes() -> list[str]:
+    p = ROOT / "RELEASE_NOTES.md"
+    if p.exists():
+        return parse_changelog_bullets(p.read_text(encoding="utf-8", errors="ignore"))
+    return []
+
+
+def load_worker_token(cfg: dict) -> str:
+    env_tok = (os.environ.get("MOVIETIME_WORKER_TOKEN") or "").strip()
+    if env_tok:
+        return env_tok
+    sp = ROOT / "companion_secrets.json"
+    if sp.exists():
+        try:
+            s = json.loads(sp.read_text(encoding="utf-8"))
+            if s.get("worker_token"):
+                return str(s["worker_token"]).strip()
+        except Exception:
+            pass
+    return (cfg.get("worker_token") or "").strip()
 
 
 def read_local_version() -> str:
@@ -83,25 +118,40 @@ def fetch_json(url: str, headers: dict | None = None, timeout: int = 8) -> dict:
 
 
 def check_studio_bundle(cfg: dict) -> dict | None:
-    studio_url = (cfg.get("studio_url") or "").strip().rstrip("/")
-    if not studio_url:
-        return None
-    headers = {"Accept": "application/json", "User-Agent": "MovieTime-GPU-Companion-Updater/1.5"}
-    token = (cfg.get("worker_token") or os.environ.get("MOVIETIME_WORKER_TOKEN") or "").strip()
+    token = load_worker_token(cfg)
+    urls = []
+    for key in ("cloud_studio_url", "studio_url"):
+        u = (cfg.get(key) or "").strip().rstrip("/")
+        if u and u not in urls:
+            urls.append(u)
+    if "https://studio.chroniclesofarda.com" not in urls:
+        urls.append("https://studio.chroniclesofarda.com")
+
+    headers = {"Accept": "application/json", "User-Agent": "MovieTime-GPU-Companion-Updater/2.0"}
     if token:
         headers["Authorization"] = f"Bearer {token}"
-    try:
-        data = fetch_json(f"{studio_url}/api/workers/companion-bundle", headers=headers, timeout=6)
-        if data.get("ok") and data.get("version"):
-            return {
-                "source": "studio",
-                "latestVersion": data["version"],
-                "releaseUrl": studio_url,
-                "notes": f"Direct sync from MovieTime Studio ({studio_url})",
-                "files": data.get("files") or {},
-            }
-    except Exception:
-        return None
+
+    for studio_url in urls:
+        try:
+            is_local = any(x in studio_url.lower() for x in ("localhost", "127.0.0.1", "192.168.", "10."))
+            req = urllib.request.Request(f"{studio_url}/api/workers/companion-bundle", headers=headers)
+            opener = urllib.request.build_opener(urllib.request.ProxyHandler({})) if is_local else urllib.request.build_opener()
+            with opener.open(req, timeout=6) as resp:
+                data = json.loads(resp.read().decode("utf-8"))
+            if data.get("ok") and data.get("version"):
+                files = data.get("files") or {}
+                notes_md = files.get("RELEASE_NOTES.md") or f"Direct sync from MovieTime Studio ({studio_url})"
+                return {
+                    "source": "cloud_studio" if studio_url.startswith("https://") else "local_studio",
+                    "latestVersion": data["version"],
+                    "releaseTitle": f"MovieTime GPU Companion v{data['version']}",
+                    "releaseUrl": studio_url,
+                    "notes": notes_md[:1200],
+                    "changelogBullets": parse_changelog_bullets(notes_md),
+                    "files": files,
+                }
+        except Exception:
+            continue
     return None
 
 
@@ -116,12 +166,15 @@ def check_github_release(cfg: dict) -> dict | None:
         )
         rel = json.loads(out)
         tag = rel.get("tag_name", "")
+        body = (rel.get("body") or "").strip()
         return {
             "source": "github_gh",
             "latestVersion": tag.lstrip("companion-v").lstrip("v"),
             "tag": tag,
+            "releaseTitle": rel.get("name") or f"Release {tag}",
             "releaseUrl": rel.get("html_url", f"https://github.com/{GITHUB_REPO}/releases"),
-            "notes": (rel.get("body") or "")[:400],
+            "notes": body[:1600],
+            "changelogBullets": parse_changelog_bullets(body),
             "assets": rel.get("assets") or [],
         }
     except Exception:
@@ -135,12 +188,15 @@ def check_github_release(cfg: dict) -> dict | None:
     try:
         rel = fetch_json(f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest", headers=headers, timeout=8)
         tag = rel.get("tag_name", "")
+        body = (rel.get("body") or "").strip()
         return {
             "source": "github_api",
             "latestVersion": tag.lstrip("companion-v").lstrip("v"),
             "tag": tag,
+            "releaseTitle": rel.get("name") or f"Release {tag}",
             "releaseUrl": rel.get("html_url", f"https://github.com/{GITHUB_REPO}/releases"),
-            "notes": (rel.get("body") or "")[:400],
+            "notes": body[:1600],
+            "changelogBullets": parse_changelog_bullets(body),
             "assets": rel.get("assets") or [],
         }
     except Exception:
@@ -183,6 +239,19 @@ def check_for_updates() -> dict:
 
     latest = chosen["latestVersion"]
     avail = version_tuple(latest) > version_tuple(current)
+    # Prefer rich GitHub release notes when both have the same latest version
+    bullets = chosen.get("changelogBullets") or []
+    notes = chosen.get("notes", "")
+    rel_title = chosen.get("releaseTitle", f"MovieTime GPU Companion v{latest}")
+    rel_url = chosen.get("releaseUrl", "")
+    if gh_info and version_tuple(gh_info["latestVersion"]) >= version_tuple(latest):
+        if gh_info.get("changelogBullets"):
+            bullets = gh_info["changelogBullets"]
+            notes = gh_info.get("notes", notes)
+            rel_title = gh_info.get("releaseTitle", rel_title)
+            rel_url = gh_info.get("releaseUrl", rel_url)
+    if not bullets:
+        bullets = read_local_release_notes()
     return {
         "ok": True,
         "installMode": install_mode,
@@ -190,8 +259,10 @@ def check_for_updates() -> dict:
         "latestVersion": latest,
         "updateAvailable": avail,
         "source": chosen["source"],
-        "releaseUrl": chosen.get("releaseUrl", ""),
-        "notes": chosen.get("notes", ""),
+        "releaseTitle": rel_title,
+        "releaseUrl": rel_url,
+        "notes": notes,
+        "changelogBullets": bullets,
     }
 
 

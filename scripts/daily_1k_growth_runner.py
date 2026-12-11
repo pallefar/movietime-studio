@@ -29,6 +29,8 @@ R1K = REL / "road_to_1k_subs"
 EXPLAINERS = REL / "explainers"
 THUMBS_W2 = REL / "viral_thumbnails_wave2"
 GLOBAL_SHORTS = REL / "global_shorts_kit"
+ELVISH_SHORTS = REL / "viral_templates_elvish_shorts"
+SLEEP_5HR = REL / "sleep_marathon_5hr"
 STATE_F = R1K / "published_1k_wave.json"
 state = json.loads(STATE_F.read_text()) if STATE_F.exists() else {}
 
@@ -135,6 +137,18 @@ LONG_FORM_QUEUE = [
         ["Galadriel", "Galadriel Explained", "Lord of the Rings", "The Silmarillion", "Tolkien Documentary", "Feanor", "Valinor"],
         "Was Galadriel's greatest triumph refusing Fëanor in Valinor, or refusing Frodo's Ring 8,000 years later?",
     ),
+    (
+        "sleep_marathon_5hr_first_age_rain_harp",
+        SLEEP_5HR / "The_Silmarillion_5_Hour_First_Age_Sleep_Marathon_Rain_and_Harp_1080p.mp4",
+        SLEEP_5HR / "sleep_marathon_5hr_thumb.jpg",
+        None,
+        "5 Hours of The Silmarillion Lore to Fall Asleep To | Soft Beleriand Rain, Hearth & Valinor Harp",
+        "Drift into deep sleep or quiet study with 5 uninterrupted hours of J.R.R. Tolkien's First Age chronicles — mastered softly at -16 LUFS with sidechain-ducked Beleriand rain, crackling hearth, and Valinor harp.\n\n▶️ WATCH PART 1A (FULL ANIMATION): https://youtu.be/tN6g2emuL1U"
+        + SUB_CTA
+        + "#TheSilmarillion #TolkienSleep #LordOfTheRings #TolkienLore #SleepStory #RainSounds",
+        ["The Silmarillion sleep", "Tolkien lore to fall asleep to", "Lord of the Rings sleep story", "Middle earth rain", "Chronicles of Arda"],
+        "Which chapter of The Silmarillion helped you drift off — or kept you wide awake listening?",
+    ),
 ]
 
 SHORTS_QUEUE = [
@@ -154,6 +168,11 @@ SHORTS_QUEUE = [
     ("pt_short02_galadriel_3_hairs", GLOBAL_SHORTS / "pt/pt_short02_galadriel_3_hairs.mp4", "J90DeyDUs5Q", "pt-BR", "Por que Galadriel deu 3 fios de cabelo a Gimli e negou a Fëanor #Shorts #Tolkien"),
     ("es_short03_balrog_fallen_angel", GLOBAL_SHORTS / "es/es_short03_balrog_fallen_angel.mp4", "ofrKNpKxs6M", "es", "El Balrog de Moria NO era un monstruo — era un ángel caído #Shorts #ElSeñorDeLosAnillos"),
     ("pt_short03_balrog_fallen_angel", GLOBAL_SHORTS / "pt/pt_short03_balrog_fallen_angel.mp4", "ofrKNpKxs6M", "pt-BR", "O Balrog de Moria NÃO era um monstro — era um anjo caído #Shorts #OSenhorDosAneis"),
+    ("elvish01_elen_sila_quenya", ELVISH_SHORTS / "elvish01_elen_sila_quenya.mp4", "tN6g2emuL1U", "en-GB", "What 'Elen Síla Lúmenn' Omentielvo' ACTUALLY Means in Real Elvish #Shorts #Tolkien"),
+    ("elvish02_aure_entuluva_hurin", ELVISH_SHORTS / "elvish02_aure_entuluva_hurin.mp4", "ofrKNpKxs6M", "en-GB", "The Most Badass Elvish Battle Cry Tolkien Ever Wrote: 'Aurë Entuluva!' #Shorts #LOTR"),
+    ("elvish03_elbereth_gilthoniel", ELVISH_SHORTS / "elvish03_elbereth_gilthoniel.mp4", "tN6g2emuL1U", "en-GB", "Why the Nazgûl Literally Fled From These 3 Elvish Words #Shorts #LordOfTheRings"),
+    ("elvish04_baruk_khazad_dwarvish", ELVISH_SHORTS / "elvish04_baruk_khazad_dwarvish.mp4", "H4-16R375VQ", "en-GB", "The Secret Dwarvish War Cry No Outsider Was Allowed to Learn #Shorts #LOTR"),
+    ("elvish05_mellon_moria_riddle", ELVISH_SHORTS / "elvish05_mellon_moria_riddle.mp4", "S6q94Q2rZ2s", "en-GB", "Why 'Mellon' Wasn't Even a Password — The Sindarin Secret of Moria #Shorts #LOTR"),
 ]
 
 

@@ -42,6 +42,7 @@ BUNDLE_FILES = [
     "start_mac.command",
     "update_windows.bat",
     "update_mac.command",
+    "RELEASE_NOTES.md",
     "README.md",
 ]
 

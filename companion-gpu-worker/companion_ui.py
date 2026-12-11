@@ -1,147 +1,318 @@
 """
-MovieTime GPU Companion v1.7.0 — Pro Desktop Companion App UI
-Multi-view sidebar workstation:
-  1. Overview (Dual Local + Cloud Sync, GPU/RAM/SSD Gauges, Active Job Monitor)
-  2. Generated Gallery (Direct clickable links & inline previews for local + R2 videos & images)
-  3. Models & Engines (1-click Download / Activate model catalog for Mac MLX & Windows CUDA)
-  4. Connection & Cloud (Dual LAN + Cloudflare Studio, Worker Token, Hardware Optimizer, Updater)
-  5. Diagnostics & Debug (Latency ms, Python/MLX/CUDA/FFmpeg/Proxy probes, raw JSON, copy debug bundle)
+MovieTime GPU Companion v2.0.0 — Executive Pro Cinema Workstation UI
+Obsidian Cinema Dark + Brushed Champagne Gold & Ember aesthetic inspired by Frame.io, Linear & DaVinci Resolve Cloud.
+Views:
+  1. Overview (Dual Local + Cloud Sync, GPU/RAM/SSD Telemetry, Auto Update + What's New Banner, Active Job Monitor)
+  2. Setup Wizard (4-Workflow Selector, Auto-Link Local/Cloud, 1-Click Model Installer)
+  3. Generated Media Gallery (Edge-to-edge cinema cards, HTML5 video playback, Local + Cloudflare R2 direct links)
+  4. Models & AI Engines (Mac MLX + Windows CUDA catalog, 1-click Download & Activate)
+  5. Studio & Cloud Sync (1-Click Email+Password Cloud Pairing, Multi-Subnet LAN Scanner, Hardware Optimizer)
+  6. Diagnostics & Debug (12-card Telemetry Inspector, Console Stream, Raw JSON Support Bundle)
 """
 
-PRO_DASHBOARD_HTML = r"""<!doctype html>
+PRO_DASHBOARD_HTML = """<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1" />
-<title>MovieTime GPU Companion</title>
+<title>MovieTime Studio — GPU Companion Workstation</title>
 <style>
   :root {
-    --bg: #F6F5F1;
-    --sidebar: #EFECE6;
-    --card: #FFFFFF;
-    --card-soft: #FAF9F6;
-    --border: #E5E2DA;
-    --border-strong: #CFCBC0;
-    --ink: #161614;
-    --muted: #65635B;
-    --accent: #C84B31;
-    --accent-soft: #FDF3F0;
-    --ok: #15803D;
-    --ok-bg: #DCFCE7;
-    --err: #B91C1C;
-    --err-bg: #FEE2E2;
-    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    --bg: #07080B;
+    --bg-elev: #0E1016;
+    --panel: #12151E;
+    --panel-soft: #171B26;
+    --panel-hover: #1D2230;
+    --border: rgba(255, 255, 255, 0.08);
+    --border-hi: rgba(226, 190, 120, 0.34);
+    --ink: #F4F2EC;
+    --ink-soft: #9CA3B2;
+    --ink-muted: #687082;
+    --gold: #E2BE78;
+    --gold-soft: rgba(226, 190, 120, 0.13);
+    --ember: #E05A3F;
+    --ember-soft: rgba(224, 90, 63, 0.14);
+    --ok: #22C55E;
+    --ok-bg: rgba(34, 197, 94, 0.14);
+    --err: #F87171;
+    --err-bg: rgba(248, 113, 113, 0.14);
+    --radius: 14px;
   }
   * { box-sizing: border-box; }
-  body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: var(--bg); color: var(--ink); display: flex; min-height: 100vh; }
+  html, body { height: 100%; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Inter', 'Segoe UI', sans-serif;
+    background:
+      radial-gradient(900px 420px at 70% -10%, rgba(226, 190, 120, 0.09), transparent 60%),
+      radial-gradient(640px 380px at 15% 0%, rgba(224, 90, 63, 0.07), transparent 60%),
+      var(--bg);
+    color: var(--ink);
+    display: flex;
+    min-height: 100vh;
+    -webkit-font-smoothing: antialiased;
+  }
 
-  /* Left App Sidebar */
+  /* Pro Workstation Sidebar */
   aside {
-    width: 248px; flex-shrink: 0; background: var(--sidebar); border-right: 1px solid var(--border);
-    display: flex; flex-direction: column; justify-content: space-between; padding: 18px 14px;
-    position: sticky; top: 0; height: 100vh;
+    width: 264px;
+    flex-shrink: 0;
+    background: linear-gradient(180deg, #0D0F15 0%, #090A0E 100%);
+    border-right: 1px solid var(--border);
+    padding: 20px 14px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    position: sticky;
+    top: 0;
+    height: 100vh;
+    overflow-y: auto;
   }
-  .brand { padding: 4px 8px 14px; border-bottom: 1px solid var(--border); margin-bottom: 14px; }
-  .brand-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
-  .brand h1 { font-family: Georgia, serif; font-size: 18px; font-weight: 400; margin: 0; letter-spacing: -0.01em; }
-  .ver-pill { font-family: var(--mono); font-size: 10px; font-weight: 700; padding: 2px 7px; border-radius: 999px; background: var(--card); border: 1px solid var(--border-strong); color: var(--muted); }
-  .brand-sub { font-size: 11px; color: var(--muted); margin-top: 5px; line-height: 1.35; }
+  .brand { padding: 4px 10px 18px; border-bottom: 1px solid var(--border); margin-bottom: 14px; }
+  .brand-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .brand-mark { display: flex; align-items: center; gap: 10px; }
+  .crest {
+    width: 32px; height: 32px; border-radius: 9px;
+    background: linear-gradient(135deg, rgba(226,190,120,0.25), rgba(224,90,63,0.22));
+    border: 1px solid rgba(226,190,120,0.45);
+    display: flex; align-items: center; justify-content: center;
+    box-shadow: 0 4px 18px rgba(226,190,120,0.16);
+  }
+  .brand h1 { font-family: Georgia, 'Times New Roman', serif; font-size: 17px; font-weight: 400; margin: 0; letter-spacing: 0.02em; color: #FFF; }
+  .ver-pill {
+    font-family: ui-monospace, 'SF Mono', Consolas, monospace;
+    font-size: 10px; font-weight: 700; padding: 3px 8px; border-radius: 999px;
+    background: var(--gold-soft); color: var(--gold); border: 1px solid rgba(226,190,120,0.3);
+  }
+  .brand-sub { font-size: 11px; color: var(--ink-muted); margin-top: 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
-  .nav { display: flex; flex-direction: column; gap: 4px; }
+  .nav-label {
+    font-family: ui-monospace, Consolas, monospace;
+    font-size: 9.5px; letter-spacing: 0.12em; text-transform: uppercase;
+    color: var(--ink-muted); padding: 6px 12px 6px;
+  }
+  .nav { display: flex; flex-direction: column; gap: 3px; }
   .nav button {
-    display: flex; align-items: center; justify-content: space-between; width: 100%;
-    padding: 9px 11px; border-radius: 10px; border: 1px solid transparent; background: transparent;
-    color: var(--muted); font-size: 13px; font-weight: 600; cursor: pointer; text-align: left;
-    transition: all 0.12s;
+    width: 100%; border: 1px solid transparent; background: transparent;
+    color: var(--ink-soft); font-size: 12.8px; font-weight: 500;
+    padding: 9px 12px; border-radius: 10px; cursor: pointer;
+    text-align: left; display: flex; align-items: center; justify-content: space-between;
+    transition: all 0.15s ease;
   }
-  .nav button:hover { background: rgba(255,255,255,0.55); color: var(--ink); }
-  .nav button.active { background: var(--card); color: var(--ink); border-color: var(--border); box-shadow: 0 2px 8px rgba(0,0,0,0.03); }
-  .nav .cnt { font-family: var(--mono); font-size: 10.5px; padding: 1px 6px; border-radius: 999px; background: var(--sidebar); color: var(--muted); }
-  .nav button.active .cnt { background: var(--accent-soft); color: var(--accent); }
+  .nav button:hover { background: rgba(255,255,255,0.04); color: #FFF; }
+  .nav button.active {
+    background: linear-gradient(90deg, rgba(226,190,120,0.15), rgba(226,190,120,0.04));
+    border-color: rgba(226,190,120,0.28);
+    color: #FFF; font-weight: 600;
+  }
+  .nav .cnt {
+    font-family: ui-monospace, Consolas, monospace; font-size: 10px; font-weight: 700;
+    padding: 2px 7px; border-radius: 999px; background: rgba(255,255,255,0.07); color: var(--ink-soft);
+  }
+  .nav button.active .cnt { background: var(--gold-soft); color: var(--gold); }
 
-  .side-foot { border-top: 1px solid var(--border); padding-top: 12px; display: flex; flex-direction: column; gap: 8px; }
-  .sync-chip { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 7px 10px; border-radius: 9px; background: var(--card); border: 1px solid var(--border); font-size: 11.5px; font-weight: 600; text-decoration: none; color: var(--ink); }
-  .sync-chip:hover { border-color: var(--ink); }
-  .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #9CA3AF; margin-right: 6px; flex-shrink: 0; }
-  .dot.ok { background: #16A34A; box-shadow: 0 0 0 3px rgba(22,163,74,0.18); }
-  .dot.busy { background: var(--accent); box-shadow: 0 0 0 3px rgba(200,75,49,0.22); }
-  .dot.err { background: #DC2626; }
+  .side-foot { border-top: 1px solid var(--border); padding-top: 14px; display: flex; flex-direction: column; gap: 7px; }
+  .sync-chip {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 9px 11px; border-radius: 10px;
+    background: rgba(255,255,255,0.03); border: 1px solid var(--border);
+    font-size: 11.5px; color: var(--ink); text-decoration: none;
+    transition: border-color 0.15s, background 0.15s;
+  }
+  .sync-chip:hover { border-color: var(--border-hi); background: rgba(255,255,255,0.06); }
+  .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 8px; background: #4B5563; vertical-align: middle; }
+  .dot.ok { background: var(--ok); box-shadow: 0 0 10px rgba(34,197,94,0.7); }
+  .dot.busy { background: #F59E0B; box-shadow: 0 0 10px rgba(245,158,11,0.85); animation: pulse 1.3s infinite; }
+  @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.45; } }
 
-  /* Main Workspace */
-  .main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  /* Main Stage */
+  .shell { flex: 1; min-width: 0; display: flex; flex-direction: column; }
   .topbar {
-    position: sticky; top: 0; z-index: 15; background: rgba(246,245,241,0.92); backdrop-filter: blur(8px);
-    border-bottom: 1px solid var(--border); padding: 12px 24px;
-    display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+    position: sticky; top: 0; z-index: 20;
+    background: rgba(8, 9, 13, 0.82); backdrop-filter: blur(18px);
+    border-bottom: 1px solid var(--border);
+    padding: 13px 26px; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
   }
-  .topbar-title { font-size: 15px; font-weight: 700; display: flex; align-items: center; gap: 10px; }
-  .topbar-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-  .content { padding: 22px 24px 36px; max-width: 1220px; width: 100%; display: flex; flex-direction: column; gap: 16px; }
+  .topbar-left { display: flex; align-items: center; gap: 12px; }
+  .topbar h2 { margin: 0; font-size: 16px; font-weight: 600; letter-spacing: -0.01em; color: #FFF; }
+  .content { padding: 24px 28px 42px; max-width: 1420px; width: 100%; }
 
-  .view { display: none; flex-direction: column; gap: 16px; }
-  .view.active { display: flex; }
+  /* Automatic Update + What's New Banner */
+  .update-banner {
+    display: none;
+    margin-bottom: 20px;
+    padding: 18px 22px;
+    border-radius: 16px;
+    background: linear-gradient(135deg, rgba(226,190,120,0.14) 0%, rgba(224,90,63,0.12) 55%, rgba(18,21,30,0.96) 100%);
+    border: 1px solid rgba(226,190,120,0.42);
+    box-shadow: 0 16px 40px rgba(0,0,0,0.45);
+  }
+  .update-banner.show { display: block; }
+  .update-head { display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; }
+  .update-title { font-size: 14.5px; font-weight: 700; color: #FFF; display: flex; align-items: center; gap: 10px; }
+  .whats-new-list {
+    margin: 12px 0 0; padding: 12px 16px 12px 30px;
+    background: rgba(7, 8, 11, 0.55); border: 1px solid rgba(255,255,255,0.08); border-radius: 11px;
+    font-size: 12.5px; line-height: 1.65; color: #E5E1D6;
+  }
+  .whats-new-list li { margin-bottom: 4px; }
+  .whats-new-list li::marker { color: var(--gold); }
 
-  /* Cards & Grids */
-  .card { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 18px 20px; box-shadow: 0 4px 18px rgba(0,0,0,0.025); }
-  .card h2 { font-size: 12px; font-family: var(--mono); text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); margin: 0 0 12px; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-  .grid4 { display: grid; grid-template-columns: repeat(auto-fit, minmax(195px, 1fr)); gap: 12px; }
-  .grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 14px; }
-  .stat { background: var(--card); border: 1px solid var(--border); border-radius: 13px; padding: 14px 16px; }
-  .stat label { display: block; font-family: var(--mono); font-size: 10px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); margin-bottom: 6px; }
-  .stat strong { font-size: 19px; font-weight: 700; display: block; }
-  .stat .sub { font-size: 11.5px; color: var(--muted); margin-top: 4px; }
-  .bar-bg { height: 6px; background: var(--sidebar); border-radius: 999px; overflow: hidden; margin-top: 8px; }
-  .bar-fill { height: 100%; background: var(--accent); width: 0%; transition: width 0.35s ease; }
+  .view { display: none; }
+  .view.active { display: flex; flex-direction: column; gap: 18px; }
 
-  /* Controls */
-  .row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-  .btn { padding: 8px 13px; border-radius: 9px; border: 1px solid transparent; font-size: 12.5px; font-weight: 600; cursor: pointer; background: var(--ink); color: #FFF; text-decoration: none; display: inline-flex; align-items: center; gap: 6px; }
-  .btn:hover { opacity: 0.92; }
-  .btn.accent { background: var(--accent); }
-  .btn.ghost { background: var(--card-soft); color: var(--ink); border-color: var(--border-strong); }
-  .btn.sm { padding: 5px 10px; font-size: 11.5px; }
-  input, select { padding: 9px 12px; border-radius: 9px; border: 1px solid var(--border-strong); background: var(--card-soft); font-size: 13px; color: var(--ink); font-family: inherit; }
-  .fld { display: block; font-family: var(--mono); font-size: 10px; text-transform: uppercase; letter-spacing: 0.07em; color: var(--muted); margin-bottom: 5px; }
-  code { font-family: var(--mono); font-size: 11.5px; background: var(--sidebar); padding: 2px 6px; border-radius: 5px; }
-  .meta { font-size: 12px; color: var(--muted); }
-  .tag { display: inline-block; padding: 2px 8px; border-radius: 999px; font-family: var(--mono); font-size: 10px; font-weight: 700; text-transform: uppercase; }
-  .tag.ok { background: var(--ok-bg); color: var(--ok); }
-  .tag.err { background: var(--err-bg); color: var(--err); }
-  .tag.run { background: var(--accent-soft); color: var(--accent); }
-  .tag.wait { background: var(--sidebar); color: var(--muted); }
+  .grid4 { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; }
+  .grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: 16px; }
 
-  /* Banner */
-  .banner { display: none; padding: 12px 15px; border-radius: 12px; background: var(--accent-soft); border: 1px solid #E7B7AE; font-size: 13px; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+  .card {
+    background: linear-gradient(180deg, rgba(23,27,38,0.92) 0%, rgba(16,19,27,0.95) 100%);
+    border: 1px solid var(--border);
+    border-top-color: rgba(255,255,255,0.12);
+    border-radius: var(--radius);
+    padding: 20px 22px;
+    box-shadow: 0 12px 32px rgba(0,0,0,0.28);
+  }
+  .stat {
+    background: linear-gradient(180deg, rgba(23,27,38,0.94) 0%, rgba(15,18,26,0.96) 100%);
+    border: 1px solid var(--border);
+    border-top-color: rgba(255,255,255,0.11);
+    border-radius: var(--radius);
+    padding: 16px 18px;
+    position: relative;
+    overflow: hidden;
+  }
+  .stat::after {
+    content: ''; position: absolute; top: 0; left: 0; right: 0; height: 2px;
+    background: linear-gradient(90deg, transparent, rgba(226,190,120,0.45), transparent);
+    opacity: 0.6;
+  }
+  .stat label {
+    display: block; font-family: ui-monospace, Consolas, monospace;
+    font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.09em;
+    color: var(--ink-muted); margin-bottom: 8px;
+  }
+  .stat strong { font-size: 21px; font-weight: 700; color: #FFF; font-variant-numeric: tabular-nums; }
+  .stat .sub { font-size: 11.5px; color: var(--ink-soft); margin-top: 6px; }
+  .bar { height: 6px; border-radius: 999px; background: rgba(255,255,255,0.08); overflow: hidden; margin-top: 10px; }
+  .bar-fill { height: 100%; background: linear-gradient(90deg, var(--gold), var(--ember)); width: 0%; transition: width 0.45s ease; border-radius: 999px; }
 
-  /* Active Job Monitor */
-  .active-box { background: var(--card-soft); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; }
-  .active-box.running { background: var(--accent-soft); border-color: #E7B7AE; }
+  .card h2 { font-size: 14px; font-weight: 600; color: #FFF; margin: 0 0 14px; display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+  .meta { font-size: 12px; color: var(--ink-soft); }
+  .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
 
-  /* Tables */
-  table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
-  th { text-align: left; font-family: var(--mono); font-size: 10px; text-transform: uppercase; color: var(--muted); border-bottom: 1px solid var(--border); padding: 7px 8px; }
-  td { padding: 8px; border-bottom: 1px solid #F0EEE8; vertical-align: middle; }
+  .btn {
+    padding: 8px 15px; border-radius: 9px; border: 1px solid rgba(255,255,255,0.12);
+    font-size: 12.2px; font-weight: 600; cursor: pointer;
+    background: #1F2433; color: #FFF; text-decoration: none;
+    display: inline-flex; align-items: center; gap: 7px;
+    transition: all 0.15s ease;
+  }
+  .btn:hover { background: #293044; border-color: rgba(255,255,255,0.22); }
+  .btn.accent {
+    background: linear-gradient(135deg, #E2BE78 0%, #C89B4B 100%);
+    color: #0B0C10; border-color: rgba(255,240,200,0.4); font-weight: 700;
+  }
+  .btn.accent:hover { filter: brightness(1.08); }
+  .btn.ember {
+    background: linear-gradient(135deg, #E05A3F 0%, #C44127 100%);
+    color: #FFF; border-color: rgba(255,180,160,0.3);
+  }
+  .btn.ghost { background: rgba(255,255,255,0.04); color: var(--ink); border-color: var(--border); }
+  .btn.ghost:hover { background: rgba(255,255,255,0.09); border-color: var(--border-hi); }
+  .btn.sm { padding: 5px 10px; font-size: 11px; border-radius: 7px; }
+  .btn:disabled { opacity: 0.5; cursor: default; }
 
-  /* Generated Media Gallery */
-  .gallery-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(265px, 1fr)); gap: 14px; }
-  .media-card { border: 1px solid var(--border); border-radius: 12px; overflow: hidden; background: var(--card-soft); display: flex; flex-direction: column; }
-  .media-thumb { position: relative; height: 158px; background: #141311; overflow: hidden; }
+  .badge-dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--ember); box-shadow: 0 0 8px var(--ember); }
+
+  input, select {
+    padding: 10px 13px; border-radius: 9px;
+    border: 1px solid var(--border); background: #0B0D13;
+    font-size: 12.8px; color: #FFF; outline: none;
+    transition: border-color 0.15s;
+  }
+  input:focus, select:focus { border-color: var(--gold); }
+  label.fld {
+    display: block; font-family: ui-monospace, Consolas, monospace;
+    font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em;
+    color: var(--ink-muted); margin-bottom: 6px;
+  }
+
+  .tag {
+    display: inline-flex; align-items: center; gap: 5px;
+    padding: 3px 9px; border-radius: 999px;
+    font-size: 10px; font-weight: 700; text-transform: uppercase;
+    font-family: ui-monospace, Consolas, monospace; letter-spacing: 0.04em;
+  }
+  .tag.ok { background: var(--ok-bg); color: #4ADE80; border: 1px solid rgba(34,197,94,0.28); }
+  .tag.run { background: var(--ember-soft); color: #FB927A; border: 1px solid rgba(224,90,63,0.35); }
+  .tag.gold { background: var(--gold-soft); color: var(--gold); border: 1px solid rgba(226,190,120,0.34); }
+  .tag.wait { background: rgba(255,255,255,0.07); color: var(--ink-soft); }
+  .tag.err { background: var(--err-bg); color: var(--err); border: 1px solid rgba(248,113,113,0.3); }
+
+  .active-box {
+    padding: 15px 18px; border-radius: 12px;
+    border: 1px solid var(--border); background: rgba(7,8,11,0.55);
+  }
+  .active-box.running { border-color: rgba(224,90,63,0.55); background: rgba(224,90,63,0.08); }
+
+  table { width: 100%; border-collapse: collapse; font-size: 12.4px; }
+  th {
+    text-align: left; font-family: ui-monospace, Consolas, monospace;
+    font-size: 10px; text-transform: uppercase; letter-spacing: 0.08em;
+    color: var(--ink-muted); border-bottom: 1px solid var(--border); padding: 9px 10px;
+  }
+  td { padding: 11px 10px; border-bottom: 1px solid rgba(255,255,255,0.05); vertical-align: middle; color: var(--ink); }
+  tr:hover td { background: rgba(255,255,255,0.02); }
+
+  code {
+    background: rgba(255,255,255,0.07); border: 1px solid rgba(255,255,255,0.08);
+    padding: 2px 6px; border-radius: 5px; font-size: 11px; color: var(--gold);
+    font-family: ui-monospace, 'SF Mono', Consolas, monospace;
+  }
+  .logs {
+    background: #06070A; color: #D7DBE4; border: 1px solid var(--border);
+    font-family: ui-monospace, 'SF Mono', Consolas, monospace;
+    font-size: 11.4px; line-height: 1.6; height: 260px; overflow-y: auto;
+    padding: 14px 16px; border-radius: 11px; white-space: pre-wrap;
+  }
+
+  /* Cinema Media Gallery */
+  .gallery-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 16px; }
+  .media-card {
+    border: 1px solid var(--border); border-radius: 13px; overflow: hidden;
+    background: #0D1017; display: flex; flex-direction: column;
+    transition: transform 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+  }
+  .media-card:hover { transform: translateY(-2px); border-color: var(--border-hi); box-shadow: 0 14px 32px rgba(0,0,0,0.45); }
+  .media-thumb { width: 100%; height: 164px; background: #050608; position: relative; overflow: hidden; }
   .media-thumb img, .media-thumb video { width: 100%; height: 100%; object-fit: cover; display: block; }
-  .media-badge { position: absolute; top: 8px; left: 8px; font-family: var(--mono); font-size: 9.5px; font-weight: 700; padding: 2px 7px; border-radius: 6px; background: rgba(22,22,20,0.82); color: #FFF; text-transform: uppercase; }
-  .media-body { padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; }
-  .media-title { font-size: 12.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .media-links { display: flex; gap: 6px; flex-wrap: wrap; }
+  .media-badge {
+    position: absolute; top: 9px; left: 9px;
+    background: rgba(7,8,11,0.82); backdrop-filter: blur(8px);
+    color: var(--gold); border: 1px solid rgba(226,190,120,0.35);
+    font-family: ui-monospace, Consolas, monospace; font-size: 9.5px; font-weight: 700;
+    padding: 3px 8px; border-radius: 999px; text-transform: uppercase;
+  }
+  .media-body { padding: 12px 14px; display: flex; flex-direction: column; gap: 6px; }
+  .media-title { font-size: 12.8px; font-weight: 600; color: #FFF; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .media-links { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 4px; }
 
-  /* Logs & Debug */
-  .logs { background: #161614; color: #E7E5DF; font-family: var(--mono); font-size: 11.5px; line-height: 1.55; height: 260px; overflow-y: auto; padding: 14px; border-radius: 10px; white-space: pre-wrap; }
-  .kv-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 10px; }
-  .kv { background: var(--card-soft); border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; }
-  .kv .k { font-family: var(--mono); font-size: 10px; text-transform: uppercase; color: var(--muted); }
-  .kv .v { font-size: 12.5px; font-weight: 600; margin-top: 3px; word-break: break-all; }
+  .kv-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 11px; }
+  .kv { background: rgba(7,8,11,0.55); border: 1px solid var(--border); border-radius: 10px; padding: 11px 13px; }
+  .kv .k { font-family: ui-monospace, Consolas, monospace; font-size: 10px; text-transform: uppercase; color: var(--ink-muted); margin-bottom: 4px; }
+  .kv .v { font-size: 12.2px; font-weight: 600; color: #FFF; word-break: break-all; }
 
-  @media (max-width: 820px) {
+  .wf-card {
+    cursor: pointer; padding: 15px; border-radius: 12px;
+    border: 1px solid var(--border); background: rgba(7,8,11,0.55);
+    transition: all 0.16s ease;
+  }
+  .wf-card:hover { border-color: rgba(255,255,255,0.2); background: rgba(255,255,255,0.03); }
+  .wf-card.selected { border-color: var(--gold); background: linear-gradient(135deg, rgba(226,190,120,0.14), rgba(224,90,63,0.07)); }
+
+  @media (max-width: 920px) {
     body { flex-direction: column; }
-    aside { width: 100%; height: auto; position: static; }
+    aside { width: 100%; height: auto; position: relative; border-right: none; border-bottom: 1px solid var(--border); }
   }
 </style>
 </head>
@@ -150,22 +321,30 @@ PRO_DASHBOARD_HTML = r"""<!doctype html>
   <div>
     <div class="brand">
       <div class="brand-row">
-        <h1>MovieTime</h1>
-        <span class="ver-pill" id="appVer">v1.9.0</span>
+        <div class="brand-mark">
+          <div class="crest">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#E2BE78" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+          </div>
+          <h1>MovieTime</h1>
+        </div>
+        <span class="ver-pill" id="appVer">v2.0.0</span>
       </div>
-      <div class="brand-sub" id="sideChip">GPU Companion Node</div>
+      <div class="brand-sub" id="sideChip">Cinema GPU Render Node</div>
     </div>
+
+    <div class="nav-label">Workspace</div>
     <nav class="nav" id="sideNav">
-      <button class="active" onclick="switchView('overview', this)"><span>Overview</span><span class="cnt" id="cntJobs">0</span></button>
+      <button class="active" onclick="switchView('overview', this)"><span>Command Overview</span><span class="cnt" id="cntJobs">0</span></button>
       <button onclick="switchView('wizard', this)"><span>Setup Wizard</span><span class="cnt">4</span></button>
-      <button onclick="switchView('gallery', this)"><span>Generated Media</span><span class="cnt" id="cntMedia">0</span></button>
-      <button onclick="switchView('models', this)"><span>Models &amp; Engines</span><span class="cnt" id="cntModels">0</span></button>
+      <button onclick="switchView('gallery', this)"><span>Cinema Gallery</span><span class="cnt" id="cntMedia">0</span></button>
+      <button onclick="switchView('models', this)"><span>AI Models &amp; Engines</span><span class="cnt" id="cntModels">0</span></button>
       <button onclick="switchView('connection', this)"><span>Studio &amp; Cloud Sync</span></button>
-      <button onclick="switchView('debug', this)"><span>Diagnostics &amp; Debug</span></button>
+      <button onclick="switchView('debug', this)"><span>Diagnostics &amp; Logs</span></button>
     </nav>
   </div>
 
   <div class="side-foot">
+    <div class="nav-label" style="padding:0 4px 2px">Live Telemetry Links</div>
     <a id="openLocalLink" href="http://127.0.0.1:3100" target="_blank" class="sync-chip">
       <span><span class="dot" id="localDot"></span>Local Studio</span>
       <span class="meta" id="localMs">— ↗</span>
@@ -174,74 +353,95 @@ PRO_DASHBOARD_HTML = r"""<!doctype html>
       <span><span class="dot" id="cloudDot"></span>Cloud Studio</span>
       <span class="meta" id="cloudMs">— ↗</span>
     </a>
+    <div class="meta" style="padding:4px 6px;font-size:10.5px;color:var(--ink-muted)" id="dualSub">Connecting dual studio fabric...</div>
   </div>
 </aside>
 
-<div class="main">
-  <header class="topbar">
-    <div class="topbar-title">
-      <span id="viewHeading">Overview</span>
-      <span class="tag ok" id="stateBadge">READY</span>
+<div class="shell">
+  <div class="topbar">
+    <div class="topbar-left">
+      <h2 id="viewHeading">Command Overview</h2>
+      <span class="tag ok" id="stateBadge">ONLINE · READY</span>
     </div>
-    <div class="topbar-actions">
+    <div class="row">
+      <button class="btn ghost sm" id="updateNavBtn" onclick="checkAndPromptUpdate()">
+        <span id="updateNavDot" class="badge-dot" style="display:none"></span>
+        <span id="updateNavTxt">Updates &amp; What's New</span>
+      </button>
       <button class="btn ghost sm" id="pauseBtn" onclick="togglePause()">Pause GPU</button>
-      <button class="btn ghost sm" onclick="checkAndPromptUpdate()">Check &amp; Update</button>
-      <button class="btn accent sm" onclick="switchView('gallery', document.querySelectorAll('#sideNav button')[1])">Browse Generated Media</button>
+      <button class="btn accent sm" onclick="loadGallery(); refresh();">Sync Node</button>
     </div>
-  </header>
+  </div>
 
   <div class="content">
-    <div class="banner" id="updateBanner">
-      <span id="updateText">Checking for updates...</span>
-      <button class="btn accent sm" id="applyUpdateBtn" onclick="applyUpdateNow()" style="display:none">Update &amp; Restart</button>
+    <!-- AUTOMATIC UPDATE + WHAT'S NEW CHANGELOG BANNER -->
+    <div class="update-banner" id="updateBanner">
+      <div class="update-head">
+        <div>
+          <div class="update-title">
+            <span class="tag gold" id="updatePill">UPDATE AVAILABLE</span>
+            <span id="updateText">Checking for updates...</span>
+          </div>
+          <div class="meta" id="updateSub" style="margin-top:4px"></div>
+        </div>
+        <div class="row">
+          <a id="releaseUrlBtn" href="https://github.com/pallefar/movietime-studio/releases" target="_blank" class="btn ghost sm" style="display:none">Release Notes ↗</a>
+          <button class="btn accent sm" id="applyUpdateBtn" style="display:none" onclick="applyUpdateNow()">Update &amp; Restart</button>
+          <button class="btn ghost sm" onclick="dismissUpdateBanner()">Hide</button>
+        </div>
+      </div>
+      <ul class="whats-new-list" id="whatsNewList" style="display:none"></ul>
     </div>
 
     <!-- VIEW 1: OVERVIEW -->
     <section id="view-overview" class="view active">
       <div class="grid4">
         <div class="stat">
-          <label id="memLabel">GPU / Unified Memory</label>
+          <label id="memLabel">Unified GPU Memory</label>
           <strong id="vram">—</strong>
-          <div class="bar-bg"><div class="bar-fill" id="memBar"></div></div>
-          <div class="sub" id="gpuSub">Detecting GPU...</div>
+          <div class="bar"><div class="bar-fill" id="memBar"></div></div>
+          <div class="sub" id="gpuSub">Detecting silicon...</div>
         </div>
         <div class="stat">
-          <label id="tempLabel">Compute Backend</label>
+          <label id="tempLabel">Compute Engine</label>
           <strong id="temp">—</strong>
-          <div class="sub" id="ssdSub">SSD Free: —</div>
+          <div class="sub" id="ssdSub">SSD &amp; RAM telemetry...</div>
         </div>
         <div class="stat">
-          <label>Session Renders</label>
+          <label>Completed Renders</label>
           <strong id="jobs">0</strong>
-          <div class="sub" id="uptimeSub">Uptime: 0s</div>
+          <div class="sub" id="uptimeSub">Uptime: 0m</div>
         </div>
         <div class="stat">
-          <label>Companion Node URL</label>
-          <strong id="workerUrl" style="font-size:13.5px">—</strong>
-          <div class="sub" id="dualSub">Dual LAN + Cloud Ready</div>
+          <label>Node LAN Endpoint</label>
+          <strong id="workerUrl" style="font-size:14.5px">—</strong>
+          <div class="sub">Local LAN + Cloudflare Pull-Queue</div>
         </div>
       </div>
 
       <div class="card">
         <h2>
-          <span>Active GPU Job Monitor</span>
-          <span class="meta">Video: <code id="vidModel">—</code> <span id="vidStatus" class="tag wait">...</span> · Image: <code id="imgModel">—</code> <span id="imgStatus" class="tag wait">...</span></span>
+          <span>Active GPU Pipeline &amp; Loaded Models</span>
+          <div class="row">
+            <span class="meta">Video: <code id="vidModel">—</code> <span id="vidStatus" class="tag wait">idle</span></span>
+            <span class="meta">Image: <code id="imgModel">—</code> <span id="imgStatus" class="tag wait">idle</span></span>
+          </div>
         </h2>
         <div class="active-box" id="activeBox">
-          <div style="font-weight:700;font-size:14px" id="activity">Idle — synced and ready for MovieTime Studio jobs</div>
-          <div class="meta" style="margin-top:4px" id="activePrompt"></div>
+          <div style="font-weight:600;font-size:13.5px;color:#FFF" id="activity">Initializing GPU Companion...</div>
+          <div class="meta" id="activePrompt" style="margin-top:5px"></div>
+          <div class="meta" id="errBox" style="margin-top:6px;color:var(--err)"></div>
         </div>
-        <div class="meta" id="errBox" style="color:var(--err);margin-top:8px"></div>
       </div>
 
       <div class="card">
         <h2>
-          <span>Recent Completed Jobs &amp; Direct Output Links</span>
-          <button class="btn ghost sm" onclick="loadGallery()">Refresh Media</button>
+          <span>Recent Render Jobs &amp; Direct Output Links</span>
+          <button class="btn ghost sm" onclick="switchView('gallery', document.querySelectorAll('#sideNav button')[2])">Open Full Cinema Gallery ↗</button>
         </h2>
         <table>
-          <thead><tr><th>Time</th><th>Job</th><th>Type</th><th>Duration</th><th>Status</th><th>Output</th></tr></thead>
-          <tbody id="jobsTable"><tr><td colspan="6" class="meta">No jobs rendered in this session yet — see Generated Media tab for all synced renders on this machine.</td></tr></tbody>
+          <thead><tr><th>Time</th><th>Job</th><th>Type</th><th>Duration</th><th>Status</th><th>Direct Links</th></tr></thead>
+          <tbody id="jobsTable"><tr><td colspan="6" class="meta">No jobs run in this session yet — inspect all rendered videos &amp; keyframes in Cinema Gallery.</td></tr></tbody>
         </table>
       </div>
     </section>
@@ -250,19 +450,19 @@ PRO_DASHBOARD_HTML = r"""<!doctype html>
     <section id="view-wizard" class="view">
       <div class="card">
         <h2>
-          <span>Guided Workflow &amp; Model Setup Wizard</span>
-          <span class="tag ok">Auto-Syncs Local &amp; Cloud</span>
+          <span>Executive Workflow &amp; AI Model Setup Wizard</span>
+          <span class="tag gold">Syncs Local + Cloud Fleet</span>
         </h2>
-        <div class="meta" style="margin-bottom:14px">Pick what you want to produce on this machine — the wizard automatically links your Local Mac Studio (<code>127.0.0.1:3100</code>), optimizes GPU/RAM/SSD settings, activates cached models, and lets you download any missing models in 1 click.</div>
+        <div class="meta" style="margin-bottom:16px">Select a production workflow below — MovieTime automatically optimizes GPU/RAM/SSD tiers, links your Local Mac Studio &amp; Cloud Studio, activates cached models, and lets you download missing models in one click.</div>
         <div class="grid4" id="compWizCards" style="margin-bottom:16px"></div>
-        <div style="padding:16px;border-radius:12px;border:1px solid var(--border);background:var(--card-soft)">
-          <div id="compWizDetail" class="meta">Select a workflow preset above to inspect required models...</div>
-          <div class="row" style="margin-top:14px">
+        <div style="padding:18px;border-radius:12px;border:1px solid var(--border);background:rgba(7,8,11,0.55)">
+          <div id="compWizDetail" class="meta" style="line-height:1.7">Select a workflow preset above to inspect required models...</div>
+          <div class="row" style="margin-top:16px">
             <button class="btn accent" onclick="runCompanionWizard(false)">Optimize &amp; Activate Ready Models</button>
-            <button class="btn" onclick="runCompanionWizard(true)">Auto-Download Missing Models &amp; Apply</button>
+            <button class="btn ember" onclick="runCompanionWizard(true)">Auto-Download Missing Models &amp; Apply</button>
             <button class="btn ghost" onclick="useThisMacLocal()">Connect Local Studio (127.0.0.1:3100)</button>
           </div>
-          <div id="compWizStatus" class="meta" style="margin-top:10px;font-weight:600;color:var(--ok)"></div>
+          <div id="compWizStatus" class="meta" style="margin-top:11px;font-weight:600;color:#4ADE80"></div>
         </div>
       </div>
     </section>
@@ -271,23 +471,21 @@ PRO_DASHBOARD_HTML = r"""<!doctype html>
     <section id="view-gallery" class="view">
       <div class="card">
         <h2>
-          <span>Generated Videos, Explainers, Keyframes &amp; Thumbnails</span>
+          <span>Cinema Media Gallery (Direct Local &amp; Cloudflare R2 Streams)</span>
           <div class="row">
-            <select id="galFilter" onchange="renderGallery()" style="padding:5px 10px;font-size:12px">
-              <option value="all">All Media</option>
-              <option value="explainer">Explainers &amp; Bridges</option>
-              <option value="shot">Rendered Episode Shots</option>
-              <option value="short">Global Shorts</option>
-              <option value="image">Keyframes, Plates &amp; Thumbs</option>
+            <select id="galFilter" onchange="renderGallery()" style="padding:6px 11px;font-size:12px">
+              <option value="all">All Generated Media</option>
+              <option value="explainer">Explainers &amp; Documentaries</option>
+              <option value="short">Global Viral Shorts</option>
+              <option value="shot">Series Motion Shots</option>
+              <option value="image">Keyframes, Plates &amp; Thumbnails</option>
               <option value="companion">Companion Session Outputs</option>
             </select>
-            <button class="btn ghost sm" onclick="loadGallery()">Refresh</button>
+            <button class="btn ghost sm" onclick="loadGallery()">Refresh Vault</button>
           </div>
         </h2>
-        <div class="meta" style="margin-bottom:14px">Direct clickable links to local files rendered on this machine (with inline HTML5 video playback) plus direct Cloudflare R2 cloud links when synced.</div>
-        <div class="gallery-grid" id="galleryGrid">
-          <div class="meta">Scanning generated media...</div>
-        </div>
+        <div class="meta" style="margin-bottom:16px">Play rendered MP4s inline or jump straight to local files and zero-egress Cloudflare R2 links.</div>
+        <div class="gallery-grid" id="galleryGrid"><div class="meta">Scanning generated media...</div></div>
       </div>
     </section>
 
@@ -309,11 +507,11 @@ PRO_DASHBOARD_HTML = r"""<!doctype html>
     <section id="view-connection" class="view">
       <div class="card">
         <h2>
-          <span>1-Click Cloud Studio Sign In (No Token Needed!)</span>
-          <span class="tag ok" id="cloudAuthBadge">Sign in once</span>
+          <span>1-Click Cloud Studio Sign In (Zero Token Copy-Pasting)</span>
+          <span class="tag gold" id="cloudAuthBadge">Email &amp; Password Pairing</span>
         </h2>
-        <div class="meta" style="margin-bottom:12px">Sign in with your Cloud Studio admin email &amp; password — Companion automatically pairs with <code>studio.chroniclesofarda.com</code> AND learns your Mac's LAN address.</div>
-        <div class="grid2" style="margin-bottom:12px">
+        <div class="meta" style="margin-bottom:14px">Sign in with your Cloud Studio admin email &amp; password — Companion securely pairs with <code>studio.chroniclesofarda.com</code> AND automatically learns your Mac's current LAN address.</div>
+        <div class="grid2" style="margin-bottom:14px">
           <div>
             <label class="fld">Cloud Studio Email</label>
             <input id="loginEmail" type="email" style="width:100%" value="karsten.haldan@gmail.com" placeholder="karsten.haldan@gmail.com" />
@@ -330,7 +528,7 @@ PRO_DASHBOARD_HTML = r"""<!doctype html>
       </div>
 
       <div class="card">
-        <h2>Dual-Studio Connection (Local Mac LAN + Cloudflare Cloud Studio)</h2>
+        <h2>Dual-Studio Network &amp; Hardware Profile</h2>
         <div class="grid2" style="margin-bottom:12px">
           <div>
             <label class="fld">Local Mac MovieTime Studio URL</label>
@@ -357,8 +555,8 @@ PRO_DASHBOARD_HTML = r"""<!doctype html>
           <button class="btn ghost" onclick="scanStudio()">Auto-Scan Local &amp; LAN</button>
           <button class="btn ghost" onclick="analyzeSystem()">Analyze &amp; Optimize Hardware</button>
         </div>
-        <div class="meta" id="scanStatus" style="margin-top:8px;font-weight:600"></div>
-        <div class="meta" id="profileBox" style="margin-top:12px;padding:10px 12px;border-radius:10px;background:var(--card-soft);border:1px solid var(--border);display:none"></div>
+        <div class="meta" id="scanStatus" style="margin-top:10px;font-weight:600;color:var(--gold)"></div>
+        <div class="meta" id="profileBox" style="margin-top:12px;padding:12px 14px;border-radius:10px;background:rgba(7,8,11,0.55);border:1px solid var(--border);display:none;line-height:1.6"></div>
       </div>
     </section>
 
@@ -369,7 +567,7 @@ PRO_DASHBOARD_HTML = r"""<!doctype html>
           <span>System Diagnostics, Engine Paths &amp; Network Probes</span>
           <div class="row">
             <button class="btn ghost sm" onclick="loadDebug()">Run Diagnostics</button>
-            <button class="btn sm" onclick="copyDebugBundle()">Copy Debug JSON</button>
+            <button class="btn accent sm" onclick="copyDebugBundle()">Copy Debug JSON</button>
           </div>
         </h2>
         <div class="kv-grid" id="debugGrid">
@@ -378,7 +576,7 @@ PRO_DASHBOARD_HTML = r"""<!doctype html>
       </div>
 
       <div class="card">
-        <h2>Live Activity &amp; Console Log Stream</h2>
+        <h2>Live Activity &amp; Console Stream</h2>
         <div class="logs" id="logs">Waiting for events...</div>
       </div>
 
@@ -395,63 +593,27 @@ let paused = false;
 let lastHealth = null;
 let lastDebug = null;
 let allGallery = [];
+let updateBannerDismissed = false;
+let selectedCompWf = 'series';
 
 const VIEW_TITLES = {
-  overview: 'Overview',
-  wizard: 'Workflow & Model Setup Wizard',
-  gallery: 'Generated Media Gallery',
-  models: 'Models & AI Engines',
+  overview: 'Command Overview',
+  wizard: 'Workflow & AI Model Setup Wizard',
+  gallery: 'Cinema Media Gallery',
+  models: 'AI Models & Compute Engines',
   connection: 'Dual Studio & Cloud Sync',
   debug: 'Diagnostics & Debug Inspector',
 };
-let selectedCompWf = 'series';
+
 const COMP_WFS = [
-  { id: 'series', name: '1. Daily Animated Series', badge: 'Series Fast', desc: 'Fast Silmarillion chapter renders using native LTX-2.3 MLX / LTX Distilled + Z-Image-Turbo.' },
-  { id: 'shorts', name: '2. Viral Shorts & Explainers', badge: 'Zero-GPU CPU', desc: 'High-CTR 1080p documentaries, Elvish Shorts & EN/ES/PT-BR dubs with cinema audio.' },
+  { id: 'series', name: '1. Daily Animated Series', badge: 'Series Fast', desc: 'Chapter-by-chapter Silmarillion renders using native LTX-2.3 MLX / LTX Distilled + Z-Image-Turbo.' },
+  { id: 'shorts', name: '2. Viral Shorts & Explainers', badge: 'Zero-GPU CPU', desc: 'High-CTR 1080p documentaries, Elvish Shorts & EN/ES/PT-BR dubs with -14 LUFS sidechain audio.' },
   { id: 'cinema', name: '3. Phase 3 Feature Movie', badge: 'Cinema Tier', desc: 'MiniMax H3 + Wan 2.1 14B + FLUX.1-dev with 3-tier VRAM/RAM/NVMe SSD streaming.' },
   { id: 'podcast', name: '4. Podcast & 5-Hr Sleep', badge: 'Cloudflare R2', desc: 'Zero-egress Spotify/Apple RSS + 5-Hour Sleep Marathons + 9-platform syndication.' },
 ];
 
-function renderCompWizard(d) {
-  const wrap = document.getElementById('compWizCards');
-  if (!wrap) return;
-  wrap.innerHTML = COMP_WFS.map(w => {
-    const act = selectedCompWf === w.id;
-    return `<div onclick="selectedCompWf='${w.id}';renderCompWizard(lastHealth)" style="cursor:pointer;padding:13px;border-radius:12px;border:${act ? '2px solid var(--accent)' : '1px solid var(--border)'};background:${act ? 'var(--accent-soft)' : '#FFF'}">
-      <div style="font-weight:700;font-size:13px;margin-bottom:4px">${w.name}</div>
-      <span class="tag ${act ? 'run' : 'ok'}" style="margin-bottom:6px">${w.badge}</span>
-      <div class="meta">${w.desc}</div>
-    </div>`;
-  }).join('');
-  const det = document.getElementById('compWizDetail');
-  if (!d) return;
-  const models = d.models || [];
-  const cached = models.filter(m => m.downloaded).map(m => m.name);
-  det.innerHTML = `<strong>Machine Detected:</strong> ${d.gpuName} (${d.isAppleSilicon ? 'Apple Silicon MLX' : 'NVIDIA CUDA'}) · ` +
-    `<strong>Local Studio:</strong> ${d.studioConnected ? 'Synced (' + d.studioUrl + ')' : 'Not connected yet'} · ` +
-    `<strong>Cloud Studio:</strong> ${d.cloudConnected ? 'Synced (' + d.cloudStudioUrl + ')' : 'Paste Worker Token'}<br/>` +
-    `<strong>Cached Models Ready Now (${cached.length}/${models.length}):</strong> ${cached.length ? cached.join(', ') : 'None yet — click Auto-Download below!'}`;
-}
-
-async function runCompanionWizard(autoDownload) {
-  const st = document.getElementById('compWizStatus');
-  st.textContent = autoDownload ? 'Applying workflow, linking Local Studio & starting model downloads...' : 'Optimizing hardware & activating ready models...';
-  const r = await fetch('/wizard/apply', {
-    method: 'POST',
-    headers: {'Content-Type': 'application/json'},
-    body: JSON.stringify({ workflowId: selectedCompWf, autoDownload }),
-  });
-  const d = await r.json();
-  st.textContent = `Done! Local Studio: ${d.studioConnected ? d.studioUrl : 'Not found'} · Activated: ${(d.activated || []).join(', ') || 'None'} · Downloading: ${(d.queuedDownloads || []).join(', ') || 'None'}`;
-  if (d.studioUrl) document.getElementById('studioUrl').value = d.studioUrl;
-  refresh();
-}
-
-async function useThisMacLocal() {
-  document.getElementById('studioUrl').value = 'http://127.0.0.1:3100';
-  await saveStudio();
-  const s = document.getElementById('scanStatus');
-  if (s) s.textContent = 'Linked to Local Studio at http://127.0.0.1:3100!';
+function escHtml(s) {
+  return String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
 }
 
 function switchView(name, btn) {
@@ -476,6 +638,75 @@ function fmtUptime(sec) {
   return h ? `${h}h ${m}m` : (m ? `${m}m ${s}s` : `${s}s`);
 }
 
+function renderUpdateBanner(info, forceOpen) {
+  const banner = document.getElementById('updateBanner');
+  const pill = document.getElementById('updatePill');
+  const txt = document.getElementById('updateText');
+  const sub = document.getElementById('updateSub');
+  const btn = document.getElementById('applyUpdateBtn');
+  const relBtn = document.getElementById('releaseUrlBtn');
+  const list = document.getElementById('whatsNewList');
+  const navDot = document.getElementById('updateNavDot');
+  const navTxt = document.getElementById('updateNavTxt');
+
+  if (!info || !info.ok) return;
+  const avail = Boolean(info.updateAvailable);
+  navDot.style.display = avail ? 'inline-block' : 'none';
+  navTxt.textContent = avail ? `Update Ready: v${info.latestVersion}` : `v${info.currentVersion} · What's New`;
+
+  if (!forceOpen && (!avail || updateBannerDismissed)) return;
+
+  banner.classList.add('show');
+  pill.className = avail ? 'tag run' : 'tag ok';
+  pill.textContent = avail ? `NEW UPDATE · v${info.latestVersion}` : `UP TO DATE · v${info.currentVersion}`;
+  txt.textContent = info.releaseTitle || (avail ? `MovieTime GPU Companion v${info.latestVersion} is ready` : `Running latest MovieTime GPU Companion v${info.currentVersion}`);
+  sub.textContent = avail
+    ? `Installed: v${info.currentVersion} → Latest: v${info.latestVersion} (source: ${info.source}) · Your models & settings are preserved automatically.`
+    : `Checked via ${info.source}. You can review what's new below or force re-sync files.`;
+
+  btn.style.display = 'inline-flex';
+  btn.textContent = avail ? `Update to v${info.latestVersion} & Restart` : 'Re-Sync Latest & Restart';
+  if (info.releaseUrl) {
+    relBtn.href = info.releaseUrl;
+    relBtn.style.display = 'inline-flex';
+  }
+  const bullets = (info.changelogBullets && info.changelogBullets.length)
+    ? info.changelogBullets
+    : (lastHealth?.localChangelog || []);
+  if (bullets.length) {
+    list.innerHTML = bullets.map(b => `<li>${escHtml(b)}</li>`).join('');
+    list.style.display = 'block';
+  } else {
+    list.style.display = 'none';
+  }
+}
+
+function dismissUpdateBanner() {
+  updateBannerDismissed = true;
+  document.getElementById('updateBanner').classList.remove('show');
+}
+
+function renderCompWizard(d) {
+  const wrap = document.getElementById('compWizCards');
+  if (!wrap) return;
+  wrap.innerHTML = COMP_WFS.map(w => {
+    const act = selectedCompWf === w.id;
+    return `<div onclick="selectedCompWf='${w.id}';renderCompWizard(lastHealth)" class="wf-card ${act ? 'selected' : ''}">
+      <div style="font-weight:700;font-size:13px;color:#FFF;margin-bottom:6px">${w.name}</div>
+      <span class="tag ${act ? 'gold' : 'ok'}" style="margin-bottom:8px">${w.badge}</span>
+      <div class="meta">${w.desc}</div>
+    </div>`;
+  }).join('');
+  const det = document.getElementById('compWizDetail');
+  if (!d) return;
+  const models = d.models || [];
+  const cached = models.filter(m => m.downloaded).map(m => m.name);
+  det.innerHTML = `<strong style="color:#FFF">Machine Detected:</strong> ${escHtml(d.gpuName)} (${d.isAppleSilicon ? 'Apple Silicon MLX' : 'NVIDIA CUDA'}) · ` +
+    `<strong style="color:#FFF">Local Studio:</strong> ${d.studioConnected ? '<span style="color:#4ADE80">Synced (' + escHtml(d.studioUrl) + ')</span>' : '<span style="color:#FB927A">Not connected yet</span>'} · ` +
+    `<strong style="color:#FFF">Cloud Studio:</strong> ${d.cloudConnected ? '<span style="color:#4ADE80">Synced</span>' : '<span style="color:#FB927A">Sign in via Studio &amp; Cloud Sync</span>'}<br/>` +
+    `<strong style="color:#FFF">Cached Models Ready Now (${cached.length}/${models.length}):</strong> ${cached.length ? escHtml(cached.join(', ')) : 'None yet — click Auto-Download below!'}`;
+}
+
 async function refresh() {
   try {
     const r = await fetch('/health', { cache: 'no-store' });
@@ -483,7 +714,7 @@ async function refresh() {
     lastHealth = d;
     paused = d.paused;
 
-    document.getElementById('appVer').textContent = 'v' + (d.version || '1.7.0');
+    document.getElementById('appVer').textContent = 'v' + (d.version || '2.0.0');
     document.getElementById('sideChip').textContent = d.workerName || d.gpuName;
     document.getElementById('cntJobs').textContent = d.jobsCompleted || 0;
     document.getElementById('cntModels').textContent = (d.models || []).filter(m => m.downloaded).length;
@@ -493,9 +724,12 @@ async function refresh() {
     else if (d.busy) { sb.className = 'tag run'; sb.textContent = `RENDERING (${d.activeJobElapsedSec}s)`; }
     else { sb.className = 'tag ok'; sb.textContent = 'ONLINE · READY'; }
 
-    // Memory & Telemetry
-    document.getElementById('memLabel').textContent = d.isAppleSilicon ? 'Unified Memory' : 'RTX VRAM Usage';
-    document.getElementById('tempLabel').textContent = d.isAppleSilicon ? 'Engine Backend' : 'GPU Temp / Load';
+    // Automatic update banner whenever a newer release exists!
+    if (d.updateInfo) renderUpdateBanner(d.updateInfo, false);
+
+    // Telemetry
+    document.getElementById('memLabel').textContent = d.isAppleSilicon ? 'Unified GPU Memory' : 'RTX VRAM Telemetry';
+    document.getElementById('tempLabel').textContent = d.isAppleSilicon ? 'Compute Engine' : 'GPU Temp & Load';
     const pct = d.vramTotalMb ? Math.min(100, Math.round((d.vramUsedMb / d.vramTotalMb) * 100)) : 0;
     document.getElementById('vram').textContent = d.vramTotalMb ? `${(d.vramUsedMb/1024).toFixed(1)} / ${(d.vramTotalMb/1024).toFixed(1)} GB` : '—';
     document.getElementById('memBar').style.width = pct + '%';
@@ -508,20 +742,24 @@ async function refresh() {
     document.getElementById('uptimeSub').textContent = 'Uptime: ' + fmtUptime(d.uptimeSec || 0);
     document.getElementById('workerUrl').textContent = d.workerUrl;
 
-    // Dual Studio Sync Indicators in Sidebar
+    // Dual Studio Sync Chips
     const ldot = document.getElementById('localDot');
     const cdot = document.getElementById('cloudDot');
     ldot.className = d.studioConnected ? (d.busy ? 'dot busy' : 'dot ok') : 'dot';
     cdot.className = d.cloudConnected ? (d.busy ? 'dot busy' : 'dot ok') : 'dot';
     document.getElementById('localMs').textContent = d.studioConnected ? `${d.localLatencyMs || '<10'}ms ↗` : 'Off ↗';
-    document.getElementById('cloudMs').textContent = d.cloudConnected ? `${d.cloudLatencyMs || 'ok'}ms ↗` : (d.hasWorkerToken ? 'Wait ↗' : 'Token ↗');
+    document.getElementById('cloudMs').textContent = d.cloudConnected ? `${d.cloudLatencyMs || 'ok'}ms ↗` : (d.hasWorkerToken ? 'Wait ↗' : 'Sign In ↗');
     if (d.studioUrl) document.getElementById('openLocalLink').href = d.studioUrl;
     if (d.cloudStudioUrl) document.getElementById('openCloudLink').href = d.cloudStudioUrl;
     document.getElementById('dualSub').textContent =
-      (d.studioConnected && d.cloudConnected) ? 'Dual Local + Cloud Synced' :
-      (d.cloudConnected ? 'Cloud Studio Synced' : (d.studioConnected ? 'Local LAN Synced' : 'Waiting for Studio...'));
+      (d.studioConnected && d.cloudConnected) ? 'Dual Local + Cloud Fabric Active' :
+      (d.cloudConnected ? 'Cloud Studio Fabric Active' : (d.studioConnected ? 'Local Mac Studio Active' : 'Waiting for Studio link...'));
+    const ab = document.getElementById('cloudAuthBadge');
+    if (ab) {
+      ab.className = d.cloudConnected ? 'tag ok' : 'tag gold';
+      ab.textContent = d.cloudConnected ? 'PAIRED · ONLINE' : 'Sign in once';
+    }
 
-    // Prefill Connection inputs once
     if (!document.getElementById('studioUrl').value && d.studioUrl) document.getElementById('studioUrl').value = d.studioUrl;
     if (!document.getElementById('cloudStudioUrl').value && d.cloudStudioUrl) document.getElementById('cloudStudioUrl').value = d.cloudStudioUrl;
     if (!document.getElementById('workerName').value && d.workerName) document.getElementById('workerName').value = d.workerName;
@@ -533,52 +771,48 @@ async function refresh() {
     const ims = document.getElementById('imgStatus'); ims.textContent = d.imageModelStatus; ims.className = badgeClass(d.imageModelStatus);
     document.getElementById('activeBox').className = d.busy ? 'active-box running' : 'active-box';
     document.getElementById('activity').textContent = d.paused
-      ? 'Paused — not accepting new GPU jobs (Local & Cloud heartbeats still live)'
-      : (d.busy ? `[${d.activeJobType || 'Job'}] ${d.activeJob} — running (${d.activeJobElapsedSec}s)` : 'Idle — synced with Local & Cloud Studio and ready for jobs');
+      ? 'Paused — not accepting new GPU jobs (Local & Cloud heartbeats live)'
+      : (d.busy ? `[${d.activeJobType || 'Job'}] ${d.activeJob} — running (${d.activeJobElapsedSec}s)` : 'Idle — synchronized with Local & Cloud Studio and standing by for renders');
     document.getElementById('activePrompt').textContent = d.activeJobPrompt || '';
     document.getElementById('pauseBtn').textContent = d.paused ? 'Resume GPU' : 'Pause GPU';
     document.getElementById('errBox').textContent = [d.lastError, d.cloudError].filter(Boolean).join(' · ');
 
-    // Auto-Optimized Profile
     const pb = document.getElementById('profileBox');
     if (d.systemProfile) {
       const p = d.systemProfile;
       pb.style.display = 'block';
-      pb.innerHTML = `<strong>Auto-Optimized Profile:</strong> ${p.tierLabel} · <code>${p.precision.toUpperCase()}</code> · Offload: <code>${p.recommendedOffloadMode}</code> · SSD: <code>${p.bestDriveFreeGb} GB free (${p.ssdWriteMbPerSec || 0} MB/s)</code> · Cinema Pick: <code>${p.recommendedCinemaVideo}</code>`;
+      pb.innerHTML = `<strong style="color:#FFF">Auto-Optimized Profile:</strong> ${escHtml(p.tierLabel)} · <code>${escHtml(p.precision.toUpperCase())}</code> · Offload: <code>${escHtml(p.recommendedOffloadMode)}</code> · SSD: <code>${p.bestDriveFreeGb} GB free (${p.ssdWriteMbPerSec || 0} MB/s)</code> · Cinema Pick: <code>${escHtml(p.recommendedCinemaVideo)}</code>`;
     }
 
-    // Recent Jobs Table with Direct Output Links
     const tb = document.getElementById('jobsTable');
     if (d.recentJobs && d.recentJobs.length) {
       tb.innerHTML = d.recentJobs.map(j => {
         const links = [];
         if (j.localUrl) links.push(`<a class="btn ghost sm" href="${j.localUrl}" target="_blank">Local ↗</a>`);
         if (j.cloudUrl) links.push(`<a class="btn accent sm" href="${j.cloudUrl}" target="_blank">Cloud R2 ↗</a>`);
-        return `<tr><td>${j.time}</td><td><strong>${j.label}</strong><div class="meta">${j.detail || ''}</div></td><td>${j.type}</td><td>${j.durationSec}s</td><td><span class="${badgeClass(j.status)}">${j.status}</span></td><td>${links.join(' ') || '—'}</td></tr>`;
+        return `<tr><td>${escHtml(j.time)}</td><td><strong>${escHtml(j.label)}</strong><div class="meta">${escHtml(j.detail || '')}</div></td><td>${escHtml(j.type)}</td><td>${j.durationSec}s</td><td><span class="${badgeClass(j.status)}">${escHtml(j.status)}</span></td><td>${links.join(' ') || '—'}</td></tr>`;
       }).join('');
     }
 
-    // Models Table
     const mt = document.getElementById('modelsTable');
     if (d.models && d.models.length) {
       mt.innerHTML = d.models.map(m => {
-        const stTag = m.active ? '<span class="tag ok">ACTIVE</span>' : (m.downloading ? '<span class="tag run">DOWNLOADING</span>' : (m.downloaded ? '<span class="tag ok">CACHED</span>' : '<span class="tag wait">NOT DOWNLOADED</span>'));
+        const stTag = m.active ? '<span class="tag ok">ACTIVE</span>' : (m.downloading ? '<span class="tag run">DOWNLOADING</span>' : (m.downloaded ? '<span class="tag gold">CACHED</span>' : '<span class="tag wait">AVAILABLE</span>'));
         const act = m.active
           ? '<span class="meta">Selected</span>'
           : (m.downloaded
-              ? `<button class="btn sm" onclick="selectModel('${m.kind}','${m.id}')">Use Model</button>`
+              ? `<button class="btn accent sm" onclick="selectModel('${m.kind}','${m.id}')">Use Model</button>`
               : `<button class="btn ghost sm" onclick="downloadModel('${m.id}')">Download (${m.sizeGb} GB)</button>`);
-        return `<tr><td><strong>${m.name}</strong><div class="meta"><code>${m.id}</code></div></td><td>${m.kind}</td><td>${m.tier}</td><td>${m.sizeGb} GB</td><td>${stTag}</td><td>${act}</td></tr>`;
+        return `<tr><td><strong>${escHtml(m.name)}</strong><div class="meta"><code>${escHtml(m.id)}</code></div></td><td>${escHtml(m.kind)}</td><td>${escHtml(m.tier)}</td><td>${m.sizeGb} GB</td><td>${stTag}</td><td>${act}</td></tr>`;
       }).join('');
     }
 
     renderCompWizard(d);
-    // Logs
     const lb = document.getElementById('logs');
     lb.textContent = (d.logs || []).join('\n') || 'Worker online — ready.';
     lb.scrollTop = lb.scrollHeight;
   } catch {
-    // Restarting after update
+    // Restarting after self-update
   }
 }
 
@@ -590,7 +824,7 @@ async function loadGallery() {
     document.getElementById('cntMedia').textContent = allGallery.length;
     renderGallery();
   } catch (e) {
-    document.getElementById('galleryGrid').innerHTML = '<div class="meta">Could not load gallery: ' + e + '</div>';
+    document.getElementById('galleryGrid').innerHTML = '<div class="meta">Could not load gallery: ' + escHtml(e) + '</div>';
   }
 }
 
@@ -608,13 +842,13 @@ function renderGallery() {
       : `<a href="${it.localUrl}" target="_blank"><img loading="lazy" src="${it.localUrl}" alt="" /></a>`;
     const cloudBtn = it.cloudUrl ? `<a class="btn accent sm" href="${it.cloudUrl}" target="_blank">Cloud R2 ↗</a>` : '';
     return `<div class="media-card">
-      <div class="media-thumb">${mediaEl}<span class="media-badge">${it.category}</span></div>
+      <div class="media-thumb">${mediaEl}<span class="media-badge">${escHtml(it.category)}</span></div>
       <div class="media-body">
-        <div class="media-title" title="${it.title}">${it.title}</div>
-        <div class="meta">${it.sizeMb} MB · ${it.modifiedAt}</div>
+        <div class="media-title" title="${escHtml(it.title)}">${escHtml(it.title)}</div>
+        <div class="meta">${it.sizeMb} MB · ${escHtml(it.modifiedAt)}</div>
         <div class="media-links">
-          <a class="btn ghost sm" href="${it.localUrl}" target="_blank">Open File ↗</a>
-          <a class="btn ghost sm" href="${it.localUrl}" download="${it.filename}">Download</a>
+          <a class="btn ghost sm" href="${it.localUrl}" target="_blank">Open ↗</a>
+          <a class="btn ghost sm" href="${it.localUrl}" download="${escHtml(it.filename)}">Download</a>
           ${cloudBtn}
         </div>
       </div>
@@ -633,7 +867,7 @@ async function loadDebug() {
       ['Python Runtime', d.pythonVersion + ' (' + d.pythonExecutable + ')'],
       ['Local Studio Sync', d.localStudioConnected ? `OK (${d.localStudioUrl} · ${d.localLatencyMs}ms)` : `Disconnected (${d.localStudioUrl})`],
       ['Cloud Studio Sync', d.cloudStudioConnected ? `OK (${d.cloudStudioUrl} · ${d.cloudLatencyMs}ms)` : `Disconnected (${d.cloudStudioUrl})`],
-      ['Worker Token Loaded', d.hasWorkerToken ? 'YES (Protected Bearer)' : 'NO (Paste token in Studio & Cloud tab)'],
+      ['Worker Token Loaded', d.hasWorkerToken ? 'YES (Protected Bearer)' : 'NO (Sign in under Studio & Cloud Sync)'],
       ['Native MLX Engines', `mflux=${d.mlxEngines?.mfluxBin ? 'OK' : 'no'} · ltx-2-mlx=${d.mlxEngines?.ltxMlxBin ? 'OK' : 'no'}`],
       ['CUDA / MPS PyTorch', `CUDA=${d.cudaAvailable} · MPS=${d.mpsAvailable}`],
       ['FFmpeg Available', d.ffmpegPath || 'Not found on PATH'],
@@ -642,7 +876,7 @@ async function loadDebug() {
       ['Startup Log Path', d.startupLogPath],
     ];
     document.getElementById('debugGrid').innerHTML = rows.map(([k, v]) =>
-      `<div class="kv"><div class="k">${k}</div><div class="v">${v}</div></div>`
+      `<div class="kv"><div class="k">${escHtml(k)}</div><div class="v">${escHtml(v)}</div></div>`
     ).join('');
     document.getElementById('rawJson').textContent = JSON.stringify(d, null, 2);
   } catch (e) {
@@ -654,49 +888,55 @@ function copyDebugBundle() {
   const txt = JSON.stringify({ diagnostics: lastDebug, health: lastHealth }, null, 2);
   navigator.clipboard.writeText(txt);
   const b = document.getElementById('updateBanner');
-  b.style.display = 'flex';
+  b.classList.add('show');
+  document.getElementById('updatePill').textContent = 'COPIED';
   document.getElementById('updateText').textContent = 'Copied full Debug Support JSON to clipboard!';
+  document.getElementById('whatsNewList').style.display = 'none';
   document.getElementById('applyUpdateBtn').style.display = 'none';
-  setTimeout(() => { b.style.display = 'none'; }, 2800);
+  setTimeout(() => { b.classList.remove('show'); }, 2600);
 }
 
 async function checkAndPromptUpdate() {
+  updateBannerDismissed = false;
   const banner = document.getElementById('updateBanner');
-  const txt = document.getElementById('updateText');
-  const btn = document.getElementById('applyUpdateBtn');
-  banner.style.display = 'flex';
-  txt.textContent = 'Checking Cloud Studio & GitHub for updates...';
-  btn.style.display = 'none';
+  banner.classList.add('show');
+  document.getElementById('updatePill').textContent = 'CHECKING...';
+  document.getElementById('updateText').textContent = 'Checking Cloud Studio & GitHub Releases for updates and release notes...';
+  document.getElementById('updateSub').textContent = '';
+  document.getElementById('applyUpdateBtn').style.display = 'none';
   try {
     const r = await fetch('/update/check', { cache: 'no-store' });
     const d = await r.json();
-    if (d.updateAvailable) {
-      txt.innerHTML = `<strong>Update available: v${d.latestVersion}</strong> (installed: v${d.currentVersion} · source: ${d.source})`;
-      btn.textContent = `Update to v${d.latestVersion} & Restart`;
-      btn.style.display = 'inline-block';
-    } else if (d.ok) {
-      txt.innerHTML = `Up to date (<strong>v${d.currentVersion}</strong> via ${d.source}).`;
-      btn.textContent = 'Re-Sync & Restart';
-      btn.style.display = 'inline-block';
+    if (d.ok) {
+      renderUpdateBanner(d, true);
     } else {
-      txt.textContent = d.error || 'Could not check updates.';
+      document.getElementById('updatePill').className = 'tag err';
+      document.getElementById('updatePill').textContent = 'CHECK FAILED';
+      document.getElementById('updateText').textContent = d.error || 'Could not check for updates.';
     }
-  } catch (e) { txt.textContent = 'Update check failed: ' + e; }
+  } catch (e) {
+    document.getElementById('updateText').textContent = 'Update check failed: ' + e;
+  }
 }
 
 async function applyUpdateNow() {
   const txt = document.getElementById('updateText');
   const btn = document.getElementById('applyUpdateBtn');
   btn.disabled = true;
-  txt.textContent = 'Updating Companion & preserving config/models...';
+  txt.textContent = 'Downloading update & preserving config/models...';
   try {
     const r = await fetch('/update/apply', { method: 'POST' });
     const d = await r.json();
     if (d.ok) {
-      txt.innerHTML = `<strong>Updated to v${d.newVersion}!</strong> Restarting Companion...`;
+      txt.innerHTML = `Updated to v${escHtml(d.newVersion)}! Restarting Companion Workstation...`;
       setTimeout(() => location.reload(), 3200);
-    } else { txt.textContent = d.error || 'Update failed.'; btn.disabled = false; }
-  } catch { setTimeout(() => location.reload(), 3000); }
+    } else {
+      txt.textContent = d.error || 'Update failed.';
+      btn.disabled = false;
+    }
+  } catch {
+    setTimeout(() => location.reload(), 3000);
+  }
 }
 
 async function signInCloudCompanion() {
@@ -705,10 +945,10 @@ async function signInCloudCompanion() {
   const cloudStudioUrl = document.getElementById('cloudStudioUrl').value.trim() || 'https://studio.chroniclesofarda.com';
   const msg = document.getElementById('cloudLoginMsg');
   const btn = document.getElementById('cloudLoginBtn');
-  if (!email || !password) { msg.textContent = 'Enter your Cloud Studio email and password.'; msg.style.color = '#9E2A1C'; return; }
+  if (!email || !password) { msg.textContent = 'Enter your Cloud Studio email and password.'; msg.style.color = '#F87171'; return; }
   btn.disabled = true;
   msg.textContent = 'Signing into Cloud Studio & pairing Companion...';
-  msg.style.color = 'var(--ink-soft)';
+  msg.style.color = 'var(--gold)';
   try {
     const r = await fetch('/cloud/login', {
       method: 'POST',
@@ -720,29 +960,51 @@ async function signInCloudCompanion() {
     document.getElementById('loginPassword').value = '';
     if (d.studioUrl) document.getElementById('studioUrl').value = d.studioUrl;
     msg.textContent = 'Connected to Cloud Studio as ' + d.email + '!' + (d.suggestedLocalStudioUrl ? ' (Mac LAN: ' + d.suggestedLocalStudioUrl + ')' : '');
-    msg.style.color = '#15803D';
+    msg.style.color = '#4ADE80';
     refresh();
   } catch (ex) {
     msg.textContent = ex.message || 'Sign in failed';
-    msg.style.color = '#9E2A1C';
+    msg.style.color = '#F87171';
   } finally {
     btn.disabled = false;
   }
 }
 
+async function runCompanionWizard(autoDownload) {
+  const st = document.getElementById('compWizStatus');
+  st.textContent = autoDownload ? 'Applying workflow, linking Local Studio & starting model downloads...' : 'Optimizing hardware & activating ready models...';
+  const r = await fetch('/wizard/apply', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({ workflowId: selectedCompWf, autoDownload }),
+  });
+  const d = await r.json();
+  st.textContent = `Ready! Local Studio: ${d.studioConnected ? d.studioUrl : 'Cloud Only'} · Activated: ${(d.activated || []).join(', ') || 'None'} · Downloading: ${(d.queuedDownloads || []).join(', ') || 'None'}`;
+  if (d.studioUrl) document.getElementById('studioUrl').value = d.studioUrl;
+  refresh();
+}
+
+async function useThisMacLocal() {
+  document.getElementById('studioUrl').value = 'http://127.0.0.1:3100';
+  await saveStudio();
+  const s = document.getElementById('scanStatus');
+  if (s) s.textContent = 'Linked to Local Mac Studio at http://127.0.0.1:3100!';
+}
+
 async function scanStudio() {
   const s = document.getElementById('scanStatus');
-  if (s) s.textContent = 'Scanning localhost (127.0.0.1:3100) & LAN subnet for MovieTime Studio...';
+  if (s) s.textContent = 'Scanning localhost (127.0.0.1:3100) & all LAN adapters for MovieTime Studio...';
   const r = await fetch('/discover', { method: 'POST' });
   const d = await r.json();
   if (d.studioUrl) {
     document.getElementById('studioUrl').value = d.studioUrl;
     if (s) s.textContent = 'Found & connected to MovieTime Studio at ' + d.studioUrl + '!';
   } else {
-    if (s) s.textContent = 'No MovieTime Studio responded on port 3100 yet — ensure MovieTime Studio is running.';
+    if (s) s.textContent = 'No Local Studio found on port 3100 — Cloud Studio sync still works seamlessly from anywhere.';
   }
   refresh();
 }
+
 async function saveStudio() {
   const body = {
     studioUrl: document.getElementById('studioUrl').value.trim(),

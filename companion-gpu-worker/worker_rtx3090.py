@@ -34,7 +34,7 @@ import uvicorn
 
 from companion_ui import PRO_DASHBOARD_HTML
 
-APP_VERSION = "1.9.0"
+APP_VERSION = "2.0.0"
 IS_MAC = platform.system() == "Darwin"
 IS_APPLE_SILICON = IS_MAC and platform.machine().lower() in ("arm64", "aarch64")
 CONFIG_PATH = Path(__file__).parent / "companion_config.json"
@@ -706,6 +706,8 @@ def build_health_payload() -> dict:
         "models": get_models_status(),
         "systemProfile": CONFIG.get("system_profile"),
         "lastError": STATE["lastError"],
+        "updateInfo": STATE.get("updateInfo"),
+        "localChangelog": read_local_changelog(),
         **gpu,
         **sys_mem,
     }
@@ -933,6 +935,29 @@ def cloud_pull_once():
             urllib.request.urlopen(creq, timeout=10).read()
         except Exception:
             pass
+
+
+def read_local_changelog() -> list[str]:
+    try:
+        import update_companion
+        return update_companion.read_local_release_notes()
+    except Exception:
+        return []
+
+
+def update_check_loop():
+    """Automatically check for newer Companion releases + What's New changelog on startup and every 30 min."""
+    time.sleep(5)
+    while True:
+        try:
+            import update_companion
+            info = update_companion.check_for_updates()
+            STATE["updateInfo"] = info
+            if info.get("updateAvailable"):
+                log(f"Update available: v{info.get('latestVersion')} (current v{APP_VERSION}) — click Update in Companion UI!")
+        except Exception:
+            pass
+        time.sleep(1800)
 
 
 def cloud_pull_loop():
@@ -1923,6 +1948,7 @@ def main():
         threading.Thread(target=analyze_and_optimize_system, kwargs={"apply_settings": True}, daemon=True).start()
     threading.Thread(target=heartbeat_loop, daemon=True).start()
     threading.Thread(target=cloud_pull_loop, daemon=True).start()
+    threading.Thread(target=update_check_loop, daemon=True).start()
     uvicorn.run(app, host="0.0.0.0", port=args.port, log_level="warning")
 
 
