@@ -245,10 +245,18 @@ export function renderStudioDashboardHtml(adminEmail: string): string {
     <div class="card">
       <h2>
         <span>Cloudflare R2 Media Vault (<code>movietime-studio-media</code> · $0 Egress)</span>
-        <label class="btn sm accent" style="cursor:pointer">
-          Upload File to R2
-          <input id="r2FileInput" type="file" style="display:none" onchange="uploadToR2(this)" />
-        </label>
+        <div class="row">
+          <select id="mediaFilter" onchange="renderMedia()" style="width:auto;padding:5px 10px;font-size:11.5px">
+            <option value="all">All Assets</option>
+            <option value="video">Videos &amp; Explainers</option>
+            <option value="image">Images, Plates &amp; Cast</option>
+            <option value="short">Global Shorts</option>
+          </select>
+          <label class="btn sm accent" style="cursor:pointer">
+            Upload File to R2
+            <input id="r2FileInput" type="file" style="display:none" onchange="uploadToR2(this)" />
+          </label>
+        </div>
       </h2>
       <div id="mediaGrid" class="media-grid"></div>
     </div>
@@ -375,16 +383,28 @@ async function loadAll() {
   }
 
   // R2 Media Grid
+  window.__allMedia = d.media || [];
+  renderMedia();
+}
+
+function renderMedia() {
   const mg = document.getElementById('mediaGrid');
-  if (!d.media?.length) {
-    mg.innerHTML = '<div class="meta">R2 bucket <code>movietime-studio-media</code> is ready — upload a file or run a render job to see assets stream here at $0 egress.</div>';
+  const flt = document.getElementById('mediaFilter')?.value || 'all';
+  const items = (window.__allMedia || []).filter(m => {
+    if (flt === 'video') return m.content_type.startsWith('video/') && !m.r2_key.includes('/shorts/');
+    if (flt === 'short') return m.r2_key.includes('/shorts/');
+    if (flt === 'image') return m.content_type.startsWith('image/');
+    return true;
+  });
+  if (!items.length) {
+    mg.innerHTML = '<div class="meta">No R2 assets match this filter yet.</div>';
   } else {
-    mg.innerHTML = d.media.map(m => {
+    mg.innerHTML = items.map(m => {
       const url = '/api/r2/object/' + encodeURI(m.r2_key);
       const preview = m.content_type.startsWith('video/')
         ? '<video controls preload="metadata" src="' + url + '"></video>'
         : (m.content_type.startsWith('image/')
-          ? '<img src="' + url + '" alt="" />'
+          ? '<img src="' + url + '" loading="lazy" alt="" />'
           : '<div style="height:160px;display:flex;align-items:center;justify-content:center;background:#161614;color:#F6F5F1;font-family:monospace;font-size:12px">' + m.kind.toUpperCase() + '</div>');
       const mb = (m.size_bytes / (1024 * 1024)).toFixed(2);
       return '<div class="media-card">' + preview +

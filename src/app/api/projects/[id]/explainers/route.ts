@@ -232,6 +232,12 @@ export async function POST(
     script?: string;
     segments?: ExplainerBlueprintSegment[];
     voiceId?: string;
+    voiceProvider?: "auto" | "elevenlabs";
+    elevenlabsApiKey?: string;
+    avatarProvider?: "none" | "heygen" | "local_portrait";
+    avatarId?: string;
+    avatarLayout?: "pip_circle" | "split_host";
+    heygenApiKey?: string;
     lang?: string;
     format?: "16x9" | "9x16";
     enableMusic?: boolean;
@@ -293,6 +299,12 @@ export async function POST(
     outDir: expDir,
     lang,
     voice: body.voiceId || undefined,
+    voiceProvider: body.voiceProvider || "auto",
+    elevenlabsApiKey: body.elevenlabsApiKey || undefined,
+    avatarProvider: body.avatarProvider || "none",
+    avatarId: body.avatarId || undefined,
+    avatarLayout: body.avatarLayout || "pip_circle",
+    heygenApiKey: body.heygenApiKey || undefined,
     format: fmt,
     enableMusic: body.enableMusic !== false,
     debateQuestion: body.debateQuestion,

@@ -31,7 +31,7 @@ from fastapi.responses import HTMLResponse, Response
 from pydantic import BaseModel
 import uvicorn
 
-APP_VERSION = "1.5.0"
+APP_VERSION = "1.6.0"
 IS_MAC = platform.system() == "Darwin"
 IS_APPLE_SILICON = IS_MAC and platform.machine().lower() in ("arm64", "aarch64")
 CONFIG_PATH = Path(__file__).parent / "companion_config.json"
@@ -132,6 +132,44 @@ def get_models_status() -> list[dict]:
     return out
 
 
+SECRETS_PATH = Path(__file__).parent / "companion_secrets.json"
+
+
+def get_worker_token() -> str:
+    env_tok = (os.environ.get("MOVIETIME_WORKER_TOKEN") or "").strip()
+    if env_tok:
+        return env_tok
+    if SECRETS_PATH.exists():
+        try:
+            s = json.loads(SECRETS_PATH.read_text(encoding="utf-8"))
+            if s.get("worker_token"):
+                return str(s["worker_token"]).strip()
+        except Exception:
+            pass
+    return (CONFIG.get("worker_token") or "").strip()
+
+
+def save_worker_token(token: str):
+    SECRETS_PATH.write_text(json.dumps({"worker_token": token.strip()}, indent=2), encoding="utf-8")
+    try:
+        os.chmod(SECRETS_PATH, 0o600)
+    except Exception:
+        pass
+
+
+def is_local_url(url: str) -> bool:
+    u = (url or "").lower()
+    return any(x in u for x in ("localhost", "127.0.0.1", "192.168.", "10.", "172.16.", "172.17.", "172.18.", "172.19.", "172.2", "172.30.", "172.31."))
+
+
+def open_url(req, timeout: float = 5.0):
+    url = req.full_url if hasattr(req, "full_url") else str(req)
+    if is_local_url(url):
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        return opener.open(req, timeout=timeout)
+    return urllib.request.urlopen(req, timeout=timeout)
+
+
 def load_config() -> dict:
     default_name = f"{socket.gethostname()} ({'Apple Silicon Mac' if IS_APPLE_SILICON else 'RTX 3090'})"
     default_vid = "dgrauet/ltx-2.3-mlx-q4" if IS_APPLE_SILICON else "Lightricks/LTX-Video-0.9.7-distilled"
@@ -141,8 +179,7 @@ def load_config() -> dict:
             cfg.setdefault("model_cache_dir", DEFAULT_CACHE_DIR)
             cfg.setdefault("offload_dir", DEFAULT_OFFLOAD_DIR)
             cfg.setdefault("offload_mode", "auto")
-            cfg.setdefault("worker_token", "")
-            # Auto-adapt default config when running on Apple Silicon Mac for the first time
+            cfg.setdefault("cloud_studio_url", "https://studio.chroniclesofarda.com")
             if IS_APPLE_SILICON and "RTX 3090" in str(cfg.get("worker_name", "")):
                 cfg["worker_name"] = default_name
                 if cfg.get("video_model") == "Lightricks/LTX-Video-0.9.7-distilled":
@@ -152,9 +189,9 @@ def load_config() -> dict:
             pass
     return {
         "worker_name": default_name,
-        "port": 8787,
-        "studio_url": "http://localhost:3100" if IS_MAC else "http://192.168.1.182:3100",
-        "worker_token": "",
+        "port": 8789,
+        "studio_url": "http://192.168.1.182:3100",
+        "cloud_studio_url": "https://studio.chroniclesofarda.com",
         "video_model": default_vid,
         "image_model": "Tongyi-MAI/Z-Image-Turbo",
         "model_cache_dir": DEFAULT_CACHE_DIR,
@@ -469,6 +506,9 @@ STATE = {
     "logs": [],
     "studioConnected": False,
     "lastHeartbeat": None,
+    "cloudConnected": False,
+    "lastCloudHeartbeat": None,
+    "cloudError": None,
     "lastError": None,
     "videoModelStatus": "not_loaded",
     "imageModelStatus": "not_loaded",
@@ -565,7 +605,8 @@ app.add_middleware(
 
 
 class StudioLinkRequest(BaseModel):
-    studioUrl: str
+    studioUrl: Optional[str] = None
+    cloudStudioUrl: Optional[str] = None
     workerName: Optional[str] = None
     workerToken: Optional[str] = None
 
@@ -604,7 +645,7 @@ def build_health_payload() -> dict:
     gpu = query_gpu_telemetry()
     sys_mem = query_system_memory_and_ssd()
     lan_ip = get_lan_ip()
-    port = int(CONFIG.get("port", 8787))
+    port = int(CONFIG.get("port", 8789))
     cuda_ok = False
     mps_ok = False
     try:
@@ -629,9 +670,13 @@ def build_health_payload() -> dict:
         "mlxReady": bool(mlx_engines.get("mfluxBin") or mlx_engines.get("ltxMlxBin")),
         "mlxEngines": mlx_engines,
         "studioUrl": CONFIG.get("studio_url", ""),
-        "hasWorkerToken": bool((CONFIG.get("worker_token") or "").strip()),
+        "cloudStudioUrl": CONFIG.get("cloud_studio_url", "https://studio.chroniclesofarda.com"),
+        "hasWorkerToken": bool(get_worker_token()),
         "studioConnected": STATE["studioConnected"],
         "lastHeartbeat": STATE["lastHeartbeat"],
+        "cloudConnected": STATE["cloudConnected"],
+        "lastCloudHeartbeat": STATE["lastCloudHeartbeat"],
+        "cloudError": STATE["cloudError"],
         "paused": STATE["paused"],
         "busy": STATE["busy"],
         "activeJob": STATE["activeJob"],
@@ -656,48 +701,76 @@ def build_health_payload() -> dict:
 
 
 def send_heartbeat_once():
+    local_ok = False
+    cloud_ok = False
+    health_body = json.dumps({
+        "action": "heartbeat",
+        "worker": build_health_payload(),
+    }).encode("utf-8")
+
+    # 1. Local LAN MovieTime Studio Heartbeat (direct, bypassing proxy!)
     studio_url = (CONFIG.get("studio_url") or "").strip().rstrip("/")
-    if not studio_url:
+    if studio_url:
+        try:
+            req = urllib.request.Request(
+                f"{studio_url}/api/workers",
+                data=health_body,
+                headers={"Content-Type": "application/json", "User-Agent": f"MovieTime-GPU-Companion/{APP_VERSION}"},
+                method="POST",
+            )
+            with open_url(req, timeout=4) as resp:
+                if resp.status == 200:
+                    if not STATE["studioConnected"]:
+                        log(f"Connected to Local MovieTime Studio at {studio_url}")
+                    STATE["studioConnected"] = True
+                    STATE["lastHeartbeat"] = time.strftime("%H:%M:%S")
+                    STATE["lastError"] = None
+                    local_ok = True
+        except Exception as e:
+            STATE["studioConnected"] = False
+            STATE["lastError"] = f"Local Studio unreachable ({studio_url}): {e}"
+    else:
         STATE["studioConnected"] = False
-        return False
-    try:
-        payload = json.dumps({
-            "action": "heartbeat",
-            "worker": build_health_payload(),
-        }).encode("utf-8")
-        headers = {"Content-Type": "application/json", "User-Agent": f"MovieTime-GPU-Companion/{APP_VERSION}"}
-        token = (CONFIG.get("worker_token") or os.environ.get("MOVIETIME_WORKER_TOKEN") or "").strip()
-        if token:
-            headers["Authorization"] = f"Bearer {token}"
-        req = urllib.request.Request(
-            f"{studio_url}/api/workers",
-            data=payload,
-            headers=headers,
-            method="POST",
-        )
-        with urllib.request.urlopen(req, timeout=5) as resp:
-            if resp.status == 200:
-                try:
-                    rdata = json.loads(resp.read().decode("utf-8", errors="ignore"))
-                    if isinstance(rdata, dict) and "paused" in rdata:
-                        STATE["paused"] = bool(rdata["paused"])
-                except Exception:
-                    pass
-                if not STATE["studioConnected"]:
-                    log(f"Connected to MovieTime Studio at {studio_url}")
-                STATE["studioConnected"] = True
-                STATE["lastHeartbeat"] = time.strftime("%H:%M:%S")
-                STATE["lastError"] = None
-                return True
-    except Exception as e:
-        STATE["studioConnected"] = False
-        STATE["lastError"] = f"Studio unreachable ({studio_url}): {e}"
-    return False
+
+    # 2. Online Cloudflare Cloud Studio Heartbeat (HTTPS + Worker Bearer Token)
+    cloud_url = (CONFIG.get("cloud_studio_url") or "").strip().rstrip("/")
+    tok = get_worker_token()
+    if cloud_url and tok:
+        try:
+            req = urllib.request.Request(
+                f"{cloud_url}/api/workers/heartbeat",
+                data=health_body,
+                headers=cloud_headers(),
+                method="POST",
+            )
+            with open_url(req, timeout=6) as resp:
+                if resp.status == 200:
+                    try:
+                        rdata = json.loads(resp.read().decode("utf-8", errors="ignore"))
+                        if isinstance(rdata, dict) and "paused" in rdata:
+                            STATE["paused"] = bool(rdata["paused"])
+                    except Exception:
+                        pass
+                    if not STATE["cloudConnected"]:
+                        log(f"Connected to Cloud MovieTime Studio at {cloud_url}")
+                    STATE["cloudConnected"] = True
+                    STATE["lastCloudHeartbeat"] = time.strftime("%H:%M:%S")
+                    STATE["cloudError"] = None
+                    cloud_ok = True
+        except Exception as e:
+            STATE["cloudConnected"] = False
+            STATE["cloudError"] = f"Cloud Studio unreachable ({cloud_url}): {e}"
+    else:
+        STATE["cloudConnected"] = False
+        if cloud_url and not tok:
+            STATE["cloudError"] = "Paste Cloud Worker Token to sync with studio.chroniclesofarda.com"
+
+    return local_ok or cloud_ok
 
 
 def cloud_headers(content_type: str = "application/json") -> dict:
     h = {"Content-Type": content_type, "User-Agent": f"MovieTime-GPU-Companion/{APP_VERSION}"}
-    token = (CONFIG.get("worker_token") or os.environ.get("MOVIETIME_WORKER_TOKEN") or "").strip()
+    token = get_worker_token()
     if token:
         h["Authorization"] = f"Bearer {token}"
     return h
@@ -712,16 +785,16 @@ def upload_bytes_to_cloud_r2(studio_url: str, r2_key: str, data: bytes, content_
         headers=cloud_headers(content_type),
         method="PUT",
     )
-    with urllib.request.urlopen(req, timeout=180) as resp:
+    with open_url(req, timeout=180) as resp:
         res = json.loads(resp.read().decode("utf-8"))
         return res.get("r2Key", r2_key)
 
 
 def cloud_pull_once():
     """Poll online Cloudflare MovieTime Studio for queued render jobs, execute locally, and stream output to R2."""
-    studio_url = (CONFIG.get("studio_url") or "").strip().rstrip("/")
-    token = (CONFIG.get("worker_token") or os.environ.get("MOVIETIME_WORKER_TOKEN") or "").strip()
-    if not studio_url or (not token and not studio_url.startswith("https://")):
+    studio_url = (CONFIG.get("cloud_studio_url") or "").strip().rstrip("/")
+    token = get_worker_token()
+    if not studio_url or not token:
         return
     if STATE["paused"] or STATE["busy"]:
         return
@@ -840,7 +913,7 @@ def discover_studio_on_lan() -> Optional[str]:
         def probe(host_num: int) -> Optional[str]:
             url = f"http://{prefix}.{host_num}:3100"
             try:
-                with urllib.request.urlopen(f"{url}/api/workers", timeout=0.45) as resp:
+                with open_url(f"{url}/api/workers", timeout=0.45) as resp:
                     if resp.status == 200:
                         data = json.loads(resp.read().decode("utf-8", errors="ignore"))
                         if "studioLanUrl" in data or "localNode" in data:
@@ -1014,13 +1087,16 @@ def trigger_discover():
 
 @app.post("/config")
 def update_config(req: StudioLinkRequest):
-    CONFIG["studio_url"] = req.studioUrl.strip().rstrip("/")
+    if req.studioUrl is not None:
+        CONFIG["studio_url"] = req.studioUrl.strip().rstrip("/")
+    if req.cloudStudioUrl is not None:
+        CONFIG["cloud_studio_url"] = req.cloudStudioUrl.strip().rstrip("/")
     if req.workerName and req.workerName.strip():
         CONFIG["worker_name"] = req.workerName.strip()
-    if req.workerToken is not None:
-        CONFIG["worker_token"] = req.workerToken.strip()
+    if req.workerToken is not None and req.workerToken.strip():
+        save_worker_token(req.workerToken.strip())
     save_config(CONFIG)
-    log(f"Updated Studio URL -> {CONFIG['studio_url']}")
+    log(f"Updated Studio links -> Local: {CONFIG.get('studio_url')} | Cloud: {CONFIG.get('cloud_studio_url')}")
     send_heartbeat_once()
     return build_health_payload()
 
@@ -1270,7 +1346,8 @@ DASHBOARD_HTML = """<!doctype html>
       </div>
       <div class="row">
         <button class="ghost" id="updateBtn" onclick="checkAndPromptUpdate()">Check &amp; Update</button>
-        <div class="pill"><span class="dot" id="studioDot"></span><span id="studioStatus">Connecting...</span></div>
+        <div class="pill"><span class="dot" id="studioDot"></span><span id="studioStatus">Local: Connecting...</span></div>
+        <div class="pill"><span class="dot" id="cloudDot"></span><span id="cloudStatus">Cloud: Connecting...</span></div>
       </div>
     </div>
 
@@ -1287,10 +1364,11 @@ DASHBOARD_HTML = """<!doctype html>
     </div>
 
     <div class="row" style="margin-top:16px">
-      <input id="studioUrl" placeholder="LAN (http://192.168.x.x:3100) or Cloud (https://studio.chroniclesofarda.com)" />
-      <input id="workerToken" type="password" placeholder="Optional Cloud Worker Token" style="max-width:210px" />
+      <input id="studioUrl" placeholder="Local LAN Studio (http://192.168.x.x:3100)" />
+      <input id="cloudStudioUrl" placeholder="Cloud Studio (https://studio.chroniclesofarda.com)" />
+      <input id="workerToken" type="password" placeholder="Cloud Worker Token" style="max-width:190px" />
       <button class="accent" onclick="scanStudio()">Scan LAN</button>
-      <button class="ghost" onclick="saveStudio()">Connect</button>
+      <button class="ghost" onclick="saveStudio()">Connect Both</button>
     </div>
     <div class="row" style="margin-top:10px">
       <button class="ghost" id="pauseBtn" onclick="togglePause()">Pause GPU</button>
@@ -1352,18 +1430,29 @@ async function refresh() {
     document.getElementById('jobs').textContent = d.jobsCompleted + (d.avgRenderSec ? ` (${d.avgRenderSec}s avg)` : '');
     document.getElementById('workerUrl').textContent = d.workerUrl;
     if (!document.getElementById('studioUrl').value && d.studioUrl) document.getElementById('studioUrl').value = d.studioUrl;
+    if (!document.getElementById('cloudStudioUrl').value && d.cloudStudioUrl) document.getElementById('cloudStudioUrl').value = d.cloudStudioUrl;
 
     const dot = document.getElementById('studioDot');
     const st = document.getElementById('studioStatus');
     if (d.busy) {
       dot.className = 'dot busy';
-      st.textContent = `Rendering (${d.activeJobElapsedSec}s)`;
+      st.textContent = `Local · Rendering (${d.activeJobElapsedSec}s)`;
     } else if (d.studioConnected) {
       dot.className = 'dot ok';
-      st.textContent = `Connected to Studio (${d.lastHeartbeat})`;
+      st.textContent = `Local Studio · Synced (${d.lastHeartbeat})`;
     } else {
       dot.className = 'dot';
-      st.textContent = d.studioUrl ? 'Waiting for Studio...' : 'Not Connected';
+      st.textContent = d.studioUrl ? 'Local Studio · Waiting...' : 'Local · Off';
+    }
+
+    const cdot = document.getElementById('cloudDot');
+    const cst = document.getElementById('cloudStatus');
+    if (d.cloudConnected) {
+      cdot.className = d.busy ? 'dot busy' : 'dot ok';
+      cst.textContent = `Cloud Studio · Synced (${d.lastCloudHeartbeat})`;
+    } else {
+      cdot.className = 'dot';
+      cst.textContent = d.hasWorkerToken ? 'Cloud Studio · Waiting...' : 'Cloud · Token Needed';
     }
 
     document.getElementById('vidModel').textContent = d.videoModel || '—';
@@ -1383,7 +1472,7 @@ async function refresh() {
       : (d.busy ? `[${d.activeJobType || 'Job'}] ${d.activeJob} — running (${d.activeJobElapsedSec}s)` : 'Idle — connected and ready for MovieTime Studio jobs');
     document.getElementById('activePrompt').textContent = d.activeJobPrompt || '';
     document.getElementById('pauseBtn').textContent = d.paused ? 'Resume GPU' : 'Pause GPU';
-    document.getElementById('errBox').textContent = d.lastError || '';
+    document.getElementById('errBox').textContent = [d.lastError, d.cloudError].filter(Boolean).join(' · ');
     const pb = document.getElementById('profileBox');
     if (d.systemProfile) {
       const p = d.systemProfile;
@@ -1458,8 +1547,9 @@ async function scanStudio() {
 }
 async function saveStudio() {
   const studioUrl = document.getElementById('studioUrl').value.trim();
+  const cloudStudioUrl = document.getElementById('cloudStudioUrl').value.trim();
   const workerToken = document.getElementById('workerToken').value.trim();
-  const body = { studioUrl };
+  const body = { studioUrl, cloudStudioUrl };
   if (workerToken) body.workerToken = workerToken;
   await fetch('/config', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body) });
   refresh();
@@ -1493,7 +1583,7 @@ def dashboard():
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--port", type=int, default=int(CONFIG.get("port", 8787)))
+    ap.add_argument("--port", type=int, default=int(CONFIG.get("port", 8789)))
     ap.add_argument("--studio", type=str, default=CONFIG.get("studio_url", ""))
     args = ap.parse_args()
     CONFIG["port"] = args.port

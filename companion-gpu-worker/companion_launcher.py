@@ -1,34 +1,52 @@
 #!/usr/bin/env python3
 """
-MovieTime GPU Companion — Cross-Platform Zero-Dependency UI Launcher
-Supports BOTH:
-  - Windows NVIDIA RTX 3090 / CUDA (installs PyTorch CUDA 12.4 + Diffusers)
-  - macOS Apple Silicon M1–M5 Max (installs PyTorch MPS + MLX-compatible tooling)
-
-Opens the Companion UI immediately on http://localhost:8787 using ONLY Python's
-standard library, streams live installation progress, and hands port 8787 over
-to worker_rtx3090.py.
+MovieTime GPU Companion v1.6.0 — Cross-Platform Bulletproof UI Launcher
+Fixes every startup snag on macOS Apple Silicon & Windows RTX 3090:
+  - Auto-selects a free port (prefers 8789, scans 8789..8820 — avoids Docker's port 8787!)
+  - Waits for HTTP 200 OK before opening the browser (never hits ERR_CONNECTION_REFUSED!)
+  - Logs full startup diagnostics to companion_startup.log
+  - Fast-paths Apple Silicon Mac when native MLX engines (mflux / ltx-2-mlx) are installed (<10s!)
+  - Installs full PyTorch CUDA 12.4 + Diffusers on Windows NVIDIA GPUs with live progress UI
+  - Restart-aware loop (exit code 42) for seamless 1-click self-updates!
 """
 import http.server
 import json
 import os
 import platform
+import shutil
+import socket
 import socketserver
 import subprocess
 import sys
 import threading
 import time
+import urllib.request
 import webbrowser
 from pathlib import Path
 
 ROOT = Path(__file__).parent.resolve()
 VENV_DIR = ROOT / ".venv"
+LOG_FILE = ROOT / "companion_startup.log"
 IS_WIN = os.name == "nt"
 IS_MAC = platform.system() == "Darwin"
 IS_APPLE_SILICON = IS_MAC and platform.machine().lower() in ("arm64", "aarch64")
 VENV_PY = VENV_DIR / ("Scripts/python.exe" if IS_WIN else "bin/python")
-DEPS_MARKER = VENV_DIR / (".deps_installed_mac_v2" if IS_MAC else ".deps_installed_v1")
-PORT = int(os.environ.get("COMPANION_PORT", "8787"))
+DEPS_MARKER = VENV_DIR / (".deps_installed_mac_v3" if IS_MAC else ".deps_installed_win_v2")
+
+
+def find_open_port(preferred: int = 8789) -> int:
+    for p in range(preferred, preferred + 40):
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+            s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            try:
+                s.bind(("0.0.0.0", p))
+                return p
+            except OSError:
+                continue
+    return preferred
+
+
+PORT = find_open_port(int(os.environ.get("COMPANION_PORT", "8789")))
 
 PLATFORM_LABEL = (
     "macOS Apple Silicon (Metal / MLX)"
@@ -36,23 +54,42 @@ PLATFORM_LABEL = (
     else ("macOS Intel" if IS_MAC else "Windows / Linux NVIDIA CUDA")
 )
 
+
+def has_native_mac_mlx() -> bool:
+    if not IS_APPLE_SILICON:
+        return False
+    workspace = ROOT.parent
+    return (
+        os.path.exists(str(Path.home() / ".local/bin/mflux-generate-z-image-turbo"))
+        or os.path.exists(str(workspace / "local_engines/ltx-2-mlx/.venv/bin/ltx-2-mlx"))
+        or bool(shutil.which("mflux-generate-z-image-turbo"))
+    )
+
+
+MAC_NATIVE_MLX = has_native_mac_mlx()
+
 INSTALL_STATE = {
     "phase": "initializing",
     "platform": PLATFORM_LABEL,
+    "port": PORT,
     "percent": 5,
     "steps": [
         {"id": "venv", "label": "Create isolated Python virtual environment (.venv)", "status": "pending"},
         {
             "id": "torch",
             "label": (
-                "Install PyTorch for Apple Silicon Metal (MPS)"
-                if IS_MAC
-                else "Install PyTorch with NVIDIA CUDA 12.4 support (~2.5 GB)"
+                "Detected native Apple Silicon MLX engines (fast setup!)"
+                if MAC_NATIVE_MLX
+                else (
+                    "Install PyTorch for Apple Silicon Metal (MPS)"
+                    if IS_MAC
+                    else "Install PyTorch with NVIDIA CUDA 12.4 support (~2.5 GB)"
+                )
             ),
             "status": "pending",
         },
-        {"id": "deps", "label": "Install FastAPI, Diffusers, Transformers & FFmpeg bridge", "status": "pending"},
-        {"id": "launch", "label": f"Start {PLATFORM_LABEL} Worker & connect to MovieTime Studio", "status": "pending"},
+        {"id": "deps", "label": "Install Companion UI server (FastAPI, Uvicorn, Pillow, psutil)", "status": "pending"},
+        {"id": "launch", "label": f"Start {PLATFORM_LABEL} Worker on http://127.0.0.1:{PORT}", "status": "pending"},
     ],
     "logs": [],
     "error": None,
@@ -66,6 +103,11 @@ def log(msg: str):
     ts = time.strftime("%H:%M:%S")
     line = f"[{ts}] {msg}"
     print(line, flush=True)
+    try:
+        with open(LOG_FILE, "a", encoding="utf-8") as f:
+            f.write(line + "\n")
+    except Exception:
+        pass
     INSTALL_STATE["logs"].append(line)
     if len(INSTALL_STATE["logs"]) > 250:
         INSTALL_STATE["logs"] = INSTALL_STATE["logs"][-250:]
@@ -76,6 +118,20 @@ def set_step(step_id: str, status: str, percent: int):
         if s["id"] == step_id:
             s["status"] = status
     INSTALL_STATE["percent"] = percent
+
+
+def open_browser_when_ready(url: str, check_path: str = "/install-status", timeout_sec: float = 25.0):
+    def _wait():
+        t0 = time.time()
+        while time.time() - t0 < timeout_sec:
+            try:
+                with urllib.request.urlopen(f"{url}{check_path}", timeout=1.5) as resp:
+                    if resp.status == 200:
+                        webbrowser.open(url)
+                        return
+            except Exception:
+                time.sleep(0.35)
+    threading.Thread(target=_wait, daemon=True).start()
 
 
 def run_streamed(cmd: list[str]):
@@ -100,21 +156,40 @@ def run_streamed(cmd: list[str]):
 def installer_thread():
     try:
         # Step 1: venv
-        set_step("venv", "running", 12)
+        set_step("venv", "running", 15)
         INSTALL_STATE["phase"] = "Creating Python virtual environment..."
         if not VENV_PY.exists():
             run_streamed([sys.executable, "-m", "venv", str(VENV_DIR)])
         else:
             log("Virtual environment already exists — reusing .venv")
-        set_step("venv", "done", 25)
+        set_step("venv", "done", 30)
 
         if not DEPS_MARKER.exists():
-            # Step 2: PyTorch (MPS on Mac, CUDA 12.4 on Windows/Linux)
-            set_step("torch", "running", 35)
+            # Step 2: GPU Backend
+            set_step("torch", "running", 40)
             run_streamed([str(VENV_PY), "-m", "pip", "install", "--upgrade", "pip"])
-            if IS_MAC:
-                INSTALL_STATE["phase"] = "Installing PyTorch with Apple Silicon Metal (MPS) support..."
+            if MAC_NATIVE_MLX:
+                INSTALL_STATE["phase"] = "Native Apple Silicon MLX engines found — skipping heavy CUDA/Torch download!"
+                log("Detected local mflux / ltx-2-mlx — fast-pathing Companion UI startup!")
+                set_step("torch", "done", 70)
+                set_step("deps", "running", 78)
+                INSTALL_STATE["phase"] = "Installing FastAPI, Uvicorn, Pillow, psutil & HuggingFace Hub..."
+                run_streamed([
+                    str(VENV_PY), "-m", "pip", "install",
+                    "fastapi", "uvicorn", "pydantic", "pillow", "psutil", "huggingface_hub",
+                ])
+            elif IS_MAC:
+                INSTALL_STATE["phase"] = "Installing PyTorch for Apple Silicon Metal (MPS)..."
                 run_streamed([str(VENV_PY), "-m", "pip", "install", "torch", "torchvision"])
+                set_step("torch", "done", 70)
+                set_step("deps", "running", 78)
+                INSTALL_STATE["phase"] = "Installing FastAPI, Diffusers, Transformers & video tools..."
+                run_streamed([
+                    str(VENV_PY), "-m", "pip", "install",
+                    "fastapi", "uvicorn", "pydantic", "pillow", "psutil",
+                    "diffusers", "transformers", "accelerate", "sentencepiece",
+                    "huggingface_hub", "imageio[ffmpeg]",
+                ])
             else:
                 INSTALL_STATE["phase"] = "Downloading & installing PyTorch CUDA 12.4 (2–4 min on first run)..."
                 run_streamed([
@@ -122,17 +197,16 @@ def installer_thread():
                     "torch", "torchvision",
                     "--index-url", "https://download.pytorch.org/whl/cu124",
                 ])
-            set_step("torch", "done", 70)
+                set_step("torch", "done", 70)
+                set_step("deps", "running", 78)
+                INSTALL_STATE["phase"] = "Installing FastAPI, Diffusers, Transformers & video tools..."
+                run_streamed([
+                    str(VENV_PY), "-m", "pip", "install",
+                    "fastapi", "uvicorn", "pydantic", "pillow", "psutil",
+                    "diffusers", "transformers", "accelerate", "sentencepiece",
+                    "huggingface_hub", "imageio[ffmpeg]",
+                ])
 
-            # Step 3: Diffusers & FastAPI
-            set_step("deps", "running", 78)
-            INSTALL_STATE["phase"] = "Installing FastAPI, Diffusers, Transformers & video tools..."
-            pkgs = [
-                "fastapi", "uvicorn", "pydantic", "pillow", "psutil",
-                "diffusers", "transformers", "accelerate", "sentencepiece",
-                "huggingface_hub", "imageio[ffmpeg]",
-            ]
-            run_streamed([str(VENV_PY), "-m", "pip", "install", *pkgs])
             DEPS_MARKER.write_text("ok", encoding="utf-8")
             set_step("deps", "done", 92)
         else:
@@ -140,12 +214,12 @@ def installer_thread():
             set_step("torch", "done", 70)
             set_step("deps", "done", 92)
 
-        # Step 4: Hand off port 8787 to worker_rtx3090.py
+        # Step 4: Hand off port to worker_rtx3090.py
         set_step("launch", "running", 98)
-        INSTALL_STATE["phase"] = "Starting MovieTime GPU Companion Worker..."
-        log(f"Setup complete! Handing off http://localhost:{PORT} to MovieTime GPU Companion...")
+        INSTALL_STATE["phase"] = f"Starting MovieTime GPU Companion on http://127.0.0.1:{PORT}..."
+        log(f"Setup complete! Handing off http://127.0.0.1:{PORT} to MovieTime GPU Companion...")
         INSTALL_STATE["done"] = True
-        time.sleep(1.5)
+        time.sleep(1.2)
         if SERVER_REF["httpd"] is not None:
             SERVER_REF["httpd"].shutdown()
     except Exception as e:
@@ -180,7 +254,7 @@ INSTALLER_HTML = f"""<!doctype html>
 <body>
   <div class="card">
     <h1>MovieTime GPU Companion — Installing ({PLATFORM_LABEL})</h1>
-    <div class="sub" id="phase">Preparing GPU worker...</div>
+    <div class="sub" id="phase">Preparing GPU worker on port {PORT}...</div>
     <div class="bar-wrap"><div class="bar" id="bar"></div></div>
     <div class="steps" id="steps"></div>
     <div class="logs" id="logs">Waiting for installer output...</div>
@@ -209,15 +283,15 @@ async function poll() {{
       e.textContent = d.error;
     }}
     if (d.done) {{
-      document.getElementById('phase').textContent = 'Install complete! Launching live GPU Companion dashboard...';
-      setTimeout(() => location.reload(), 2000);
+      document.getElementById('phase').textContent = 'Install complete! Opening live Companion dashboard...';
+      setTimeout(() => location.reload(), 1800);
     }}
   }} catch {{
-    setTimeout(() => location.reload(), 1500);
+    setTimeout(() => location.reload(), 1200);
   }}
 }}
 poll();
-setInterval(poll, 1200);
+setInterval(poll, 1000);
 </script>
 </body>
 </html>
@@ -245,36 +319,43 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self.wfile.write(body)
 
 
-def launch_worker():
+def launch_worker(open_ui: bool = True):
     """Launch worker in a restart-aware loop so 1-click self-updates restart seamlessly."""
+    first = True
     while True:
+        if open_ui and first:
+            open_browser_when_ready(f"http://127.0.0.1:{PORT}", "/health", timeout_sec=35.0)
+            first = False
         cmd = [str(VENV_PY), str(ROOT / "worker_rtx3090.py"), "--port", str(PORT)]
+        log(f"Launching worker on http://127.0.0.1:{PORT} ...")
         code = subprocess.call(cmd)
-        # Exit code 42 signals intentional self-update restart!
         if code == 42:
-            print("[Launcher] Companion updated — restarting cleanly...", flush=True)
+            log("[Launcher] Companion updated — restarting cleanly...")
             time.sleep(1.0)
             continue
+        if code != 0:
+            log(f"[Launcher] Worker exited with code {code}. Check {LOG_FILE}")
         break
 
 
 def main():
+    no_browser = "--no-browser" in sys.argv
     if DEPS_MARKER.exists() and VENV_PY.exists():
-        webbrowser.open(f"http://localhost:{PORT}")
-        launch_worker()
+        launch_worker(open_ui=not no_browser)
         return
 
     socketserver.TCPServer.allow_reuse_address = True
     httpd = socketserver.TCPServer(("0.0.0.0", PORT), Handler)
     SERVER_REF["httpd"] = httpd
     threading.Thread(target=installer_thread, daemon=True).start()
-    webbrowser.open(f"http://localhost:{PORT}")
-    print(f"Installer UI live at http://localhost:{PORT} ({PLATFORM_LABEL})", flush=True)
+    if not no_browser:
+        open_browser_when_ready(f"http://127.0.0.1:{PORT}", "/install-status", timeout_sec=15.0)
+    log(f"Installer UI live at http://127.0.0.1:{PORT} ({PLATFORM_LABEL})")
     httpd.serve_forever()
     httpd.server_close()
 
     if INSTALL_STATE["done"] and VENV_PY.exists():
-        launch_worker()
+        launch_worker(open_ui=False)
 
 
 if __name__ == "__main__":

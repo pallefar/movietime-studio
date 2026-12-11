@@ -1,0 +1,8 @@
+#!/bin/bash
+# Native macOS App Bundle launcher — finds companion folder beside this .app and opens Terminal/Dashboard cleanly
+APP_DIR="$(cd "$(dirname "$0")/../.." && pwd)"
+COMP_DIR="$(dirname "$APP_DIR")"
+osascript -e "tell application \"Terminal\"
+  activate
+  do script \"cd '${COMP_DIR}' && ./start_mac.command\"
+end tell"

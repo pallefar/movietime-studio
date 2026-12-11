@@ -72,6 +72,13 @@ export function ExplainerStudioStage({ bundle }: { bundle: ProjectBundle }) {
 
   const [title, setTitle] = useState("");
   const [lang, setLang] = useState("en-gb");
+  const [voiceProvider, setVoiceProvider] = useState<"auto" | "elevenlabs">("auto");
+  const [elevenlabsVoiceId, setElevenlabsVoiceId] = useState("JBFqnCBsd6RMkjVDRZzb");
+  const [elevenlabsApiKey, setElevenlabsApiKey] = useState("");
+  const [avatarProvider, setAvatarProvider] = useState<"none" | "heygen" | "local_portrait">("none");
+  const [heygenAvatarId, setHeygenAvatarId] = useState("josh_lite3_20230714");
+  const [avatarLayout, setAvatarLayout] = useState<"pip_circle" | "split_host">("pip_circle");
+  const [heygenApiKey, setHeygenApiKey] = useState("");
   const [format, setFormat] = useState<"16x9" | "9x16">("16x9");
   const [enableMusic, setEnableMusic] = useState(true);
   const [debateQuestion, setDebateQuestion] = useState("");
@@ -160,7 +167,13 @@ export function ExplainerStudioStage({ bundle }: { bundle: ProjectBundle }) {
         mode: selectedRecipe?.mode || "custom",
         targetId: selectedRecipe?.targetId,
         lang,
-        voiceId: langMeta?.voice,
+        voiceId: voiceProvider === "elevenlabs" ? elevenlabsVoiceId.trim() : langMeta?.voice,
+        voiceProvider,
+        elevenlabsApiKey: elevenlabsApiKey.trim() || undefined,
+        avatarProvider,
+        avatarId: heygenAvatarId.trim() || undefined,
+        avatarLayout,
+        heygenApiKey: heygenApiKey.trim() || undefined,
         format,
         enableMusic,
         debateQuestion: debateQuestion.trim(),
@@ -388,6 +401,101 @@ export function ExplainerStudioStage({ bundle }: { bundle: ProjectBundle }) {
                 ))}
               </select>
             </div>
+          </div>
+
+          {/* ElevenLabs Pro Voice & HeyGen / AI Avatar Presenter Controls */}
+          <div className="grid gap-3 rounded-lg border border-[#E5E2DA] bg-[#FAF9F6] p-3 sm:grid-cols-12">
+            <div className="sm:col-span-4">
+              <label className="mb-1 block font-mono text-[10px] uppercase tracking-wider text-[#8A877E]">
+                Voice Engine
+              </label>
+              <select
+                value={voiceProvider}
+                onChange={(e) => setVoiceProvider(e.target.value as "auto" | "elevenlabs")}
+                className="w-full rounded-md border border-[#E5E2DA] bg-white px-2.5 py-1.5 text-xs text-[#161614]"
+              >
+                <option value="auto">Local Kokoro / Edge Neural ($0)</option>
+                <option value="elevenlabs">ElevenLabs Multilingual v2 (Pro)</option>
+              </select>
+            </div>
+
+            <div className="sm:col-span-4">
+              <label className="mb-1 block font-mono text-[10px] uppercase tracking-wider text-[#8A877E]">
+                AI Avatar Presenter Host
+              </label>
+              <select
+                value={avatarProvider}
+                onChange={(e) =>
+                  setAvatarProvider(e.target.value as "none" | "heygen" | "local_portrait")
+                }
+                className="w-full rounded-md border border-[#E5E2DA] bg-white px-2.5 py-1.5 text-xs text-[#161614]"
+              >
+                <option value="none">None (Pure Illustrated Cinema)</option>
+                <option value="local_portrait">Local Chronicler PiP Medallion ($0)</option>
+                <option value="heygen">HeyGen Talking Avatar (API v2)</option>
+              </select>
+            </div>
+
+            <div className="sm:col-span-4">
+              <label className="mb-1 block font-mono text-[10px] uppercase tracking-wider text-[#8A877E]">
+                Presenter Layout
+              </label>
+              <select
+                value={avatarLayout}
+                onChange={(e) => setAvatarLayout(e.target.value as "pip_circle" | "split_host")}
+                disabled={avatarProvider === "none"}
+                className="w-full rounded-md border border-[#E5E2DA] bg-white px-2.5 py-1.5 text-xs text-[#161614] disabled:opacity-45"
+              >
+                <option value="pip_circle">Corner Circle PiP Over B-Roll</option>
+                <option value="split_host">50/50 Split Host + B-Roll</option>
+              </select>
+            </div>
+
+            {voiceProvider === "elevenlabs" && (
+              <>
+                <div className="sm:col-span-6">
+                  <input
+                    type="text"
+                    value={elevenlabsVoiceId}
+                    onChange={(e) => setElevenlabsVoiceId(e.target.value)}
+                    placeholder="ElevenLabs Voice ID (default: George British)"
+                    className="w-full rounded-md border border-[#E5E2DA] bg-white px-2.5 py-1.5 text-xs text-[#161614]"
+                  />
+                </div>
+                <div className="sm:col-span-6">
+                  <input
+                    type="password"
+                    value={elevenlabsApiKey}
+                    onChange={(e) => setElevenlabsApiKey(e.target.value)}
+                    placeholder="ElevenLabs API Key (or set ELEVENLABS_API_KEY env)"
+                    className="w-full rounded-md border border-[#E5E2DA] bg-white px-2.5 py-1.5 text-xs text-[#161614]"
+                  />
+                </div>
+              </>
+            )}
+
+            {avatarProvider === "heygen" && (
+              <>
+                <div className="sm:col-span-6">
+                  <input
+                    type="text"
+                    value={heygenAvatarId}
+                    onChange={(e) => setHeygenAvatarId(e.target.value)}
+                    placeholder="HeyGen Avatar ID (e.g. josh_lite3_20230714)"
+                    className="w-full rounded-md border border-[#E5E2DA] bg-white px-2.5 py-1.5 text-xs text-[#161614]"
+                  />
+                </div>
+                <div className="sm:col-span-6">
+                  <input
+                    type="password"
+                    value={heygenApiKey}
+                    onChange={(e) => setHeygenApiKey(e.target.value)}
+                    placeholder="HeyGen API Key (or set HEYGEN_API_KEY env)"
+                    className="w-full rounded-md border border-[#E5E2DA] bg-white px-2.5 py-1.5 text-xs text-[#161614]"
+                  />
+                </div>
+              </>
+            )}
           </div>
 
           <div>

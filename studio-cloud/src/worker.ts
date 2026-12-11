@@ -397,7 +397,7 @@ export default {
         env.DB.prepare("SELECT * FROM episodes ORDER BY episode_number ASC").all(),
         env.DB.prepare("SELECT * FROM gpu_workers ORDER BY last_seen_at DESC").all(),
         env.DB.prepare("SELECT * FROM render_jobs ORDER BY created_at DESC LIMIT 40").all(),
-        env.DB.prepare("SELECT * FROM media_assets ORDER BY created_at DESC LIMIT 40").all(),
+        env.DB.prepare("SELECT * FROM media_assets ORDER BY created_at DESC LIMIT 200").all(),
         env.DB.prepare("SELECT version, updated_at FROM companion_releases WHERE id = 'latest'").first<{
           version: string;
           updated_at: string;

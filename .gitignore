@@ -20,6 +20,9 @@ __pycache__/
 companion-gpu-worker/.venv/
 companion-gpu-worker/models_cache/
 companion-gpu-worker/ssd_offload/
+companion-gpu-worker/companion_secrets.json
+companion-gpu-worker/companion_startup.log
+companion-gpu-worker/.backup_prev/
 
 # Large media & build archives
 *.mp4

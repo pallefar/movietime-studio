@@ -138,9 +138,93 @@ async def _edge_tts_save(text: str, voice: str, out_mp3: str, rate: str = "+2%")
     await comm.save(out_mp3)
 
 
-def synthesize_voice(text: str, out_wav: str, lang: str = "en-gb", voice_override: str | None = None, speed: float = 0.98):
+def synthesize_elevenlabs(text: str, out_wav: str, voice_id: str, api_key: str):
+    import urllib.request
+    vid = (voice_id or "JBFqnCBsd6RMkjVDRZzb").strip()  # Default: ElevenLabs "George" (Warm British Chronicler)
+    payload = json.dumps({
+        "text": text,
+        "model_id": "eleven_multilingual_v2",
+        "voice_settings": {"stability": 0.48, "similarity_boost": 0.78, "style": 0.35, "use_speaker_boost": True},
+    }).encode("utf-8")
+    req = urllib.request.Request(
+        f"https://api.elevenlabs.io/v1/text-to-speech/{vid}",
+        data=payload,
+        headers={
+            "xi-api-key": api_key,
+            "Content-Type": "application/json",
+            "Accept": "audio/mpeg",
+        },
+        method="POST",
+    )
+    tmp_mp3 = out_wav.replace(".wav", "_el.mp3")
+    with urllib.request.urlopen(req, timeout=90) as resp:
+        Path(tmp_mp3).write_bytes(resp.read())
+    subprocess.run([FFMPEG, "-y", "-v", "error", "-i", tmp_mp3, "-ar", "48000", "-ac", "2", out_wav], check=True)
+    if os.path.exists(tmp_mp3):
+        os.remove(tmp_mp3)
+
+
+def generate_heygen_avatar_clip(text: str, out_mp4: str, avatar_id: str, voice_id: str, api_key: str) -> bool:
+    """Generate a talking AI Presenter video via HeyGen API v2 and download MP4."""
+    import time as _t
+    import urllib.request
+
+    payload = json.dumps({
+        "video_inputs": [
+            {
+                "character": {"type": "avatar", "avatar_id": avatar_id or "josh_lite3_20230714", "avatar_style": "normal"},
+                "voice": {"type": "text", "input_text": text[:1500], "voice_id": voice_id or "1bd001e7e50f421d891986aad5158bc8"},
+                "background": {"type": "color", "value": "#0B0A08"},
+            }
+        ],
+        "dimension": {"width": 720, "height": 720},
+    }).encode("utf-8")
+    req = urllib.request.Request(
+        "https://api.heygen.com/v2/video/generate",
+        data=payload,
+        headers={"X-Api-Key": api_key, "Content-Type": "application/json"},
+        method="POST",
+    )
+    with urllib.request.urlopen(req, timeout=30) as resp:
+        res = json.loads(resp.read().decode("utf-8"))
+    video_id = (res.get("data") or {}).get("video_id")
+    if not video_id:
+        return False
+    # Poll up to 4 min for HeyGen render completion
+    for _ in range(48):
+        _t.sleep(5)
+        sreq = urllib.request.Request(
+            f"https://api.heygen.com/v1/video_status.get?video_id={video_id}",
+            headers={"X-Api-Key": api_key},
+        )
+        with urllib.request.urlopen(sreq, timeout=20) as sresp:
+            st = json.loads(sresp.read().decode("utf-8")).get("data") or {}
+        if st.get("status") == "completed" and st.get("video_url"):
+            with urllib.request.urlopen(st["video_url"], timeout=120) as vresp:
+                Path(out_mp4).write_bytes(vresp.read())
+            return True
+        if st.get("status") == "failed":
+            return False
+    return False
+
+
+def synthesize_voice(
+    text: str,
+    out_wav: str,
+    lang: str = "en-gb",
+    voice_override: str | None = None,
+    speed: float = 0.98,
+    voice_provider: str = "auto",
+    elevenlabs_api_key: str | None = None,
+):
     if os.path.exists(out_wav) and os.path.getsize(out_wav) > 4000:
         return
+
+    el_key = (elevenlabs_api_key or os.environ.get("ELEVENLABS_API_KEY") or "").strip()
+    if voice_provider == "elevenlabs" and el_key:
+        synthesize_elevenlabs(text, out_wav, voice_override or "JBFqnCBsd6RMkjVDRZzb", el_key)
+        return
+
     engine, default_voice, kokoro_lang = LANG_VOICE_MAP.get(lang.lower(), ("kokoro", "bm_george", "en-gb"))
     voice = voice_override or default_voice
 
@@ -465,6 +549,12 @@ def build_explainer(spec: dict[str, Any]) -> dict[str, Any]:
     w, h = (1080, 1920) if fmt == "9x16" else (1920, 1080)
     lang = spec.get("lang", "en-gb")
     voice = spec.get("voice")
+    voice_provider = spec.get("voiceProvider", "auto")
+    elevenlabs_key = spec.get("elevenlabsApiKey") or os.environ.get("ELEVENLABS_API_KEY")
+    avatar_provider = spec.get("avatarProvider", "none")  # none | heygen | local_portrait
+    avatar_id = spec.get("avatarId") or "josh_lite3_20230714"
+    avatar_layout = spec.get("avatarLayout") or "pip_circle"
+    heygen_key = spec.get("heygenApiKey") or os.environ.get("HEYGEN_API_KEY")
     speed = float(spec.get("speed", 0.98 if fmt == "16x9" else 1.05))
     enable_music = bool(spec.get("enableMusic", True))
 
@@ -506,9 +596,35 @@ def build_explainer(spec: dict[str, Any]) -> dict[str, Any]:
     for seg_i, seg in enumerate(segments):
         narration = seg["narration"].strip()
         wav_path = str(tmp_dir / f"seg_{seg_i:02d}_voice.wav")
-        synthesize_voice(narration, wav_path, lang=lang, voice_override=voice, speed=speed)
+        synthesize_voice(
+            narration,
+            wav_path,
+            lang=lang,
+            voice_override=voice,
+            speed=speed,
+            voice_provider=voice_provider,
+            elevenlabs_api_key=elevenlabs_key,
+        )
         voice_dur = probe_dur(wav_path)
         seg_dur = voice_dur + 0.55
+
+        # Optional AI Avatar Presenter clip (HeyGen API v2 or local gold-framed Chronicler medallion PiP)
+        avatar_clip = None
+        if avatar_provider == "heygen" and heygen_key:
+            hg_mp4 = str(tmp_dir / f"seg_{seg_i:02d}_heygen.mp4")
+            try:
+                if generate_heygen_avatar_clip(narration, hg_mp4, avatar_id, voice or "", heygen_key):
+                    avatar_clip = hg_mp4
+            except Exception as e:
+                print(f"[HeyGen fallback] seg {seg_i}: {e}", flush=True)
+        elif avatar_provider == "local_portrait":
+            # Zero-cost local Chronicler circular PiP presenter medallion using pure oil plate / character portrait
+            portrait_cand = next(
+                (p for p in [PLATES_DIR / "valinor.jpg", PLATES_DIR / "tirion.jpg"] if p.exists()),
+                None,
+            )
+            if portrait_cand:
+                avatar_clip = str(portrait_cand)
 
         # Build crisp 2-line .srt timings proportional to character counts in this segment
         chunks = build_two_line_chunks(narration, max_chars=40 if fmt == "16x9" else 28)
@@ -590,22 +706,35 @@ def build_explainer(spec: dict[str, Any]) -> dict[str, Any]:
             ov_png,
         )
 
-        # Composite segment video + normalized narration
+        # Composite segment video + optional AI Avatar Presenter PiP + normalized narration
         seg_out = str(tmp_dir / f"seg_{seg_i:02d}_final.mp4")
         fade_out_st = max(0.2, seg_dur - 0.35)
-        vf = f"[0:v][2:v]overlay=0:0,fade=t=in:st=0:d=0.35,fade=t=out:st={fade_out_st:.2f}:d=0.35[v]"
+        if avatar_clip and os.path.exists(avatar_clip):
+            pip_sz = 270 if w > h else 240
+            pip_x = w - pip_sz - 48
+            pip_y = h - pip_sz - 185 if w > h else h - pip_sz - 330
+            if avatar_layout == "split_host" and w > h:
+                vf = (
+                    f"[0:v]scale={w // 2}:{h}:force_original_aspect_ratio=increase,crop={w // 2}:{h}[left];"
+                    f"[3:v]scale={w // 2}:{h}:force_original_aspect_ratio=increase,crop={w // 2}:{h}[right];"
+                    f"[left][right]hstack=inputs=2[comp];"
+                    f"[comp][2:v]overlay=0:0,fade=t=in:st=0:d=0.35,fade=t=out:st={fade_out_st:.2f}:d=0.35[v]"
+                )
+            else:
+                vf = (
+                    f"[0:v][2:v]overlay=0:0[base];"
+                    f"[3:v]scale={pip_sz}:{pip_sz}:force_original_aspect_ratio=increase,crop={pip_sz}:{pip_sz},format=rgba,"
+                    f"geq=r='r(X,Y)':g='g(X,Y)':b='b(X,Y)':a='if(lte(pow(X-{pip_sz/2},2)+pow(Y-{pip_sz/2},2),pow({pip_sz/2 - 4},2)),255,0)'[pip];"
+                    f"[base][pip]overlay={pip_x}:{pip_y},fade=t=in:st=0:d=0.35,fade=t=out:st={fade_out_st:.2f}:d=0.35[v]"
+                )
+            av_in = ["-loop", "1", "-i", avatar_clip] if avatar_clip.lower().endswith((".jpg", ".jpeg", ".png")) else ["-stream_loop", "-1", "-i", avatar_clip]
+            cmd = [FFMPEG, "-y", "-v", "error", "-i", seg_bg, "-i", wav_path, "-i", ov_png, *av_in]
+        else:
+            vf = f"[0:v][2:v]overlay=0:0,fade=t=in:st=0:d=0.35,fade=t=out:st={fade_out_st:.2f}:d=0.35[v]"
+            cmd = [FFMPEG, "-y", "-v", "error", "-i", seg_bg, "-i", wav_path, "-i", ov_png]
+
         subprocess.run(
-            [
-                FFMPEG,
-                "-y",
-                "-v",
-                "error",
-                "-i",
-                seg_bg,
-                "-i",
-                wav_path,
-                "-i",
-                ov_png,
+            cmd + [
                 "-filter_complex",
                 vf,
                 "-map",
