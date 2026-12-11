@@ -1,0 +1,332 @@
+#!/usr/bin/env python3
+"""
+MovieTime GPU Companion — Cross-Platform Self-Updater (Windows + macOS Apple Silicon)
+Zero external dependencies (Python standard library only).
+
+Update priority (automatic):
+  1. Git checkout (`git pull --ff-only origin main`) if inside a movietime-studio git clone
+  2. Live MovieTime Studio bundle (`GET <studio_url>/api/workers/companion-bundle`) — works
+     with ZERO GitHub tokens on LAN today AND over HTTPS once Studio runs on Cloudflare!
+  3. GitHub Releases API (`pallefar/movietime-studio`, uses `gh` CLI or `github_token` if private)
+
+Preserves companion_config.json, .venv/, models_cache/, and ssd_offload/ untouched!
+"""
+import argparse
+import io
+import json
+import os
+import re
+import shutil
+import stat
+import subprocess
+import sys
+import urllib.request
+import zipfile
+from pathlib import Path
+
+ROOT = Path(__file__).parent.resolve()
+CONFIG_PATH = ROOT / "companion_config.json"
+WORKER_FILE = ROOT / "worker_rtx3090.py"
+GITHUB_REPO = "pallefar/movietime-studio"
+
+UPDATABLE_FILES = {
+    "worker_rtx3090.py",
+    "companion_launcher.py",
+    "update_companion.py",
+    "start_companion.bat",
+    "start_mac.command",
+    "update_windows.bat",
+    "update_mac.command",
+    "README.md",
+}
+
+
+def read_local_version() -> str:
+    if WORKER_FILE.exists():
+        txt = WORKER_FILE.read_text(encoding="utf-8", errors="ignore")
+        m = re.search(r'^APP_VERSION\s*=\s*["\']([^"\']+)["\']', txt, re.M)
+        if m:
+            return m.group(1)
+    return "0.0.0"
+
+
+def version_tuple(v: str) -> tuple[int, ...]:
+    nums = re.findall(r"\d+", v or "0")
+    return tuple(int(n) for n in nums) if nums else (0,)
+
+
+def load_config() -> dict:
+    if CONFIG_PATH.exists():
+        try:
+            return json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
+        except Exception:
+            pass
+    return {}
+
+
+def is_git_checkout() -> bool:
+    for parent in [ROOT, ROOT.parent]:
+        if (parent / ".git").exists():
+            return True
+    return False
+
+
+def git_root() -> Path:
+    return ROOT if (ROOT / ".git").exists() else ROOT.parent
+
+
+def fetch_json(url: str, headers: dict | None = None, timeout: int = 8) -> dict:
+    req = urllib.request.Request(url, headers=headers or {})
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        return json.loads(resp.read().decode("utf-8"))
+
+
+def check_studio_bundle(cfg: dict) -> dict | None:
+    studio_url = (cfg.get("studio_url") or "").strip().rstrip("/")
+    if not studio_url:
+        return None
+    headers = {"Accept": "application/json"}
+    token = (cfg.get("worker_token") or os.environ.get("MOVIETIME_WORKER_TOKEN") or "").strip()
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+    try:
+        data = fetch_json(f"{studio_url}/api/workers/companion-bundle", headers=headers, timeout=6)
+        if data.get("ok") and data.get("version"):
+            return {
+                "source": "studio",
+                "latestVersion": data["version"],
+                "releaseUrl": studio_url,
+                "notes": f"Direct sync from MovieTime Studio ({studio_url})",
+                "files": data.get("files") or {},
+            }
+    except Exception:
+        return None
+    return None
+
+
+def check_github_release(cfg: dict) -> dict | None:
+    # 1. Try gh CLI if logged in (handles private repos effortlessly)
+    try:
+        out = subprocess.check_output(
+            ["gh", "api", f"repos/{GITHUB_REPO}/releases/latest"],
+            text=True,
+            stderr=subprocess.DEVNULL,
+            timeout=8,
+        )
+        rel = json.loads(out)
+        tag = rel.get("tag_name", "")
+        return {
+            "source": "github_gh",
+            "latestVersion": tag.lstrip("companion-v").lstrip("v"),
+            "tag": tag,
+            "releaseUrl": rel.get("html_url", f"https://github.com/{GITHUB_REPO}/releases"),
+            "notes": (rel.get("body") or "")[:400],
+            "assets": rel.get("assets") or [],
+        }
+    except Exception:
+        pass
+
+    # 2. Try direct GitHub REST API (public or token-authenticated)
+    token = (cfg.get("github_token") or os.environ.get("GITHUB_TOKEN") or "").strip()
+    headers = {"Accept": "application/vnd.github+json", "User-Agent": "MovieTime-Companion"}
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+    try:
+        rel = fetch_json(f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest", headers=headers, timeout=8)
+        tag = rel.get("tag_name", "")
+        return {
+            "source": "github_api",
+            "latestVersion": tag.lstrip("companion-v").lstrip("v"),
+            "tag": tag,
+            "releaseUrl": rel.get("html_url", f"https://github.com/{GITHUB_REPO}/releases"),
+            "notes": (rel.get("body") or "")[:400],
+            "assets": rel.get("assets") or [],
+        }
+    except Exception:
+        return None
+
+
+def check_for_updates() -> dict:
+    current = read_local_version()
+    cfg = load_config()
+    install_mode = "git" if is_git_checkout() else "standalone"
+
+    studio_info = check_studio_bundle(cfg)
+    gh_info = check_github_release(cfg)
+
+    chosen = None
+    if studio_info and gh_info:
+        chosen = studio_info if version_tuple(studio_info["latestVersion"]) >= version_tuple(gh_info["latestVersion"]) else gh_info
+    else:
+        chosen = studio_info or gh_info
+
+    if not chosen:
+        if install_mode == "git":
+            return {
+                "ok": True,
+                "installMode": "git",
+                "currentVersion": current,
+                "latestVersion": current,
+                "updateAvailable": False,
+                "source": "git",
+                "notes": "Git clone detected — click Update to run git pull origin main.",
+            }
+        return {
+            "ok": False,
+            "installMode": install_mode,
+            "currentVersion": current,
+            "latestVersion": current,
+            "updateAvailable": False,
+            "error": "Could not reach MovieTime Studio or GitHub Releases. Connect to Studio first or set github_token in companion_config.json.",
+        }
+
+    latest = chosen["latestVersion"]
+    avail = version_tuple(latest) > version_tuple(current)
+    return {
+        "ok": True,
+        "installMode": install_mode,
+        "currentVersion": current,
+        "latestVersion": latest,
+        "updateAvailable": avail,
+        "source": chosen["source"],
+        "releaseUrl": chosen.get("releaseUrl", ""),
+        "notes": chosen.get("notes", ""),
+    }
+
+
+def backup_and_write_files(files_map: dict[str, str]) -> list[str]:
+    backup_dir = ROOT / ".backup_prev"
+    backup_dir.mkdir(exist_ok=True)
+    updated: list[str] = []
+    for name, content in files_map.items():
+        if name not in UPDATABLE_FILES or "/" in name or "\\" in name:
+            continue
+        target = ROOT / name
+        if target.exists():
+            shutil.copy2(target, backup_dir / name)
+        target.write_text(content, encoding="utf-8")
+        if name.endswith((".command", ".sh", ".py")) and os.name != "nt":
+            st = target.stat()
+            target.chmod(st.st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+        updated.append(name)
+    return updated
+
+
+def apply_update(force: bool = False) -> dict:
+    current = read_local_version()
+    cfg = load_config()
+
+    # Strategy 1: Git pull if running inside a git clone
+    if is_git_checkout():
+        groot = git_root()
+        try:
+            subprocess.check_call(["git", "-C", str(groot), "fetch", "origin", "main"], timeout=25)
+            out = subprocess.check_output(
+                ["git", "-C", str(groot), "pull", "--ff-only", "origin", "main"],
+                text=True,
+                stderr=subprocess.STDOUT,
+                timeout=30,
+            )
+            new_ver = read_local_version()
+            return {
+                "ok": True,
+                "source": "git",
+                "previousVersion": current,
+                "newVersion": new_ver,
+                "updated": new_ver != current or "Updating" in out,
+                "detail": out.strip()[:400],
+            }
+        except Exception as e:
+            # Fall through to Studio direct bundle if git pull had local edits or no auth
+            git_err = str(e)
+    else:
+        git_err = ""
+
+    # Strategy 2: Direct MovieTime Studio sync (zero GitHub token required!)
+    studio_info = check_studio_bundle(cfg)
+    if studio_info and studio_info.get("files"):
+        if force or version_tuple(studio_info["latestVersion"]) >= version_tuple(current):
+            updated_files = backup_and_write_files(studio_info["files"])
+            new_ver = read_local_version()
+            return {
+                "ok": True,
+                "source": "studio",
+                "previousVersion": current,
+                "newVersion": new_ver,
+                "updated": True,
+                "updatedFiles": updated_files,
+                "detail": f"Synced {len(updated_files)} files directly from MovieTime Studio ({studio_info['releaseUrl']}).",
+            }
+
+    # Strategy 3: GitHub Release ZIP download
+    gh_info = check_github_release(cfg)
+    if gh_info:
+        assets = gh_info.get("assets") or []
+        zip_asset = (
+            next((a for a in assets if "universal" in a.get("name", "").lower() and a.get("name", "").endswith(".zip")), None)
+            or next((a for a in assets if a.get("name", "").endswith(".zip")), None)
+        )
+        if zip_asset:
+            dl_url = zip_asset.get("url") if gh_info["source"] == "github_api" else zip_asset.get("browser_download_url")
+            tmp_zip = ROOT / ".update_download.zip"
+            try:
+                if gh_info["source"] == "github_gh":
+                    subprocess.check_call(
+                        ["gh", "release", "download", gh_info["tag"], "-R", GITHUB_REPO, "-p", zip_asset["name"], "-O", str(tmp_zip), "--clobber"],
+                        timeout=60,
+                    )
+                    raw = tmp_zip.read_bytes()
+                else:
+                    token = (cfg.get("github_token") or os.environ.get("GITHUB_TOKEN") or "").strip()
+                    headers = {"Accept": "application/octet-stream", "User-Agent": "MovieTime-Companion"}
+                    if token:
+                        headers["Authorization"] = f"Bearer {token}"
+                    req = urllib.request.Request(dl_url, headers=headers)
+                    with urllib.request.urlopen(req, timeout=60) as resp:
+                        raw = resp.read()
+                files_map: dict[str, str] = {}
+                with zipfile.ZipFile(io.BytesIO(raw)) as zf:
+                    for member in zf.namelist():
+                        base = Path(member).name
+                        if base in UPDATABLE_FILES and not member.endswith("/"):
+                            files_map[base] = zf.read(member).decode("utf-8")
+                updated_files = backup_and_write_files(files_map)
+                new_ver = read_local_version()
+                return {
+                    "ok": True,
+                    "source": gh_info["source"],
+                    "previousVersion": current,
+                    "newVersion": new_ver,
+                    "updated": True,
+                    "updatedFiles": updated_files,
+                    "detail": f"Installed release {gh_info['tag']} ({len(updated_files)} files).",
+                }
+            finally:
+                if tmp_zip.exists():
+                    tmp_zip.unlink()
+
+    return {
+        "ok": False,
+        "previousVersion": current,
+        "newVersion": current,
+        "error": f"Update failed. Ensure MovieTime Studio is reachable or gh/github_token is configured. {git_err}".strip(),
+    }
+
+
+def main():
+    ap = argparse.ArgumentParser(description="MovieTime GPU Companion Self-Updater")
+    ap.add_argument("--check", action="store_true", help="Check if a newer version is available")
+    ap.add_argument("--apply", action="store_true", help="Download and apply the latest update")
+    ap.add_argument("--force", action="store_true", help="Force re-sync files even if version matches")
+    args = ap.parse_args()
+
+    if args.apply:
+        res = apply_update(force=args.force)
+    else:
+        res = check_for_updates()
+    print(json.dumps(res, indent=2))
+    sys.exit(0 if res.get("ok") else 1)
+
+
+if __name__ == "__main__":
+    main()

@@ -31,10 +31,20 @@ from fastapi.responses import HTMLResponse, Response
 from pydantic import BaseModel
 import uvicorn
 
-APP_VERSION = "1.3.0"
+APP_VERSION = "1.4.0"
+IS_MAC = platform.system() == "Darwin"
+IS_APPLE_SILICON = IS_MAC and platform.machine().lower() in ("arm64", "aarch64")
 CONFIG_PATH = Path(__file__).parent / "companion_config.json"
 DEFAULT_CACHE_DIR = str((Path(__file__).parent / "models_cache").resolve())
 DEFAULT_OFFLOAD_DIR = str((Path(__file__).parent / "ssd_offload").resolve())
+
+MAC_MODEL_CATALOG = [
+    {"id": "dgrauet/ltx-2.3-mlx-q4", "name": "LTX-2.3 4-Bit MLX (Native Apple Silicon Cinema)", "kind": "video", "vramGb": 14, "sizeGb": 11.2, "tier": "Series Fast (MLX)", "offload": "unified"},
+    {"id": "MiniMaxAI/MiniMax-H3", "name": "MiniMax H3 (Metal SSD-Streaming Cinema)", "kind": "video", "vramGb": 24, "sizeGb": 34.0, "tier": "Phase 3 H3 Cinema", "offload": "ssd_tiered"},
+    {"id": "Lightricks/LTX-Video-0.9.7-distilled", "name": "LTX-Video Distilled (PyTorch MPS)", "kind": "video", "vramGb": 14, "sizeGb": 9.5, "tier": "MPS Fallback", "offload": "unified"},
+    {"id": "Tongyi-MAI/Z-Image-Turbo", "name": "Z-Image-Turbo 4-Bit MLX (Fast Keyframes)", "kind": "image", "vramGb": 8, "sizeGb": 5.8, "tier": "Series Fast (MLX)", "offload": "unified"},
+    {"id": "black-forest-labs/FLUX.1-schnell", "name": "FLUX.1-schnell (Photoreal Stills)", "kind": "image", "vramGb": 16, "sizeGb": 23.0, "tier": "High Quality", "offload": "unified"},
+]
 
 MODEL_CATALOG = [
     # Video models (fit on RTX 3090 24GB VRAM via 3-tier VRAM + RAM + NVMe SSD offloading)
@@ -62,15 +72,60 @@ def is_model_cached(repo_id: str) -> bool:
         return False
 
 
+def active_catalog() -> list[dict]:
+    return MAC_MODEL_CATALOG if IS_APPLE_SILICON else MODEL_CATALOG
+
+
+def build_safe_subprocess_env(extra_dir: str = "", hf_repo: str = "") -> dict:
+    env = dict(os.environ)
+    for k in ("SSL_CERT_FILE", "REQUESTS_CA_BUNDLE", "CURL_CA_BUNDLE"):
+        v = env.get(k)
+        if v and not os.path.exists(v):
+            env.pop(k, None)
+    if extra_dir:
+        env["PATH"] = f"{extra_dir}:/opt/homebrew/bin:/usr/local/bin:{env.get('PATH', '')}"
+    if hf_repo and "/" in hf_repo:
+        cache_dir = Path.home() / ".cache/huggingface/hub" / f"models--{hf_repo.replace('/', '--')}"
+        if cache_dir.exists():
+            env["HF_HUB_OFFLINE"] = "1"
+    return env
+
+
+def detect_mac_mlx_engines() -> dict:
+    """Detect native Apple Silicon MLX binaries (mflux, ltx-2-mlx, h3.c) alongside this Companion or workspace."""
+    workspace = Path(__file__).parent.parent.resolve()
+    mflux_candidates = [
+        str(Path.home() / ".local/bin/mflux-generate-z-image-turbo"),
+        shutil.which("mflux-generate-z-image-turbo") or "",
+    ]
+    ltx_candidates = [
+        str(workspace / "local_engines/ltx-2-mlx/.venv/bin/ltx-2-mlx"),
+        str(Path(__file__).parent / ".venv/bin/ltx-2-mlx"),
+        shutil.which("ltx-2-mlx") or "",
+    ]
+    zimg_q4 = workspace / "local_engines/z-image-turbo-q4"
+    mflux_bin = next((p for p in mflux_candidates if p and os.path.exists(p)), "")
+    ltx_bin = next((p for p in ltx_candidates if p and os.path.exists(p)), "")
+    return {
+        "mfluxBin": mflux_bin,
+        "zImageQ4Dir": str(zimg_q4) if zimg_q4.exists() else "",
+        "ltxMlxBin": ltx_bin,
+    }
+
+
 def get_models_status() -> list[dict]:
     active_vid = CONFIG.get("video_model")
     active_img = CONFIG.get("image_model")
+    mlx = detect_mac_mlx_engines() if IS_APPLE_SILICON else {}
     out = []
-    for m in MODEL_CATALOG:
+    for m in active_catalog():
         rid = m["id"]
+        cached = is_model_cached(rid)
+        if IS_APPLE_SILICON and rid == "Tongyi-MAI/Z-Image-Turbo" and mlx.get("zImageQ4Dir"):
+            cached = True
         out.append({
             **m,
-            "downloaded": is_model_cached(rid),
+            "downloaded": cached,
             "downloading": rid in DOWNLOADING_MODELS,
             "active": (rid == active_vid if m["kind"] == "video" else rid == active_img),
         })
@@ -78,20 +133,29 @@ def get_models_status() -> list[dict]:
 
 
 def load_config() -> dict:
+    default_name = f"{socket.gethostname()} ({'Apple Silicon Mac' if IS_APPLE_SILICON else 'RTX 3090'})"
+    default_vid = "dgrauet/ltx-2.3-mlx-q4" if IS_APPLE_SILICON else "Lightricks/LTX-Video-0.9.7-distilled"
     if CONFIG_PATH.exists():
         try:
             cfg = json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
             cfg.setdefault("model_cache_dir", DEFAULT_CACHE_DIR)
             cfg.setdefault("offload_dir", DEFAULT_OFFLOAD_DIR)
             cfg.setdefault("offload_mode", "auto")
+            cfg.setdefault("worker_token", "")
+            # Auto-adapt default config when running on Apple Silicon Mac for the first time
+            if IS_APPLE_SILICON and "RTX 3090" in str(cfg.get("worker_name", "")):
+                cfg["worker_name"] = default_name
+                if cfg.get("video_model") == "Lightricks/LTX-Video-0.9.7-distilled":
+                    cfg["video_model"] = default_vid
             return cfg
         except Exception:
             pass
     return {
-        "worker_name": f"{socket.gethostname()} (RTX 3090)",
+        "worker_name": default_name,
         "port": 8787,
-        "studio_url": "http://192.168.1.182:3100",
-        "video_model": "Lightricks/LTX-Video-0.9.7-distilled",
+        "studio_url": "http://localhost:3100" if IS_MAC else "http://192.168.1.182:3100",
+        "worker_token": "",
+        "video_model": default_vid,
         "image_model": "Tongyi-MAI/Z-Image-Turbo",
         "model_cache_dir": DEFAULT_CACHE_DIR,
         "offload_dir": DEFAULT_OFFLOAD_DIR,
@@ -123,26 +187,26 @@ def query_system_memory_and_ssd() -> dict:
 
 
 def analyze_and_optimize_system(apply_settings: bool = True) -> dict:
-    """Analyze Windows GPU, CUDA, System RAM, CPU, and fastest NVMe/SSD drive, then auto-configure optimal settings."""
-    gpu = query_nvidia_smi()
+    """Analyze GPU (Apple Silicon Metal/MLX OR NVIDIA CUDA), System RAM, CPU, and fastest NVMe/SSD drive."""
+    gpu = query_gpu_telemetry()
     sys_mem = query_system_memory_and_ssd()
     vram_gb = round(gpu.get("vramTotalMb", 0) / 1024.0, 1)
     ram_gb = float(sys_mem.get("ramTotalGb", 0.0))
     cpu_cores = os.cpu_count() or 8
 
-    # Check CUDA compute capability & BF16 support
-    bf16_ok = False
-    cuda_ver = "unknown"
-    compute_cap = "unknown"
-    try:
-        import torch
-        if torch.cuda.is_available():
-            bf16_ok = bool(torch.cuda.is_bf16_supported())
-            cuda_ver = str(torch.version.cuda or "unknown")
-            maj, mn = torch.cuda.get_device_capability(0)
-            compute_cap = f"{maj}.{mn}"
-    except Exception:
-        pass
+    bf16_ok = IS_APPLE_SILICON
+    cuda_ver = "Metal / MLX" if IS_APPLE_SILICON else "unknown"
+    compute_cap = "Apple Silicon" if IS_APPLE_SILICON else "unknown"
+    if not IS_APPLE_SILICON:
+        try:
+            import torch
+            if torch.cuda.is_available():
+                bf16_ok = bool(torch.cuda.is_bf16_supported())
+                cuda_ver = str(torch.version.cuda or "unknown")
+                maj, mn = torch.cuda.get_device_capability(0)
+                compute_cap = f"{maj}.{mn}"
+        except Exception:
+            pass
 
     # Scan candidate drives/paths for best free space & run a quick 16MB sequential write/read speed probe
     candidates = []
@@ -194,7 +258,16 @@ def analyze_and_optimize_system(apply_settings: bool = True) -> dict:
 
     # Compute optimal tier, precision, resolution, and model recommendations
     precision = "bf16" if bf16_ok else "fp16"
-    if vram_gb >= 22:
+    if IS_APPLE_SILICON:
+        mlx_info = detect_mac_mlx_engines()
+        tier_label = f"{gpu.get('gpuName', 'Apple Silicon')} ({ram_gb:.0f}GB Unified Metal/MLX)"
+        offload_mode = "unified"
+        rec_series_video = "dgrauet/ltx-2.3-mlx-q4" if mlx_info.get("ltxMlxBin") else "Lightricks/LTX-Video-0.9.7-distilled"
+        rec_cinema_video = "MiniMaxAI/MiniMax-H3" if (ram_gb >= 32 and best_free >= 80) else "dgrauet/ltx-2.3-mlx-q4"
+        rec_image = "Tongyi-MAI/Z-Image-Turbo"
+        rec_res = "768x448 (MLX LTX-2.3 4-bit) / 1024x576 (Z-Image)"
+        vae_tiling = True
+    elif vram_gb >= 22:
         tier_label = "Ultra 24GB Workstation (RTX 3090/4090 class)"
         offload_mode = "auto"  # VRAM for fast models, RAM/SSD tiered for H3 & Wan 14B
         rec_series_video = "Lightricks/LTX-Video-0.9.7-distilled"
@@ -308,6 +381,46 @@ def get_lan_ip() -> str:
         return "127.0.0.1"
 
 
+def query_apple_silicon_gpu() -> dict:
+    chip = "Apple Silicon GPU"
+    total_mb = 0
+    used_mb = 0
+    try:
+        chip = subprocess.check_output(["sysctl", "-n", "machdep.cpu.brand_string"], text=True, timeout=2).strip()
+    except Exception:
+        pass
+    try:
+        mem_bytes = int(subprocess.check_output(["sysctl", "-n", "hw.memsize"], text=True, timeout=2).strip())
+        total_mb = int(mem_bytes / (1024 * 1024))
+    except Exception:
+        pass
+    try:
+        import psutil
+        vm = psutil.virtual_memory()
+        if not total_mb:
+            total_mb = int(vm.total / (1024 * 1024))
+        used_mb = int(vm.used / (1024 * 1024))
+    except Exception:
+        pass
+    return {
+        "gpuName": f"{chip} (Metal / MLX)",
+        "vramTotalMb": total_mb,
+        "vramUsedMb": used_mb,
+        "vramFreeMb": max(0, total_mb - used_mb),
+        "tempC": 0,
+        "gpuUtilPct": 0,
+        "backend": "apple_mlx_mps",
+    }
+
+
+def query_gpu_telemetry() -> dict:
+    if IS_APPLE_SILICON:
+        return query_apple_silicon_gpu()
+    res = query_nvidia_smi()
+    res["backend"] = "nvidia_cuda"
+    return res
+
+
 def query_nvidia_smi() -> dict:
     try:
         out = subprocess.check_output(
@@ -385,6 +498,15 @@ def record_job(label: str, job_type: str, duration_sec: float, status: str, deta
     STATE["recentJobs"] = STATE["recentJobs"][:25]
 
 
+def active_torch_device() -> str:
+    import torch
+    if torch.cuda.is_available():
+        return "cuda"
+    if hasattr(torch.backends, "mps") and torch.backends.mps.is_available():
+        return "mps"
+    return "cpu"
+
+
 def get_video_pipeline():
     global _video_pipe
     if _video_pipe is not None:
@@ -393,15 +515,19 @@ def get_video_pipeline():
     from diffusers import LTXImageToVideoPipeline
 
     model_id = CONFIG.get("video_model", "Lightricks/LTX-Video-0.9.7-distilled")
+    dev = active_torch_device()
     STATE["videoModelStatus"] = f"downloading/loading ({model_id})"
-    log(f"Loading CUDA video model: {model_id} ...")
-    dtype = torch.bfloat16 if torch.cuda.is_available() and torch.cuda.is_bf16_supported() else torch.float16
+    log(f"Loading {dev.upper()} video model: {model_id} ...")
+    dtype = torch.bfloat16 if (dev == "cuda" and torch.cuda.is_bf16_supported()) or dev == "mps" else torch.float16
     os.environ["HF_HOME"] = CONFIG.get("model_cache_dir") or DEFAULT_CACHE_DIR
     pipe = LTXImageToVideoPipeline.from_pretrained(model_id, torch_dtype=dtype, low_cpu_mem_usage=True)
-    apply_tiered_offload(pipe, model_id)
+    if dev == "cuda":
+        apply_tiered_offload(pipe, model_id)
+    else:
+        pipe.to(dev)
     _video_pipe = pipe
     STATE["videoModelStatus"] = "ready"
-    log(f"Video model ready on CUDA ({dtype})!")
+    log(f"Video model ready on {dev.upper()} ({dtype})!")
     return _video_pipe
 
 
@@ -413,15 +539,19 @@ def get_image_pipeline():
     from diffusers import AutoPipelineForText2Image
 
     model_id = CONFIG.get("image_model", "Tongyi-MAI/Z-Image-Turbo")
+    dev = active_torch_device()
     STATE["imageModelStatus"] = f"downloading/loading ({model_id})"
-    log(f"Loading CUDA image model: {model_id} ...")
-    dtype = torch.bfloat16 if torch.cuda.is_available() and torch.cuda.is_bf16_supported() else torch.float16
+    log(f"Loading {dev.upper()} image model: {model_id} ...")
+    dtype = torch.bfloat16 if (dev == "cuda" and torch.cuda.is_bf16_supported()) or dev == "mps" else torch.float16
     os.environ["HF_HOME"] = CONFIG.get("model_cache_dir") or DEFAULT_CACHE_DIR
     pipe = AutoPipelineForText2Image.from_pretrained(model_id, torch_dtype=dtype, low_cpu_mem_usage=True)
-    apply_tiered_offload(pipe, model_id)
+    if dev == "cuda":
+        apply_tiered_offload(pipe, model_id)
+    else:
+        pipe.to(dev)
     _image_pipe = pipe
     STATE["imageModelStatus"] = "ready"
-    log(f"Image model ready on CUDA ({dtype})!")
+    log(f"Image model ready on {dev.upper()} ({dtype})!")
     return _image_pipe
 
 
@@ -437,6 +567,7 @@ app.add_middleware(
 class StudioLinkRequest(BaseModel):
     studioUrl: str
     workerName: Optional[str] = None
+    workerToken: Optional[str] = None
 
 
 class ModelDownloadRequest(BaseModel):
@@ -470,16 +601,19 @@ class RenderVideoRequest(BaseModel):
 
 
 def build_health_payload() -> dict:
-    gpu = query_nvidia_smi()
+    gpu = query_gpu_telemetry()
     sys_mem = query_system_memory_and_ssd()
     lan_ip = get_lan_ip()
     port = int(CONFIG.get("port", 8787))
     cuda_ok = False
+    mps_ok = False
     try:
         import torch
         cuda_ok = bool(torch.cuda.is_available())
+        mps_ok = bool(hasattr(torch.backends, "mps") and torch.backends.mps.is_available())
     except Exception:
         pass
+    mlx_engines = detect_mac_mlx_engines() if IS_APPLE_SILICON else {}
     elapsed = round(time.time() - STATE["activeJobStartedAt"], 1) if STATE["activeJobStartedAt"] else 0.0
     return {
         "ok": True,
@@ -488,9 +622,14 @@ def build_health_payload() -> dict:
         "workerUrl": f"http://{lan_ip}:{port}",
         "lanIp": lan_ip,
         "port": port,
-        "platform": f"{platform.system()} {platform.release()}",
+        "platform": f"{platform.system()} {platform.release()} ({platform.machine()})",
+        "isAppleSilicon": IS_APPLE_SILICON,
         "cudaAvailable": cuda_ok,
+        "mpsAvailable": mps_ok,
+        "mlxReady": bool(mlx_engines.get("mfluxBin") or mlx_engines.get("ltxMlxBin")),
+        "mlxEngines": mlx_engines,
         "studioUrl": CONFIG.get("studio_url", ""),
+        "hasWorkerToken": bool((CONFIG.get("worker_token") or "").strip()),
         "studioConnected": STATE["studioConnected"],
         "lastHeartbeat": STATE["lastHeartbeat"],
         "paused": STATE["paused"],
@@ -506,8 +645,8 @@ def build_health_payload() -> dict:
         "uptimeSec": int(time.time() - START_TIME),
         "videoModel": CONFIG.get("video_model"),
         "imageModel": CONFIG.get("image_model"),
-        "videoModelStatus": STATE["videoModelStatus"],
-        "imageModelStatus": STATE["imageModelStatus"],
+        "videoModelStatus": "mlx_ready" if (IS_APPLE_SILICON and mlx_engines.get("ltxMlxBin")) else STATE["videoModelStatus"],
+        "imageModelStatus": "mlx_ready" if (IS_APPLE_SILICON and mlx_engines.get("mfluxBin")) else STATE["imageModelStatus"],
         "models": get_models_status(),
         "systemProfile": CONFIG.get("system_profile"),
         "lastError": STATE["lastError"],
@@ -526,13 +665,17 @@ def send_heartbeat_once():
             "action": "heartbeat",
             "worker": build_health_payload(),
         }).encode("utf-8")
+        headers = {"Content-Type": "application/json"}
+        token = (CONFIG.get("worker_token") or os.environ.get("MOVIETIME_WORKER_TOKEN") or "").strip()
+        if token:
+            headers["Authorization"] = f"Bearer {token}"
         req = urllib.request.Request(
             f"{studio_url}/api/workers",
             data=payload,
-            headers={"Content-Type": "application/json"},
+            headers=headers,
             method="POST",
         )
-        with urllib.request.urlopen(req, timeout=3) as resp:
+        with urllib.request.urlopen(req, timeout=4) as resp:
             if resp.status == 200:
                 if not STATE["studioConnected"]:
                     log(f"Connected to MovieTime Studio at {studio_url}")
@@ -741,10 +884,36 @@ def update_config(req: StudioLinkRequest):
     CONFIG["studio_url"] = req.studioUrl.strip().rstrip("/")
     if req.workerName and req.workerName.strip():
         CONFIG["worker_name"] = req.workerName.strip()
+    if req.workerToken is not None:
+        CONFIG["worker_token"] = req.workerToken.strip()
     save_config(CONFIG)
     log(f"Updated Studio URL -> {CONFIG['studio_url']}")
     send_heartbeat_once()
     return build_health_payload()
+
+
+@app.get("/update/check")
+def check_companion_update():
+    import update_companion
+    res = update_companion.check_for_updates()
+    return res
+
+
+@app.post("/update/apply")
+def apply_companion_update():
+    if STATE["busy"]:
+        raise HTTPException(status_code=409, detail="Cannot update while a GPU render job is running. Pause or wait for job completion.")
+    import update_companion
+    res = update_companion.apply_update(force=True)
+    if res.get("ok"):
+        log(f"Companion updated ({res.get('previousVersion')} -> {res.get('newVersion')}) via {res.get('source')}. Restarting...")
+        def _restart():
+            time.sleep(0.8)
+            os._exit(42)
+        threading.Thread(target=_restart, daemon=True).start()
+        return {**res, "restarting": True}
+    log(f"Update failed: {res.get('error')}")
+    return res
 
 
 @app.post("/render/image")
@@ -762,18 +931,44 @@ def render_image(req: RenderImageRequest):
     STATE["activeJobStartedAt"] = t0
     log(f"Starting Image job: {label}")
     try:
-        import torch
-        pipe = get_image_pipeline()
-        gen = torch.Generator("cuda").manual_seed(req.seed) if req.seed is not None else None
-        img = pipe(
-            prompt=req.prompt,
-            width=req.width,
-            height=req.height,
-            num_inference_steps=req.steps,
-            generator=gen,
-        ).images[0]
-        buf = io.BytesIO()
-        img.save(buf, format="PNG")
+        mlx = detect_mac_mlx_engines() if IS_APPLE_SILICON else {}
+        if IS_APPLE_SILICON and mlx.get("mfluxBin"):
+            with tempfile.NamedTemporaryFile(suffix=".png", delete=False) as tmp:
+                out_png = tmp.name
+            try:
+                cmd = [
+                    mlx["mfluxBin"],
+                    "--low-ram", "--mlx-cache-limit-gb", "12",
+                    "--width", str(req.width), "--height", str(req.height),
+                    "--steps", str(req.steps),
+                    "--prompt", req.prompt, "--output", out_png,
+                ]
+                if mlx.get("zImageQ4Dir"):
+                    cmd[1:1] = ["--model", mlx["zImageQ4Dir"]]
+                else:
+                    cmd[1:1] = ["--quantize", "4"]
+                if req.seed is not None:
+                    cmd.extend(["--seed", str(req.seed)])
+                subprocess.check_call(cmd, env=build_safe_subprocess_env(str(Path(mlx["mfluxBin"]).parent)))
+                png_bytes = Path(out_png).read_bytes()
+            finally:
+                if os.path.exists(out_png):
+                    os.remove(out_png)
+        else:
+            import torch
+            dev = active_torch_device()
+            pipe = get_image_pipeline()
+            gen = torch.Generator(dev).manual_seed(req.seed) if req.seed is not None else None
+            img = pipe(
+                prompt=req.prompt,
+                width=req.width,
+                height=req.height,
+                num_inference_steps=req.steps,
+                generator=gen,
+            ).images[0]
+            buf = io.BytesIO()
+            img.save(buf, format="PNG")
+            png_bytes = buf.getvalue()
         elapsed = time.time() - t0
         STATE["jobsCompleted"] += 1
         STATE["totalRenderSec"] += elapsed
@@ -781,7 +976,7 @@ def render_image(req: RenderImageRequest):
         STATE["lastError"] = None
         record_job(label, "Image", elapsed, "OK", f"{req.width}x{req.height}")
         log(f"Finished Image job: {label} ({elapsed:.1f}s)")
-        return Response(content=buf.getvalue(), media_type="image/png", headers={"X-Render-Seconds": f"{elapsed:.2f}"})
+        return Response(content=png_bytes, media_type="image/png", headers={"X-Render-Seconds": f"{elapsed:.2f}"})
     except Exception as e:
         elapsed = time.time() - t0
         STATE["lastError"] = str(e)
@@ -812,34 +1007,61 @@ def render_video(req: RenderVideoRequest):
     STATE["activeJobStartedAt"] = t0
     log(f"Starting Video job: {label} ({req.durationSec:.1f}s @ {req.width}x{req.height})")
     try:
-        import torch
-        from PIL import Image
-        from diffusers.utils import export_to_video
-
-        pipe = get_video_pipeline()
-        img_bytes = base64.b64decode(req.keyframeBase64)
-        init_img = Image.open(io.BytesIO(img_bytes)).convert("RGB").resize((req.width, req.height))
         num_frames = max(25, int(round(req.durationSec * req.fps)))
         num_frames = ((num_frames - 1) // 8) * 8 + 1
-        gen = torch.Generator("cuda").manual_seed(req.seed) if req.seed is not None else None
-        frames = pipe(
-            image=init_img,
-            prompt=req.prompt,
-            negative_prompt="worst quality, blurry, jittery, distorted faces, watermark, text",
-            width=req.width,
-            height=req.height,
-            num_frames=num_frames,
-            num_inference_steps=req.steps,
-            generator=gen,
-        ).frames[0]
-        with tempfile.NamedTemporaryFile(suffix=".mp4", delete=False) as tmp:
-            out_path = tmp.name
-        try:
-            export_to_video(frames, out_path, fps=req.fps)
-            mp4_bytes = Path(out_path).read_bytes()
-        finally:
-            if os.path.exists(out_path):
-                os.remove(out_path)
+        img_bytes = base64.b64decode(req.keyframeBase64)
+        mlx = detect_mac_mlx_engines() if IS_APPLE_SILICON else {}
+
+        if IS_APPLE_SILICON and mlx.get("ltxMlxBin"):
+            with tempfile.NamedTemporaryFile(suffix=".png", delete=False) as tf_img, \
+                 tempfile.NamedTemporaryFile(suffix=".mp4", delete=False) as tf_out:
+                kf_path, out_path = tf_img.name, tf_out.name
+            try:
+                Path(kf_path).write_bytes(img_bytes)
+                repo = CONFIG.get("video_model") or "dgrauet/ltx-2.3-mlx-q4"
+                cmd = [
+                    mlx["ltxMlxBin"], "generate",
+                    "--prompt", req.prompt[:1500],
+                    "--distilled", "--model", repo, "--low-ram",
+                    "-W", str(req.width), "-H", str(req.height),
+                    "-f", str(num_frames), "--frame-rate", str(req.fps),
+                    "--seed", str(req.seed if req.seed is not None else 42),
+                    "--image", kf_path, "0", "1.0", "guide",
+                    "-o", out_path,
+                ]
+                subprocess.check_call(cmd, env=build_safe_subprocess_env(str(Path(mlx["ltxMlxBin"]).parent), repo))
+                mp4_bytes = Path(out_path).read_bytes()
+            finally:
+                for p in (kf_path, out_path):
+                    if os.path.exists(p):
+                        os.remove(p)
+        else:
+            import torch
+            from PIL import Image
+            from diffusers.utils import export_to_video
+
+            dev = active_torch_device()
+            pipe = get_video_pipeline()
+            init_img = Image.open(io.BytesIO(img_bytes)).convert("RGB").resize((req.width, req.height))
+            gen = torch.Generator(dev).manual_seed(req.seed) if req.seed is not None else None
+            frames = pipe(
+                image=init_img,
+                prompt=req.prompt,
+                negative_prompt="worst quality, blurry, jittery, distorted faces, watermark, text",
+                width=req.width,
+                height=req.height,
+                num_frames=num_frames,
+                num_inference_steps=req.steps,
+                generator=gen,
+            ).frames[0]
+            with tempfile.NamedTemporaryFile(suffix=".mp4", delete=False) as tmp:
+                out_path = tmp.name
+            try:
+                export_to_video(frames, out_path, fps=req.fps)
+                mp4_bytes = Path(out_path).read_bytes()
+            finally:
+                if os.path.exists(out_path):
+                    os.remove(out_path)
         elapsed = time.time() - t0
         STATE["jobsCompleted"] += 1
         STATE["totalRenderSec"] += elapsed
@@ -868,13 +1090,14 @@ DASHBOARD_HTML = """<!doctype html>
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1" />
-<title>MovieTime GPU Companion (RTX 3090)</title>
+<title>MovieTime GPU Companion</title>
 <style>
   body { font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif; background:#F6F5F1; color:#161614; margin:0; padding:28px; }
-  .wrap { max-width:920px; margin:0 auto; display:flex; flex-direction:column; gap:16px; }
+  .wrap { max-width:940px; margin:0 auto; display:flex; flex-direction:column; gap:16px; }
   .card { background:#FFFFFF; border:1px solid #E5E2DA; border-radius:16px; padding:22px 24px; box-shadow:0 6px 24px rgba(0,0,0,0.03); }
   .top { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; }
-  h1 { font-size:20px; margin:0; letter-spacing:-0.02em; }
+  h1 { font-size:20px; margin:0; letter-spacing:-0.02em; display:flex; align-items:center; gap:8px; }
+  .ver { font-size:11px; font-weight:700; padding:3px 8px; border-radius:999px; background:#F0EEE8; color:#5E5C55; font-family:ui-monospace,Consolas,monospace; }
   h2 { font-size:13px; text-transform:uppercase; letter-spacing:0.06em; color:#6B6960; margin:0 0 12px; }
   .pill { display:inline-flex; align-items:center; gap:8px; padding:7px 14px; border-radius:999px; font-size:13px; font-weight:600; border:1px solid #E5E2DA; background:#FAF9F6; }
   .dot { width:9px; height:9px; border-radius:50%; background:#9CA3AF; }
@@ -885,7 +1108,7 @@ DASHBOARD_HTML = """<!doctype html>
   .stat label { display:block; font-size:11px; text-transform:uppercase; letter-spacing:0.05em; color:#6B6960; margin-bottom:5px; }
   .stat strong { font-size:15px; }
   .row { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
-  input { flex:1; min-width:220px; padding:9px 12px; border-radius:10px; border:1px solid #D6D2C6; font-size:13px; background:#FAF9F6; }
+  input { flex:1; min-width:200px; padding:9px 12px; border-radius:10px; border:1px solid #D6D2C6; font-size:13px; background:#FAF9F6; }
   button { padding:9px 15px; border-radius:10px; border:none; font-weight:600; cursor:pointer; font-size:13px; background:#161614; color:#FFF; }
   button.accent { background:#C84B31; }
   button.ghost { background:#F6F5F1; color:#161614; border:1px solid #D6D2C6; }
@@ -893,6 +1116,7 @@ DASHBOARD_HTML = """<!doctype html>
   code { background:#F0EEE8; padding:2px 6px; border-radius:6px; font-size:12px; }
   .active-box { background:#FAF9F6; border:1px solid #E5E2DA; border-radius:12px; padding:14px; }
   .active-box.running { border-color:#E7B7AE; background:#FDF6F4; }
+  .update-banner { display:none; margin-top:12px; padding:12px 14px; border-radius:12px; background:#FDF6F4; border:1px solid #E7B7AE; font-size:13px; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; }
   table { width:100%; border-collapse:collapse; font-size:12.5px; }
   th { text-align:left; font-size:11px; text-transform:uppercase; color:#6B6960; border-bottom:1px solid #E5E2DA; padding:6px 8px; }
   td { padding:8px; border-bottom:1px solid #F0EEE8; }
@@ -908,25 +1132,36 @@ DASHBOARD_HTML = """<!doctype html>
   <div class="card">
     <div class="top">
       <div>
-        <h1>MovieTime GPU Companion</h1>
-        <div class="meta" style="margin-top:4px" id="gpuName">Detecting NVIDIA RTX GPU...</div>
+        <h1>MovieTime GPU Companion <span class="ver" id="appVer">v1.4.0</span></h1>
+        <div class="meta" style="margin-top:4px" id="gpuName">Detecting local GPU...</div>
       </div>
-      <div class="pill"><span class="dot" id="studioDot"></span><span id="studioStatus">Connecting...</span></div>
+      <div class="row">
+        <button class="ghost" id="updateBtn" onclick="checkAndPromptUpdate()">Check &amp; Update</button>
+        <div class="pill"><span class="dot" id="studioDot"></span><span id="studioStatus">Connecting...</span></div>
+      </div>
+    </div>
+
+    <div class="update-banner" id="updateBanner">
+      <span id="updateText">Checking for updates...</span>
+      <button class="accent" id="applyUpdateBtn" onclick="applyUpdateNow()" style="display:none">Update &amp; Restart Now</button>
     </div>
 
     <div class="grid4">
-      <div class="stat"><label>VRAM Usage</label><strong id="vram">—</strong></div>
-      <div class="stat"><label>GPU Temp / Load</label><strong id="temp">—</strong></div>
+      <div class="stat"><label id="memLabel">VRAM Usage</label><strong id="vram">—</strong></div>
+      <div class="stat"><label id="tempLabel">GPU Temp / Load</label><strong id="temp">—</strong></div>
       <div class="stat"><label>Jobs Completed</label><strong id="jobs">0</strong></div>
-      <div class="stat"><label>Worker LAN URL</label><strong id="workerUrl" style="font-size:12.5px">—</strong></div>
+      <div class="stat"><label>Worker URL</label><strong id="workerUrl" style="font-size:12.5px">—</strong></div>
     </div>
 
     <div class="row" style="margin-top:16px">
-      <input id="studioUrl" placeholder="Auto-searching LAN for MovieTime Studio..." />
-      <button class="accent" onclick="scanStudio()">Scan Network</button>
+      <input id="studioUrl" placeholder="LAN (http://192.168.x.x:3100) or Cloud (https://studio.chroniclesofarda.com)" />
+      <input id="workerToken" type="password" placeholder="Optional Cloud Worker Token" style="max-width:210px" />
+      <button class="accent" onclick="scanStudio()">Scan LAN</button>
       <button class="ghost" onclick="saveStudio()">Connect</button>
+    </div>
+    <div class="row" style="margin-top:10px">
       <button class="ghost" id="pauseBtn" onclick="togglePause()">Pause GPU</button>
-      <button class="ghost" onclick="analyzeSystem()">Analyze &amp; Optimize PC</button>
+      <button class="ghost" onclick="analyzeSystem()">Analyze &amp; Optimize System</button>
       <button class="ghost" onclick="preloadModels()">Pre-Download AI Models</button>
     </div>
     <div class="meta" id="profileBox" style="margin-top:10px;padding:10px 12px;border-radius:10px;background:#F6F5F1;border:1px solid #E5E2DA;display:none"></div>
@@ -961,68 +1196,125 @@ DASHBOARD_HTML = """<!doctype html>
 <script>
 let paused = false;
 function badgeClass(s) {
-  if (s === 'ready' || s === 'OK') return 'tag ok';
+  if (s === 'ready' || s === 'mlx_ready' || s === 'OK') return 'tag ok';
   if (s === 'Error') return 'tag err';
   return 'tag wait';
 }
 async function refresh() {
-  const r = await fetch('/health', { cache: 'no-store' });
-  const d = await r.json();
-  paused = d.paused;
-  document.getElementById('gpuName').textContent = d.gpuName + (d.cudaAvailable ? ' · CUDA Ready' : ' · CUDA Not Detected');
-  document.getElementById('vram').textContent = d.vramTotalMb ? `${(d.vramUsedMb/1024).toFixed(1)} / ${(d.vramTotalMb/1024).toFixed(1)} GB` : '—';
-  document.getElementById('temp').textContent = d.vramTotalMb ? `${d.tempC}°C · ${d.gpuUtilPct}%` : '—';
-  document.getElementById('jobs').textContent = d.jobsCompleted + (d.avgRenderSec ? ` (${d.avgRenderSec}s avg)` : '');
-  document.getElementById('workerUrl').textContent = d.workerUrl;
-  if (!document.getElementById('studioUrl').value && d.studioUrl) document.getElementById('studioUrl').value = d.studioUrl;
+  try {
+    const r = await fetch('/health', { cache: 'no-store' });
+    const d = await r.json();
+    paused = d.paused;
+    document.getElementById('appVer').textContent = 'v' + (d.version || '1.4.0');
+    const backendLabel = d.isAppleSilicon
+      ? (d.mlxReady ? ' · Apple MLX Ready' : (d.mpsAvailable ? ' · Metal MPS Ready' : ' · macOS CPU'))
+      : (d.cudaAvailable ? ' · CUDA Ready' : ' · CUDA Not Detected');
+    document.getElementById('gpuName').textContent = (d.gpuName || 'Local GPU') + backendLabel;
+    document.getElementById('memLabel').textContent = d.isAppleSilicon ? 'Unified Memory' : 'VRAM Usage';
+    document.getElementById('tempLabel').textContent = d.isAppleSilicon ? 'Engine Backend' : 'GPU Temp / Load';
+    document.getElementById('vram').textContent = d.vramTotalMb ? `${(d.vramUsedMb/1024).toFixed(1)} / ${(d.vramTotalMb/1024).toFixed(1)} GB` : '—';
+    document.getElementById('temp').textContent = d.isAppleSilicon
+      ? (d.mlxReady ? 'Native MLX' : 'PyTorch MPS')
+      : (d.vramTotalMb ? `${d.tempC}°C · ${d.gpuUtilPct}%` : '—');
+    document.getElementById('jobs').textContent = d.jobsCompleted + (d.avgRenderSec ? ` (${d.avgRenderSec}s avg)` : '');
+    document.getElementById('workerUrl').textContent = d.workerUrl;
+    if (!document.getElementById('studioUrl').value && d.studioUrl) document.getElementById('studioUrl').value = d.studioUrl;
 
-  const dot = document.getElementById('studioDot');
-  const st = document.getElementById('studioStatus');
-  if (d.busy) {
-    dot.className = 'dot busy';
-    st.textContent = `Rendering (${d.activeJobElapsedSec}s)`;
-  } else if (d.studioConnected) {
-    dot.className = 'dot ok';
-    st.textContent = `Connected to Studio (${d.lastHeartbeat})`;
-  } else {
-    dot.className = 'dot';
-    st.textContent = d.studioUrl ? 'Waiting for Studio...' : 'Not Connected';
+    const dot = document.getElementById('studioDot');
+    const st = document.getElementById('studioStatus');
+    if (d.busy) {
+      dot.className = 'dot busy';
+      st.textContent = `Rendering (${d.activeJobElapsedSec}s)`;
+    } else if (d.studioConnected) {
+      dot.className = 'dot ok';
+      st.textContent = `Connected to Studio (${d.lastHeartbeat})`;
+    } else {
+      dot.className = 'dot';
+      st.textContent = d.studioUrl ? 'Waiting for Studio...' : 'Not Connected';
+    }
+
+    document.getElementById('vidModel').textContent = d.videoModel || '—';
+    const vs = document.getElementById('vidStatus');
+    vs.textContent = d.videoModelStatus;
+    vs.className = badgeClass(d.videoModelStatus);
+
+    document.getElementById('imgModel').textContent = d.imageModel || '—';
+    const ims = document.getElementById('imgStatus');
+    ims.textContent = d.imageModelStatus;
+    ims.className = badgeClass(d.imageModelStatus);
+
+    const ab = document.getElementById('activeBox');
+    ab.className = d.busy ? 'active-box running' : 'active-box';
+    document.getElementById('activity').textContent = d.paused
+      ? 'Paused — not accepting new jobs'
+      : (d.busy ? `[${d.activeJobType || 'Job'}] ${d.activeJob} — running (${d.activeJobElapsedSec}s)` : 'Idle — connected and ready for MovieTime Studio jobs');
+    document.getElementById('activePrompt').textContent = d.activeJobPrompt || '';
+    document.getElementById('pauseBtn').textContent = d.paused ? 'Resume GPU' : 'Pause GPU';
+    document.getElementById('errBox').textContent = d.lastError || '';
+    const pb = document.getElementById('profileBox');
+    if (d.systemProfile) {
+      const p = d.systemProfile;
+      pb.style.display = 'block';
+      pb.innerHTML = `<strong>Auto-Optimized Profile:</strong> ${p.tierLabel} · <code>${p.precision.toUpperCase()}</code> · Offload: <code>${p.recommendedOffloadMode}</code> · RAM: <strong>${p.ramTotalGb} GB</strong> · Cache: <code>${p.modelCacheDir}</code> (${p.bestDriveFreeGb} GB free${p.ssdWriteMbPerSec ? ', ' + p.ssdWriteMbPerSec + ' MB/s' : ''}) · Cinema pick: <code>${p.recommendedCinemaVideo}</code>`;
+    }
+
+    const tb = document.getElementById('jobsTable');
+    if (d.recentJobs && d.recentJobs.length) {
+      tb.innerHTML = d.recentJobs.map(j =>
+        `<tr><td>${j.time}</td><td><strong>${j.label}</strong><div class="meta">${j.detail || ''}</div></td><td>${j.type}</td><td>${j.durationSec}s</td><td><span class="${badgeClass(j.status)}">${j.status}</span></td></tr>`
+      ).join('');
+    }
+    const lb = document.getElementById('logs');
+    lb.textContent = (d.logs || []).join('\\n') || 'Worker online — ready.';
+    lb.scrollTop = lb.scrollHeight;
+  } catch {
+    // Companion restarting after self-update
   }
-
-  document.getElementById('vidModel').textContent = d.videoModel || '—';
-  const vs = document.getElementById('vidStatus');
-  vs.textContent = d.videoModelStatus;
-  vs.className = badgeClass(d.videoModelStatus);
-
-  document.getElementById('imgModel').textContent = d.imageModel || '—';
-  const ims = document.getElementById('imgStatus');
-  ims.textContent = d.imageModelStatus;
-  ims.className = badgeClass(d.imageModelStatus);
-
-  const ab = document.getElementById('activeBox');
-  ab.className = d.busy ? 'active-box running' : 'active-box';
-  document.getElementById('activity').textContent = d.paused
-    ? 'Paused — not accepting new jobs'
-    : (d.busy ? `[${d.activeJobType || 'Job'}] ${d.activeJob} — running (${d.activeJobElapsedSec}s)` : 'Idle — connected and ready for MovieTime Studio jobs');
-  document.getElementById('activePrompt').textContent = d.activeJobPrompt || '';
-  document.getElementById('pauseBtn').textContent = d.paused ? 'Resume GPU' : 'Pause GPU';
-  document.getElementById('errBox').textContent = d.lastError || '';
-  const pb = document.getElementById('profileBox');
-  if (d.systemProfile) {
-    const p = d.systemProfile;
-    pb.style.display = 'block';
-    pb.innerHTML = `<strong>Auto-Optimized Profile:</strong> ${p.tierLabel} · <code>${p.precision.toUpperCase()}</code> · Offload: <code>${p.recommendedOffloadMode}</code> · RAM: <strong>${p.ramTotalGb} GB</strong> · Best SSD: <code>${p.modelCacheDir}</code> (${p.bestDriveFreeGb} GB free${p.ssdWriteMbPerSec ? ', ' + p.ssdWriteMbPerSec + ' MB/s' : ''}) · Cinema pick: <code>${p.recommendedCinemaVideo}</code>`;
+}
+async function checkAndPromptUpdate() {
+  const banner = document.getElementById('updateBanner');
+  const txt = document.getElementById('updateText');
+  const btn = document.getElementById('applyUpdateBtn');
+  banner.style.display = 'flex';
+  txt.textContent = 'Checking MovieTime Studio & GitHub for updates...';
+  btn.style.display = 'none';
+  try {
+    const r = await fetch('/update/check', { cache: 'no-store' });
+    const d = await r.json();
+    if (d.updateAvailable) {
+      txt.innerHTML = `<strong>Update available: v${d.latestVersion}</strong> (installed: v${d.currentVersion} · source: ${d.source})`;
+      btn.textContent = `Update to v${d.latestVersion} & Restart`;
+      btn.style.display = 'inline-block';
+    } else if (d.ok) {
+      txt.innerHTML = `Up to date (<strong>v${d.currentVersion}</strong> via ${d.source}). You can still force re-sync files.`;
+      btn.textContent = 'Re-Sync Latest & Restart';
+      btn.style.display = 'inline-block';
+    } else {
+      txt.textContent = d.error || 'Could not check updates.';
+    }
+  } catch (e) {
+    txt.textContent = 'Update check failed: ' + e;
   }
-
-  const tb = document.getElementById('jobsTable');
-  if (d.recentJobs && d.recentJobs.length) {
-    tb.innerHTML = d.recentJobs.map(j =>
-      `<tr><td>${j.time}</td><td><strong>${j.label}</strong><div class="meta">${j.detail || ''}</div></td><td>${j.type}</td><td>${j.durationSec}s</td><td><span class="${badgeClass(j.status)}">${j.status}</span></td></tr>`
-    ).join('');
+}
+async function applyUpdateNow() {
+  const txt = document.getElementById('updateText');
+  const btn = document.getElementById('applyUpdateBtn');
+  btn.disabled = true;
+  txt.textContent = 'Downloading update & preserving config/models...';
+  try {
+    const r = await fetch('/update/apply', { method: 'POST' });
+    const d = await r.json();
+    if (d.ok) {
+      txt.innerHTML = `<strong>Updated to v${d.newVersion}!</strong> Restarting Companion — page will reload in 3s...`;
+      setTimeout(() => location.reload(), 3200);
+    } else {
+      txt.textContent = d.error || 'Update failed.';
+      btn.disabled = false;
+    }
+  } catch {
+    txt.textContent = 'Restarting Companion...';
+    setTimeout(() => location.reload(), 3000);
   }
-  const lb = document.getElementById('logs');
-  lb.textContent = (d.logs || []).join('\\n') || 'Worker online — ready.';
-  lb.scrollTop = lb.scrollHeight;
 }
 async function scanStudio() {
   document.getElementById('studioStatus').textContent = 'Scanning LAN...';
@@ -1033,7 +1325,10 @@ async function scanStudio() {
 }
 async function saveStudio() {
   const studioUrl = document.getElementById('studioUrl').value.trim();
-  await fetch('/config', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ studioUrl }) });
+  const workerToken = document.getElementById('workerToken').value.trim();
+  const body = { studioUrl };
+  if (workerToken) body.workerToken = workerToken;
+  await fetch('/config', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body) });
   refresh();
 }
 async function togglePause() {
@@ -1046,7 +1341,7 @@ async function preloadModels() {
 }
 async function analyzeSystem() {
   document.getElementById('profileBox').style.display = 'block';
-  document.getElementById('profileBox').textContent = 'Analyzing RTX GPU, System RAM, CPU cores & NVMe SSD speed...';
+  document.getElementById('profileBox').textContent = 'Analyzing GPU, Unified/System RAM, CPU cores & SSD speed...';
   await fetch('/analyze', { method:'POST' });
   refresh();
 }

@@ -1,13 +1,18 @@
 #!/usr/bin/env python3
 """
-MovieTime GPU Companion — Zero-Dependency Instant UI Launcher (Windows RTX 3090)
+MovieTime GPU Companion — Cross-Platform Zero-Dependency UI Launcher
+Supports BOTH:
+  - Windows NVIDIA RTX 3090 / CUDA (installs PyTorch CUDA 12.4 + Diffusers)
+  - macOS Apple Silicon M1–M5 Max (installs PyTorch MPS + MLX-compatible tooling)
+
 Opens the Companion UI immediately on http://localhost:8787 using ONLY Python's
-standard library, streams live installation progress (venv -> PyTorch CUDA ->
-Diffusers/FastAPI -> CUDA check), and then hands port 8787 over to worker_rtx3090.py.
+standard library, streams live installation progress, and hands port 8787 over
+to worker_rtx3090.py.
 """
 import http.server
 import json
 import os
+import platform
 import socketserver
 import subprocess
 import sys
@@ -18,18 +23,36 @@ from pathlib import Path
 
 ROOT = Path(__file__).parent.resolve()
 VENV_DIR = ROOT / ".venv"
-VENV_PY = VENV_DIR / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
-DEPS_MARKER = VENV_DIR / ".deps_installed_v1"
-PORT = 8787
+IS_WIN = os.name == "nt"
+IS_MAC = platform.system() == "Darwin"
+IS_APPLE_SILICON = IS_MAC and platform.machine().lower() in ("arm64", "aarch64")
+VENV_PY = VENV_DIR / ("Scripts/python.exe" if IS_WIN else "bin/python")
+DEPS_MARKER = VENV_DIR / (".deps_installed_mac_v2" if IS_MAC else ".deps_installed_v1")
+PORT = int(os.environ.get("COMPANION_PORT", "8787"))
+
+PLATFORM_LABEL = (
+    "macOS Apple Silicon (Metal / MLX)"
+    if IS_APPLE_SILICON
+    else ("macOS Intel" if IS_MAC else "Windows / Linux NVIDIA CUDA")
+)
 
 INSTALL_STATE = {
     "phase": "initializing",
+    "platform": PLATFORM_LABEL,
     "percent": 5,
     "steps": [
         {"id": "venv", "label": "Create isolated Python virtual environment (.venv)", "status": "pending"},
-        {"id": "torch", "label": "Install PyTorch with NVIDIA CUDA 12.4 support (~2.5 GB)", "status": "pending"},
+        {
+            "id": "torch",
+            "label": (
+                "Install PyTorch for Apple Silicon Metal (MPS)"
+                if IS_MAC
+                else "Install PyTorch with NVIDIA CUDA 12.4 support (~2.5 GB)"
+            ),
+            "status": "pending",
+        },
         {"id": "deps", "label": "Install FastAPI, Diffusers, Transformers & FFmpeg bridge", "status": "pending"},
-        {"id": "launch", "label": "Start RTX 3090 GPU Worker & connect to MovieTime Studio", "status": "pending"},
+        {"id": "launch", "label": f"Start {PLATFORM_LABEL} Worker & connect to MovieTime Studio", "status": "pending"},
     ],
     "logs": [],
     "error": None,
@@ -86,25 +109,30 @@ def installer_thread():
         set_step("venv", "done", 25)
 
         if not DEPS_MARKER.exists():
-            # Step 2: PyTorch CUDA
+            # Step 2: PyTorch (MPS on Mac, CUDA 12.4 on Windows/Linux)
             set_step("torch", "running", 35)
-            INSTALL_STATE["phase"] = "Downloading & installing PyTorch CUDA 12.4 (this takes 2–4 min on first run)..."
             run_streamed([str(VENV_PY), "-m", "pip", "install", "--upgrade", "pip"])
-            run_streamed([
-                str(VENV_PY), "-m", "pip", "install",
-                "torch", "torchvision",
-                "--index-url", "https://download.pytorch.org/whl/cu124",
-            ])
+            if IS_MAC:
+                INSTALL_STATE["phase"] = "Installing PyTorch with Apple Silicon Metal (MPS) support..."
+                run_streamed([str(VENV_PY), "-m", "pip", "install", "torch", "torchvision"])
+            else:
+                INSTALL_STATE["phase"] = "Downloading & installing PyTorch CUDA 12.4 (2–4 min on first run)..."
+                run_streamed([
+                    str(VENV_PY), "-m", "pip", "install",
+                    "torch", "torchvision",
+                    "--index-url", "https://download.pytorch.org/whl/cu124",
+                ])
             set_step("torch", "done", 70)
 
             # Step 3: Diffusers & FastAPI
             set_step("deps", "running", 78)
             INSTALL_STATE["phase"] = "Installing FastAPI, Diffusers, Transformers & video tools..."
-            run_streamed([
-                str(VENV_PY), "-m", "pip", "install",
+            pkgs = [
                 "fastapi", "uvicorn", "pydantic", "pillow", "psutil",
-                "diffusers", "transformers", "accelerate", "sentencepiece", "imageio[ffmpeg]",
-            ])
+                "diffusers", "transformers", "accelerate", "sentencepiece",
+                "huggingface_hub", "imageio[ffmpeg]",
+            ]
+            run_streamed([str(VENV_PY), "-m", "pip", "install", *pkgs])
             DEPS_MARKER.write_text("ok", encoding="utf-8")
             set_step("deps", "done", 92)
         else:
@@ -115,7 +143,7 @@ def installer_thread():
         # Step 4: Hand off port 8787 to worker_rtx3090.py
         set_step("launch", "running", 98)
         INSTALL_STATE["phase"] = "Starting MovieTime GPU Companion Worker..."
-        log("Setup complete! Handing off http://localhost:8787 to worker_rtx3090.py...")
+        log(f"Setup complete! Handing off http://localhost:{PORT} to MovieTime GPU Companion...")
         INSTALL_STATE["done"] = True
         time.sleep(1.5)
         if SERVER_REF["httpd"] is not None:
@@ -126,69 +154,68 @@ def installer_thread():
         log(f"ERROR: {e}")
 
 
-INSTALLER_HTML = """<!doctype html>
+INSTALLER_HTML = f"""<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1" />
 <title>MovieTime GPU Companion — Setup</title>
 <style>
-  body { font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif; background:#F6F5F1; color:#161614; margin:0; padding:32px; }
-  .card { max-width:740px; margin:0 auto; background:#FFFFFF; border:1px solid #E5E2DA; border-radius:16px; padding:28px; box-shadow:0 8px 30px rgba(0,0,0,0.04); }
-  h1 { font-size:20px; margin:0 0 6px; }
-  .sub { font-size:13px; color:#6B6960; margin-bottom:20px; }
-  .bar-wrap { height:10px; background:#EDEAE2; border-radius:999px; overflow:hidden; margin-bottom:18px; }
-  .bar { height:100%; background:#C84B31; width:5%; transition:width 0.4s ease; }
-  .steps { display:flex; flex-direction:column; gap:10px; margin-bottom:20px; }
-  .step { display:flex; align-items:center; justify-content:space-between; padding:10px 14px; border-radius:10px; border:1px solid #E5E2DA; background:#FAF9F6; font-size:13px; }
-  .badge { font-size:11px; font-weight:700; padding:3px 9px; border-radius:999px; text-transform:uppercase; }
-  .pending { background:#ECE9E1; color:#6B6960; }
-  .running { background:#FDF2F0; color:#C84B31; }
-  .done { background:#DCFCE7; color:#15803D; }
-  .logs { background:#161614; color:#E7E5DF; font-family:ui-monospace,Consolas,monospace; font-size:11.5px; line-height:1.5; height:240px; overflow-y:auto; padding:14px; border-radius:10px; white-space:pre-wrap; }
-  .err { margin-top:14px; padding:12px; border-radius:10px; background:#FDF2F0; border:1px solid #E7B7AE; color:#9E2A1C; font-size:13px; display:none; }
+  body {{ font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif; background:#F6F5F1; color:#161614; margin:0; padding:32px; }}
+  .card {{ max-width:740px; margin:0 auto; background:#FFFFFF; border:1px solid #E5E2DA; border-radius:16px; padding:28px; box-shadow:0 8px 30px rgba(0,0,0,0.04); }}
+  h1 {{ font-size:20px; margin:0 0 6px; }}
+  .sub {{ font-size:13px; color:#6B6960; margin-bottom:20px; }}
+  .bar-wrap {{ height:10px; background:#EDEAE2; border-radius:999px; overflow:hidden; margin-bottom:18px; }}
+  .bar {{ height:100%; background:#C84B31; width:5%; transition:width 0.4s ease; }}
+  .steps {{ display:flex; flex-direction:column; gap:10px; margin-bottom:20px; }}
+  .step {{ display:flex; align-items:center; justify-content:space-between; padding:10px 14px; border-radius:10px; border:1px solid #E5E2DA; background:#FAF9F6; font-size:13px; }}
+  .badge {{ font-size:11px; font-weight:700; padding:3px 9px; border-radius:999px; text-transform:uppercase; }}
+  .pending {{ background:#ECE9E1; color:#6B6960; }}
+  .running {{ background:#FDF2F0; color:#C84B31; }}
+  .done {{ background:#DCFCE7; color:#15803D; }}
+  .logs {{ background:#161614; color:#E7E5DF; font-family:ui-monospace,Consolas,monospace; font-size:11.5px; line-height:1.5; height:240px; overflow-y:auto; padding:14px; border-radius:10px; white-space:pre-wrap; }}
+  .err {{ margin-top:14px; padding:12px; border-radius:10px; background:#FDF2F0; border:1px solid #E7B7AE; color:#9E2A1C; font-size:13px; display:none; }}
 </style>
 </head>
 <body>
   <div class="card">
-    <h1>MovieTime GPU Companion — Installing</h1>
-    <div class="sub" id="phase">Preparing Windows RTX 3090 worker...</div>
+    <h1>MovieTime GPU Companion — Installing ({PLATFORM_LABEL})</h1>
+    <div class="sub" id="phase">Preparing GPU worker...</div>
     <div class="bar-wrap"><div class="bar" id="bar"></div></div>
     <div class="steps" id="steps"></div>
     <div class="logs" id="logs">Waiting for installer output...</div>
     <div class="err" id="err"></div>
   </div>
 <script>
-async function poll() {
-  try {
-    const r = await fetch('/install-status', { cache: 'no-store' });
-    if (!r.ok) {
-      // Handoff to worker_rtx3090.py happened — reload into live Companion dashboard!
+async function poll() {{
+  try {{
+    const r = await fetch('/install-status', {{ cache: 'no-store' }});
+    if (!r.ok) {{
       setTimeout(() => location.reload(), 1200);
       return;
-    }
+    }}
     const d = await r.json();
     document.getElementById('phase').textContent = d.phase;
     document.getElementById('bar').style.width = d.percent + '%';
     document.getElementById('steps').innerHTML = d.steps.map(s =>
-      `<div class="step"><span>${s.label}</span><span class="badge ${s.status}">${s.status}</span></div>`
+      `<div class="step"><span>${{s.label}}</span><span class="badge ${{s.status}}">${{s.status}}</span></div>`
     ).join('');
     const box = document.getElementById('logs');
     box.textContent = d.logs.join('\\n') || 'Starting...';
     box.scrollTop = box.scrollHeight;
-    if (d.error) {
+    if (d.error) {{
       const e = document.getElementById('err');
       e.style.display = 'block';
       e.textContent = d.error;
-    }
-    if (d.done) {
-      document.getElementById('phase').textContent = 'Install complete! Launching live RTX 3090 dashboard...';
+    }}
+    if (d.done) {{
+      document.getElementById('phase').textContent = 'Install complete! Launching live GPU Companion dashboard...';
       setTimeout(() => location.reload(), 2000);
-    }
-  } catch {
+    }}
+  }} catch {{
     setTimeout(() => location.reload(), 1500);
-  }
-}
+  }}
+}}
 poll();
 setInterval(poll, 1200);
 </script>
@@ -218,11 +245,23 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self.wfile.write(body)
 
 
+def launch_worker():
+    """Launch worker in a restart-aware loop so 1-click self-updates restart seamlessly."""
+    while True:
+        cmd = [str(VENV_PY), str(ROOT / "worker_rtx3090.py"), "--port", str(PORT)]
+        code = subprocess.call(cmd)
+        # Exit code 42 signals intentional self-update restart!
+        if code == 42:
+            print("[Launcher] Companion updated — restarting cleanly...", flush=True)
+            time.sleep(1.0)
+            continue
+        break
+
+
 def main():
     if DEPS_MARKER.exists() and VENV_PY.exists():
-        # Already installed — launch worker directly and open dashboard
         webbrowser.open(f"http://localhost:{PORT}")
-        os.execv(str(VENV_PY), [str(VENV_PY), str(ROOT / "worker_rtx3090.py"), "--port", str(PORT)])
+        launch_worker()
         return
 
     socketserver.TCPServer.allow_reuse_address = True
@@ -230,12 +269,12 @@ def main():
     SERVER_REF["httpd"] = httpd
     threading.Thread(target=installer_thread, daemon=True).start()
     webbrowser.open(f"http://localhost:{PORT}")
-    print(f"Installer UI live at http://localhost:{PORT}", flush=True)
+    print(f"Installer UI live at http://localhost:{PORT} ({PLATFORM_LABEL})", flush=True)
     httpd.serve_forever()
     httpd.server_close()
 
     if INSTALL_STATE["done"] and VENV_PY.exists():
-        os.execv(str(VENV_PY), [str(VENV_PY), str(ROOT / "worker_rtx3090.py"), "--port", str(PORT)])
+        launch_worker()
 
 
 if __name__ == "__main__":
