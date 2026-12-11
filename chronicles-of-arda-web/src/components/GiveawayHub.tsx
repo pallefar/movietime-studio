@@ -35,7 +35,7 @@ const QUEST_TASKS = [
   { id: "comment_yt", label: "Leave a lore comment on our latest YouTube video or Short", points: 4, href: SITE.youtubeChannel, external: true, cta: "Comment YT →" },
   { id: "comment_ig", label: "Follow & comment on Instagram (@chroniclesofardatv)", points: 3, href: "https://www.instagram.com/chroniclesofardatv/", external: true, cta: "Instagram →" },
   { id: "comment_fb", label: "Follow & comment on Facebook (@ChroniclesOfArdaTV)", points: 3, href: "https://www.facebook.com/ChroniclesOfArdaTV/", external: true, cta: "Facebook →" },
-  { id: "comment_tiktok", label: "Follow & comment on TikTok (@karstenhaldan)", points: 3, href: "https://www.tiktok.com/@karstenhaldan", external: true, cta: "TikTok →" },
+  { id: "comment_tiktok", label: "Follow & comment on TikTok (@chroniclesofardatv)", points: 3, href: "https://www.tiktok.com/@chroniclesofardatv", external: true, cta: "TikTok →" },
   { id: "comment_x", label: "Follow & reply on X / Twitter (@ChroniclesArda)", points: 3, href: "https://x.com/ChroniclesArda", external: true, cta: "X →" },
   { id: "comment_bsky", label: "Follow & comment on Bluesky (@chroniclesofardatv.bsky.social)", points: 3, href: "https://bsky.app/profile/chroniclesofardatv.bsky.social", external: true, cta: "Bluesky →" },
   { id: "comment_pin", label: "Follow & save a Pin on Pinterest (@chroniclesofardatv)", points: 3, href: "https://www.pinterest.com/chroniclesofardatv/", external: true, cta: "Pinterest →" },

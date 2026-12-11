@@ -73,7 +73,7 @@ const SOCIALS = [
   { name: "YouTube", href: "https://www.youtube.com/@ChroniclesOfArdaTV?sub_confirmation=1" },
   { name: "Instagram", href: "https://www.instagram.com/chroniclesofardatv/" },
   { name: "Facebook", href: "https://www.facebook.com/ChroniclesOfArdaTV/" },
-  { name: "TikTok", href: "https://www.tiktok.com/@karstenhaldan" },
+  { name: "TikTok", href: "https://www.tiktok.com/@chroniclesofardatv" },
   { name: "X / Twitter", href: "https://x.com/ChroniclesArda" },
   { name: "Bluesky", href: "https://bsky.app/profile/chroniclesofardatv.bsky.social" },
   { name: "Pinterest", href: "https://www.pinterest.com/chroniclesofardatv/" },
