@@ -1,0 +1,483 @@
+#!/usr/bin/env node
+/**
+ * 24/7 Cloud Studio Batch Queue Feeder, Collector & Canon-Audio Muxer for Part V
+ * (*Beren & Lúthien and The Tears Unnumbered*, Episode 5 — 183 shots)
+ *
+ * Uses priority tiers on Cloudflare D1 (`ORDER BY priority DESC, created_at ASC`) so the
+ * Windows RTX 3090 Companion (v2.10.22+) NEVER thrashes models and runs 24/7 with zero idle gaps:
+ *   - priority 25 : Explainers (FLUX.1-dev -> MiniMax-H3 Q4_K)
+ *   - priority 20 : Part V Keyframes (Tongyi-MAI/Z-Image-Turbo, 1024x576, 8 steps)
+ *   - priority 15 : Part V Videos (Lightricks/LTX-Video-0.9.7-distilled, v2.10.22 anti-morphing, <=4.0s cap)
+ *
+ * Strictly preserves all 179 locked canon `dlg_*.wav` narrator & character voices untouched!
+ */
+import crypto from "node:crypto";
+import { execFile } from "node:child_process";
+import fs from "node:fs";
+import { createRequire } from "node:module";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
+
+const execFileAsync = promisify(execFile);
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const WORKSPACE = path.resolve(__dirname, "..");
+const require = createRequire(path.join(WORKSPACE, "package.json"));
+const { Pool } = require("pg");
+
+const PROJECT_ID = "5c5af5a5-878c-466f-b648-4421502771f7";
+const EPISODE_NUM = 5;
+const EP5_ID = "3edf4a79-e072-4768-96a1-07ce1772d199";
+const CLOUD_URL = (process.env.STUDIO_CLOUD_URL || "https://studio.chroniclesofarda.com").replace(/\/+$/, "");
+const TOKEN = (process.env.WORKER_API_TOKEN || "").trim();
+
+const DATA_DIR = path.join(WORKSPACE, "data");
+const PROJ_DIR = path.join(DATA_DIR, "projects", PROJECT_ID);
+const KF_DIR = path.join(PROJ_DIR, "keyframes");
+const VID_DIR = path.join(PROJ_DIR, "videos");
+const PROXY_DIR = path.join(PROJ_DIR, "proxies");
+const SEG_DIR = path.join(VID_DIR, "_rtx3090_segs");
+const MANIFEST_PATH = path.join(PROJ_DIR, "_part5_cloud_queue_manifest.json");
+const AI_CUTOFF_MS = Date.parse("2026-12-12T16:38:00Z");
+
+const FFMPEG_BIN = [
+  path.join(WORKSPACE, "node_modules", "ffmpeg-static", process.platform === "win32" ? "ffmpeg.exe" : "ffmpeg"),
+  "ffmpeg",
+].find((p) => p === "ffmpeg" || fs.existsSync(p));
+
+const argv = process.argv.slice(2);
+function getArg(name, fallback) {
+  const i = argv.indexOf(`--${name}`);
+  return i !== -1 && i + 1 < argv.length ? argv[i + 1] : fallback;
+}
+const MAX_KF_ENQUEUE = Number(getArg("max-kf", "600"));
+const MAX_VID_ENQUEUE = Number(getArg("max-vid", "120"));
+const IMAGE_MODEL = getArg("image-model", "Tongyi-MAI/Z-Image-Turbo");
+const VIDEO_MODEL = getArg("video-model", "Lightricks/LTX-Video-0.9.7-distilled");
+
+if (!TOKEN) {
+  console.error("ERROR: WORKER_API_TOKEN is required.");
+  process.exit(1);
+}
+
+for (const d of [KF_DIR, VID_DIR, PROXY_DIR, SEG_DIR]) fs.mkdirSync(d, { recursive: true });
+
+const pool = new Pool({
+  connectionString: process.env.DATABASE_URL || "postgresql://movietime:movietime@localhost:5432/movietime",
+});
+
+const CAMERA_BEATS = [
+  "Wide establishing mythic vista with gentle atmospheric drift and stable architecture",
+  "Medium cinematic shot locked on the central characters with subtle natural breathing and wind in cloaks",
+  "Intimate close-up framing capturing steady facial expression, glowing eyes, and rich texture",
+  "Dramatic low-angle heroic framing with slow drifting volumetric light shafts and mist",
+  "Steady side-angle composition showing measured, realistic character posture and glowing ambiance",
+  "Atmospheric wide tableau holding steady on the figures and horizon with drifting embers and mist",
+];
+
+function cleanPromptText(s) {
+  return String(s || "")
+    .replace(/\b(crane|dolly|gimbal|steadicam|camera|tripod|rig|35mm|65mm|anamorphic)\b/gi, "")
+    .replace(/THEME\s+(INTRO|OUTRO)[^.,;]*/gi, "Opening mythic vista of First Age Beleriand, ancient silver-leafed forest of Doriath under starlight and rising dawn mist")
+    .replace(/THE SILMARILLION ILLUSTRATED[^.,;]*/gi, "")
+    .replace(/PART\s+[IVX0-9]+:[^.,;]*/gi, "")
+    .replace(/CH(APTER)?\s+[IVX0-9]+(\s*·\s*SEQ\s*\d+\/\d+)?/gi, "")
+    .replace(/\b(title card|text overlay|opening title|credits|subtitle|typography)\b/gi, "")
+    .replace(/\s{2,}/g, " ")
+    .trim();
+}
+
+function splitNarrationIntoBeats(text, count) {
+  const clean = String(text || "").replace(/\s+/g, " ").trim();
+  if (!clean || count <= 1) return [clean];
+  const sentences = clean.split(/(?<=[.!?;])\s+/).filter(Boolean);
+  if (sentences.length >= count) {
+    const out = [];
+    const per = sentences.length / count;
+    for (let i = 0; i < count; i++) {
+      const start = Math.floor(i * per);
+      const end = i === count - 1 ? sentences.length : Math.floor((i + 1) * per);
+      out.push(sentences.slice(start, Math.max(start + 1, end)).join(" "));
+    }
+    return out;
+  }
+  const words = clean.split(" ");
+  const out = [];
+  const per = words.length / count;
+  for (let i = 0; i < count; i++) {
+    const start = Math.floor(i * per);
+    const end = i === count - 1 ? words.length : Math.floor((i + 1) * per);
+    out.push(words.slice(start, Math.max(start + 1, end)).join(" "));
+  }
+  return out;
+}
+
+function loadManifest() {
+  if (fs.existsSync(MANIFEST_PATH)) {
+    try { return JSON.parse(fs.readFileSync(MANIFEST_PATH, "utf-8")); } catch {}
+  }
+  return { kfJobs: {}, vidJobs: {} };
+}
+
+function saveManifest(m) {
+  fs.writeFileSync(MANIFEST_PATH, JSON.stringify(m, null, 2), "utf-8");
+}
+
+async function apiJson(route, opts = {}) {
+  const res = await fetch(`${CLOUD_URL}${route}`, {
+    method: opts.method || "GET",
+    headers: {
+      Authorization: `Bearer ${TOKEN}`,
+      "User-Agent": "MovieTime-Part5-Batch/2.10.22",
+      ...(opts.body !== undefined ? { "Content-Type": "application/json" } : {}),
+    },
+    body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
+  });
+  const text = await res.text();
+  let parsed = null;
+  try { parsed = JSON.parse(text); } catch { parsed = { raw: text.slice(0, 300) }; }
+  if (!res.ok) throw new Error(`HTTP ${res.status} ${route}: ${parsed?.error || text.slice(0, 200)}`);
+  return parsed;
+}
+
+async function tryDownloadR2(r2Key, outPath, minSize = 15_000) {
+  const res = await fetch(`${CLOUD_URL}/api/r2/object/${r2Key}`, {
+    headers: { Authorization: `Bearer ${TOKEN}`, "User-Agent": "MovieTime-Part5-Batch/2.10.22" },
+  });
+  if (res.status === 404) return false;
+  if (!res.ok) throw new Error(`R2 download HTTP ${res.status} for ${r2Key}`);
+  const buf = Buffer.from(await res.arrayBuffer());
+  if (buf.length < minSize) return false;
+  fs.mkdirSync(path.dirname(outPath), { recursive: true });
+  fs.writeFileSync(outPath, buf);
+  return true;
+}
+
+async function uploadR2(r2Key, filePath, contentType, title) {
+  const qs = new URLSearchParams({ key: r2Key, projectId: PROJECT_ID, title });
+  const res = await fetch(`${CLOUD_URL}/api/r2/upload?${qs.toString()}`, {
+    method: "PUT",
+    headers: {
+      Authorization: `Bearer ${TOKEN}`,
+      "Content-Type": contentType,
+      "User-Agent": "MovieTime-Part5-Batch/2.10.22",
+    },
+    body: fs.readFileSync(filePath),
+  });
+  if (!res.ok) throw new Error(`R2 upload HTTP ${res.status}: ${(await res.text()).slice(0, 200)}`);
+  return await res.json();
+}
+
+async function probeDuration(absPath) {
+  try {
+    await execFileAsync(FFMPEG_BIN, ["-i", absPath], { maxBuffer: 5 * 1024 * 1024 });
+    return 0;
+  } catch (err) {
+    const out = String(err?.stderr || err?.stdout || "");
+    const m = out.match(/Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)/);
+    if (!m) return 0;
+    return Number(m[1]) * 3600 + Number(m[2]) * 60 + parseFloat(m[3]);
+  }
+}
+
+async function stitchAndMuxShot({ segPaths, wavPaths, targetDur, outVideoAbs, outProxyAbs }) {
+  const concatFile = `${outVideoAbs}.concat.txt`;
+  fs.writeFileSync(concatFile, segPaths.map((p) => `file '${p.replace(/'/g, "'\\''")}'`).join("\n"), "utf-8");
+  const validWavs = wavPaths.filter((p) => p && fs.existsSync(p));
+  const ffArgs = ["-y", "-f", "concat", "-safe", "0", "-i", concatFile];
+
+  if (validWavs.length > 0) {
+    const subFilters = [];
+    const voiceLabels = [];
+    validWavs.forEach((w, i) => {
+      ffArgs.push("-i", w);
+      subFilters.push(`[${i + 1}:a]aresample=48000,aformat=channel_layouts=stereo[v${i}]`);
+      voiceLabels.push(`[v${i}]`);
+    });
+    const concatAudio =
+      voiceLabels.length > 1
+        ? `${voiceLabels.join("")}concat=n=${voiceLabels.length}:v=0:a=1[vall]`
+        : `${voiceLabels[0]}anull[vall]`;
+    ffArgs.push(
+      "-filter_complex", [...subFilters, concatAudio, "[vall]adelay=250|250,apad[aout]"].join(";"),
+      "-map", "0:v:0", "-map", "[aout]", "-t", String(targetDur),
+      "-vf", "scale=1280:720:force_original_aspect_ratio=increase,crop=1280:720,fps=24",
+      "-c:v", "libx264", "-preset", "veryfast", "-crf", "19", "-pix_fmt", "yuv420p",
+      "-c:a", "aac", "-ar", "48000", "-ac", "2", "-b:a", "192k",
+      "-movflags", "+faststart", outVideoAbs
+    );
+  } else {
+    ffArgs.push(
+      "-f", "lavfi", "-i", "anullsrc=channel_layout=stereo:sample_rate=48000",
+      "-map", "0:v:0", "-map", "1:a:0", "-t", String(targetDur),
+      "-vf", "scale=1280:720:force_original_aspect_ratio=increase,crop=1280:720,fps=24",
+      "-c:v", "libx264", "-preset", "veryfast", "-crf", "19", "-pix_fmt", "yuv420p",
+      "-c:a", "aac", "-ar", "48000", "-ac", "2", "-b:a", "192k",
+      "-movflags", "+faststart", outVideoAbs
+    );
+  }
+  try {
+    await execFileAsync(FFMPEG_BIN, ffArgs, { maxBuffer: 25 * 1024 * 1024 });
+  } finally {
+    try { if (fs.existsSync(concatFile)) fs.unlinkSync(concatFile); } catch {}
+  }
+  await execFileAsync(FFMPEG_BIN, [
+    "-y", "-i", outVideoAbs, "-vf", "scale='min(1280,iw)':-2",
+    "-c:v", "libx264", "-preset", "ultrafast", "-crf", "28", "-g", "12", "-pix_fmt", "yuv420p",
+    "-c:a", "aac", "-b:a", "96k", "-movflags", "+faststart", outProxyAbs,
+  ], { maxBuffer: 25 * 1024 * 1024 });
+}
+
+async function main() {
+  const manifest = loadManifest();
+  const [locRes, charRes, scRes] = await Promise.all([
+    pool.query("SELECT id, name, description, lighting_mood FROM locations WHERE project_id = $1", [PROJECT_ID]),
+    pool.query("SELECT id, name, prompt_dna, wardrobe FROM characters WHERE project_id = $1", [PROJECT_ID]),
+    pool.query("SELECT id, scene_number, heading, location_id FROM scenes WHERE episode_id = $1 ORDER BY scene_number", [EP5_ID]),
+  ]);
+  const locMap = new Map(locRes.rows.map((r) => [r.id, r]));
+  const charMap = new Map(charRes.rows.map((r) => [r.id, r]));
+
+  // 1. Collect newly finished keyframes & video segments from deterministic R2 keys
+  let collectedKf = 0, collectedVid = 0;
+  for (const [kKey, entry] of Object.entries(manifest.kfJobs)) {
+    if (entry.done) continue;
+    if (fs.existsSync(entry.outAbs) && fs.statSync(entry.outAbs).size > 15_000) {
+      entry.done = true;
+      continue;
+    }
+    const r2Key = `projects/${PROJECT_ID}/cloud_renders/${entry.jobId}.png`;
+    try {
+      if (await tryDownloadR2(r2Key, entry.outAbs, 15_000)) {
+        entry.done = true;
+        collectedKf++;
+      }
+    } catch {}
+  }
+  for (const [vKey, entry] of Object.entries(manifest.vidJobs)) {
+    if (entry.done) continue;
+    if (fs.existsSync(entry.outAbs) && fs.statSync(entry.outAbs).size > 25_000) {
+      entry.done = true;
+      continue;
+    }
+    const r2Key = `projects/${PROJECT_ID}/cloud_renders/${entry.jobId}.mp4`;
+    try {
+      if (await tryDownloadR2(r2Key, entry.outAbs, 25_000)) {
+        entry.done = true;
+        collectedVid++;
+      }
+    } catch {}
+  }
+
+  // 2. Scan all 183 Part V shots, update Postgres for collected KFs, mux ready shots, and list pending jobs
+  const missingKfs = [];
+  const missingVids = [];
+  let totalShots = 0, shotsDone = 0, muxedNow = 0, kfReadyCount = 0, kfTotalCount = 0, vidReadyCount = 0, vidTotalCount = 0;
+
+  for (const sc of scRes.rows) {
+    if (/CHAPTER CUT-OVER/i.test(sc.heading || "")) continue;
+    const shRes = await pool.query("SELECT * FROM shots WHERE scene_id = $1 ORDER BY shot_number", [sc.id]);
+    const loc = locMap.get(sc.location_id);
+
+    for (const sh of shRes.rows) {
+      totalShots++;
+      const kfs = Array.isArray(sh.keyframes_json) ? sh.keyframes_json : [];
+      const dlg = Array.isArray(sh.dialogue_json) ? sh.dialogue_json : [];
+      const wavPaths = dlg
+        .map((d) => (d.audioPath ? path.join(DATA_DIR, String(d.audioPath).replace(/^\/+/, "")) : ""))
+        .filter((p) => p && fs.existsSync(p));
+
+      let targetDur = Number(sh.duration_sec || 6);
+      if (wavPaths.length > 0) {
+        let sumAudio = 0;
+        for (const w of wavPaths) sumAudio += (await probeDuration(w)) + 0.25;
+        const hasChar = dlg.some((d) => d.characterName && d.characterName !== "Narrator");
+        targetDur = Number((sumAudio + (hasChar ? 1.5 : 0.5)).toFixed(2));
+      }
+      const segCount = targetDur <= 5.2 ? 1 : Math.max(2, Math.ceil(targetDur / 4.7));
+      const segDur = Math.min(4.0, Math.max(3.1, targetDur / segCount + 0.25));
+
+      while (kfs.length < Math.max(1, segCount)) {
+        kfs.push({ id: `kf_${sh.id}_${kfs.length}`, prompt: "", imagePath: "", status: "pending" });
+      }
+
+      const fullText = dlg.map((d) => d.text || "").join(" ");
+      const beats = splitNarrationIntoBeats(fullText || sh.action_prompt || sc.heading, kfs.length);
+      const chIds = Array.isArray(sh.character_ids_json) ? sh.character_ids_json : [];
+      const charContext = chIds
+        .map((id) => charMap.get(id))
+        .filter(Boolean)
+        .slice(0, 2)
+        .map((c) => `${c.name}: ${cleanPromptText(c.prompt_dna)}`)
+        .join("; ");
+      const locContext = loc
+        ? `${loc.name} (${cleanPromptText(loc.description)}, ${cleanPromptText(loc.lighting_mood)})`
+        : "Mythic First Age Middle-earth realm";
+
+      let kfDirty = false;
+      for (let i = 0; i < segCount; i++) {
+        kfTotalCount++;
+        const beatText = cleanPromptText(beats[i] || kfs[i].prompt || sh.action_prompt || sc.heading);
+        const angle = CAMERA_BEATS[(i + sh.shot_number) % CAMERA_BEATS.length];
+        kfs[i].prompt = `${angle}. Illustrating: ${beatText.slice(0, 260)}. Setting: ${locContext.slice(0, 220)}. ${
+          charContext ? `Subjects: ${charContext.slice(0, 260)}.` : ""
+        }`;
+
+        const kKey = `${sh.id}:kf:${i}`;
+        const existingRel = kfs[i].imagePath ? String(kfs[i].imagePath).replace(/^\/+/, "") : "";
+        const existingAbs = existingRel ? path.join(DATA_DIR, existingRel) : "";
+        const manifestEntry = manifest.kfJobs[kKey];
+
+        if (existingAbs && !existingRel.endsWith(".svg") && fs.existsSync(existingAbs) && fs.statSync(existingAbs).size > 15_000) {
+          kfReadyCount++;
+        } else if (manifestEntry && manifestEntry.done && fs.existsSync(manifestEntry.outAbs)) {
+          kfs[i].imagePath = manifestEntry.relPath;
+          kfs[i].status = "ready";
+          kfDirty = true;
+          kfReadyCount++;
+        } else if (!manifestEntry) {
+          const fn = `kf_${sh.id}_${i}_rtx.png`;
+          missingKfs.push({
+            kKey, sh, sc, beatIdx: i, segCount,
+            prompt: kfs[i].prompt,
+            outAbs: path.join(KF_DIR, fn),
+            relPath: path.join("projects", PROJECT_ID, "keyframes", fn),
+          });
+        }
+      }
+
+      if (kfDirty) {
+        const firstImg = kfs[0]?.imagePath || sh.storyboard_image_path;
+        await pool.query(
+          "UPDATE shots SET keyframes_json = $1::jsonb, storyboard_image_path = $2 WHERE id = $3",
+          [JSON.stringify(kfs), firstImg, sh.id]
+        );
+      }
+
+      // Check final muxed video
+      const vpRel = sh.video_path ? String(sh.video_path).replace(/^\/+/, "") : "";
+      const vpAbs = vpRel ? path.join(DATA_DIR, vpRel) : "";
+      const shotAlreadyDone =
+        vpAbs && fs.existsSync(vpAbs) && fs.statSync(vpAbs).mtimeMs >= AI_CUTOFF_MS && fs.statSync(vpAbs).size > 50_000;
+      if (shotAlreadyDone) {
+        shotsDone++;
+        vidTotalCount += segCount;
+        vidReadyCount += segCount;
+        continue;
+      }
+
+      // Check per-segment LTX videos
+      const readySegPaths = [];
+      for (let i = 0; i < segCount; i++) {
+        vidTotalCount++;
+        const vKey = `${sh.id}:vid:${i}`;
+        const segOut = path.join(SEG_DIR, `ep${EPISODE_NUM}_sh${sh.shot_number}_${sh.id}_seg${i}.mp4`);
+        if (fs.existsSync(segOut) && fs.statSync(segOut).size > 25_000) {
+          vidReadyCount++;
+          readySegPaths.push(segOut);
+        } else {
+          const kfRel = kfs[i]?.imagePath ? String(kfs[i].imagePath).replace(/^\/+/, "") : "";
+          const kfAbs = kfRel ? path.join(DATA_DIR, kfRel) : "";
+          if (kfAbs && !kfRel.endsWith(".svg") && fs.existsSync(kfAbs) && !manifest.vidJobs[vKey]) {
+            missingVids.push({
+              vKey, sh, sc, segIdx: i, segCount, segDur,
+              kfAbs,
+              prompt: `Subtle slow cinematic camera drift, gentle wind in cloaks and hair, soft flickering starlight and drifting mist, characters remain completely stable and consistent with natural micro-expressions. ${kfs[i].prompt}`,
+              outAbs: segOut,
+            });
+          }
+        }
+      }
+
+      // If all segments for this shot are collected, mux with locked canon dlg_*.wav untouched!
+      if (readySegPaths.length === segCount) {
+        const outVideoRel = path.join("projects", PROJECT_ID, "videos", `shot_${sh.id}.mp4`);
+        const outProxyRel = path.join("projects", PROJECT_ID, "proxies", `proxy_${sh.id}.mp4`);
+        const outVideoAbs = path.join(DATA_DIR, outVideoRel);
+        const outProxyAbs = path.join(DATA_DIR, outProxyRel);
+        await stitchAndMuxShot({ segPaths: readySegPaths, wavPaths, targetDur, outVideoAbs, outProxyAbs });
+        const finalDur = await probeDuration(outVideoAbs);
+        await pool.query(
+          "UPDATE shots SET video_path = $1, proxy_path = $2, duration_sec = $3, status = 'ready', error = NULL WHERE id = $4",
+          [outVideoRel, outProxyRel, Number((finalDur || targetDur).toFixed(2)), sh.id]
+        );
+        shotsDone++;
+        muxedNow++;
+        console.log(`  [MUXED] Part 5 Sc${sc.scene_number} Sh${sh.shot_number} (${segCount} segs -> ${finalDur.toFixed(1)}s w/ locked canon audio)`);
+      }
+    }
+  }
+
+  // 3. Enqueue Part V Keyframes (priority 20 — runs right after Explainers priority 25 in one contiguous Z-Image-Turbo sweep!)
+  let enqueuedKf = 0;
+  for (const item of missingKfs.slice(0, MAX_KF_ENQUEUE)) {
+    const fullPrompt = `Epic live-action mythic fantasy film still, ${item.prompt} Photorealistic natural lighting, rich cinematic textures, completely wordless pure photography with no text, no letters, no titles, no captions, and no watermarks.`;
+    const label = `Part 5 · Sc${item.sc.scene_number} Sh${item.sh.shot_number} · KF ${item.beatIdx + 1}/${item.segCount}`;
+    const res = await apiJson("/api/jobs", {
+      method: "POST",
+      body: {
+        projectId: PROJECT_ID,
+        jobType: "image",
+        targetBackend: "nvidia_cuda",
+        priority: 20,
+        label,
+        prompt: fullPrompt,
+        params: {
+          width: 1024,
+          height: 576,
+          steps: 8,
+          seed: 42 + item.sh.shot_number * 100 + item.beatIdx * 13,
+          modelOverride: IMAGE_MODEL,
+          autoQa: true,
+        },
+      },
+    });
+    manifest.kfJobs[item.kKey] = { jobId: res.id, outAbs: item.outAbs, relPath: item.relPath, label, done: false };
+    enqueuedKf++;
+  }
+
+  // 4. Enqueue Part V LTX-Video v2.10.22 Anti-Morphing I2V Clips (priority 15 — runs in one contiguous LTX sweep after all KFs!)
+  let enqueuedVid = 0;
+  for (const item of missingVids.slice(0, MAX_VID_ENQUEUE)) {
+    const r2InKey = `projects/${PROJECT_ID}/cloud_inputs/p5_sh${item.sh.shot_number}_seg${item.segIdx}_${crypto.randomUUID().slice(0, 8)}.png`;
+    await uploadR2(r2InKey, item.kfAbs, "image/png", `Part5 Sh${item.sh.shot_number} seg${item.segIdx}`);
+    const label = `Part 5 · Sc${item.sc.scene_number} Sh${item.sh.shot_number} · LTX ${item.segIdx + 1}/${item.segCount}`;
+    const res = await apiJson("/api/jobs", {
+      method: "POST",
+      body: {
+        projectId: PROJECT_ID,
+        jobType: "video",
+        targetBackend: "nvidia_cuda",
+        priority: 15,
+        label,
+        prompt: item.prompt.slice(0, 1500),
+        inputR2Key: r2InKey,
+        params: {
+          durationSec: item.segDur,
+          width: 768,
+          height: 512,
+          fps: 24,
+          steps: 8,
+          seed: 42 + item.sh.shot_number * 100 + item.segIdx * 17,
+          model: VIDEO_MODEL,
+          modelOverride: VIDEO_MODEL,
+        },
+      },
+    });
+    manifest.vidJobs[item.vKey] = { jobId: res.id, outAbs: item.outAbs, label, done: false };
+    enqueuedVid++;
+  }
+
+  saveManifest(manifest);
+
+  console.log("\n=== PART V 24/7 CLOUD STUDIO STATUS ===");
+  console.log(`  Shots Muxed (v2.10.22) : ${shotsDone}/${totalShots} (muxedThisPass=${muxedNow})`);
+  console.log(`  Beat Keyframes (Z-Img) : ${kfReadyCount}/${kfTotalCount} ready | collected=${collectedKf} | enqueuedNow=${enqueuedKf} | queuedTotal=${Object.values(manifest.kfJobs).filter(x => !x.done).length}`);
+  console.log(`  LTX Anti-Morph Clips   : ${vidReadyCount}/${vidTotalCount} ready | collected=${collectedVid} | enqueuedNow=${enqueuedVid} | queuedTotal=${Object.values(manifest.vidJobs).filter(x => !x.done).length}`);
+  await pool.end();
+}
+
+main().catch((err) => {
+  console.error("[FATAL]", err);
+  process.exit(1);
+});
