@@ -34,7 +34,7 @@ function getArg(name, fallback) {
   const i = argv.indexOf(`--${name}`);
   return i !== -1 && i + 1 < argv.length ? argv[i + 1] : fallback;
 }
-const QUEUE_DEPTH = Math.min(50, Math.max(1, Number(getArg("queue-depth", "45"))));
+const QUEUE_DEPTH = Math.min(200, Math.max(1, Number(getArg("queue-depth", "180"))));
 const FLUX_MODEL = getArg("flux-model", "black-forest-labs/FLUX.1-dev");
 const H3_MODEL = getArg("h3-model", "unsloth/MiniMax-H3-GGUF");
 const TOKEN = (process.env.WORKER_API_TOKEN || "").trim();
@@ -74,15 +74,17 @@ async function apiJson(route, opts = {}) {
   return parsed;
 }
 
-async function downloadR2(r2Key, outPath) {
+async function tryDownloadR2(r2Key, outPath) {
   const res = await fetch(`${CLOUD_URL}/api/r2/object/${r2Key}`, {
     headers: { Authorization: `Bearer ${TOKEN}` },
   });
+  if (res.status === 404) return false;
   if (!res.ok) throw new Error(`R2 download HTTP ${res.status} for ${r2Key}`);
   const buf = Buffer.from(await res.arrayBuffer());
-  if (buf.length < 10_000) throw new Error(`R2 object too small (${buf.length}B): ${r2Key}`);
+  if (buf.length < 10_000) return false;
   fs.mkdirSync(path.dirname(outPath), { recursive: true });
   fs.writeFileSync(outPath, buf);
+  return true;
 }
 
 async function uploadR2(r2Key, filePath, contentType, title) {
@@ -100,7 +102,6 @@ async function uploadR2(r2Key, filePath, contentType, title) {
 }
 
 function parseLabelTarget(label) {
-  // Matches: "<slug> · Beat <N>/60 · FLUX.1-dev" or "<slug> · Hero Beat <N>/60 · MiniMax-H3 Q4_K"
   const mFlux = String(label || "").match(/^([a-z0-9_]+)\s*·\s*Beat\s+(\d+)\/\d+\s*·\s*FLUX/i);
   if (mFlux) {
     const slug = mFlux[1];
@@ -123,27 +124,58 @@ async function main() {
   const dash = await apiJson("/api/dashboard");
   const cloudJobs = dash.jobs || [];
 
-  // 1. Collect all completed jobs from Cloud Studio R2 into local exports/explainers_h3/
+  // 1a. Collect any newly completed jobs visible in dashboard
   let collected = 0;
-  const activeKeys = new Set(); // "<kind>:<slug>:<beatIndex>" already queued or claimed
+  const activeKeys = new Set();
+  const failedIds = new Set();
   for (const j of cloudJobs) {
     const info = manifest.jobs[j.id] || parseLabelTarget(j.label);
     if (!info) continue;
     const key = `${info.kind}:${info.slug}:${info.beatIndex}`;
     if (j.status === "queued" || j.status === "claimed") {
       activeKeys.add(key);
+    } else if (j.status === "failed" || j.status === "cancelled") {
+      failedIds.add(j.id);
     } else if (j.status === "completed" && j.output_r2_key) {
       const minSize = info.kind === "flux" ? 20_000 : 30_000;
       if (!fs.existsSync(info.outPath) || fs.statSync(info.outPath).size <= minSize) {
         try {
-          await downloadR2(j.output_r2_key, info.outPath);
-          collected++;
-          console.log(`  [COLLECTED] ${info.kind.toUpperCase()} ${info.slug} Beat ${info.beatIndex} -> ${path.basename(info.outPath)}`);
+          if (await tryDownloadR2(j.output_r2_key, info.outPath)) {
+            collected++;
+            console.log(`  [COLLECTED] ${info.kind.toUpperCase()} ${info.slug} Beat ${info.beatIndex} -> ${path.basename(info.outPath)}`);
+          }
         } catch (err) {
           console.warn(`  [WARN] Collect failed for ${j.id}: ${err.message}`);
         }
       }
       if (manifest.jobs[j.id]) manifest.jobs[j.id].downloaded = true;
+    }
+  }
+
+  // 1b. Also check ALL manifest jobs via deterministic R2 path (works beyond the 60-job dashboard window!)
+  for (const [jobId, info] of Object.entries(manifest.jobs)) {
+    if (failedIds.has(jobId)) {
+      delete manifest.jobs[jobId];
+      continue;
+    }
+    const minSize = info.kind === "flux" ? 20_000 : 30_000;
+    if (fs.existsSync(info.outPath) && fs.statSync(info.outPath).size > minSize) {
+      info.downloaded = true;
+      continue;
+    }
+    const ext = info.kind === "flux" ? "png" : "mp4";
+    const detKey = `projects/${PROJECT_ID}/cloud_renders/${jobId}.${ext}`;
+    try {
+      const ok = await tryDownloadR2(detKey, info.outPath);
+      if (ok) {
+        info.downloaded = true;
+        collected++;
+        console.log(`  [COLLECTED-R2] ${info.kind.toUpperCase()} ${info.slug} Beat ${info.beatIndex} -> ${path.basename(info.outPath)}`);
+      } else {
+        activeKeys.add(`${info.kind}:${info.slug}:${info.beatIndex}`);
+      }
+    } catch {
+      activeKeys.add(`${info.kind}:${info.slug}:${info.beatIndex}`);
     }
   }
 
@@ -183,7 +215,7 @@ async function main() {
   }
 
   // Interleave missing FLUX plates round-robin across explainers so all 3 advance evenly
-  const inFlightCount = cloudJobs.filter((j) => j.status === "queued" || j.status === "claimed").length;
+  const inFlightCount = activeKeys.size;
   const slots = Math.max(0, QUEUE_DEPTH - inFlightCount);
   console.log(`\nCloud Studio Queue: inFlight=${inFlightCount} | collectedThisPass=${collected} | openSlots=${slots} (target depth=${QUEUE_DEPTH})`);
 
@@ -220,7 +252,7 @@ async function main() {
     console.log(`Enqueued ${enqueued} FLUX.1-dev plate(s) into Cloud Studio 24/7 queue (Windows RTX 3090 will process non-stop!).`);
   } else if (slots > 0 && missingFlux.length === 0 && missingH3.length > 0) {
     missingH3.sort((a, b) => a.beat.beatIndex - b.beat.beatIndex || a.spec.slug.localeCompare(b.spec.slug));
-    for (const item of missingH3.slice(0, Math.min(slots, 18))) {
+    for (const item of missingH3.slice(0, Math.min(slots, 72))) {
       const { spec, beat, fluxPng, outPath } = item;
       const r2InKey = `projects/${PROJECT_ID}/cloud_inputs/${spec.slug}_b${String(beat.beatIndex).padStart(3, "0")}_${crypto.randomUUID().slice(0, 8)}.png`;
       await uploadR2(r2InKey, fluxPng, "image/png", `${spec.slug} b${beat.beatIndex} flux`);

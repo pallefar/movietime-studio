@@ -9,7 +9,7 @@ import json
 import sys
 from pathlib import Path
 
-ROOT = Path("/Users/te451223/Downloads/movie time")
+ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
 from vision_qa_gate import evaluate_frame  # noqa: E402
 
