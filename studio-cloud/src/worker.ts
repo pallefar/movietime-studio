@@ -876,13 +876,15 @@ ${itemsXml}
       const wfId = `wf_showdown_${winKey.replace(/[^a-z0-9_]/gi, "_").slice(0, 40)}`;
       await env.DB.prepare(
         `INSERT INTO workflow_profiles (
-          id, brand_id, name, category, image_model, video_model, voice_model, resolution, fps, steps,
+          id, brand_id, name, category, image_model, video_model, voice_provider, resolution, fps, steps,
           foley_preset, prompt_template, negative_prompt, is_default, avg_human_score, notes, updated_at
-        ) VALUES (?, 'global', ?, 'series', ?, ?, 'hexgrad/Kokoro-82M', '1280x720', 24, 24, 'cinematic_epic', '', 'text, watermark, blurry', 0, ?, ?, datetime('now'))
+        ) VALUES (?, 'global', ?, 'explainer', ?, ?, 'kokoro_local', '1280x720', 24, 8, 'h3_dual_track_ducked', '', 'text, watermark, blurry', 1, ?, ?, datetime('now'))
         ON CONFLICT(id) DO UPDATE SET
           name = excluded.name,
           image_model = excluded.image_model,
           video_model = excluded.video_model,
+          foley_preset = excluded.foley_preset,
+          is_default = excluded.is_default,
           avg_human_score = COALESCE(excluded.avg_human_score, workflow_profiles.avg_human_score),
           notes = excluded.notes,
           updated_at = datetime('now')`

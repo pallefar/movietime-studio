@@ -97,6 +97,16 @@ export function getDimensions(
  * Mixes offscreen narrator WAV(s) cleanly over a native-audio AI video (e.g. MiniMax H3 / Veo 3)
  * by ducking the video's native ambient sound to 20% and laying crisp speech on top with zero clash.
  */
+/**
+ * Broadcast dual-track audio mixer for native-audio video engines (MiniMax-H3, LTX-2.3, Veo 3):
+ * - Track 1 (Narration): Normalized to -14 LUFS with high-pass cleanup so voice stays crystal clear.
+ * - Track 2 (Native SFX): Strictly capped to -30 LUFS, mid-scooped around speech (2.2 kHz),
+ *   and sidechain-ducked beneath Track 1 so sound effects NEVER overpower narration!
+ * - Writes 3 selectable MP4 audio streams:
+ *     0:a:0 (default) = Broadcast Master Mix (Narration + Ducked H3 SFX)
+ *     0:a:1           = Track 1 Isolated Narration Stem
+ *     0:a:2           = Track 2 Isolated Capped SFX Stem
+ */
 export async function mixNarrationOverNativeVideo(opts: {
   videoAbsPath: string;
   dialogueWavAbsPaths: string[];
@@ -125,30 +135,35 @@ export async function mixNarrationOverNativeVideo(opts: {
   const filter = [
     ...subFilters,
     concatPart,
-    `[0:a]aresample=48000,aformat=channel_layouts=stereo,volume=0.20[nat]`,
-    `[vall]adelay=250|250[vo]`,
-    `[nat][vo]amix=inputs=2:duration=longest:normalize=0[aout]`,
+    // Track 1: Broadcast-leveled crisp narration (-15 LUFS) split for sidechain key + mix + isolated stem
+    `[vall]adelay=250|250,highpass=f=80,loudnorm=I=-15:TP=-1.5:LRA=9,asplit=3[vo_mix][vo_key][vo_stem]`,
+    // Track 2: Cap native H3 SFX strictly to -31 LUFS, carve 2.2kHz speech pocket, split for ducking + isolated stem
+    `[0:a]aresample=48000,aformat=channel_layouts=stereo,highpass=f=50,equalizer=f=2200:t=q:w=1.2:g=-4,loudnorm=I=-31:TP=-12:LRA=11,volume=0.55,asplit=2[sfx_in][sfx_stem]`,
+    // Sidechain-duck Track 2 by an extra ~10dB whenever narrator speaks!
+    `[sfx_in][vo_key]sidechaincompress=threshold=0.015:ratio=8:attack=15:release=350:makeup=1[sfx_duck]`,
+    // Master broadcast mix (Track 1 + Ducked Track 2)
+    `[vo_mix][sfx_duck]amix=inputs=2:duration=longest:normalize=0,alimiter=limit=0.92[aout]`,
   ].join(";");
 
   args.push(
     "-filter_complex",
     filter,
-    "-map",
-    "0:v",
-    "-map",
-    "[aout]",
-    "-c:v",
-    "copy",
-    "-c:a",
-    "aac",
-    "-ar",
-    "48000",
-    "-ac",
-    "2",
-    "-b:a",
-    "160k",
-    "-movflags",
-    "+faststart",
+    "-map", "0:v",
+    "-map", "[aout]",
+    "-map", "[vo_stem]",
+    "-map", "[sfx_stem]",
+    "-c:v", "copy",
+    "-c:a", "aac",
+    "-ar", "48000",
+    "-ac", "2",
+    "-b:a", "192k",
+    "-metadata:s:a:0", "title=Broadcast Master (Narration + Ducked SFX)",
+    "-metadata:s:a:1", "title=Track 1: Narration Only",
+    "-metadata:s:a:2", "title=Track 2: H3 Ambient SFX Only (Capped)",
+    "-disposition:a:0", "default",
+    "-disposition:a:1", "0",
+    "-disposition:a:2", "0",
+    "-movflags", "+faststart",
     tmpOut
   );
 
