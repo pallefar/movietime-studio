@@ -258,8 +258,11 @@ async function buildBeatVisualAndSfx({ beat, beatDur, fluxPng, h3Mp4, outVisMp4,
     `zoompan=z='1.10':d=${frames}:x='(iw-iw/zoom)*(1-on/${frames})':y='ih/2-(ih/zoom/2)':s=1920x1080:fps=24`,
   ];
   const kb = kbVariants[beat.beatIndex % kbVariants.length];
+  const chFont = fs.existsSync("/System/Library/Fonts/Supplemental/Georgia.ttf")
+    ? "fontfile=/System/Library/Fonts/Supplemental/Georgia.ttf:"
+    : "";
   const chOverlay = isChapterStart
-    ? `,drawbox=x=0:y=890:w=1920:h=110:color=black@0.58:enable='between(t,0.4,5.2)':t=fill,drawtext=text='CHAPTER ${beat.chapter}  ·  ${escapeDrawtext(beat.chapterTitle).toUpperCase()}':fontcolor=0xE2BE78:fontsize=34:x=(w-text_w)/2:y=928:enable='between(t,0.4,5.2)'`
+    ? `,drawbox=x=0:y=890:w=1920:h=110:color=black@0.58:enable='between(t,0.4,5.2)':t=fill,drawtext=${chFont}text='CHAPTER ${beat.chapter}  ·  ${escapeDrawtext(beat.chapterTitle).toUpperCase()}':fontcolor=0xE2BE78:fontsize=34:x=(w-text_w)/2:y=928:enable='between(t,0.4,5.2)'`
     : "";
 
   const hasH3 = Boolean(h3Mp4 && fs.existsSync(h3Mp4) && fs.statSync(h3Mp4).size > 20_000);
