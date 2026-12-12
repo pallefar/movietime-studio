@@ -1376,8 +1376,22 @@ export function renderStudioDashboardHtml(adminEmail: string, mustChangePassword
     </div>
   </section>
 
-  <!-- TAB 5: SECURITY & ADMIN -->
+  <!-- TAB 5: SITE ADMIN, GIVEAWAYS, SUMMIT, SHOPIFY & ANALYTICS -->
   <section id="tab-admin" class="tab">
+    <div class="card">
+      <h2>
+        <span>Site Admin Command Center · Giveaways, Summits, Shopify Store &amp; Full Analytics</span>
+        <div class="row" style="gap:8px">
+          <a href="https://chroniclesofarda.com/giveaway" target="_blank" class="btn ghost sm">Giveaway Page ↗</a>
+          <a href="https://chroniclesofarda.com/summit" target="_blank" class="btn ghost sm">Summit Page ↗</a>
+          <a href="https://chroniclesofarda.com/shop" target="_blank" class="btn ghost sm">Website Shop ↗</a>
+          <a href="https://shop.chroniclesofarda.com" target="_blank" class="btn ghost sm">Shopify Store ↗</a>
+          <button class="btn accent sm" onclick="loadSiteAdminOverview(true)">Refresh Live Data</button>
+        </div>
+      </h2>
+      <div id="siteAdminOverviewBox"><div class="meta">Click Refresh Live Data (or wait 1 second) to load live Giveaway entrants, Summit attendees &amp; speakers, Shopify storefront status &amp; orders, Email leads, and full UTM Analytics from chroniclesofarda.com...</div></div>
+    </div>
+
     <div class="grid2">
       <div class="card">
         <h2>Change Admin Password</h2>
@@ -1433,6 +1447,207 @@ function showTab(name, btn) {
   if (btn) btn.classList.add('active');
   if (name === 'storyboard' && !window.__sbLoaded) loadStoryboard(true);
   if (name === 'lab' && !window.__labLoaded) loadWorkflowLab();
+  if (name === 'admin') loadSiteAdminOverview(false);
+}
+
+function downloadCsvFile(filename, headers, rows) {
+  const esc = v => '"' + String(v ?? '').replace(/"/g, '""') + '"';
+  const csv = [headers.map(esc).join(','), ...rows.map(r => r.map(esc).join(','))].join('\\n');
+  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = filename;
+  a.click();
+}
+
+function exportSiteAdminCsv(kind) {
+  const d = window.__siteAdminData;
+  if (!d) return showBanner('Load Site Admin data first', false);
+  if (kind === 'giveaway') {
+    downloadCsvFile('chronicles_giveaway_entrants.csv',
+      ['Email','Handle','Tickets','ShopifyOrderRef','ShopifyTier','ReferralCode','Referrals','Streak','Source','CreatedAt'],
+      (d.giveaway?.entries || []).map(r => [r.email, r.youtube_handle, r.entries, r.shopify_order_ref, r.shopify_tier, r.referral_code, r.referral_count, r.checkin_streak, r.traffic_source, r.created_at]));
+  } else if (kind === 'summit') {
+    downloadCsvFile('chronicles_summit_attendees.csv',
+      ['Email','Name','PassTier','ReferredBy','TrafficSource','CreatedAt'],
+      (d.summit?.attendees || []).map(r => [r.email, r.name, r.pass_tier, r.referred_by, r.traffic_source, r.created_at]));
+  } else if (kind === 'leads') {
+    downloadCsvFile('chronicles_email_leads.csv',
+      ['Email','Name','Source','CreatedAt'],
+      (d.leads?.items || []).map(r => [r.email, r.name, r.source, r.created_at]));
+  } else if (kind === 'orders') {
+    downloadCsvFile('chronicles_shopify_orders.csv',
+      ['OrderRef','Email','Customer','TotalUSD','Currency','DiscountCode','Items','GiveawayTier','TicketsAwarded','CreatedAt'],
+      (d.shopify?.orders || []).map(r => [r.order_ref, r.email, r.customer_name, r.total_usd, r.currency, r.discount_code, r.items_summary, r.giveaway_tier, r.tickets_awarded, r.created_at]));
+  }
+  showBanner('Exported ' + kind + ' CSV!');
+}
+
+async function runGiveawayWinnerDraw(dryRun) {
+  if (!dryRun && !confirm('Run OFFICIAL weighted winner draw and save winner to this month\\'s campaign?')) return;
+  try {
+    const r = await fetch('/api/site-admin/giveaway/draw', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ dryRun }),
+    });
+    const d = await r.json();
+    if (!d.ok) return showBanner(d.error || 'Draw failed', false);
+    const w = d.winner;
+    showBanner((dryRun ? '[DRY RUN] ' : '[OFFICIAL WINNER SAVED] ') + w.handle + ' (' + w.email + ') — Ticket #' + d.winningTicket + '/' + d.totalTickets + ' (' + w.tickets + ' entries)');
+    if (!dryRun) loadSiteAdminOverview(true);
+  } catch (e) { showBanner('Draw error: ' + e, false); }
+}
+
+async function saveSiteCampaignAndDiscount() {
+  const payload = {
+    title: document.getElementById('saCampTitle')?.value.trim(),
+    prizeValue: document.getElementById('saCampValue')?.value.trim(),
+    endsAt: document.getElementById('saCampEnds')?.value.trim(),
+    discountCode: document.getElementById('saDiscCode')?.value.trim().toUpperCase(),
+    discountPct: document.getElementById('saDiscPct')?.value.trim(),
+    discountLabel: document.getElementById('saDiscLabel')?.value.trim(),
+  };
+  try {
+    const r = await fetch('/api/site-admin/giveaway/campaign', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    const d = await r.json();
+    if (!d.ok) return showBanner(d.error || 'Save failed', false);
+    showBanner('Saved Monthly Giveaway & Store Discount (' + payload.discountCode + ' · ' + payload.discountPct + '% OFF) live to chroniclesofarda.com!');
+    loadSiteAdminOverview(true);
+  } catch (e) { showBanner('Save error: ' + e, false); }
+}
+
+async function recordManualShopifyOrder() {
+  const payload = {
+    orderRef: document.getElementById('saOrdRef')?.value.trim(),
+    email: document.getElementById('saOrdEmail')?.value.trim(),
+    customerName: document.getElementById('saOrdName')?.value.trim(),
+    totalUsd: Number(document.getElementById('saOrdTotal')?.value || 0),
+    discountCode: document.getElementById('saOrdDisc')?.value.trim().toUpperCase() || 'ARDA15',
+    itemsSummary: document.getElementById('saOrdItems')?.value.trim() || 'Official Arda Merch',
+    source: 'site_admin_manual',
+  };
+  if (!payload.orderRef || !payload.email) return showBanner('Enter Order # and Customer Email', false);
+  try {
+    const r = await fetch('/api/site-admin/shopify/record-order', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    const d = await r.json();
+    if (!d.ok) return showBanner(d.error || 'Could not record order', false);
+    showBanner('Order ' + d.order.orderRef + ' logged — auto-awarded +' + d.order.ticketsAwarded + ' Giveaway tickets to ' + d.order.email + '!');
+    loadSiteAdminOverview(true);
+  } catch (e) { showBanner('Order error: ' + e, false); }
+}
+
+async function loadSiteAdminOverview(force) {
+  const box = document.getElementById('siteAdminOverviewBox');
+  if (!box) return;
+  if (!force && window.__siteAdminLoadedAt && Date.now() - window.__siteAdminLoadedAt < 20000) return;
+  window.__siteAdminLoadedAt = Date.now();
+  try {
+    const r = await fetch('/api/site-admin/overview');
+    const d = await r.json();
+    if (!d.ok) {
+      box.innerHTML = '<div class="sub-box"><strong style="color:#F87171">Site Admin Error:</strong> ' + (d.error || 'Unavailable') + '</div>';
+      return;
+    }
+    window.__siteAdminData = d;
+    const utm = d.utm || {};
+    const gv = d.giveaway || {};
+    const sm = d.summit || {};
+    const sh = d.shopify || {};
+    const sf = sh.storefront || {};
+    const disc = sh.discount || {};
+    const camp = gv.campaign || {};
+    const leads = d.leads || { count: 0, items: [] };
+    const members = d.members || { count: 0, items: [] };
+    const shopBadge = sf.live
+      ? '<span class="tag ok">STORE LIVE (HTTP 200)</span>'
+      : (sf.passwordProtected ? '<span class="tag err">PASSWORD WALL ON (Unlock in Shopify Admin!)</span>' : '<span class="tag wait">HTTP ' + (sf.httpStatus || '?') + '</span>');
+    const maxDay = Math.max(1, ...(utm.byDay || []).map(x => Number(x.hits || 0)));
+    const maxSrc = Math.max(1, ...(utm.bySource || []).map(x => Number(x.hits || 0)));
+
+    box.innerHTML =
+      '<div class="grid4" style="margin-bottom:14px">' +
+        '<div class="sub-box"><div class="meta">Website Human Clicks</div><div style="font-size:24px;font-weight:700">' + Number(utm.total || 0).toLocaleString() + '</div><div class="meta">24h: <strong style="color:#16A34A">' + Number(utm.last24h || 0) + '</strong> · 7d: <strong>' + Number(utm.last7d || 0) + '</strong></div></div>' +
+        '<div class="sub-box"><div class="meta">Monthly Giveaway Vault</div><div style="font-size:24px;font-weight:700">' + Number(gv.entrantsCount || 0) + ' <span style="font-size:12px;font-weight:500">entrants</span></div><div class="meta">Tickets: <strong>' + Number(gv.totalTickets || 0) + '</strong> · Store VIPs: <strong>' + Number(gv.storeBoostedCount || 0) + '</strong></div></div>' +
+        '<div class="sub-box"><div class="meta">Arda Lore Summit</div><div style="font-size:24px;font-weight:700">' + Number(sm.attendeesCount || 0) + ' <span style="font-size:12px;font-weight:500">passes</span></div><div class="meta">VIP: <strong>' + Number(sm.vipCount || 0) + '</strong> · Speakers: <strong>' + Number(sm.speakersCount || 0) + '</strong></div></div>' +
+        '<div class="sub-box"><div class="meta">Shopify Store &amp; Captured Leads</div><div style="font-size:20px;font-weight:700">$' + Number(sh.totalRevenueUsd || 0).toFixed(2) + ' <span style="font-size:12px;font-weight:500">(' + Number(sh.ordersCount || 0) + ' orders)</span></div><div class="meta">Leads: <strong>' + Number(leads.count || 0) + '</strong> · Members: <strong>' + Number(members.count || 0) + '</strong></div></div>' +
+      '</div>' +
+
+      '<div class="grid2" style="margin-bottom:14px">' +
+        '<div class="sub-box">' +
+          '<div class="row" style="justify-content:space-between;margin-bottom:8px"><strong>Traffic by Source &amp; Country</strong><span class="meta">' + ((utm.byCountry || []).slice(0, 5).map(c => c.country + ' ' + c.hits).join(' · ') || 'No hits yet') + '</span></div>' +
+          ((utm.bySource || []).slice(0, 8).map(s => {
+            const pct = Math.max(6, Math.round((Number(s.hits || 0) / maxSrc) * 100));
+            return '<div style="margin-bottom:6px"><div class="row" style="justify-content:space-between;font-size:11.5px"><span><strong>' + s.source + '</strong> <span class="meta">(' + s.medium + ')</span></span><strong>' + s.hits + '</strong></div><div style="height:5px;background:rgba(148,163,184,0.22);border-radius:4px;overflow:hidden"><div style="height:100%;width:' + pct + '%;background:linear-gradient(90deg,#C8A253,#16A34A)"></div></div></div>';
+          }).join('') || '<div class="meta">No clicks logged yet.</div>') +
+        '</div>' +
+        '<div class="sub-box">' +
+          '<div class="row" style="justify-content:space-between;margin-bottom:8px"><strong>14-Day Click Trend &amp; Top Targets</strong><span class="meta">' + ((utm.byDevice || []).map(x => x.device + ': ' + x.hits).join(' · ') || '') + '</span></div>' +
+          '<div style="display:flex;align-items:flex-end;gap:4px;height:64px;margin-bottom:10px;padding-top:6px">' +
+            ((utm.byDay || []).map(x => '<div title="' + x.day + ': ' + x.hits + ' clicks" style="flex:1;background:linear-gradient(180deg,#C8A253,#8F6B28);border-radius:3px 3px 0 0;height:' + Math.max(10, Math.round((Number(x.hits || 0) / maxDay) * 100)) + '%"></div>').join('') || '<div class="meta">No daily series yet</div>') +
+          '</div>' +
+          '<div class="meta" style="font-size:11px;line-height:1.6">' + ((utm.byTarget || []).slice(0, 6).map(t => '<code>' + t.target_id + '</code>: <strong>' + t.clicks + '</strong>').join(' · ') || 'No conversion targets yet') + '</div>' +
+        '</div>' +
+      '</div>' +
+
+      '<div class="grid2" style="margin-bottom:14px">' +
+        '<div class="sub-box">' +
+          '<div class="row" style="justify-content:space-between;margin-bottom:8px"><strong>Shopify Store &amp; Active Discount</strong>' + shopBadge + '</div>' +
+          '<div class="meta" style="margin-bottom:8px">Active Promo: <span class="tag gold">' + (disc.code || 'ARDA15') + ' · ' + (disc.percent || 15) + '% OFF</span> — ' + (disc.label || '') + '</div>' +
+          '<div class="meta" style="margin-bottom:10px;font-size:11px">Auto-Capture Webhook (paste in Shopify Admin → Settings → Notifications → Webhooks → <code>orders/paid</code>):<br/><code>' + (sh.webhookUrl || '') + '</code></div>' +
+          '<div class="grid2" style="gap:6px;margin-bottom:6px">' +
+            '<input id="saOrdRef" placeholder="Order # (e.g. #1001)" style="padding:6px 8px;font-size:12px" />' +
+            '<input id="saOrdEmail" placeholder="Buyer email" style="padding:6px 8px;font-size:12px" />' +
+            '<input id="saOrdName" placeholder="Buyer name" style="padding:6px 8px;font-size:12px" />' +
+            '<input id="saOrdTotal" type="number" step="0.01" placeholder="Total USD (e.g. 54)" style="padding:6px 8px;font-size:12px" />' +
+            '<input id="saOrdDisc" value="' + (disc.code || 'ARDA15') + '" placeholder="Discount code" style="padding:6px 8px;font-size:12px" />' +
+            '<input id="saOrdItems" placeholder="Items (e.g. Fingolfin Hoodie)" style="padding:6px 8px;font-size:12px" />' +
+          '</div>' +
+          '<div class="row" style="gap:6px"><button class="btn accent sm" onclick="recordManualShopifyOrder()">Log Order &amp; Award Giveaway Tickets</button><button class="btn ghost sm" onclick="exportSiteAdminCsv(\\'orders\\')">Export Orders CSV</button></div>' +
+        '</div>' +
+
+        '<div class="sub-box">' +
+          '<div class="row" style="justify-content:space-between;margin-bottom:8px"><strong>Monthly Giveaway &amp; Promo Editor</strong><div class="row" style="gap:5px"><button class="btn ghost sm" onclick="runGiveawayWinnerDraw(true)">Dry-Run Draw</button><button class="btn accent sm" onclick="runGiveawayWinnerDraw(false)">Draw Official Winner</button></div></div>' +
+          '<div style="display:grid;gap:6px;margin-bottom:8px">' +
+            '<input id="saCampTitle" value="' + (camp.title || '').replace(/"/g, '&quot;') + '" placeholder="Monthly Prize Title" style="padding:6px 8px;font-size:12px" />' +
+            '<div class="grid2" style="gap:6px">' +
+              '<input id="saCampValue" value="' + (camp.prize_value || '').replace(/"/g, '&quot;') + '" placeholder="Prize Value ($500+)" style="padding:6px 8px;font-size:12px" />' +
+              '<input id="saCampEnds" value="' + (camp.ends_at || '2026-12-31T23:59:59Z') + '" placeholder="Ends At ISO" style="padding:6px 8px;font-size:12px" />' +
+            '</div>' +
+            '<div class="grid2" style="gap:6px">' +
+              '<input id="saDiscCode" value="' + (disc.code || 'ARDA15') + '" placeholder="Discount Code (ARDA15)" style="padding:6px 8px;font-size:12px" />' +
+              '<input id="saDiscPct" type="number" value="' + (disc.percent || 15) + '" placeholder="% Off" style="padding:6px 8px;font-size:12px" />' +
+            '</div>' +
+            '<input id="saDiscLabel" value="' + (disc.label || '').replace(/"/g, '&quot;') + '" placeholder="Store Discount Banner Copy" style="padding:6px 8px;font-size:12px" />' +
+          '</div>' +
+          '<div class="row" style="justify-content:space-between"><button class="btn accent sm" onclick="saveSiteCampaignAndDiscount()">Save Live Campaign &amp; Discount</button>' + (camp.winner_handle ? '<span class="tag ok">Winner: ' + camp.winner_handle + '</span>' : '<span class="meta">No winner drawn yet</span>') + '</div>' +
+        '</div>' +
+      '</div>' +
+
+      '<div class="grid2">' +
+        '<div class="sub-box">' +
+          '<div class="row" style="justify-content:space-between;margin-bottom:8px"><strong>Captured Giveaway Entrants (' + (gv.entries || []).length + ')</strong><button class="btn ghost sm" onclick="exportSiteAdminCsv(\\'giveaway\\')">Export CSV</button></div>' +
+          '<div style="max-height:220px;overflow:auto;font-size:11.5px">' +
+            ((gv.entries || []).length ? (gv.entries || []).slice(0, 30).map(e => '<div style="padding:5px 0;border-bottom:1px solid rgba(148,163,184,0.16)"><strong>' + e.youtube_handle + '</strong> · ' + e.email + ' · <strong style="color:#16A34A">' + e.entries + ' tickets</strong>' + (e.shopify_order_ref ? ' <span class="tag gold">Order ' + e.shopify_order_ref + '</span>' : '') + ' <span class="meta">(' + (e.traffic_source || 'direct') + ')</span></div>').join('') : '<div class="meta">No entrants captured yet — form &amp; API verified 100% live!</div>') +
+          '</div>' +
+        '</div>' +
+        '<div class="sub-box">' +
+          '<div class="row" style="justify-content:space-between;margin-bottom:8px"><strong>Summit Passes (' + (sm.attendees || []).length + '), Speakers (' + (sm.speakers || []).length + ') &amp; Leads (' + (leads.items || []).length + ')</strong><div class="row" style="gap:5px"><button class="btn ghost sm" onclick="exportSiteAdminCsv(\\'summit\\')">Summit CSV</button><button class="btn ghost sm" onclick="exportSiteAdminCsv(\\'leads\\')">Leads CSV</button></div></div>' +
+          '<div style="max-height:220px;overflow:auto;font-size:11.5px">' +
+            ((sm.speakers || []).map(s => '<div style="padding:5px 0;border-bottom:1px solid rgba(148,163,184,0.16)"><span class="tag gold">SPEAKER</span> <strong>' + s.name + '</strong> (' + s.email + ') · ' + (s.audience_size || '') + ' · <a href="' + s.channel_url + '" target="_blank">Channel ↗</a></div>').join('') +
+             (sm.attendees || []).slice(0, 20).map(a => '<div style="padding:5px 0;border-bottom:1px solid rgba(148,163,184,0.16)"><span class="tag ok">' + a.pass_tier.toUpperCase() + '</span> <strong>' + a.name + '</strong> · ' + a.email + (a.referred_by ? ' · ref: <code>' + a.referred_by + '</code>' : '') + '</div>').join('') +
+             (leads.items || []).slice(0, 20).map(l => '<div style="padding:5px 0;border-bottom:1px solid rgba(148,163,184,0.16)"><span class="tag wait">LEAD</span> ' + l.email + ' <span class="meta">(' + l.source + ')</span></div>').join('') || '<div class="meta">Waiting for first Summit pass, speaker pitch, or Art Book email lead.</div>') +
+          '</div>' +
+        '</div>' +
+      '</div>';
+  } catch (e) {
+    box.innerHTML = '<div class="sub-box">Could not load Site Admin Overview: ' + String(e) + '</div>';
+  }
 }
 window.__sig = {};
 window.__pollTimer = null;

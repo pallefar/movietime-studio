@@ -325,17 +325,17 @@ export function GiveawayHub() {
             </h2>
             <p className="mt-1.5 text-xs leading-relaxed text-[#CFC6B4]">
               Every product ordered from <strong>shop.chroniclesofarda.com</strong> unlocks massive verified bonus
-              tickets for this month&apos;s high-end collector draw — enter your Shopify Order # below to stack them
-              immediately!
+              tickets for this month&apos;s high-end collector draw — use code <strong className="text-[#E7CA88]">ARDA15</strong> for{" "}
+              <strong className="text-[#E7CA88]">15% OFF</strong> your order and stack up to +100 tickets immediately!
             </p>
           </div>
           <a
-            href={`${SITE.shopifyStore}?utm_source=giveaway_multiplier&utm_medium=site&utm_campaign=monthly_vault`}
+            href={`${SITE.shopifyStore}/discount/ARDA15?utm_source=giveaway_multiplier&utm_medium=site&utm_campaign=monthly_vault`}
             target="_blank"
             rel="noreferrer"
             className="rounded-md bg-[#C8A15A] px-5 py-2.5 font-serif-display text-xs font-bold uppercase tracking-[0.14em] text-[#080706] transition hover:bg-[#E7CA88]"
           >
-            Visit Official Store ↗
+            Shop With 15% OFF (ARDA15) ↗
           </a>
         </div>
 

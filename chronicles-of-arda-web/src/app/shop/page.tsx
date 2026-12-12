@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { MERCH_ITEMS, SITE } from "@/lib/content";
 import { ViralShareBar } from "@/components/ViralShareBar";
 import { LeadMagnetStrip } from "@/components/LeadMagnetStrip";
+import { DiscountBanner } from "@/components/DiscountBanner";
 
 export const metadata: Metadata = {
   title: "Official Starlight Merch, Hoodies, Pendants & Printable Fine Art",
@@ -36,21 +37,23 @@ export default function ShopPage() {
   return (
     <div className="mx-auto max-w-6xl px-5 py-16">
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(catalogLd) }} />
+      <DiscountBanner shopifyUrl={SITE.shopifyStore} />
+
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <div className="text-xs font-bold tracking-widest text-[#C8A15A]">OFFICIAL SHOPIFY COLLECTION</div>
-          <h1 className="font-serif-display mt-2 text-4xl font-bold">Apparel, Starlight Jewelry &amp; Desk Art</h1>
+          <div className="text-xs font-bold tracking-widest text-[#C8A15A]">OFFICIAL SHOPIFY COLLECTION · 13 COLLECTOR PIECES</div>
+          <h1 className="font-serif-display mt-2 text-4xl font-bold">Luxury First Age Streetwear, Jewelry &amp; Fine Art</h1>
           <p className="mt-2 max-w-2xl text-sm text-[#9A9080]">
-            Original illustrated character apparel (Art-Only &amp; Tagline editions), engraved Starlight Crest necklaces with keepsake boxes, panoramic Two Trees desk mats, and collector&apos;s mugs.
+            Heavyweight 480gsm vintage-washed hoodies, mithril-silver engraved tees, gold-foil Silmaril crewnecks, illuminated Beleriand desk mats, gallery framed prints &amp; Starlight pendants. Use code <strong className="text-[#E7CA88]">ARDA15</strong> for 15% off!
           </p>
         </div>
         <a
-          href={SITE.shopifyStore}
+          href={`${SITE.shopifyStore}/discount/ARDA15`}
           target="_blank"
           rel="noreferrer"
           className="rounded-xl bg-[#C8A15A] px-5 py-3 text-xs font-bold text-[#080706] hover:bg-[#E7CA88]"
         >
-          Open Full Shopify Store →
+          Shop Store With 15% OFF →
         </a>
       </div>
 
@@ -61,17 +64,31 @@ export default function ShopPage() {
             href={m.url}
             target="_blank"
             rel="noreferrer"
-            className="group overflow-hidden rounded-2xl border border-[#2C261D] bg-[#110F0C] hover:border-[#C8A15A]"
+            className="group overflow-hidden rounded-2xl border border-[#2C261D] bg-[#110F0C] transition hover:border-[#C8A15A] hover:shadow-[0_10px_32px_rgba(200,161,90,0.12)]"
           >
-            <div className="aspect-square overflow-hidden bg-[#0E0F14]">
-              <img src={m.image} alt={m.title} className="h-full w-full object-cover transition duration-300 group-hover:scale-105" />
+            <div className="relative aspect-square overflow-hidden bg-[#0E0F14]">
+              <img src={m.image} alt={m.title} className="h-full w-full object-cover transition duration-500 group-hover:scale-105" />
+              {m.badge && (
+                <span className="absolute left-3 top-3 rounded-full border border-[#C8A15A]/70 bg-[#080706]/85 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-[#F3D89B] backdrop-blur-sm">
+                  {m.badge}
+                </span>
+              )}
+              {m.giveawayBonus && (
+                <span className="absolute bottom-3 left-3 rounded-full bg-emerald-950/90 px-2.5 py-1 text-[10px] font-bold text-emerald-300 border border-emerald-500/40 backdrop-blur-sm">
+                  🎁 {m.giveawayBonus}
+                </span>
+              )}
             </div>
             <div className="p-5">
               <div className="text-[11px] font-bold uppercase tracking-wider text-[#C8A15A]">{m.category}</div>
-              <div className="font-serif-display mt-1 text-lg font-bold group-hover:text-[#E7CA88]">{m.title}</div>
-              <div className="mt-2 flex items-center justify-between">
-                <span className="text-sm font-bold text-[#F1E9DA]">{m.price}</span>
-                <span className="text-xs font-semibold text-[#E7CA88]">Shop Now →</span>
+              <div className="font-serif-display mt-1 text-lg font-bold leading-snug group-hover:text-[#E7CA88]">{m.title}</div>
+              <div className="mt-3 flex items-center justify-between">
+                <div className="flex items-baseline gap-2">
+                  <span className="text-base font-bold text-[#F1E9DA]">{m.price}</span>
+                  {m.compareAt && <span className="text-xs text-[#7E7466] line-through">{m.compareAt}</span>}
+                  <span className="rounded bg-[#C8A15A]/15 px-1.5 py-0.5 text-[10px] font-bold text-[#E7CA88]">-15% ARDA15</span>
+                </div>
+                <span className="text-xs font-semibold text-[#E7CA88]">Shop →</span>
               </div>
             </div>
           </a>

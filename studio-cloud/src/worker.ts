@@ -13,6 +13,7 @@ export interface StudioCloudEnv extends Env {
   ADMIN_PASSWORD_HASH?: string;
   SESSION_SECRET?: string;
   WORKER_API_TOKEN?: string;
+  SITE_ADMIN_KEY?: string;
 }
 
 function json(data: unknown, status = 200, extraHeaders?: Record<string, string>): Response {
@@ -1994,6 +1995,44 @@ ${itemsXml}
         return json({ ok: true, ...(tr as Record<string, unknown>), giveaway: gv, summit: sm });
       } catch (err) {
         return json({ ok: false, error: err instanceof Error ? err.message : "Failed to fetch traffic stats" }, 200);
+      }
+    }
+
+    // Unified Site Admin Proxy (Giveaways, Summits, Shopify Store, Leads, Members & Full Analytics)
+    if (pathname === "/api/site-admin/overview" && request.method === "GET") {
+      const key = String(env.SITE_ADMIN_KEY || "").trim();
+      if (!key) return json({ ok: false, error: "SITE_ADMIN_KEY not configured on studio-cloud worker" }, 500);
+      try {
+        const r = await fetch("https://chroniclesofarda.com/api/admin/overview", {
+          headers: { "X-Admin-Key": key, "User-Agent": "MovieTimeStudio-Cloud/2.10" },
+        });
+        const data = (await r.json()) as Record<string, unknown>;
+        return json(data, r.status);
+      } catch (err) {
+        return json({ ok: false, error: err instanceof Error ? err.message : "Failed to reach site admin API" }, 502);
+      }
+    }
+
+    if (
+      (pathname === "/api/site-admin/giveaway/draw" ||
+        pathname === "/api/site-admin/giveaway/campaign" ||
+        pathname === "/api/site-admin/shopify/record-order") &&
+      request.method === "POST"
+    ) {
+      const key = String(env.SITE_ADMIN_KEY || "").trim();
+      if (!key) return json({ ok: false, error: "SITE_ADMIN_KEY not configured on studio-cloud worker" }, 500);
+      const targetPath = pathname.replace("/api/site-admin/", "/api/admin/");
+      const rawBody = await request.text();
+      try {
+        const r = await fetch(`https://chroniclesofarda.com${targetPath}`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "X-Admin-Key": key, "User-Agent": "MovieTimeStudio-Cloud/2.10" },
+          body: rawBody,
+        });
+        const data = (await r.json()) as Record<string, unknown>;
+        return json(data, r.status);
+      } catch (err) {
+        return json({ ok: false, error: err instanceof Error ? err.message : "Site admin action failed" }, 502);
       }
     }
 

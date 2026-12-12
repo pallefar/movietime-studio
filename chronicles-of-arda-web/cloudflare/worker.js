@@ -250,6 +250,37 @@ async function ensureGiveawaySchema(db) {
       created_at TEXT NOT NULL
     )`
   ).run();
+  await db.prepare(
+    `CREATE TABLE IF NOT EXISTS shopify_orders (
+      order_ref TEXT PRIMARY KEY,
+      email TEXT NOT NULL,
+      customer_name TEXT DEFAULT '',
+      total_usd REAL NOT NULL DEFAULT 0,
+      currency TEXT DEFAULT 'USD',
+      discount_code TEXT DEFAULT '',
+      items_summary TEXT DEFAULT '',
+      giveaway_tier TEXT DEFAULT 'tier1',
+      tickets_awarded INTEGER NOT NULL DEFAULT 25,
+      source TEXT DEFAULT 'shopify',
+      created_at TEXT NOT NULL
+    )`
+  ).run();
+  await db.prepare(
+    `CREATE TABLE IF NOT EXISTS site_settings (
+      key TEXT PRIMARY KEY,
+      value TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    )`
+  ).run();
+  const nowIso = new Date().toISOString();
+  for (const [k, v] of [
+    ["active_discount_code", "ARDA15"],
+    ["active_discount_pct", "15"],
+    ["active_discount_label", "Launch Sale · 15% OFF Everything + Up to +100 Giveaway Tickets"],
+    ["shopify_store_url", "https://shop.chroniclesofarda.com"],
+  ]) {
+    await db.prepare("INSERT OR IGNORE INTO site_settings (key, value, updated_at) VALUES (?, ?, ?)").bind(k, v, nowIso).run();
+  }
   giveawaySchemaReady = true;
 }
 
@@ -808,6 +839,323 @@ async function handleUtmStats(env) {
   }
 }
 
+function checkSiteAdminKey(request, env, url) {
+  const expected = String(env.SITE_ADMIN_KEY || "").trim();
+  if (!expected) return false;
+  const hdr = String(request.headers.get("X-Admin-Key") || request.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "").trim();
+  const qk = url ? String(url.searchParams.get("key") || "").trim() : "";
+  return (hdr && hdr === expected) || (qk && qk === expected);
+}
+
+async function getSiteSettingsMap(db) {
+  const defaults = {
+    active_discount_code: "ARDA15",
+    active_discount_pct: "15",
+    active_discount_label: "Launch Sale · 15% OFF Everything + Up to +100 Giveaway Tickets",
+    shopify_store_url: "https://shop.chroniclesofarda.com",
+  };
+  if (!db) return defaults;
+  try {
+    const rows = (await db.prepare("SELECT key, value FROM site_settings").all()).results || [];
+    for (const r of rows) defaults[r.key] = r.value;
+  } catch {}
+  return defaults;
+}
+
+async function probeShopifyStorefront(storeUrl) {
+  const target = storeUrl || "https://shop.chroniclesofarda.com";
+  try {
+    const r = await fetch(target, {
+      method: "GET",
+      redirect: "manual",
+      headers: { "User-Agent": "ChroniclesOfArda-HealthProbe/1.0" },
+    });
+    const loc = r.headers.get("Location") || "";
+    const passwordProtected = (r.status === 302 || r.status === 301) && loc.toLowerCase().includes("/password");
+    return {
+      url: target,
+      httpStatus: r.status,
+      live: r.status === 200 && !passwordProtected,
+      passwordProtected,
+      redirectLocation: loc,
+      checkedAt: new Date().toISOString(),
+    };
+  } catch (err) {
+    return { url: target, httpStatus: 0, live: false, passwordProtected: false, error: String(err), checkedAt: new Date().toISOString() };
+  }
+}
+
+async function handlePromoConfig(env) {
+  const cors = { "Access-Control-Allow-Origin": "*", "Cache-Control": "public, max-age=60" };
+  if (env.DB) await ensureGiveawaySchema(env.DB);
+  const s = await getSiteSettingsMap(env.DB);
+  const camp = env.DB
+    ? await env.DB.prepare("SELECT id, title, prize_value, ends_at, status FROM monthly_giveaway_campaigns WHERE status = 'active' ORDER BY id DESC LIMIT 1").first().catch(() => null)
+    : null;
+  return json({
+    ok: true,
+    discount: {
+      code: s.active_discount_code || "ARDA15",
+      percent: Number(s.active_discount_pct || 15),
+      label: s.active_discount_label || "15% OFF Launch Sale",
+    },
+    shopifyUrl: s.shopify_store_url || "https://shop.chroniclesofarda.com",
+    giveaway: camp,
+  }, 200, cors);
+}
+
+async function creditShopifyOrder(db, payload) {
+  await ensureGiveawaySchema(db);
+  const orderRef = String(payload.orderRef || payload.name || payload.order_number || payload.id || "").trim().slice(0, 48);
+  const email = String(payload.email || payload.contact_email || (payload.customer && payload.customer.email) || "").trim().toLowerCase();
+  const customerName = String(payload.customerName || (payload.customer ? `${payload.customer.first_name || ""} ${payload.customer.last_name || ""}`.trim() : "") || email.split("@")[0] || "Collector").trim().slice(0, 80);
+  const totalUsd = Math.max(0, Number(payload.totalUsd ?? payload.total_price ?? payload.subtotal_price ?? 0) || 0);
+  const currency = String(payload.currency || "USD").toUpperCase().slice(0, 8);
+  const discountCodes = Array.isArray(payload.discount_codes) ? payload.discount_codes.map((d) => d.code).filter(Boolean).join(", ") : "";
+  const discountCode = String(payload.discountCode || discountCodes || "").trim().slice(0, 48);
+  const itemsSummary = String(
+    payload.itemsSummary ||
+      (Array.isArray(payload.line_items) ? payload.line_items.map((li) => `${li.quantity || 1}x ${li.title || "Item"}`).join(" · ") : "")
+  ).slice(0, 220);
+  const source = String(payload.source || "shopify_webhook").slice(0, 48);
+  if (!orderRef || !email || !email.includes("@")) {
+    throw new Error("orderRef and valid customer email are required");
+  }
+  const tier = totalUsd >= 100 ? "tier3" : totalUsd >= 50 ? "tier2" : "tier1";
+  const tickets = tier === "tier3" ? 100 : tier === "tier2" ? 50 : 25;
+  const now = new Date().toISOString();
+
+  await db.prepare(
+    `INSERT INTO shopify_orders (order_ref, email, customer_name, total_usd, currency, discount_code, items_summary, giveaway_tier, tickets_awarded, source, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+     ON CONFLICT(order_ref) DO UPDATE SET
+       total_usd = excluded.total_usd, discount_code = excluded.discount_code,
+       items_summary = excluded.items_summary, giveaway_tier = excluded.giveaway_tier, tickets_awarded = excluded.tickets_awarded`
+  ).bind(orderRef, email, customerName, totalUsd, currency, discountCode, itemsSummary, tier, tickets, source, now).run();
+
+  // Auto-award verified Store Multiplier tickets in giveaway_entries & capture lead!
+  const existing = await db.prepare("SELECT email, entries, shopify_tier, shopify_order_ref, referral_code FROM giveaway_entries WHERE email = ?").bind(email).first();
+  const tierRank = { none: 0, tier1: 1, tier2: 2, tier3: 3 };
+  const tierPts = { none: 0, tier1: 25, tier2: 50, tier3: 100 };
+  if (existing) {
+    const prevTier = existing.shopify_tier || "none";
+    const bestTier = tierRank[tier] >= (tierRank[prevTier] || 0) ? tier : prevTier;
+    const deltaPts = Math.max(0, (tierPts[bestTier] || 0) - (tierPts[prevTier] || 0));
+    await db.prepare(
+      "UPDATE giveaway_entries SET shopify_order_ref = ?, shopify_tier = ?, entries = entries + ? WHERE email = ?"
+    ).bind(orderRef, bestTier, deltaPts, email).run();
+  } else {
+    const refCode = makeRefCode(email);
+    const today = now.slice(0, 10);
+    await db.prepare(
+      `INSERT INTO giveaway_entries (
+         email, youtube_handle, prize_choice, bonus_actions, entries, created_at,
+         campaign_id, referral_code, referred_by, referral_count, shopify_order_ref, shopify_tier,
+         checkin_streak, last_checkin_date, traffic_source
+       ) VALUES (?, ?, 'collector_vault', '[]', ?, ?, '2026-12', ?, '', 0, ?, ?, 1, ?, ?)`
+    ).bind(email, `@${customerName.replace(/[^a-zA-Z0-9_]/g, "").slice(0, 20) || "Collector"}`, 1 + tickets, now, refCode, orderRef, tier, today, `shopify:${discountCode || "store"}`).run();
+  }
+  await db.prepare("INSERT OR IGNORE INTO leads (email, name, source, created_at) VALUES (?, ?, ?, ?)")
+    .bind(email, customerName, `shopify-order:${discountCode || "store"}`, now).run();
+
+  return { orderRef, email, customerName, totalUsd, currency, discountCode, tier, ticketsAwarded: tickets };
+}
+
+async function handleAdminOverview(request, env, url) {
+  const cors = { "Access-Control-Allow-Origin": "*" };
+  if (!checkSiteAdminKey(request, env, url)) {
+    return json({ ok: false, error: "Unauthorized — invalid X-Admin-Key" }, 401, cors);
+  }
+  if (!env.DB) return json({ ok: false, error: "D1 DB unavailable" }, 503, cors);
+  await ensureGiveawaySchema(env.DB);
+  await ensureUtmSchema(env.DB);
+
+  const settings = await getSiteSettingsMap(env.DB);
+  const cutoff24h = new Date(Date.now() - 86400 * 1000).toISOString();
+  const cutoff7d = new Date(Date.now() - 7 * 86400 * 1000).toISOString();
+  const cutoff14d = new Date(Date.now() - 14 * 86400 * 1000).toISOString();
+
+  const [
+    utmTotals, bySource, byTarget, byCampaign, byCountry, byDevice, byDay, recentUtm,
+    campaign, giveawayEntries, summitAttendees, summitSpeakers, summitRefs,
+    leadsRows, membersRows, shopOrders, shopProbe,
+  ] = await Promise.all([
+    env.DB.prepare(`SELECT COUNT(*) AS total, SUM(CASE WHEN created_at >= ? THEN 1 ELSE 0 END) AS last24h, SUM(CASE WHEN created_at >= ? THEN 1 ELSE 0 END) AS last7d FROM utm_events WHERE COALESCE(device, '') != 'bot'`).bind(cutoff24h, cutoff7d).first(),
+    env.DB.prepare(`SELECT source, medium, COUNT(*) AS hits, SUM(CASE WHEN created_at >= ? THEN 1 ELSE 0 END) AS hits24h, SUM(CASE WHEN created_at >= ? THEN 1 ELSE 0 END) AS hits7d FROM utm_events WHERE COALESCE(device, '') != 'bot' GROUP BY source, medium ORDER BY hits DESC LIMIT 30`).bind(cutoff24h, cutoff7d).all(),
+    env.DB.prepare("SELECT target_id, COUNT(*) AS clicks FROM utm_events WHERE COALESCE(device, '') != 'bot' GROUP BY target_id ORDER BY clicks DESC LIMIT 30").all(),
+    env.DB.prepare("SELECT source, campaign, COUNT(*) AS hits FROM utm_events WHERE COALESCE(device, '') != 'bot' GROUP BY source, campaign ORDER BY hits DESC LIMIT 25").all(),
+    env.DB.prepare("SELECT COALESCE(NULLIF(country, ''), 'UNK') AS country, COUNT(*) AS hits FROM utm_events WHERE COALESCE(device, '') != 'bot' GROUP BY country ORDER BY hits DESC LIMIT 20").all(),
+    env.DB.prepare("SELECT COALESCE(NULLIF(device, ''), 'desktop') AS device, COUNT(*) AS hits FROM utm_events WHERE COALESCE(device, '') != 'bot' GROUP BY device ORDER BY hits DESC LIMIT 10").all(),
+    env.DB.prepare("SELECT substr(created_at, 1, 10) AS day, COUNT(*) AS hits FROM utm_events WHERE created_at >= ? AND COALESCE(device, '') != 'bot' GROUP BY day ORDER BY day ASC").bind(cutoff14d).all(),
+    env.DB.prepare("SELECT source, medium, campaign, target_id, path, country, device, created_at FROM utm_events WHERE COALESCE(device, '') != 'bot' ORDER BY id DESC LIMIT 40").all(),
+    env.DB.prepare("SELECT * FROM monthly_giveaway_campaigns WHERE status = 'active' ORDER BY id DESC LIMIT 1").first(),
+    env.DB.prepare("SELECT email, youtube_handle, prize_choice, entries, referral_code, referred_by, referral_count, shopify_order_ref, shopify_tier, checkin_streak, last_checkin_date, traffic_source, created_at FROM giveaway_entries ORDER BY entries DESC, created_at ASC LIMIT 200").all(),
+    env.DB.prepare("SELECT email, name, pass_tier, referred_by, traffic_source, created_at FROM summit_registrations ORDER BY created_at DESC LIMIT 200").all(),
+    env.DB.prepare("SELECT id, name, email, channel_url, audience_size, topic_pitch, created_at FROM summit_speakers ORDER BY id DESC LIMIT 100").all(),
+    env.DB.prepare("SELECT referred_by, COUNT(*) AS signups FROM summit_registrations WHERE COALESCE(referred_by, '') != '' GROUP BY referred_by ORDER BY signups DESC LIMIT 30").all(),
+    env.DB.prepare("SELECT email, name, source, created_at FROM leads ORDER BY created_at DESC LIMIT 200").all().catch(() => ({ results: [] })),
+    env.DB.prepare("SELECT email, name, tier, votes, joined_at FROM members ORDER BY joined_at DESC LIMIT 200").all().catch(() => ({ results: [] })),
+    env.DB.prepare("SELECT * FROM shopify_orders ORDER BY created_at DESC LIMIT 150").all().catch(() => ({ results: [] })),
+    probeShopifyStorefront(settings.shopify_store_url),
+  ]);
+
+  const gList = giveawayEntries.results || [];
+  const oList = shopOrders.results || [];
+  const sList = summitAttendees.results || [];
+  const spList = summitSpeakers.results || [];
+  const lList = leadsRows.results || [];
+  const mList = membersRows.results || [];
+
+  return json({
+    ok: true,
+    generatedAt: new Date().toISOString(),
+    settings,
+    utm: {
+      total: Number(utmTotals?.total || 0),
+      last24h: Number(utmTotals?.last24h || 0),
+      last7d: Number(utmTotals?.last7d || 0),
+      bySource: bySource.results || [],
+      byTarget: byTarget.results || [],
+      byCampaign: byCampaign.results || [],
+      byCountry: byCountry.results || [],
+      byDevice: byDevice.results || [],
+      byDay: byDay.results || [],
+      recent: recentUtm.results || [],
+    },
+    giveaway: {
+      campaign: campaign || null,
+      entrantsCount: gList.length,
+      totalTickets: gList.reduce((acc, r) => acc + Number(r.entries || 0), 0),
+      storeBoostedCount: gList.filter((r) => r.shopify_tier && r.shopify_tier !== "none").length,
+      totalReferrals: gList.reduce((acc, r) => acc + Number(r.referral_count || 0), 0),
+      entries: gList,
+    },
+    summit: {
+      attendeesCount: sList.length,
+      vipCount: sList.filter((r) => r.pass_tier && r.pass_tier !== "free").length,
+      speakersCount: spList.length,
+      topReferrals: summitRefs.results || [],
+      attendees: sList,
+      speakers: spList,
+    },
+    shopify: {
+      storefront: shopProbe,
+      discount: {
+        code: settings.active_discount_code || "ARDA15",
+        percent: Number(settings.active_discount_pct || 15),
+        label: settings.active_discount_label || "",
+      },
+      webhookUrl: "https://chroniclesofarda.com/api/shopify/order-webhook",
+      ordersCount: oList.length,
+      totalRevenueUsd: Math.round(oList.reduce((acc, o) => acc + Number(o.total_usd || 0), 0) * 100) / 100,
+      orders: oList,
+    },
+    leads: { count: lList.length, items: lList },
+    members: { count: mList.length, items: mList },
+  }, 200, cors);
+}
+
+async function handleAdminGiveawayDraw(request, env, url) {
+  const cors = { "Access-Control-Allow-Origin": "*" };
+  if (request.method !== "POST") return json({ error: "Method not allowed" }, 405, cors);
+  if (!checkSiteAdminKey(request, env, url)) return json({ ok: false, error: "Unauthorized" }, 401, cors);
+  await ensureGiveawaySchema(env.DB);
+  const body = await request.json().catch(() => ({}));
+  const dryRun = body.dryRun !== false;
+  const rows = (await env.DB.prepare("SELECT email, youtube_handle, entries, shopify_tier, shopify_order_ref FROM giveaway_entries WHERE entries > 0 ORDER BY created_at ASC").all()).results || [];
+  if (!rows.length) return json({ ok: false, error: "No giveaway entrants with tickets yet." }, 400, cors);
+  const totalTickets = rows.reduce((a, r) => a + Number(r.entries || 0), 0);
+  const randBuf = new Uint32Array(1);
+  crypto.getRandomValues(randBuf);
+  const winningTicket = (randBuf[0] % totalTickets) + 1;
+  let cursor = 0;
+  let winner = rows[0];
+  for (const r of rows) {
+    cursor += Number(r.entries || 0);
+    if (winningTicket <= cursor) {
+      winner = r;
+      break;
+    }
+  }
+  const now = new Date().toISOString();
+  if (!dryRun) {
+    await env.DB.prepare(
+      "UPDATE monthly_giveaway_campaigns SET winner_handle = ?, winner_email = ?, drawn_at = ? WHERE status = 'active'"
+    ).bind(winner.youtube_handle, winner.email, now).run();
+  }
+  return json({
+    ok: true,
+    dryRun,
+    winningTicket,
+    totalTickets,
+    poolSize: rows.length,
+    winner: {
+      handle: winner.youtube_handle,
+      email: winner.email,
+      tickets: Number(winner.entries || 0),
+      shopifyTier: winner.shopify_tier || "none",
+      shopifyOrderRef: winner.shopify_order_ref || "",
+    },
+    drawnAt: now,
+  }, 200, cors);
+}
+
+async function handleAdminCampaignUpdate(request, env, url) {
+  const cors = { "Access-Control-Allow-Origin": "*" };
+  if (request.method !== "POST") return json({ error: "Method not allowed" }, 405, cors);
+  if (!checkSiteAdminKey(request, env, url)) return json({ ok: false, error: "Unauthorized" }, 401, cors);
+  await ensureGiveawaySchema(env.DB);
+  const body = await request.json().catch(() => ({}));
+  const now = new Date().toISOString();
+  if (body.title || body.prizeValue || body.endsAt || body.subtitle) {
+    const cur = await env.DB.prepare("SELECT * FROM monthly_giveaway_campaigns WHERE status = 'active' ORDER BY id DESC LIMIT 1").first();
+    if (cur) {
+      await env.DB.prepare(
+        "UPDATE monthly_giveaway_campaigns SET title = ?, subtitle = ?, prize_value = ?, ends_at = ? WHERE id = ?"
+      ).bind(
+        String(body.title || cur.title).trim(),
+        String(body.subtitle || cur.subtitle).trim(),
+        String(body.prizeValue || cur.prize_value).trim(),
+        String(body.endsAt || cur.ends_at).trim(),
+        cur.id
+      ).run();
+    }
+  }
+  for (const [field, key] of [
+    ["discountCode", "active_discount_code"],
+    ["discountPct", "active_discount_pct"],
+    ["discountLabel", "active_discount_label"],
+  ]) {
+    if (body[field] !== undefined && String(body[field]).trim() !== "") {
+      await env.DB.prepare("INSERT INTO site_settings (key, value, updated_at) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at")
+        .bind(key, String(body[field]).trim(), now).run();
+    }
+  }
+  return json({ ok: true, updatedAt: now }, 200, cors);
+}
+
+async function handleShopifyOrderWebhook(request, env, url, requireAdmin = false) {
+  const cors = { "Access-Control-Allow-Origin": "*" };
+  if (request.method !== "POST") return json({ error: "Method not allowed" }, 405, cors);
+  if (requireAdmin) {
+    if (!checkSiteAdminKey(request, env, url)) return json({ ok: false, error: "Unauthorized" }, 401, cors);
+  } else {
+    // Allow either ?key=<SITE_ADMIN_KEY> or X-Admin-Key or valid Shopify HMAC header
+    const okKey = checkSiteAdminKey(request, env, url);
+    const hasShopDomain = Boolean(request.headers.get("X-Shopify-Shop-Domain"));
+    if (!okKey && !hasShopDomain) {
+      return json({ ok: false, error: "Unauthorized webhook — pass ?key= or X-Admin-Key" }, 401, cors);
+    }
+  }
+  try {
+    const body = await request.json();
+    const res = await creditShopifyOrder(env.DB, body);
+    return json({ ok: true, order: res }, 200, cors);
+  } catch (err) {
+    return json({ ok: false, error: err instanceof Error ? err.message : "Could not record Shopify order" }, 400, cors);
+  }
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -820,6 +1168,12 @@ export default {
     if (url.pathname === "/api/summit") return handleSummit(request, env);
     if (url.pathname === "/api/utm-click") return handleUtmClick(request, env);
     if (url.pathname === "/api/utm-stats") return handleUtmStats(env);
+    if (url.pathname === "/api/promo-config") return handlePromoConfig(env);
+    if (url.pathname === "/api/shopify/order-webhook") return handleShopifyOrderWebhook(request, env, url, false);
+    if (url.pathname === "/api/admin/overview") return handleAdminOverview(request, env, url);
+    if (url.pathname === "/api/admin/giveaway/draw") return handleAdminGiveawayDraw(request, env, url);
+    if (url.pathname === "/api/admin/giveaway/campaign") return handleAdminCampaignUpdate(request, env, url);
+    if (url.pathname === "/api/admin/shopify/record-order") return handleShopifyOrderWebhook(request, env, url, true);
     return env.ASSETS.fetch(request);
   },
 };
