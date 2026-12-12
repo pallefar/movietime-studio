@@ -54,12 +54,28 @@ def load_worker_token() -> str:
     tok = os.environ.get("WORKER_API_TOKEN", "").strip()
     if tok:
         return tok
+    sec = ROOT / "companion-gpu-worker/companion_secrets.json"
+    if sec.exists():
+        try:
+            d = json.loads(sec.read_text(encoding="utf-8"))
+            if d.get("worker_token"):
+                return str(d["worker_token"]).strip()
+        except Exception:
+            pass
     cred = Path("/Users/te451223/.gemini/antigravity/brain/2b860132-05c0-44b2-9b19-49bc5c07a39c/scratch/studio_cloud_credentials.txt")
     if cred.exists():
         for ln in cred.read_text().splitlines():
             if ln.startswith("WORKER_API_TOKEN="):
                 return ln.split("=", 1)[1].strip()
     return ""
+
+
+def parse_semver(v: str) -> tuple[int, ...]:
+    out = []
+    for tok in str(v or "0.0.0").lstrip("v").split("."):
+        digits = "".join(c for c in tok if c.isdigit())
+        out.append(int(digits) if digits else 0)
+    return tuple(out[:3])
 
 
 def read_companion_version() -> str:
@@ -77,6 +93,16 @@ def query_pg_json(sql: str):
         text=True,
     ).strip()
     return json.loads(out) if out else []
+
+
+def api_get(path: str, token: str):
+    req = urllib.request.Request(
+        f"{CLOUD_URL}{path}",
+        headers={"Authorization": f"Bearer {token}", "User-Agent": UA},
+        method="GET",
+    )
+    with urllib.request.urlopen(req, timeout=45) as resp:
+        return json.loads(resp.read().decode("utf-8"))
 
 
 def api_post(path: str, payload: dict, token: str):
@@ -158,13 +184,25 @@ def sync_once(token: str, max_uploads_per_pass: int = 35):
     """)
 
     comp_dir = ROOT / "companion-gpu-worker"
-    files = {f: (comp_dir / f).read_text(encoding="utf-8") for f in BUNDLE_FILES if (comp_dir / f).exists()}
     comp_ver = read_companion_version()
-    api_post("/api/sync/project", {
+    cloud_comp_ver = "0.0.0"
+    try:
+        cb = api_get("/api/workers/companion-bundle", token)
+        cloud_comp_ver = str(cb.get("version") or "0.0.0")
+    except Exception:
+        pass
+
+    sync_payload = {
         "project": proj_rows[0] if proj_rows else None,
         "episodes": ep_rows or [],
-        "companionRelease": {"version": comp_ver, "files": files},
-    }, token)
+    }
+    if parse_semver(comp_ver) >= parse_semver(cloud_comp_ver):
+        files = {f: (comp_dir / f).read_text(encoding="utf-8") for f in BUNDLE_FILES if (comp_dir / f).exists()}
+        sync_payload["companionRelease"] = {"version": comp_ver, "files": files}
+    else:
+        print(f"[{ts}] Skipping companion bundle upload (local v{comp_ver} < cloud v{cloud_comp_ver} — never downgrade!)", flush=True)
+
+    api_post("/api/sync/project", sync_payload, token)
     ready_cnt = proj_rows[0]["readyShots"] if proj_rows else 0
     total_cnt = proj_rows[0]["totalShots"] if proj_rows else 0
     print(f"[{ts}] Metadata synced -> {ready_cnt}/{total_cnt} ready shots | Companion v{comp_ver}", flush=True)
@@ -205,12 +243,27 @@ def sync_once(token: str, max_uploads_per_pass: int = 35):
             lang = p.parent.name
             candidates.append((p, f"projects/{PROJ_ID}/shorts/{lang}/{p.name}", f"Short [{lang.upper()}] — {p.stem.replace('_', ' ')}"))
 
-    # F. Latest Rendered Shot MP4s (most recently modified first — syncs Part IV live as each shot finishes!)
+    # F. Latest Rendered Shot MP4s (most recently modified first)
     vid_dir = PROJ_DIR / "videos"
     if vid_dir.exists():
         shots = sorted([p for p in vid_dir.glob("shot_*.mp4")], key=lambda x: x.stat().st_mtime, reverse=True)
         for p in shots[:120]:
             candidates.append((p, f"projects/{PROJ_ID}/videos/{p.name}", f"Shot Clip — {p.stem[:24]}"))
+
+    # G. Locked Canon Dialogue WAVs (keeps Mac, Windows PC & Cloud VM 100% synced for Parts 1-9!)
+    aud_dir = PROJ_DIR / "audio"
+    if aud_dir.exists():
+        for p in sorted(aud_dir.glob("dlg_*.wav"), key=lambda x: x.stat().st_mtime, reverse=True)[:150]:
+            candidates.append((p, f"projects/{PROJ_ID}/audio/{p.name}", f"Canon Audio — {p.stem[:32]}"))
+
+    # H. H3 Explainer Beats & Masters (exports/explainers_h3/)
+    h3_root = ROOT / "exports/explainers_h3"
+    if h3_root.exists():
+        for slug_dir in sorted(p for p in h3_root.iterdir() if p.is_dir()):
+            beats_dir = slug_dir / "beats"
+            if beats_dir.exists():
+                for p in sorted(list(beats_dir.glob("b*_flux.png")) + list(beats_dir.glob("b*_narr.wav")) + list(beats_dir.glob("b*_h3_raw.mp4"))):
+                    candidates.append((p, f"projects/{PROJ_ID}/explainers_h3/{slug_dir.name}/beats/{p.name}", f"Explainer {slug_dir.name} — {p.name}"))
 
     state = load_state()
     uploaded_map = state.setdefault("uploaded", {})
