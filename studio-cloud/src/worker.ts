@@ -2445,6 +2445,7 @@ ${itemsXml}
         "install_deps",
         "repair_cuda_torch",
         "apply_update",
+        "sync_canon_to_cloud",
         "ping",
       ]);
       if (!workerId || !ALLOWED.has(command)) {

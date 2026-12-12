@@ -41,7 +41,7 @@ import uvicorn
 import companion_ui
 from companion_ui import PRO_DASHBOARD_HTML
 
-APP_VERSION = "2.10.21"
+APP_VERSION = "2.10.22"
 _UI_MTIME: float = 0.0
 _UI_HTML_CACHE: str = PRO_DASHBOARD_HTML
 
@@ -4725,6 +4725,175 @@ def cloud_pull_loop():
         time.sleep(5)
 
 
+_CANON_SYNC_LOCK = threading.Lock()
+
+
+def _sync_local_part5_canon_to_cloud_r2(force: bool = False) -> dict:
+    """Self-contained Always-In-Sync uploader: exports local Part V Postgres rows + locked canon dlg_*.wav
+    into chunked <=45MB tar.gz objects in Cloud Studio R2 whenever this host holds the Studio DB & data/ folder."""
+    import tarfile
+    if not _CANON_SYNC_LOCK.acquire(blocking=False):
+        return {"ok": True, "skipped": "sync_already_running"}
+    try:
+        studio_url = (CONFIG.get("cloud_studio_url") or "").strip().rstrip("/")
+        token = get_worker_token()
+        if not studio_url or not token:
+            return {"ok": False, "skipped": "no_cloud_credentials"}
+
+        ws = None
+        proj_id = "5c5af5a5-878c-466f-b648-4421502771f7"
+        ep5_id = "3edf4a79-e072-4768-96a1-07ce1772d199"
+        for cand in [
+            Path(__file__).parent.parent.resolve(),
+            Path.home() / "Downloads" / "movie time",
+            Path.home() / "movietime-studio",
+            Path.home() / "pallefar" / "movietime-studio",
+        ]:
+            if (cand / "data" / "projects" / proj_id).exists():
+                ws = cand
+                break
+        if not ws:
+            return {"ok": True, "skipped": "no_local_studio_data_dir"}
+        data_dir = ws / "data"
+
+        # Resolve node binary even under macOS LaunchAgent minimal PATH
+        node_bin = shutil.which("node")
+        if not node_bin:
+            for ncand in ["/opt/homebrew/bin/node", "/usr/local/bin/node", "/usr/bin/node"]:
+                if os.path.isfile(ncand) and os.access(ncand, os.X_OK):
+                    node_bin = ncand
+                    break
+        if not node_bin:
+            nvm_nodes = sorted(Path.home().glob(".nvm/versions/node/*/bin/node"), reverse=True)
+            if nvm_nodes:
+                node_bin = str(nvm_nodes[0])
+
+        # Load DATABASE_URL from workspace .env if present
+        sub_env = os.environ.copy()
+        env_file = ws / ".env"
+        if "DATABASE_URL" not in sub_env and env_file.exists():
+            try:
+                for line in env_file.read_text(encoding="utf-8", errors="ignore").splitlines():
+                    if line.strip().startswith("DATABASE_URL="):
+                        sub_env["DATABASE_URL"] = line.split("=", 1)[1].strip().strip('"').strip("'")
+                        break
+            except Exception:
+                pass
+
+        # Query local PostgreSQL via node pg
+        bundle = None
+        if node_bin and (ws / "node_modules/pg").exists():
+            js = (
+                "const { Pool } = require('pg');"
+                "const pool = new Pool({ connectionString: process.env.DATABASE_URL || 'postgresql://movietime:movietime@localhost:5432/movietime' });"
+                "(async () => {"
+                "  const [proj, eps, locs, chars, scenes, shots] = await Promise.all(["
+                "    pool.query('SELECT * FROM projects WHERE id = $1', [process.argv[1]]),"
+                "    pool.query('SELECT * FROM episodes WHERE id = $1', [process.argv[2]]),"
+                "    pool.query('SELECT * FROM locations WHERE project_id = $1', [process.argv[1]]),"
+                "    pool.query('SELECT * FROM characters WHERE project_id = $1', [process.argv[1]]),"
+                "    pool.query('SELECT * FROM scenes WHERE episode_id = $1 ORDER BY scene_number', [process.argv[2]]),"
+                "    pool.query('SELECT * FROM shots WHERE episode_id = $1 ORDER BY shot_number', [process.argv[2]]),"
+                "  ]);"
+                "  process.stdout.write(JSON.stringify({project:proj.rows[0]||null,episode:eps.rows[0]||null,locations:locs.rows,characters:chars.rows,scenes:scenes.rows,shots:shots.rows}));"
+                "  await pool.end();"
+                "})().catch(e => { console.error(e); process.exit(1); });"
+            )
+            p = subprocess.run([node_bin, "-e", js, proj_id, ep5_id], cwd=str(ws), env=sub_env, capture_output=True, text=True, timeout=30)
+            if p.returncode == 0 and p.stdout.strip():
+                bundle = json.loads(p.stdout)
+
+        if not bundle:
+            return {"ok": True, "skipped": "no_local_postgres_part5"}
+
+        shots = bundle.get("shots") or []
+        if len(shots) < 10:
+            return {"ok": True, "skipped": f"too_few_local_shots:{len(shots)}"}
+
+        rel_files = set()
+        for sh in shots:
+            dlg = sh.get("dialogue_json") or []
+            if isinstance(dlg, str):
+                try:
+                    dlg = json.loads(dlg)
+                except Exception:
+                    dlg = []
+            for d in dlg:
+                ap = str(d.get("audioPath") or d.get("audio_path") or "").lstrip("/")
+                if ap and (data_dir / ap).exists():
+                    rel_files.add(ap)
+            kfs = sh.get("keyframes_json") or []
+            if isinstance(kfs, str):
+                try:
+                    kfs = json.loads(kfs)
+                except Exception:
+                    kfs = []
+            for kf in kfs:
+                ip = str(kf.get("imagePath") or "").lstrip("/")
+                if ip and (data_dir / ip).exists():
+                    rel_files.add(ip)
+
+        r2_prefix = f"projects/{proj_id}/migrations/part5_canon"
+        manifest_key = f"{r2_prefix}/manifest.json"
+        if not force:
+            try:
+                mreq = urllib.request.Request(f"{studio_url}/api/r2/object/{manifest_key}", headers=cloud_headers("application/json"))
+                with open_url(mreq, timeout=15) as mresp:
+                    existing = json.loads(mresp.read().decode("utf-8"))
+                    if existing.get("shotCount") == len(shots) and existing.get("fileCount") == len(rel_files):
+                        return {"ok": True, "upToDate": True, "shotCount": len(shots), "fileCount": len(rel_files)}
+            except Exception:
+                pass
+
+        log(f"[Always-In-Sync] Packing Part V canon bundle ({len(shots)} shots, {len(rel_files)} audio/keyframe files) -> Cloud Studio R2...")
+        buf = io.BytesIO()
+        with tarfile.open(fileobj=buf, mode="w:gz", compresslevel=6) as tf:
+            db_bytes = json.dumps(bundle).encode("utf-8")
+            ti = tarfile.TarInfo("part5_db.json")
+            ti.size = len(db_bytes)
+            tf.addfile(ti, io.BytesIO(db_bytes))
+            for rel in sorted(rel_files):
+                tf.add(str(data_dir / rel), arcname=f"data/{rel}")
+
+        raw = buf.getvalue()
+        chunk_bytes = 45 * 1024 * 1024
+        chunks = []
+        for idx in range(0, len(raw), chunk_bytes):
+            part = raw[idx : idx + chunk_bytes]
+            ckey = f"{r2_prefix}/chunk_{len(chunks):03d}.bin"
+            upload_bytes_to_cloud_r2(studio_url, ckey, part, "application/octet-stream", f"part5_chunk_{len(chunks):03d}", proj_id)
+            chunks.append({"key": ckey, "size": len(part)})
+
+        manifest = {
+            "episodeId": ep5_id,
+            "shotCount": len(shots),
+            "fileCount": len(rel_files),
+            "totalBytes": len(raw),
+            "chunks": chunks,
+            "syncedBy": CONFIG.get("worker_name", socket.gethostname()),
+            "syncedAt": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+        }
+        upload_bytes_to_cloud_r2(studio_url, manifest_key, json.dumps(manifest, indent=2).encode("utf-8"), "application/json", "part5_canon_manifest", proj_id)
+        log(f"[Always-In-Sync] Uploaded Part V canon bundle ({len(raw) // (1024 * 1024)} MB, {len(chunks)} chunks) to Cloud Studio R2!")
+        return {"ok": True, "uploaded": True, "shotCount": len(shots), "fileCount": len(rel_files), "chunks": len(chunks)}
+    except Exception as e:
+        log(f"[Always-In-Sync] Part V sync warning: {e}")
+        return {"ok": False, "error": str(e)}
+    finally:
+        _CANON_SYNC_LOCK.release()
+
+
+def always_in_sync_loop():
+    """Keep local Studio DB + locked canon dlg_*.wav continuously mirrored to Cloud Studio R2 on boot & every 15 min."""
+    time.sleep(25)
+    while True:
+        try:
+            _sync_local_part5_canon_to_cloud_r2(force=False)
+        except Exception:
+            pass
+        time.sleep(900)
+
+
 SCAN_LOCK = threading.Lock()
 
 
@@ -6522,6 +6691,8 @@ def _execute_remote_debug_command(cmd_obj: dict):
                 _ack_remote_debug_command(cid, "completed", {**res_u, "fromVersion": APP_VERSION})
                 return
             result = res_u
+        elif cmd == "sync_canon_to_cloud":
+            result = _sync_local_part5_canon_to_cloud_r2(force=bool(params.get("force", False)))
         else:
             status = "error"
             result = {"error": f"Unknown debug command: {cmd}"}
@@ -6647,6 +6818,7 @@ def main():
     threading.Thread(target=cloud_pull_loop, daemon=True).start()
     threading.Thread(target=update_check_loop, daemon=True).start()
     threading.Thread(target=_pending_restart_watcher_loop, daemon=True).start()
+    threading.Thread(target=always_in_sync_loop, daemon=True).start()
     def _initial_debug_push():
         time.sleep(10)
         try:
