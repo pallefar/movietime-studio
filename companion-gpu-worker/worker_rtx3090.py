@@ -41,7 +41,7 @@ import uvicorn
 import companion_ui
 from companion_ui import PRO_DASHBOARD_HTML
 
-APP_VERSION = "2.10.16"
+APP_VERSION = "2.10.17"
 _UI_MTIME: float = 0.0
 _UI_HTML_CACHE: str = PRO_DASHBOARD_HTML
 
@@ -1811,8 +1811,37 @@ def is_model_cached(repo_id: str) -> bool:
     return int(cinfo.get("incompleteFiles") or 0) == 0 and int(cinfo.get("weightFiles") or 0) > 0 and float(cinfo.get("diskSizeGb") or 0.0) >= max(0.3, exp_gb * 0.40)
 
 
+_HF_BLOB_MANIFEST_CACHE: dict[str, dict[str, tuple[str, int]]] = {}
+
+
+def _get_hf_blob_manifest(repo_id: str) -> dict[str, tuple[str, int]]:
+    """Map HuggingFace LFS/blob SHA-256 oid -> (rfilename, exact_bytes) for accurate per-file names & progress."""
+    if repo_id in _HF_BLOB_MANIFEST_CACHE:
+        return _HF_BLOB_MANIFEST_CACHE[repo_id]
+    mapping: dict[str, tuple[str, int]] = {}
+    try:
+        headers = {"User-Agent": f"MovieTime-GPU-Companion/{APP_VERSION}"}
+        tok = get_hf_token()
+        if tok:
+            headers["Authorization"] = f"Bearer {tok}"
+        req = urllib.request.Request(f"https://huggingface.co/api/models/{repo_id}?blobs=true", headers=headers)
+        with urllib.request.urlopen(req, timeout=12) as resp:
+            data = json.loads(resp.read().decode("utf-8", errors="ignore"))
+        for s in data.get("siblings") or []:
+            nm = str(s.get("rfilename") or "")
+            lfs = s.get("lfs") or {}
+            oid = str(lfs.get("oid") or s.get("blobId") or "").strip().lower()
+            sz = int(lfs.get("size") or s.get("size") or 0)
+            if oid and nm:
+                mapping[oid] = (nm, sz)
+    except Exception:
+        pass
+    _HF_BLOB_MANIFEST_CACHE[repo_id] = mapping
+    return mapping
+
+
 def _measure_multi_repo_bytes(repo_ids: list[str]) -> tuple[int, str, int]:
-    """Measure deduplicated bytes on disk across primary + companion repos without double-counting blobs/ and snapshots/."""
+    """Measure exact deduplicated bytes across repos — ignores stale/duplicate .incomplete twins and resolves real filenames!"""
     total = 0
     latest_name = ""
     latest_mtime = 0.0
@@ -1821,30 +1850,15 @@ def _measure_multi_repo_bytes(repo_ids: list[str]) -> tuple[int, str, int]:
         d = get_hf_repo_cache_dir(rid)
         if not d.exists():
             continue
+        manifest = _get_hf_blob_manifest(rid)
+        completed_oids: set[str] = set()
+        inc_by_oid: dict[str, tuple[float, int, str]] = {}
         blob_done = 0
-        blob_inc = 0
         blob_fcnt = 0
         snap_bytes = 0
         snap_fcnt = 0
-        blobs_dir = d / "blobs"
-        if blobs_dir.exists():
-            try:
-                for p in blobs_dir.iterdir():
-                    if p.is_file():
-                        try:
-                            st = p.stat()
-                            if p.name.endswith(".incomplete"):
-                                blob_inc += st.st_size
-                            else:
-                                blob_done += st.st_size
-                                blob_fcnt += 1
-                            if st.st_mtime >= latest_mtime:
-                                latest_mtime = st.st_mtime
-                                latest_name = p.name
-                        except OSError:
-                            pass
-            except Exception:
-                pass
+        snap_names_done: set[str] = set()
+
         snap_root = _pick_best_snapshot(d)
         if snap_root and snap_root.exists() and snap_root != d:
             try:
@@ -1852,10 +1866,14 @@ def _measure_multi_repo_bytes(repo_ids: list[str]) -> tuple[int, str, int]:
                     if p.is_file() or p.is_symlink():
                         try:
                             st = p.stat()
-                            if st.st_size > 0:
+                            if st.st_size > 0 and not p.name.endswith(".incomplete"):
                                 snap_bytes += st.st_size
-                                if not p.name.endswith(".incomplete"):
-                                    snap_fcnt += 1
+                                snap_fcnt += 1
+                                try:
+                                    rel = p.relative_to(snap_root).as_posix()
+                                    snap_names_done.add(rel)
+                                except Exception:
+                                    snap_names_done.add(p.name)
                             if st.st_mtime >= latest_mtime:
                                 latest_mtime = st.st_mtime
                                 latest_name = p.name
@@ -1863,8 +1881,51 @@ def _measure_multi_repo_bytes(repo_ids: list[str]) -> tuple[int, str, int]:
                             pass
             except Exception:
                 pass
-        # On Windows without symlinks, finalized files live in snapshots/ while active streams write to blobs/*.incomplete
-        total += max(blob_done + blob_inc, snap_bytes + blob_inc)
+
+        blobs_dir = d / "blobs"
+        if blobs_dir.exists():
+            try:
+                for p in blobs_dir.iterdir():
+                    if not p.is_file():
+                        continue
+                    try:
+                        st = p.stat()
+                        nm = p.name
+                        if nm.endswith(".incomplete"):
+                            oid_key = nm.split(".")[0].lower()
+                            prev = inc_by_oid.get(oid_key)
+                            # Keep ONLY the freshest active .incomplete stream per blob oid (ignore dead orphaned twins!)
+                            if prev is None or st.st_mtime > prev[0]:
+                                inc_by_oid[oid_key] = (st.st_mtime, st.st_size, nm)
+                        else:
+                            completed_oids.add(nm.lower())
+                            blob_done += st.st_size
+                            blob_fcnt += 1
+                    except OSError:
+                        pass
+            except Exception:
+                pass
+
+        # Sum ONLY active .incomplete streams whose target file is NOT already finalized in blobs/ or snapshots/!
+        blob_inc = 0
+        for oid_key, (mt, sz, raw_nm) in inc_by_oid.items():
+            if oid_key in completed_oids:
+                continue
+            m_info = manifest.get(oid_key)
+            if m_info and m_info[0] in snap_names_done:
+                continue
+            blob_inc += sz
+            if mt >= latest_mtime:
+                latest_mtime = mt
+                if m_info and m_info[1] > 0:
+                    f_gb = sz / (1024 ** 3)
+                    t_gb = m_info[1] / (1024 ** 3)
+                    latest_name = f"{Path(m_info[0]).name} ({f_gb:.2f} / {t_gb:.2f} GB)"
+                else:
+                    latest_name = raw_nm
+
+        # Use the exact completed bytes (snapshots/ on Windows copies, blobs/ on symlink platforms) + active non-duplicate incomplete bytes
+        total += max(blob_done, snap_bytes) + blob_inc
         fcnt += max(blob_fcnt, snap_fcnt)
     return total, latest_name, fcnt
 
@@ -2094,19 +2155,24 @@ def run_tracked_model_download(
                     prev_bytes, prev_file, prev_fcnt, prev_t = cur_bytes, cur_file, fcnt, now
                     stalled_sec = int(max(0.0, now - last_progress_t))
                     tot = max(prog["totalBytes"], cur_bytes, 1)
+                    ftot = int(prog.get("filesTotal") or 0)
                     pct = min(99.5, round((cur_bytes / tot) * 100.0, 1))
-                    # At >=95% HuggingFace hashes SHA-256 & copies multi-GB blobs into snapshots/ on Windows —
+                    # Never fake 99.5% when files remain incomplete!
+                    if ftot > 0 and fcnt < ftot and pct >= 99.0:
+                        pct = min(98.5, round(((fcnt + 0.5) / ftot) * 100.0, 1))
+                    # At >=95% with all files nearly done, HuggingFace hashes SHA-256 & copies multi-GB blobs on Windows —
                     # allow up to 7 minutes for finalization so the watchdog never kills a healthy 99% finish!
-                    finalizing = pct >= 95.0
+                    finalizing = (pct >= 95.0) and (ftot == 0 or fcnt >= ftot - 1)
                     eff_stall_timeout = max(stall_timeout_sec, 420) if finalizing else stall_timeout_sec
                     rem_mb = max(0.0, (tot - cur_bytes) / (1024 * 1024))
                     eta = int(rem_mb / smooth_speed) if smooth_speed > 0.2 else None
+                    file_prefix = f"File {min(fcnt + 1, ftot)}/{ftot}: " if (ftot > 0 and fcnt < ftot) else ""
                     if finalizing and stalled_sec >= 15:
                         file_status = f"Finalizing & verifying SHA-256 weights on disk ({stalled_sec}s)..."
                     elif stalled_sec >= 20:
-                        file_status = f"[Stalled {stalled_sec}s · auto-resume at {eff_stall_timeout}s] " + (cur_file or f"Streaming {target_repo}...")
+                        file_status = f"[Stalled {stalled_sec}s · auto-resume at {eff_stall_timeout}s] {file_prefix}" + (cur_file or f"Streaming {target_repo}...")
                     else:
-                        file_status = cur_file or f"Streaming {target_repo}..."
+                        file_status = f"{file_prefix}{cur_file or f'Streaming {target_repo}...'}"
                     prog.update({
                         "downloadedBytes": cur_bytes,
                         "totalBytes": tot,
