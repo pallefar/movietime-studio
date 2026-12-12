@@ -1,4 +1,6 @@
-# MovieTime GPU Companion v2.10.6 — Release Notes
+# MovieTime GPU Companion v2.10.7 — Release Notes
+
+- **Auto-Kill Orphaned Windows Download Locks Before Cache Delete & On Restart**: Updating Companion now cleanly terminates active `snapshot_download` child processes before restarting, and **Delete Cache** automatically kills any orphaned `snapshot_download` process still holding Windows file locks on `MiniMaxAI/MiniMax-H3` before force-deleting the entire `~292 GB` folder (with `\\?\` long-path support, read-only `chmod`, and `cmd /c rd /s /q` fallback!).
 
 - **Added Real RTX 3090 MiniMax-H3 Model (`unsloth/MiniMax-H3-GGUF` · 33.0 GB Q4_K Video + Synchronized Audio)**: Instead of the 464 GB multi-GPU datacenter repo, Companion now downloads ONLY the exact 4 RTX 3090 Q4_K GGUF files via `allow_patterns` (`minimax_h3_fl2va_pruned-Q4_K.gguf` 10.6 GB + `qwen3vl_32b_minimax_h3-Q4_K_M.gguf` 17.0 GB + Video VAE 4.85 GB + Audio VAE 0.56 GB = **33.0 GB**, ~20 GB VRAM peak on RTX 3090!).
 - **Fixed Windows Cache Delete Not Working (Read-Only Blobs, Long Paths & Inline 2-Click Confirm)**: Added `force_rmtree_windows_safe()` using `\\?\` extended paths, read-only `chmod(S_IWRITE)`, and native Windows `cmd /c rd /s /q` fallback — plus an inline 2-click confirmation button with live `"Deleting 278 GB..."` feedback (never silently blocked by desktop webviews!).

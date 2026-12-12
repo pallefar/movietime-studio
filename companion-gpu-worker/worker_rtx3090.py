@@ -40,7 +40,7 @@ import uvicorn
 
 from companion_ui import PRO_DASHBOARD_HTML
 
-APP_VERSION = "2.10.6"
+APP_VERSION = "2.10.7"
 BLOCKED_OVERSIZED_REPOS: dict[str, str] = {
     "minimaxai/minimax-h3": (
         "MiniMaxAI/MiniMax-H3 is a 464 GB multi-GPU datacenter repo (cannot fit on a 24 GB RTX 3090 or consumer SSD). "
@@ -2287,7 +2287,7 @@ def delete_model_cache(rid: str) -> dict:
     rid_clean = (rid or "").strip()
     if not rid_clean or "/" not in rid_clean:
         raise ValueError("Invalid HuggingFace modelId")
-    # Stop active download first if running
+    # Stop active download first if running + kill any orphaned Windows snapshot_download child holding locks on rid!
     if rid_clean in DOWNLOADING_MODELS:
         DOWNLOAD_CANCEL_FLAGS.add(rid_clean)
         _terminate_proc_safely(DOWNLOAD_PROCS.get(rid_clean))
@@ -2295,6 +2295,18 @@ def delete_model_cache(rid: str) -> dict:
             if rid_clean not in DOWNLOADING_MODELS:
                 break
             time.sleep(0.2)
+    if os.name == "nt":
+        try:
+            safe_pat = rid_clean.replace("'", "''")
+            ps_kill = (
+                f"Get-CimInstance Win32_Process | "
+                f"Where-Object {{ $_.CommandLine -like '*{safe_pat}*' -and $_.CommandLine -like '*snapshot_download*' }} | "
+                f"ForEach-Object {{ Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }}"
+            )
+            subprocess.run(["powershell", "-NoProfile", "-Command", ps_kill], capture_output=True, timeout=15)
+            time.sleep(0.5)
+        except Exception:
+            pass
 
     folder_low = f"models--{rid_clean.replace('/', '--')}".lower()
     removed_paths: list[str] = []
@@ -4800,6 +4812,10 @@ def apply_companion_update():
     res = update_companion.apply_update(force=True)
     if res.get("ok"):
         log(f"Companion updated ({res.get('previousVersion')} -> {res.get('newVersion')}) via {res.get('source')}. Restarting...")
+        # Terminate active download child processes cleanly so none stay orphaned holding Windows file locks!
+        for _dl_rid, _dl_proc in list(DOWNLOAD_PROCS.items()):
+            DOWNLOAD_CANCEL_FLAGS.add(_dl_rid)
+            _terminate_proc_safely(_dl_proc)
         def _restart():
             time.sleep(0.8)
             os._exit(42)
