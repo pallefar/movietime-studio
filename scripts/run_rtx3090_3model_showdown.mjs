@@ -206,6 +206,9 @@ async function main() {
   console.log(`Worker: ${WORKER_URL} | v${diag.version} | torch=${diag.torchVersion} | cuda=${diag.cudaAvailable}`);
   if (!diag.cudaAvailable) throw new Error("RTX 3090 CUDA not available!");
 
+  const prevReportPath = path.join(OUT_DIR, "showdown_report.json");
+  const prevReport = fs.existsSync(prevReportPath) ? JSON.parse(fs.readFileSync(prevReportPath, "utf-8")) : null;
+
   const report = {
     startedAt: new Date().toISOString(),
     workerVersion: diag.version,
@@ -226,8 +229,9 @@ async function main() {
     }
 
     if (fs.existsSync(kfPath) && fs.statSync(kfPath).size > 50_000) {
-      console.log(`  [FLUX.1-dev] Reusing cached master keyframe ${shot.slug}.png`);
-      report.keyframes.push({ shot: shot.id, path: kfPath, cached: true });
+      const prevKf = (prevReport?.keyframes || []).find((x) => x.shot === shot.id);
+      console.log(`  [FLUX.1-dev] Reusing cached master keyframe ${shot.slug}.png (${prevKf?.wallSec || "?"}s)`);
+      report.keyframes.push({ shot: shot.id, title: shot.title, path: kfPath, wallSec: prevKf?.wallSec || null, rtxSec: prevKf?.rtxSec || null, cached: true });
       continue;
     }
     const t0 = Date.now();
@@ -270,39 +274,47 @@ async function main() {
         const wavPath = path.join(OUT_DIR, `${shot.slug}_narr.wav`);
 
         const t0 = Date.now();
-        const rtxSec = await renderRemoteBinary(
-          "/render/video",
-          {
-            prompt: shot.videoPrompt,
-            keyframeBase64: kfB64,
-            mode: "i2v",
-            durationSec: eng.durationSec,
-            width: eng.width,
-            height: eng.height,
-            fps: eng.fps,
-            steps: eng.steps,
-            guidanceScale: eng.guidanceScale,
-            seed: 900 + shot.id * 23,
-            jobLabel: `Showdown · ${eng.label} · Shot ${shot.id}/4`,
-            model: eng.model,
-            syncTarget: `Showdown Cut (${eng.key}) → Local Studio + Cloud R2`,
-          },
-          rawMp4,
-          1800
-        );
-        const wallSec = Number(((Date.now() - t0) / 1000).toFixed(1));
+        let wallSec = 0;
+        let rtxSec = null;
+        const prevShot = (prevReport?.engines?.[eng.key]?.shots || []).find((x) => x.shot === shot.id);
+        if (fs.existsSync(rawMp4) && fs.statSync(rawMp4).size > 50_000 && fs.existsSync(normMp4) && fs.statSync(normMp4).size > 50_000) {
+          wallSec = Number(prevShot?.wallSec || 0);
+          rtxSec = prevShot?.rtxSec ?? null;
+          console.log(`  [${eng.label}] Reusing cached Shot ${shot.id}/4 (${wallSec}s)`);
+        } else {
+          rtxSec = await renderRemoteBinary(
+            "/render/video",
+            {
+              prompt: shot.videoPrompt,
+              keyframeBase64: kfB64,
+              mode: "i2v",
+              durationSec: eng.durationSec,
+              width: eng.width,
+              height: eng.height,
+              fps: eng.fps,
+              steps: eng.steps,
+              guidanceScale: eng.guidanceScale,
+              seed: 900 + shot.id * 23,
+              jobLabel: `Showdown · ${eng.label} · Shot ${shot.id}/4`,
+              model: eng.model,
+              syncTarget: `Showdown Cut (${eng.key}) → Local Studio + Cloud R2`,
+            },
+            rawMp4,
+            1800
+          );
+          wallSec = Number(((Date.now() - t0) / 1000).toFixed(1));
+          console.log(`  [${eng.label}] Shot ${shot.id}/4 (${shot.title}) OK -> ${wallSec}s wall (${rtxSec}s RTX)`);
+          await normalizeClip(
+            rawMp4,
+            normMp4,
+            `${eng.label}  |  Shot ${shot.id}: ${shot.title} (${wallSec}s)`,
+            4.5,
+            eng.hasNativeAudio,
+            wavPath
+          );
+        }
         engStats.totalWallSec = Number((engStats.totalWallSec + wallSec).toFixed(1));
         engStats.shots.push({ shot: shot.id, title: shot.title, wallSec, rtxSec });
-        console.log(`  [${eng.label}] Shot ${shot.id}/4 (${shot.title}) OK -> ${wallSec}s wall (${rtxSec}s RTX)`);
-
-        await normalizeClip(
-          rawMp4,
-          normMp4,
-          `${eng.label}  |  Shot ${shot.id}: ${shot.title} (${wallSec}s)`,
-          4.5,
-          eng.hasNativeAudio,
-          wavPath
-        );
         normClips.push(normMp4);
       }
 
@@ -375,7 +387,8 @@ async function main() {
       } catch {}
     }
   }
-  const runId = `rtx3090_flux_3model_${Date.now()}`;
+  const runId = prevReport?.runId || "rtx3090_flux_3model_1797072806293";
+  report.runId = runId;
   const cloudBase = "https://studio.chroniclesofarda.com";
   async function uploadToR2(localAbs, r2Key, contentType) {
     if (!cloudTok || !localAbs || !fs.existsSync(localAbs)) return "";

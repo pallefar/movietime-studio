@@ -41,7 +41,7 @@ import uvicorn
 import companion_ui
 from companion_ui import PRO_DASHBOARD_HTML
 
-APP_VERSION = "2.10.18"
+APP_VERSION = "2.10.19"
 _UI_MTIME: float = 0.0
 _UI_HTML_CACHE: str = PRO_DASHBOARD_HTML
 
@@ -5544,7 +5544,7 @@ def _ensure_sd_cpp_binary() -> Path:
 
 def _find_minimax_h3_gguf_files(repo_id: str = "unsloth/MiniMax-H3-GGUF") -> dict[str, Path]:
     """Locate the 4 downloaded MiniMax-H3 GGUF/VAE weights inside the HuggingFace cache."""
-    repo_dir = get_hf_hub_cache_dir() / f"models--{repo_id.replace('/', '--')}"
+    repo_dir = get_hf_repo_cache_dir(repo_id)
     snap_root = repo_dir / "snapshots"
     search_roots = []
     if snap_root.exists():
