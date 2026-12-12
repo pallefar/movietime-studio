@@ -2,7 +2,7 @@
 
 > **Repository:** **`pallefar/movietime-studio`** (`https://github.com/pallefar/movietime-studio`, branch `main`)
 > **For any new AI chat on another computer (Windows RTX 3090 PC or another Mac):**
-> Run `git pull origin main`, read this `handoff.md`, and check `docs/blueprints/` for full strategic context. Everything below reflects the live verified state as of **2026-12-12 (15:40 CET)**.
+> Run `git pull origin main`, read this `handoff.md`, and check `docs/blueprints/` for full strategic context. Everything below reflects the live verified state as of **2026-12-12 (16:02 CET)** — **Mac orchestrator is STOPPED so the Windows RTX 3090 (`v2.10.20`) is 100% free and dedicated to the Windows PC!**
 
 ---
 
@@ -81,16 +81,16 @@
     - **TikTok (`@chroniclesofardatv` — handle already renamed!):** Fingolfin Short uploaded & filled in TikTok Studio, paused at slider CAPTCHA (complete slider manually in browser to publish).
     - **Bluesky (`@chroniclesofardatv.bsky.social`):** Needs 1-click email verification on `karsten.haldan@gmail.com` before publishing first post.
 - **Part V (*Beren & Lúthien and The Tears Unnumbered*, Episode `3edf4a79-e072-4768-96a1-07ce1772d199`):**
-  - **`35 / 183` AI-motion shots complete** (synced continuously to Cloud Studio R2). Actively advancing on RTX 3090 `v2.10.20` (`20.4 / 63.1 GB` RAM flat!).
+  - **`38 / 183` AI-motion shots complete** (synced continuously to Cloud Studio R2). Mac orchestrator stopped — ready to resume exclusively from the Windows RTX 3090 PC (`v2.10.20`, `29.4 / 63.1 GB` steady RAM).
 
 ### B. Three × 22-Minute Viral Growth Explainers (`FLUX.1-dev` + `MiniMax-H3-GGUF` Q4_K + Dual-Track Audio)
 All 3 complete 60-beat (~3,000-word) scripts live in `scripts/explainers/` and viral thumbnails live in `docs/release_packs/explainers_h3/`:
 
 | # | Script Blueprint | Track 1 Kokoro Narration | FLUX.1-dev Plates (RTX 3090) | MiniMax-H3 Q4_K Hero Clips |
 |---|---|---|---|---|
-| **1** | `scripts/explainers/01_morgoth_saurons_master.json` (*Morgoth: Sauron's Master*) | **`22.34 min`** (`60/60` DONE) | **`21 / 60`** *(actively rendering)* | `0 / 24` *(queued after FLUX)* |
-| **2** | `scripts/explainers/02_beings_older_than_sauron.json` (*7 Ancient Beings Older Than Sauron*) | **`22.22 min`** (`60/60` DONE) | **`20 / 60`** *(actively rendering)* | `0 / 24` *(queued after FLUX)* |
-| **3** | `scripts/explainers/03_untold_life_of_galadriel.json` (*Untold 8,000-Year Life of Galadriel*) | **`22.54 min`** (`60/60` DONE) | **`20 / 60`** *(actively rendering)* | `0 / 24` *(queued after FLUX)* |
+| **1** | `scripts/explainers/01_morgoth_saurons_master.json` (*Morgoth: Sauron's Master*) | **`22.34 min`** (`60/60` DONE) | **`25 / 60`** *(paused on Mac for PC takeover)* | `0 / 24` *(queued after FLUX)* |
+| **2** | `scripts/explainers/02_beings_older_than_sauron.json` (*7 Ancient Beings Older Than Sauron*) | **`22.22 min`** (`60/60` DONE) | **`24 / 60`** *(paused on Mac for PC takeover)* | `0 / 24` *(queued after FLUX)* |
+| **3** | `scripts/explainers/03_untold_life_of_galadriel.json` (*Untold 8,000-Year Life of Galadriel*) | **`22.54 min`** (`60/60` DONE) | **`24 / 60`** *(paused on Mac for PC takeover)* | `0 / 24` *(queued after FLUX)* |
 
 ---
 
@@ -143,7 +143,7 @@ python scripts/upload_shorts_batch.py --part part4 --limit 4 --privacy public --
 
 ## 6. Open Follow-Up Backlog (Ready for Next Chat)
 
-1. **Finish Parallel RTX 3090 Run (`v2.10.20`):** Complete remaining `119 / 180` `FLUX.1-dev` plates → `72` `MiniMax-H3-GGUF Q4_K` hero clips → 3-track 1080p assembly & QA for the 3 × 22-min Explainers + remaining `148 / 183` Part V shots.
+1. **Finish Parallel RTX 3090 Run (`v2.10.20`):** Complete remaining `107 / 180` `FLUX.1-dev` plates → `72` `MiniMax-H3-GGUF Q4_K` hero clips → 3-track 1080p assembly & QA for the 3 × 22-min Explainers + remaining `145 / 183` Part V shots. *(Note: `exports/explainers_h3/` on the Mac holds the 73 FLUX plates + 180 WAVs already rendered; either copy that folder over LAN to the Windows PC or let `produce_h3_explainers.mjs` regenerate cleanly on `http://127.0.0.1:8789`!)*
 2. **Finish 2 Quick Manual Social Clicks:**
    - Complete the TikTok slider CAPTCHA in browser to finalize posting the Part 4C Fingolfin Short on `@chroniclesofardatv` (+ optionally post Part 4A Gondolin Short).
    - Click the Bluesky email verification link sent to `karsten.haldan@gmail.com` for `@chroniclesofardatv.bsky.social` to enable Bluesky posting & ATProto automation.
