@@ -40,7 +40,7 @@ import uvicorn
 
 from companion_ui import PRO_DASHBOARD_HTML
 
-APP_VERSION = "2.10.7"
+APP_VERSION = "2.10.8"
 BLOCKED_OVERSIZED_REPOS: dict[str, str] = {
     "minimaxai/minimax-h3": (
         "MiniMaxAI/MiniMax-H3 is a 464 GB multi-GPU datacenter repo (cannot fit on a 24 GB RTX 3090 or consumer SSD). "
@@ -761,43 +761,58 @@ def force_rmtree_windows_safe(target: Path) -> tuple[bool, str]:
     return False, f"Folder still exists after force delete (a file may be locked by another process): {target}"
 
 
-def cleanup_orphaned_incomplete_blobs(repo_dir: Path, include_snapshots: bool = True) -> tuple[int, float]:
-    """Delete leftover *.incomplete temp blobs from a completed HuggingFace cache directory (Windows read-only safe)."""
+def _kill_orphaned_windows_dl_locks(repo_id: str):
+    """On Windows, kill any orphaned snapshot_download child holding a file lock on repo_id when not actively tracked."""
+    if os.name != "nt" or not repo_id or repo_id in DOWNLOADING_MODELS:
+        return
+    try:
+        safe_pat = repo_id.replace("'", "''")
+        ps_kill = (
+            f"Get-CimInstance Win32_Process | "
+            f"Where-Object {{ $_.CommandLine -like '*{safe_pat}*' -and $_.CommandLine -like '*snapshot_download*' }} | "
+            f"ForEach-Object {{ Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }}"
+        )
+        subprocess.run(["powershell", "-NoProfile", "-Command", ps_kill], capture_output=True, timeout=15)
+        time.sleep(0.4)
+    except Exception:
+        pass
+
+
+def cleanup_orphaned_incomplete_blobs(repo_dir: Path, include_snapshots: bool = True, repo_id: str = "") -> tuple[int, float]:
+    """Delete leftover *.incomplete temp blobs anywhere inside a completed HuggingFace cache directory (Windows lock-safe)."""
     removed = 0
     freed_bytes = 0
     if not repo_dir or not repo_dir.exists():
         return 0, 0.0
-    blobs_dir = repo_dir / "blobs"
-    if blobs_dir.exists():
-        try:
-            for p in list(blobs_dir.iterdir()):
-                if p.is_file() and p.name.endswith(".incomplete"):
-                    try:
-                        sz = p.stat().st_size
-                        _unlink_force(p)
-                        if not p.exists():
-                            removed += 1
-                            freed_bytes += sz
-                    except OSError:
-                        pass
-        except OSError:
-            pass
+    targets: list[Path] = []
     if include_snapshots:
-        snaps_dir = repo_dir / "snapshots"
-        if snaps_dir.exists():
+        try:
+            targets = [p for p in repo_dir.rglob("*.incomplete") if p.is_file() or p.is_symlink()]
+        except OSError:
+            targets = []
+    else:
+        blobs_dir = repo_dir / "blobs"
+        if blobs_dir.exists():
             try:
-                for p in list(snaps_dir.rglob("*.incomplete")):
-                    if p.is_file() or p.is_symlink():
-                        try:
-                            sz = p.stat().st_size if p.exists() else 0
-                            _unlink_force(p)
-                            if not p.exists():
-                                removed += 1
-                                freed_bytes += sz
-                        except OSError:
-                            pass
+                targets = [p for p in blobs_dir.rglob("*.incomplete") if p.is_file() or p.is_symlink()]
             except OSError:
-                pass
+                targets = []
+    killed_locks = False
+    for p in targets:
+        try:
+            sz = p.stat().st_size if p.exists() else 0
+            _unlink_force(p)
+            if p.exists() and os.name == "nt" and repo_id and not killed_locks:
+                _kill_orphaned_windows_dl_locks(repo_id)
+                killed_locks = True
+                _unlink_force(p)
+            if not p.exists():
+                removed += 1
+                freed_bytes += sz
+            else:
+                log(f"[Auto-Clean WARN] Could not delete locked .incomplete file: {p}")
+        except OSError as e:
+            log(f"[Auto-Clean WARN] Failed deleting {p}: {e}")
     return removed, round(freed_bytes / (1024 ** 3), 2)
 
 
@@ -1603,7 +1618,7 @@ def audit_model_readiness(entry: dict, cinfo: Optional[dict], mlx: dict, cache_m
         and cinfo.get("cachePath")
         and rid not in DOWNLOADING_MODELS
     ):
-        rm_cnt, freed_gb = cleanup_orphaned_incomplete_blobs(Path(cinfo["cachePath"]), include_snapshots=True)
+        rm_cnt, freed_gb = cleanup_orphaned_incomplete_blobs(Path(cinfo["cachePath"]), include_snapshots=True, repo_id=rid)
         if rm_cnt > 0:
             log(f"[Auto-Clean] Removed {rm_cnt} orphaned .incomplete file(s) from verified model {rid} (freed {freed_gb:.2f} GB)!")
             inc = max(0, inc - rm_cnt)
@@ -2113,7 +2128,7 @@ def run_tracked_model_download(
             if attempt_ok:
                 # Immediately purge any orphaned *.incomplete left behind after snapshot_download exits 0!
                 for r_clean in all_repos:
-                    rm_n, freed_gb = cleanup_orphaned_incomplete_blobs(get_hf_repo_cache_dir(r_clean), include_snapshots=True)
+                    rm_n, freed_gb = cleanup_orphaned_incomplete_blobs(get_hf_repo_cache_dir(r_clean), include_snapshots=True, repo_id=r_clean)
                     if rm_n > 0:
                         log(f"[Download Cleanup] Removed {rm_n} leftover .incomplete blob(s) for {r_clean} ({freed_gb:.2f} GB)")
                 final_bytes, _, fcnt = _measure_multi_repo_bytes(all_repos)
@@ -4436,7 +4451,7 @@ def verify_all_models():
                 req = list(m.get("requiredComponents") or [])
                 _, mcomp = check_required_components(ci.get("snapshotDir") or "", req)
                 if not mcomp and ci.get("cachePath"):
-                    n_rm, f_gb = cleanup_orphaned_incomplete_blobs(Path(ci["cachePath"]))
+                    n_rm, f_gb = cleanup_orphaned_incomplete_blobs(Path(ci["cachePath"]), include_snapshots=True, repo_id=rid)
                     cleaned_blobs += n_rm
                     cleaned_gb += f_gb
     report = run_startup_preflight_check()

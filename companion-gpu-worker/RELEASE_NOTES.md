@@ -1,4 +1,6 @@
-# MovieTime GPU Companion v2.10.7 — Release Notes
+# MovieTime GPU Companion v2.10.8 — Release Notes
+
+- **Lock-Safe Orphaned `.incomplete` Sweeper (`FLUX.1-dev` 100% Verified Ready)**: `cleanup_orphaned_incomplete_blobs()` now scans recursively across the entire model cache folder and kills any orphaned Windows `snapshot_download` file lock before removing leftover `.incomplete` blobs so completed models like `FLUX.1-dev` flip straight to **VERIFIED READY** (`Partial: 0`).
 
 - **Auto-Kill Orphaned Windows Download Locks Before Cache Delete & On Restart**: Updating Companion now cleanly terminates active `snapshot_download` child processes before restarting, and **Delete Cache** automatically kills any orphaned `snapshot_download` process still holding Windows file locks on `MiniMaxAI/MiniMax-H3` before force-deleting the entire `~292 GB` folder (with `\\?\` long-path support, read-only `chmod`, and `cmd /c rd /s /q` fallback!).
 
