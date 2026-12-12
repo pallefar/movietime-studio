@@ -158,7 +158,50 @@ export function TrafficAttributionTracker() {
     };
 
     document.addEventListener("click", onClick, true);
-    return () => document.removeEventListener("click", onClick, true);
+
+    // Lightweight client error telemetry -> /api/debug-log (capped at 3 per session)
+    const reportClientErr = (level: string, message: string, stack = "") => {
+      try {
+        const cnt = Number(window.sessionStorage.getItem("arda_dbg_cnt") || "0");
+        if (cnt >= 3) return;
+        const key = `arda_dbg_${message.slice(0, 48)}`;
+        if (window.sessionStorage.getItem(key)) return;
+        window.sessionStorage.setItem(key, "1");
+        window.sessionStorage.setItem("arda_dbg_cnt", String(cnt + 1));
+        const payload = JSON.stringify({
+          source: "web_client",
+          level,
+          route: currentPath,
+          message: message.slice(0, 400),
+          stack: stack.slice(0, 1200),
+          meta: { href: window.location.href.slice(0, 200), vw: window.innerWidth },
+        });
+        if (navigator.sendBeacon) {
+          navigator.sendBeacon("/api/debug-log", new Blob([payload], { type: "application/json" }));
+        } else {
+          fetch("/api/debug-log", { method: "POST", headers: { "Content-Type": "application/json" }, body: payload, keepalive: true }).catch(() => null);
+        }
+      } catch {
+        // ignore telemetry errors
+      }
+    };
+    const onWinErr = (ev: ErrorEvent) => {
+      if (ev.message && !ev.message.includes("ResizeObserver")) {
+        reportClientErr("error", ev.message, ev.error?.stack || `${ev.filename || ""}:${ev.lineno || 0}`);
+      }
+    };
+    const onUnhandled = (ev: PromiseRejectionEvent) => {
+      const msg = ev.reason instanceof Error ? ev.reason.message : String(ev.reason || "Unhandled promise rejection");
+      const stk = ev.reason instanceof Error ? ev.reason.stack || "" : "";
+      reportClientErr("error", msg, stk);
+    };
+    window.addEventListener("error", onWinErr);
+    window.addEventListener("unhandledrejection", onUnhandled);
+    return () => {
+      document.removeEventListener("click", onClick, true);
+      window.removeEventListener("error", onWinErr);
+      window.removeEventListener("unhandledrejection", onUnhandled);
+    };
   }, [pathname]);
 
   return null;

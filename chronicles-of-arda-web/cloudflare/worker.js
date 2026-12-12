@@ -1158,33 +1158,166 @@ async function handleShopifyOrderWebhook(request, env, url, requireAdmin = false
   }
 }
 
+let debugSchemaReady = false;
+async function ensureDebugSchema(db) {
+  if (!db || debugSchemaReady) return;
+  await db.prepare(
+    `CREATE TABLE IF NOT EXISTS debug_events (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      source TEXT NOT NULL DEFAULT 'web_client',
+      level TEXT NOT NULL DEFAULT 'error',
+      route TEXT NOT NULL DEFAULT '/',
+      message TEXT NOT NULL,
+      stack TEXT NOT NULL DEFAULT '',
+      meta_json TEXT NOT NULL DEFAULT '{}',
+      user_agent TEXT NOT NULL DEFAULT '',
+      country TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL
+    )`
+  ).run();
+  await db.prepare("CREATE INDEX IF NOT EXISTS idx_debug_events_created ON debug_events(created_at DESC)").run();
+  debugSchemaReady = true;
+}
+
+async function recordWebDebugEvent(db, ev) {
+  if (!db) return;
+  try {
+    await ensureDebugSchema(db);
+    const now = new Date().toISOString();
+    await db.prepare(
+      `INSERT INTO debug_events (source, level, route, message, stack, meta_json, user_agent, country, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    )
+      .bind(
+        String(ev.source || "web_client").slice(0, 32),
+        String(ev.level || "error").slice(0, 16),
+        String(ev.route || "/").slice(0, 200),
+        String(ev.message || "Unknown error").slice(0, 500),
+        String(ev.stack || "").slice(0, 1500),
+        String(ev.metaJson || "{}").slice(0, 1200),
+        String(ev.userAgent || "").slice(0, 180),
+        String(ev.country || "").slice(0, 16),
+        now
+      )
+      .run();
+    // Keep table lean (latest 500 events)
+    await db.prepare(
+      "DELETE FROM debug_events WHERE id NOT IN (SELECT id FROM debug_events ORDER BY id DESC LIMIT 500)"
+    ).run();
+  } catch {
+    // never crash main request on debug logging
+  }
+}
+
+async function handlePublicDebugLog(request, env) {
+  if (request.method !== "POST") return json({ error: "Method not allowed" }, 405);
+  try {
+    const raw = await request.text();
+    if (!raw || raw.length > 4096) return json({ ok: false, error: "Payload too large" }, 413);
+    const body = JSON.parse(raw);
+    const msg = String(body.message || "").trim();
+    if (!msg) return json({ ok: false, error: "Missing message" }, 400);
+    const ua = String(request.headers.get("User-Agent") || "");
+    const country = String(request.cf?.country || "");
+    await recordWebDebugEvent(env.DB, {
+      source: body.source || "web_client",
+      level: body.level || "error",
+      route: body.route || body.path || "/",
+      message: msg,
+      stack: body.stack || "",
+      metaJson: JSON.stringify(body.meta || {}),
+      userAgent: ua,
+      country,
+    });
+    return json({ ok: true });
+  } catch {
+    return json({ ok: false, error: "Invalid debug payload" }, 400);
+  }
+}
+
+async function handleAdminDebug(request, env, url) {
+  const cors = { "Access-Control-Allow-Origin": "*" };
+  if (!checkSiteAdminKey(request, env, url)) {
+    return json({ ok: false, error: "Unauthorized — invalid X-Admin-Key" }, 401, cors);
+  }
+  const t0 = Date.now();
+  await ensureDebugSchema(env.DB);
+  const dbPingMs = Math.max(1, Date.now() - t0);
+  const counts = {};
+  for (const tbl of ["leads", "members", "giveaway_entries", "summit_registrations", "summit_speakers", "utm_clicks", "shopify_orders", "debug_events"]) {
+    try {
+      const r = await env.DB.prepare(`SELECT COUNT(*) AS c FROM ${tbl}`).first();
+      counts[tbl] = Number(r?.c || 0);
+    } catch {
+      counts[tbl] = -1;
+    }
+  }
+  const recent = (await env.DB.prepare("SELECT * FROM debug_events ORDER BY id DESC LIMIT 60").all()).results || [];
+  const since24 = new Date(Date.now() - 86400_000).toISOString();
+  const err24 = Number((await env.DB.prepare("SELECT COUNT(*) AS c FROM debug_events WHERE level = 'error' AND created_at >= ?").bind(since24).first())?.c || 0);
+  const warn24 = Number((await env.DB.prepare("SELECT COUNT(*) AS c FROM debug_events WHERE level = 'warn' AND created_at >= ?").bind(since24).first())?.c || 0);
+  const byRoute = (await env.DB.prepare("SELECT route, COUNT(*) AS hits, MAX(created_at) AS last_at FROM debug_events GROUP BY route ORDER BY hits DESC LIMIT 12").all()).results || [];
+  return json(
+    {
+      ok: true,
+      service: "chronicles-of-arda",
+      domain: "https://chroniclesofarda.com",
+      checkedAt: new Date().toISOString(),
+      dbPingMs,
+      errorCount24h: err24,
+      warnCount24h: warn24,
+      totalEvents: counts.debug_events || 0,
+      tableCounts: counts,
+      byRoute,
+      recentEvents: recent,
+    },
+    200,
+    cors
+  );
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
-    if (url.hostname === "www.chroniclesofarda.com") {
-      url.hostname = "chroniclesofarda.com";
-      return Response.redirect(url.toString(), 301);
+    try {
+      if (url.hostname === "www.chroniclesofarda.com") {
+        url.hostname = "chroniclesofarda.com";
+        return Response.redirect(url.toString(), 301);
+      }
+      if (url.pathname === "/go" || url.pathname.startsWith("/go/")) return handleShortRedirect(request, env, url);
+      if (url.pathname === "/api/og") return handleOg(url);
+      if (url.pathname === "/api/leads") return handleLeads(request, env);
+      if (url.pathname === "/api/members") return handleMembers(request, env);
+      if (url.pathname === "/api/giveaway") return handleGiveaway(request, env, url);
+      if (url.pathname === "/api/giveaway/checkin") return handleGiveawayCheckin(request, env);
+      if (url.pathname === "/api/summit") return handleSummit(request, env);
+      if (url.pathname === "/api/utm-click") return handleUtmClick(request, env);
+      if (url.pathname === "/api/utm-stats") return handleUtmStats(env);
+      if (url.pathname === "/api/debug-log") return handlePublicDebugLog(request, env);
+      if (url.pathname === "/api/promo-config") {
+        const resp = await handlePromoConfig(env);
+        const h = new Headers(resp.headers);
+        h.set("Cache-Control", "public, max-age=60, stale-while-revalidate=300");
+        return new Response(resp.body, { status: resp.status, headers: h });
+      }
+      if (url.pathname === "/api/shopify/order-webhook") return handleShopifyOrderWebhook(request, env, url, false);
+      if (url.pathname === "/api/admin/overview") return handleAdminOverview(request, env, url);
+      if (url.pathname === "/api/admin/debug") return handleAdminDebug(request, env, url);
+      if (url.pathname === "/api/admin/giveaway/draw") return handleAdminGiveawayDraw(request, env, url);
+      if (url.pathname === "/api/admin/giveaway/campaign") return handleAdminCampaignUpdate(request, env, url);
+      if (url.pathname === "/api/admin/shopify/record-order") return handleShopifyOrderWebhook(request, env, url, true);
+      return env.ASSETS.fetch(request);
+    } catch (err) {
+      await recordWebDebugEvent(env.DB, {
+        source: "web_worker",
+        level: "error",
+        route: url.pathname,
+        message: err instanceof Error ? err.message : String(err),
+        stack: err instanceof Error ? err.stack || "" : "",
+        userAgent: request.headers.get("User-Agent") || "",
+        country: request.cf?.country || "",
+      });
+      return json({ ok: false, error: "Internal worker error (logged to Debug Hub)" }, 500);
     }
-    if (url.pathname === "/go" || url.pathname.startsWith("/go/")) return handleShortRedirect(request, env, url);
-    if (url.pathname === "/api/og") return handleOg(url);
-    if (url.pathname === "/api/leads") return handleLeads(request, env);
-    if (url.pathname === "/api/members") return handleMembers(request, env);
-    if (url.pathname === "/api/giveaway") return handleGiveaway(request, env, url);
-    if (url.pathname === "/api/giveaway/checkin") return handleGiveawayCheckin(request, env);
-    if (url.pathname === "/api/summit") return handleSummit(request, env);
-    if (url.pathname === "/api/utm-click") return handleUtmClick(request, env);
-    if (url.pathname === "/api/utm-stats") return handleUtmStats(env);
-    if (url.pathname === "/api/promo-config") {
-      const resp = await handlePromoConfig(env);
-      const h = new Headers(resp.headers);
-      h.set("Cache-Control", "public, max-age=60, stale-while-revalidate=300");
-      return new Response(resp.body, { status: resp.status, headers: h });
-    }
-    if (url.pathname === "/api/shopify/order-webhook") return handleShopifyOrderWebhook(request, env, url, false);
-    if (url.pathname === "/api/admin/overview") return handleAdminOverview(request, env, url);
-    if (url.pathname === "/api/admin/giveaway/draw") return handleAdminGiveawayDraw(request, env, url);
-    if (url.pathname === "/api/admin/giveaway/campaign") return handleAdminCampaignUpdate(request, env, url);
-    if (url.pathname === "/api/admin/shopify/record-order") return handleShopifyOrderWebhook(request, env, url, true);
-    return env.ASSETS.fetch(request);
   },
 };

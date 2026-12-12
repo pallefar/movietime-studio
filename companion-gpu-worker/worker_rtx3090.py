@@ -39,7 +39,7 @@ import uvicorn
 
 from companion_ui import PRO_DASHBOARD_HTML
 
-APP_VERSION = "2.10.4"
+APP_VERSION = "2.10.5"
 BLOCKED_OVERSIZED_REPOS: dict[str, str] = {
     "minimaxai/minimax-h3": (
         "MiniMaxAI/MiniMax-H3 is a 464 GB multi-GPU datacenter repo (cannot fit on a 24 GB RTX 3090 or consumer SSD). "
@@ -3293,6 +3293,9 @@ def build_health_payload() -> dict:
         "downloadHistory": DOWNLOAD_HISTORY[:10],
         "systemProfile": CONFIG.get("system_profile"),
         "lastError": STATE["lastError"],
+        "cloudError": STATE["cloudError"],
+        "diagnostics": build_compact_diagnostics(),
+        "debugBridge": STATE.get("debugBridge") or {"connected": STATE["cloudConnected"], "lastPushAt": "", "recentCommands": []},
         "updateInfo": STATE.get("updateInfo"),
         "localChangelog": read_local_changelog(),
         **gpu,
@@ -3367,6 +3370,14 @@ def send_heartbeat_once():
                         rdata = json.loads(resp.read().decode("utf-8", errors="ignore"))
                         if isinstance(rdata, dict) and "paused" in rdata:
                             STATE["paused"] = bool(rdata["paused"])
+                        if isinstance(rdata, dict) and isinstance(rdata.get("pendingCommands"), list):
+                            for cmd_obj in rdata["pendingCommands"]:
+                                if isinstance(cmd_obj, dict) and cmd_obj.get("id"):
+                                    threading.Thread(
+                                        target=_execute_remote_debug_command,
+                                        args=(cmd_obj,),
+                                        daemon=True,
+                                    ).start()
                     except Exception:
                         pass
                     if not STATE["cloudConnected"]:
@@ -5170,6 +5181,211 @@ def serve_media_file(slot: str, name: str):
     return FileResponse(str(target))
 
 
+def _scan_disk_drives() -> list[dict]:
+    drives: list[dict] = []
+    if os.name == "nt":
+        for letter in "CDEFGHIJKLMNOPQRSTUVWXYZ":
+            root = f"{letter}:\\"
+            if os.path.exists(root):
+                try:
+                    u = shutil.disk_usage(root)
+                    drives.append({
+                        "mount": root,
+                        "freeGb": round(u.free / (1024 ** 3), 1),
+                        "totalGb": round(u.total / (1024 ** 3), 1),
+                    })
+                except Exception:
+                    pass
+    else:
+        try:
+            u = shutil.disk_usage(str(Path.home()))
+            drives.append({
+                "mount": "/",
+                "freeGb": round(u.free / (1024 ** 3), 1),
+                "totalGb": round(u.total / (1024 ** 3), 1),
+            })
+        except Exception:
+            pass
+    return drives
+
+
+def build_compact_diagnostics() -> dict:
+    """Fast (<15ms) sanitized diagnostics block embedded in every Cloud Studio heartbeat."""
+    import sys as _sys
+    ssl_file = os.environ.get("SSL_CERT_FILE", "")
+    recent_errs = [
+        ln for ln in STATE.get("logs", [])[-120:]
+        if any(k in ln.lower() for k in ("error", "fail", "warn", "stall", "insufficient", "corrupt", "missing"))
+    ][-15:]
+    return {
+        "pythonVersion": _sys.version.split()[0],
+        "platform": f"{platform.system()} {platform.release()} ({platform.machine()})",
+        "ffmpegPath": resolve_ffmpeg_binary(auto_shim=False),
+        "httpProxySet": bool(os.environ.get("HTTP_PROXY") or os.environ.get("HTTPS_PROXY")),
+        "sslCertOk": (not ssl_file) or os.path.exists(ssl_file),
+        "hfCacheDirs": [str(d) for d in get_hf_hub_dirs() if d.exists()][:5],
+        "diskDrives": _scan_disk_drives(),
+        "recentErrors": recent_errs,
+    }
+
+
+def _worker_canonical_id() -> str:
+    import re as _re
+    nm = str(CONFIG.get("worker_name", socket.gethostname()))
+    return _re.sub(r"[^a-z0-9]+", "_", nm.lower())[:80]
+
+
+def build_deep_debug_snapshot() -> dict:
+    """Full sanitized diagnostic bundle (logs, /diagnostics, models, caches, pip versions, drives) for Cloud Debug Hub."""
+    pip_vers: dict[str, str] = {}
+    try:
+        import importlib.metadata as _md
+        for pkg in ("torch", "diffusers", "transformers", "accelerate", "huggingface-hub", "hf-transfer", "safetensors", "tiktoken", "sentencepiece", "protobuf", "imageio-ffmpeg", "kokoro-onnx", "faster-whisper"):
+            try:
+                pip_vers[pkg] = _md.version(pkg)
+            except Exception:
+                pass
+    except Exception:
+        pass
+    return {
+        "capturedAt": time.strftime("%Y-%m-%d %H:%M:%S"),
+        "version": APP_VERSION,
+        "workerId": _worker_canonical_id(),
+        "workerName": CONFIG.get("worker_name", socket.gethostname()),
+        "diagnostics": get_diagnostics(),
+        "diskDrives": _scan_disk_drives(),
+        "pipVersions": pip_vers,
+        "dependencyAudit": audit_runtime_dependencies(),
+        "preflight": STATE.get("preflight"),
+        "reclaimableCaches": scan_reclaimable_caches(),
+        "models": get_models_status(),
+        "activeDownloads": list(DOWNLOAD_PROGRESS.values()),
+        "resumableDownloads": get_resumable_downloads(),
+        "downloadHistory": DOWNLOAD_HISTORY[:15],
+        "recentJobs": STATE.get("recentJobs", [])[:20],
+        "logs": STATE.get("logs", [])[-250:],
+    }
+
+
+def push_debug_snapshot_to_cloud() -> dict:
+    """Push a full sanitized deep debug snapshot to Cloud Studio's Unified Debug Hub."""
+    cloud_url = (CONFIG.get("cloud_studio_url") or "").strip().rstrip("/")
+    tok = get_worker_token()
+    if not cloud_url or not tok:
+        return {"ok": False, "error": "Cloud Studio URL or Worker Token not configured"}
+    snap = build_deep_debug_snapshot()
+    payload = json.dumps({
+        "workerId": _worker_canonical_id(),
+        "workerName": CONFIG.get("worker_name", socket.gethostname()),
+        "version": APP_VERSION,
+        "snapshot": snap,
+    }).encode("utf-8")
+    req = urllib.request.Request(
+        f"{cloud_url}/api/workers/debug-report",
+        data=payload,
+        headers=cloud_headers(),
+        method="POST",
+    )
+    with open_url(req, timeout=15) as resp:
+        res = json.loads(resp.read().decode("utf-8", errors="ignore"))
+    dbg = STATE.setdefault("debugBridge", {"connected": True, "lastPushAt": "", "recentCommands": []})
+    dbg["connected"] = True
+    dbg["lastPushAt"] = time.strftime("%H:%M:%S")
+    log(f"[Debug Bridge] Pushed deep diagnostic snapshot to Cloud Debug Hub ({len(snap.get('logs', []))} log lines)")
+    return {"ok": bool(res.get("ok", True)), "pushedAt": dbg["lastPushAt"], "logLines": len(snap.get("logs", []))}
+
+
+def _ack_remote_debug_command(command_id: str, status: str, result: dict):
+    cloud_url = (CONFIG.get("cloud_studio_url") or "").strip().rstrip("/")
+    if not cloud_url or not get_worker_token():
+        return
+    try:
+        payload = json.dumps({"commandId": command_id, "status": status, "result": result}).encode("utf-8")
+        req = urllib.request.Request(
+            f"{cloud_url}/api/workers/debug-commands/ack",
+            data=payload,
+            headers=cloud_headers(),
+            method="POST",
+        )
+        with open_url(req, timeout=10) as _:
+            pass
+    except Exception as e:
+        log(f"[Debug Bridge] Could not ACK command {command_id}: {e}")
+
+
+_EXECUTED_DEBUG_CMDS: set[str] = set()
+
+
+def _execute_remote_debug_command(cmd_obj: dict):
+    cid = str(cmd_obj.get("id") or "")
+    cmd = str(cmd_obj.get("command") or "")
+    params = cmd_obj.get("params") if isinstance(cmd_obj.get("params"), dict) else {}
+    if not cid or cid in _EXECUTED_DEBUG_CMDS:
+        return
+    _EXECUTED_DEBUG_CMDS.add(cid)
+    log(f"[Debug Bridge] Executing remote command '{cmd}' (id={cid[:8]})...")
+    status = "completed"
+    result: dict = {}
+    try:
+        if cmd == "ping":
+            result = {"pong": True, "version": APP_VERSION, "ssdFreeGb": query_system_memory_and_ssd().get("ssdFreeGb")}
+        elif cmd == "fetch_full_debug":
+            result = push_debug_snapshot_to_cloud()
+        elif cmd == "verify_models":
+            v = verify_all_models()
+            result = {
+                "readyModels": (v.get("preflight") or {}).get("readyModels"),
+                "totalModels": (v.get("preflight") or {}).get("totalModels"),
+                "cleanedBlobs": v.get("cleanedBlobs", 0),
+                "cleanedGb": v.get("cleanedGb", 0.0),
+                "reclaimableCount": len(v.get("reclaimableCaches") or []),
+            }
+        elif cmd == "delete_model_cache":
+            mid = str(params.get("modelId") or "").strip()
+            result = delete_model_cache(mid)
+        elif cmd == "cancel_download":
+            mid = str(params.get("modelId") or "").strip()
+            result = cancel_model_download(DownloadControlRequest(modelId=mid))
+        elif cmd == "resume_download":
+            mid = str(params.get("modelId") or "").strip()
+            result = resume_model_download(DownloadControlRequest(modelId=mid or None, all=(not mid)))
+        elif cmd == "install_deps":
+            result = trigger_install_deps(upgrade_diffusers=bool(params.get("upgrade", False)))
+        elif cmd == "apply_update":
+            if STATE["busy"]:
+                status = "error"
+                result = {"error": "Worker is busy rendering — retry once idle"}
+            else:
+                _ack_remote_debug_command(cid, "completed", {"restarting": True, "fromVersion": APP_VERSION})
+                apply_companion_update()
+                return
+        else:
+            status = "error"
+            result = {"error": f"Unknown debug command: {cmd}"}
+    except Exception as e:
+        status = "error"
+        result = {"error": str(e)}
+        log(f"[Debug Bridge] Remote command '{cmd}' failed: {e}")
+
+    dbg = STATE.setdefault("debugBridge", {"connected": True, "lastPushAt": "", "recentCommands": []})
+    dbg.setdefault("recentCommands", []).insert(0, {
+        "time": time.strftime("%H:%M:%S"),
+        "command": cmd,
+        "status": status,
+        "summary": str(result)[:160],
+    })
+    del dbg["recentCommands"][12:]
+    _ack_remote_debug_command(cid, status, result)
+
+
+@app.post("/debug/push")
+def push_debug_snapshot_endpoint():
+    try:
+        return push_debug_snapshot_to_cloud()
+    except Exception as e:
+        raise HTTPException(status_code=502, detail=str(e))
+
+
 @app.get("/diagnostics")
 def get_diagnostics():
     import sys as _sys
@@ -5243,6 +5459,13 @@ def main():
     threading.Thread(target=heartbeat_loop, daemon=True).start()
     threading.Thread(target=cloud_pull_loop, daemon=True).start()
     threading.Thread(target=update_check_loop, daemon=True).start()
+    def _initial_debug_push():
+        time.sleep(10)
+        try:
+            push_debug_snapshot_to_cloud()
+        except Exception:
+            pass
+    threading.Thread(target=_initial_debug_push, daemon=True).start()
     uvicorn.run(app, host="0.0.0.0", port=args.port, log_level="warning")
 
 

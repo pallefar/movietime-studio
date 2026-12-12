@@ -77,6 +77,71 @@ function maskSecret(val: string): string {
   return `${s.slice(0, 4)}••••${s.slice(-4)}`;
 }
 
+const SECRET_KEY_RE = /(token|secret|password|passwd|api_?key|cookie|authorization|private_?key)/i;
+function sanitizeDebugValue(val: unknown, depth = 0): unknown {
+  if (depth > 6 || val === null || val === undefined) return val;
+  if (Array.isArray(val)) return val.slice(0, 120).map((item) => sanitizeDebugValue(item, depth + 1));
+  if (typeof val === "object") {
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(val as Record<string, unknown>)) {
+      if (SECRET_KEY_RE.test(k) && typeof v === "string" && v.length > 0) {
+        out[k] = "[REDACTED]";
+      } else {
+        out[k] = sanitizeDebugValue(v, depth + 1);
+      }
+    }
+    return out;
+  }
+  return val;
+}
+
+let debugTablesReady = false;
+async function ensureDebugTables(db: D1Database): Promise<void> {
+  if (debugTablesReady) return;
+  await db
+    .prepare(
+      `CREATE TABLE IF NOT EXISTS worker_debug_snapshots (
+        worker_id TEXT PRIMARY KEY,
+        worker_name TEXT NOT NULL DEFAULT '',
+        version TEXT NOT NULL DEFAULT '',
+        snapshot_json TEXT NOT NULL DEFAULT '{}',
+        updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+      )`
+    )
+    .run();
+  await db
+    .prepare(
+      `CREATE TABLE IF NOT EXISTS worker_debug_commands (
+        id TEXT PRIMARY KEY,
+        worker_id TEXT NOT NULL,
+        command TEXT NOT NULL,
+        params_json TEXT NOT NULL DEFAULT '{}',
+        status TEXT NOT NULL DEFAULT 'pending',
+        result_json TEXT NOT NULL DEFAULT '{}',
+        created_at TEXT NOT NULL DEFAULT (datetime('now')),
+        completed_at TEXT
+      )`
+    )
+    .run();
+  await db
+    .prepare("CREATE INDEX IF NOT EXISTS idx_wdbg_cmd_worker ON worker_debug_commands(worker_id, status, created_at ASC)")
+    .run();
+  await db
+    .prepare(
+      `CREATE TABLE IF NOT EXISTS studio_debug_events (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        source TEXT NOT NULL DEFAULT 'studio_client',
+        level TEXT NOT NULL DEFAULT 'error',
+        route TEXT NOT NULL DEFAULT '/',
+        message TEXT NOT NULL,
+        meta_json TEXT NOT NULL DEFAULT '{}',
+        created_at TEXT NOT NULL DEFAULT (datetime('now'))
+      )`
+    )
+    .run();
+  debugTablesReady = true;
+}
+
 async function ensureAdminRow(env: StudioCloudEnv): Promise<void> {
   if (!env.ADMIN_EMAIL || !env.ADMIN_PASSWORD_HASH) return;
   const email = env.ADMIN_EMAIL.trim().toLowerCase();
@@ -768,23 +833,106 @@ ${itemsXml}
           Number(w.jobsCompleted || 0),
           w.videoModel ? String(w.videoModel) : null,
           w.imageModel ? String(w.imageModel) : null,
-          JSON.stringify({
-            mlxReady: Boolean(w.mlxReady),
-            cudaAvailable: Boolean(w.cudaAvailable),
-            studioConnected: Boolean(w.studioConnected),
-            studioUrl: w.studioUrl ? String(w.studioUrl) : "",
-            workerUrl: w.workerUrl ? String(w.workerUrl) : "",
-            lanIp: w.lanIp ? String(w.lanIp) : "",
-            ssdFreeGb: Number(w.ssdFreeGb || 0),
-            models: Array.isArray(w.models) ? w.models : [],
-            dependencyAudit: w.dependencyAudit || null,
-            activeDownloads: Array.isArray(w.activeDownloads) ? w.activeDownloads : [],
-            downloadHistory: Array.isArray(w.downloadHistory) ? w.downloadHistory : [],
-          })
+          JSON.stringify(
+            sanitizeDebugValue({
+              mlxReady: Boolean(w.mlxReady),
+              cudaAvailable: Boolean(w.cudaAvailable),
+              studioConnected: Boolean(w.studioConnected),
+              studioUrl: w.studioUrl ? String(w.studioUrl) : "",
+              workerUrl: w.workerUrl ? String(w.workerUrl) : "",
+              lanIp: w.lanIp ? String(w.lanIp) : "",
+              ssdFreeGb: Number(w.ssdFreeGb || 0),
+              uptimeSec: Number(w.uptimeSec || 0),
+              lastError: w.lastError ? String(w.lastError).slice(0, 400) : null,
+              cloudError: w.cloudError ? String(w.cloudError).slice(0, 400) : null,
+              preflight: w.preflight || null,
+              reclaimableCaches: Array.isArray(w.reclaimableCaches) ? w.reclaimableCaches : [],
+              resumableDownloads: Array.isArray(w.resumableDownloads) ? w.resumableDownloads : [],
+              models: Array.isArray(w.models) ? w.models : [],
+              dependencyAudit: w.dependencyAudit || null,
+              activeDownloads: Array.isArray(w.activeDownloads) ? w.activeDownloads : [],
+              downloadHistory: Array.isArray(w.downloadHistory) ? w.downloadHistory : [],
+              logs: Array.isArray(w.logs) ? w.logs.slice(-50) : [],
+              diagnostics: w.diagnostics || null,
+            })
+          )
         )
         .run();
 
-      return json({ ok: true, workerId, paused: Boolean(remotePaused) });
+      // Deliver any queued remote debug / self-heal commands to this worker right in the heartbeat response!
+      let pendingCommands: Array<{ id: string; command: string; params: Record<string, unknown> }> = [];
+      try {
+        await ensureDebugTables(env.DB);
+        const cmdRows = (
+          await env.DB.prepare(
+            "SELECT id, command, params_json FROM worker_debug_commands WHERE worker_id = ? AND status = 'pending' ORDER BY created_at ASC LIMIT 5"
+          )
+            .bind(workerId)
+            .all<{ id: string; command: string; params_json: string }>()
+        ).results || [];
+        for (const cr of cmdRows) {
+          let parsedParams: Record<string, unknown> = {};
+          try {
+            parsedParams = JSON.parse(cr.params_json || "{}");
+          } catch {
+            parsedParams = {};
+          }
+          pendingCommands.push({ id: cr.id, command: cr.command, params: parsedParams });
+          await env.DB.prepare("UPDATE worker_debug_commands SET status = 'running' WHERE id = ?")
+            .bind(cr.id)
+            .run();
+        }
+      } catch {
+        pendingCommands = [];
+      }
+
+      return json({ ok: true, workerId, paused: Boolean(remotePaused), pendingCommands });
+    }
+
+    // 6b. Worker Deep Debug Snapshot Upload (250-line logs, full /diagnostics, cache tree, drives, pip audit)
+    if (pathname === "/api/workers/debug-report" && request.method === "POST") {
+      await ensureDebugTables(env.DB);
+      const body = (await request.json().catch(() => ({}))) as {
+        workerId?: string;
+        workerName?: string;
+        version?: string;
+        snapshot?: Record<string, unknown>;
+      };
+      const workerName = String(body.workerName || "GPU Worker").slice(0, 120);
+      const workerId = String(body.workerId || workerName.toLowerCase().replace(/[^a-z0-9]+/g, "_")).slice(0, 80);
+      const safeSnap = sanitizeDebugValue(body.snapshot || body);
+      await env.DB.prepare(
+        `INSERT INTO worker_debug_snapshots (worker_id, worker_name, version, snapshot_json, updated_at)
+         VALUES (?, ?, ?, ?, datetime('now'))
+         ON CONFLICT(worker_id) DO UPDATE SET
+           worker_name = excluded.worker_name,
+           version = excluded.version,
+           snapshot_json = excluded.snapshot_json,
+           updated_at = datetime('now')`
+      )
+        .bind(workerId, workerName, String(body.version || ""), JSON.stringify(safeSnap).slice(0, 220_000))
+        .run();
+      return json({ ok: true, workerId });
+    }
+
+    // 6c. Worker Remote Debug Command Acknowledgement
+    if (pathname === "/api/workers/debug-commands/ack" && request.method === "POST") {
+      await ensureDebugTables(env.DB);
+      const body = (await request.json().catch(() => ({}))) as {
+        commandId?: string;
+        status?: string;
+        result?: unknown;
+      };
+      const cid = String(body.commandId || "").trim();
+      if (!cid) return json({ ok: false, error: "Missing commandId" }, 400);
+      const st = body.status === "error" ? "error" : "completed";
+      const safeRes = sanitizeDebugValue(body.result ?? {});
+      await env.DB.prepare(
+        "UPDATE worker_debug_commands SET status = ?, result_json = ?, completed_at = datetime('now') WHERE id = ?"
+      )
+        .bind(st, JSON.stringify(safeRes).slice(0, 60_000), cid)
+        .run();
+      return json({ ok: true, commandId: cid, status: st });
     }
 
     // Remote Pause / Resume GPU Node
@@ -2005,6 +2153,180 @@ ${itemsXml}
       } catch (err) {
         return json({ ok: false, error: err instanceof Error ? err.message : "Failed to fetch traffic stats" }, 200);
       }
+    }
+
+    // Unified Ecosystem Debug & Diagnostics Hub (GPU Workers + Cloud Studio + Website chroniclesofarda.com)
+    if (pathname === "/api/debug/unified" && request.method === "GET") {
+      await ensureDebugTables(env.DB);
+      const workerRows = (
+        await env.DB.prepare("SELECT * FROM gpu_workers ORDER BY last_seen_at DESC").all<Record<string, unknown>>()
+      ).results || [];
+      const snapRows = (
+        await env.DB.prepare("SELECT * FROM worker_debug_snapshots ORDER BY updated_at DESC").all<Record<string, unknown>>()
+      ).results || [];
+      const snapById = new Map<string, Record<string, unknown>>();
+      for (const sr of snapRows) {
+        let parsed: Record<string, unknown> = {};
+        try {
+          parsed = JSON.parse(String(sr.snapshot_json || "{}"));
+        } catch {
+          parsed = {};
+        }
+        snapById.set(String(sr.worker_id || ""), { updatedAt: sr.updated_at, version: sr.version, ...parsed });
+      }
+      const workersOut = workerRows.map((wr) => {
+        let meta: Record<string, unknown> = {};
+        try {
+          meta = JSON.parse(String(wr.metadata_json || "{}"));
+        } catch {
+          meta = {};
+        }
+        const wid = String(wr.worker_id || "");
+        const lastTs = String(wr.last_seen_at || "");
+        const iso = lastTs ? (lastTs.endsWith("Z") ? lastTs : lastTs.replace(" ", "T") + "Z") : "";
+        const ageSec = iso ? Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 1000)) : 9999;
+        return {
+          workerId: wid,
+          workerName: wr.worker_name,
+          platform: wr.platform,
+          backend: wr.backend,
+          gpuName: wr.gpu_name,
+          version: wr.version,
+          online: ageSec < 45,
+          lastSeenAt: wr.last_seen_at,
+          ageSec,
+          vramTotalMb: wr.vram_total_mb,
+          vramUsedMb: wr.vram_used_mb,
+          ramTotalGb: wr.ram_total_gb,
+          ssdFreeGb: meta.ssdFreeGb ?? 0,
+          busy: Boolean(wr.busy),
+          paused: Boolean(wr.paused),
+          activeJob: wr.active_job,
+          jobsCompleted: wr.jobs_completed,
+          videoModel: wr.video_model,
+          imageModel: wr.image_model,
+          lastError: meta.lastError || null,
+          cloudError: meta.cloudError || null,
+          dependencyAudit: meta.dependencyAudit || null,
+          preflight: meta.preflight || null,
+          reclaimableCaches: meta.reclaimableCaches || [],
+          activeDownloads: meta.activeDownloads || [],
+          resumableDownloads: meta.resumableDownloads || [],
+          downloadHistory: meta.downloadHistory || [],
+          models: meta.models || [],
+          logs: meta.logs || [],
+          diagnostics: meta.diagnostics || null,
+          deepSnapshot: snapById.get(wid) || null,
+        };
+      });
+
+      const cmdRows = (
+        await env.DB.prepare("SELECT * FROM worker_debug_commands ORDER BY created_at DESC LIMIT 25").all<Record<string, unknown>>()
+      ).results || [];
+      const commands = cmdRows.map((c) => {
+        let resObj: unknown = {};
+        let parObj: unknown = {};
+        try { resObj = JSON.parse(String(c.result_json || "{}")); } catch { resObj = {}; }
+        try { parObj = JSON.parse(String(c.params_json || "{}")); } catch { parObj = {}; }
+        return {
+          id: c.id,
+          workerId: c.worker_id,
+          command: c.command,
+          params: parObj,
+          status: c.status,
+          result: resObj,
+          createdAt: c.created_at,
+          completedAt: c.completed_at,
+        };
+      });
+
+      const failedJobs = (
+        await env.DB.prepare(
+          "SELECT id, job_type, status, target_backend, error_message, created_at, completed_at FROM render_jobs WHERE status IN ('failed','error') ORDER BY created_at DESC LIMIT 12"
+        ).all<Record<string, unknown>>()
+      ).results || [];
+      const studioEvents = (
+        await env.DB.prepare("SELECT * FROM studio_debug_events ORDER BY id DESC LIMIT 30").all<Record<string, unknown>>()
+      ).results || [];
+
+      let websiteDebug: Record<string, unknown> = { ok: false, error: "SITE_ADMIN_KEY not configured" };
+      const siteKey = String(env.SITE_ADMIN_KEY || "").trim();
+      if (siteKey) {
+        try {
+          const wr = await fetch("https://chroniclesofarda.com/api/admin/debug", {
+            headers: { "X-Admin-Key": siteKey, "User-Agent": "MovieTimeStudio-DebugHub/2.10" },
+          });
+          websiteDebug = (await wr.json()) as Record<string, unknown>;
+        } catch (err) {
+          websiteDebug = { ok: false, error: err instanceof Error ? err.message : "Could not reach chroniclesofarda.com/api/admin/debug" };
+        }
+      }
+
+      return json({
+        ok: true,
+        generatedAt: new Date().toISOString(),
+        workers: workersOut,
+        commands,
+        studio: {
+          failedJobs,
+          recentEvents: studioEvents,
+        },
+        website: websiteDebug,
+      });
+    }
+
+    if (pathname === "/api/debug/command" && request.method === "POST") {
+      await ensureDebugTables(env.DB);
+      const b = (await request.json().catch(() => ({}))) as {
+        workerId?: string;
+        command?: string;
+        params?: Record<string, unknown>;
+      };
+      const workerId = String(b.workerId || "").trim();
+      const command = String(b.command || "").trim();
+      const ALLOWED = new Set([
+        "fetch_full_debug",
+        "verify_models",
+        "delete_model_cache",
+        "cancel_download",
+        "resume_download",
+        "install_deps",
+        "apply_update",
+        "ping",
+      ]);
+      if (!workerId || !ALLOWED.has(command)) {
+        return json({ ok: false, error: "Invalid workerId or unsupported debug command" }, 400);
+      }
+      const cmdId = crypto.randomUUID();
+      await env.DB.prepare(
+        "INSERT INTO worker_debug_commands (id, worker_id, command, params_json, status) VALUES (?, ?, ?, ?, 'pending')"
+      )
+        .bind(cmdId, workerId, command, JSON.stringify(b.params || {}))
+        .run();
+      return json({ ok: true, commandId: cmdId, workerId, command, status: "pending" });
+    }
+
+    if (pathname === "/api/debug/studio-event" && request.method === "POST") {
+      await ensureDebugTables(env.DB);
+      const b = (await request.json().catch(() => ({}))) as {
+        source?: string;
+        level?: string;
+        route?: string;
+        message?: string;
+        meta?: Record<string, unknown>;
+      };
+      await env.DB.prepare(
+        "INSERT INTO studio_debug_events (source, level, route, message, meta_json) VALUES (?, ?, ?, ?, ?)"
+      )
+        .bind(
+          String(b.source || "studio_client").slice(0, 32),
+          String(b.level || "error").slice(0, 16),
+          String(b.route || "/").slice(0, 160),
+          String(b.message || "Error").slice(0, 500),
+          JSON.stringify(sanitizeDebugValue(b.meta || {})).slice(0, 1200)
+        )
+        .run();
+      return json({ ok: true });
     }
 
     // Unified Site Admin Proxy (Giveaways, Summits, Shopify Store, Leads, Members & Full Analytics)

@@ -842,12 +842,17 @@ PRO_DASHBOARD_HTML = r"""<!doctype html>
     <section id="view-debug" class="view">
       <div class="card">
         <h2>
-          <span>System Diagnostics, Engine Paths &amp; Network Probes</span>
+          <span>Live Cloud Debug Bridge &amp; System Diagnostics</span>
           <div class="row">
-            <button class="btn ghost sm" onclick="loadDebug()">Run Diagnostics</button>
-            <button class="btn accent sm" onclick="copyDebugBundle()">Copy Debug JSON</button>
+            <button class="btn accent sm" onclick="pushDebugToCloud()">Push Deep Snapshot to Cloud Now</button>
+            <a href="https://studio.chroniclesofarda.com" target="_blank" class="btn ghost sm">Open Cloud Debug Hub ↗</a>
+            <button class="btn ghost sm" onclick="loadDebug()">Run Local Diagnostics</button>
+            <button class="btn ghost sm" onclick="copyDebugBundle()">Copy Debug JSON</button>
           </div>
         </h2>
+        <div id="debugBridgeBanner" class="guide-box" style="margin-bottom:12px;border-color:rgba(34,197,94,0.34)">
+          <strong style="color:#4ADE80">✓ Cloud Debug Bridge Active</strong> <span class="meta">· Automatically streaming sanitized logs, errors, disk alerts &amp; model verification telemetry to <code>studio.chroniclesofarda.com</code> (Debug Hub) on every 8s heartbeat — supports remote diagnostics, verification &amp; 1-click fixes.</span>
+        </div>
         <div class="kv-grid" id="debugGrid">
           <div class="kv"><div class="k">Status</div><div class="v">Loading diagnostics...</div></div>
         </div>
@@ -1631,13 +1636,19 @@ async function loadDebug() {
 function copyDebugBundle() {
   const txt = JSON.stringify({ diagnostics: lastDebug, health: lastHealth }, null, 2);
   navigator.clipboard.writeText(txt);
-  const b = document.getElementById('updateBanner');
-  b.classList.add('show');
-  document.getElementById('updatePill').textContent = 'COPIED';
-  document.getElementById('updateText').textContent = 'Copied full Debug Support JSON to clipboard!';
-  document.getElementById('whatsNewList').style.display = 'none';
-  document.getElementById('applyUpdateBtn').style.display = 'none';
-  setTimeout(() => { b.classList.remove('show'); }, 2600);
+  showToast('Copied full sanitized Debug Support JSON to clipboard!');
+}
+async function pushDebugToCloud() {
+  showToast('Pushing deep 250-line diagnostic snapshot to Cloud Studio Debug Hub...');
+  try {
+    const r = await fetch('/debug/push', { method: 'POST' });
+    const d = await r.json();
+    if (!r.ok || !d.ok) throw new Error(d.detail || d.error || 'Push failed');
+    showToast(`Pushed live debug snapshot (${d.logLines || 0} log lines) to studio.chroniclesofarda.com!`);
+    refresh();
+  } catch (e) {
+    showToast('Debug push failed: ' + e.message, true);
+  }
 }
 
 async function checkAndPromptUpdate() {

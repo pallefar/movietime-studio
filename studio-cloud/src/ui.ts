@@ -433,6 +433,7 @@ export function renderStudioDashboardHtml(adminEmail: string, mustChangePassword
       <button onclick="showTab('media', this)">R2 Vault</button>
       <button onclick="showTab('syndication', this)">Growth, Social &amp; Paid Ads</button>
       <button onclick="showTab('admin', this)">Admin</button>
+      <button onclick="showTab('debug', this)">Debug Hub</button>
     </nav>
     <div class="row">
       <div class="row" style="gap:6px;background:rgba(226,190,120,0.08);border:1px solid rgba(226,190,120,0.3);padding:3px 7px;border-radius:10px">
@@ -608,7 +609,8 @@ export function renderStudioDashboardHtml(adminEmail: string, mustChangePassword
             <option value="local_gpu|Lightricks/LTX-Video-0.9.7-distilled|0|nvidia_cuda">RTX 3090 · LTX-Video Distilled ($0 Local)</option>
             <option value="local_gpu|Wan-AI/Wan2.1-I2V-14B-480P-Diffusers|0|nvidia_cuda">RTX 3090 · Wan 2.1 14B 480p ($0 Local)</option>
             <option value="local_gpu|Wan-AI/Wan2.1-I2V-14B-720P-Diffusers|0|nvidia_cuda">RTX 3090 · Wan 2.1 14B 720p ($0 Local)</option>
-            <option value="local_gpu|MiniMaxAI/MiniMax-H3|0|nvidia_cuda">RTX 3090 · MiniMax H3 ($0 Local)</option>
+            <option value="local_gpu|THUDM/CogVideoX-5b-I2V|0|nvidia_cuda">RTX 3090 · CogVideoX 5B I2V ($0 Local)</option>
+            <option value="local_gpu|hunyuanvideo-community/HunyuanVideo|0|nvidia_cuda">RTX 3090 · HunyuanVideo 13B T2V ($0 Local)</option>
             <option value="local_gpu|dgrauet/ltx-2.3-mlx-q4|0|apple_mlx_mps">Mac M5 Max · LTX-2.3 MLX ($0 Local)</option>
             <option value="fal_kling|fal-ai/kling-video/v2.1/pro/image-to-video|0.35|nvidia_cuda">Kling 2.1 Pro via fal.ai (~$0.35 / 5s)</option>
             <option value="kling_direct|kling-v2-1-master|0.35|nvidia_cuda">Kling AI Direct API (~$0.35 / 5s)</option>
@@ -1422,6 +1424,22 @@ export function renderStudioDashboardHtml(adminEmail: string, mustChangePassword
       </div>
     </div>
   </section>
+
+  <!-- TAB 6: UNIFIED LIVE DEBUG & DIAGNOSTICS HUB (COMPANION MAC + WINDOWS RTX + WEBSITE + STUDIO) -->
+  <section id="tab-debug" class="tab">
+    <div class="card">
+      <h2>
+        <span>Unified Live Debug &amp; Diagnostics Hub (Mac · Windows RTX 3090 · Website · Cloud Studio)</span>
+        <div class="row" style="gap:8px">
+          <button class="btn ghost sm" onclick="pullAllWorkerSnapshots()">Pull Deep Snapshots From All Nodes</button>
+          <button class="btn ghost sm" onclick="copyUnifiedDebugBundle()">Copy Full Debug JSON</button>
+          <button class="btn accent sm" onclick="loadDebugHub(true)">Refresh Live Telemetry</button>
+        </div>
+      </h2>
+      <p class="meta" style="margin:0 0 14px">Every Companion workstation (Mac &amp; Windows RTX 3090), <code>chroniclesofarda.com</code>, and Cloud Studio automatically streams sanitized logs, errors, disk alerts, and model verification checklists here in real time — and you can trigger remote diagnostics, model verification, cache cleanup, or 1-click updates right from this screen.</p>
+      <div id="debugHubBox"><div class="meta">Loading live cross-ecosystem debug telemetry...</div></div>
+    </div>
+  </section>
 </div>
 
 <script>
@@ -1448,7 +1466,143 @@ function showTab(name, btn) {
   if (name === 'storyboard' && !window.__sbLoaded) loadStoryboard(true);
   if (name === 'lab' && !window.__labLoaded) loadWorkflowLab();
   if (name === 'admin') loadSiteAdminOverview(false);
+  if (name === 'debug') loadDebugHub(true);
 }
+
+function esc(s) {
+  return String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+async function queueWorkerDebugCmd(workerId, command, params = {}) {
+  try {
+    const r = await fetch('/api/debug/command', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ workerId, command, params }),
+    });
+    const d = await r.json();
+    if (!r.ok || !d.ok) throw new Error(d.error || 'Failed to queue debug command');
+    showBanner('Queued "' + command + '" for ' + workerId + ' — executes on next 8s heartbeat!');
+    setTimeout(() => loadDebugHub(true), 9000);
+  } catch (e) {
+    showBanner(String(e), false);
+  }
+}
+
+async function pullAllWorkerSnapshots() {
+  const workers = (window.__debugHubData && window.__debugHubData.workers) || [];
+  const online = workers.filter(w => w.online);
+  if (!online.length) return showBanner('No online GPU workers to pull snapshots from right now.', false);
+  for (const w of online) {
+    await fetch('/api/debug/command', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ workerId: w.workerId, command: 'fetch_full_debug', params: {} }),
+    });
+  }
+  showBanner('Requested deep debug snapshots from ' + online.length + ' online node(s) — refreshing in 9s...');
+  setTimeout(() => loadDebugHub(true), 9000);
+}
+
+function copyUnifiedDebugBundle() {
+  if (!window.__debugHubData) return showBanner('Load Debug Hub first.', false);
+  navigator.clipboard.writeText(JSON.stringify(window.__debugHubData, null, 2));
+  showBanner('Copied full sanitized Ecosystem Debug JSON (Mac + Windows + Website + Studio)!');
+}
+
+async function loadDebugHub(force) {
+  const box = document.getElementById('debugHubBox');
+  if (!box) return;
+  if (!force && window.__debugHubLoadedAt && Date.now() - window.__debugHubLoadedAt < 8000) return;
+  window.__debugHubLoadedAt = Date.now();
+  try {
+    const r = await fetch('/api/debug/unified', { cache: 'no-store' });
+    const d = await r.json();
+    if (!d.ok) {
+      box.innerHTML = '<div class="sub-box"><strong style="color:#F87171">Debug Hub Error:</strong> ' + esc(d.error || 'Unavailable') + '</div>';
+      return;
+    }
+    window.__debugHubData = d;
+    const workers = d.workers || [];
+    const web = d.website || {};
+    const cmds = d.commands || [];
+    const studio = d.studio || {};
+    const onlineCnt = workers.filter(w => w.online).length;
+    const totalReclaimGb = workers.reduce((a, w) => a + (w.reclaimableCaches || []).reduce((x, rc) => x + Number(rc.diskSizeGb || 0), 0), 0);
+
+    let html =
+      '<div class="grid4" style="margin-bottom:14px">' +
+        '<div class="sub-box"><div class="meta">Connected GPU Workers</div><div style="font-size:22px;font-weight:700">' + onlineCnt + ' / ' + workers.length + ' <span class="tag ' + (onlineCnt ? 'ok' : 'err') + '">' + (onlineCnt ? 'ONLINE' : 'OFFLINE') + '</span></div><div class="meta">' + workers.map(w => esc(w.workerName) + ' (v' + esc(w.version) + ')').join(' · ') + '</div></div>' +
+        '<div class="sub-box"><div class="meta">Website Telemetry (chroniclesofarda.com)</div><div style="font-size:22px;font-weight:700">' + (web.ok ? ('<span style="color:#16A34A">OK</span> · ' + (web.dbPingMs || '?') + 'ms') : '<span style="color:#F87171">ERR</span>') + '</div><div class="meta">24h Errors: <strong style="color:' + (Number(web.errorCount24h || 0) ? '#F87171' : '#16A34A') + '">' + Number(web.errorCount24h || 0) + '</strong> · Warnings: ' + Number(web.warnCount24h || 0) + '</div></div>' +
+        '<div class="sub-box"><div class="meta">Cloud Studio Edge</div><div style="font-size:22px;font-weight:700">' + (studio.failedJobs || []).length + ' <span style="font-size:12px;font-weight:500">failed jobs</span></div><div class="meta">Client/Server events logged: <strong>' + (studio.recentEvents || []).length + '</strong></div></div>' +
+        '<div class="sub-box"><div class="meta">Reclaimable Disk Alerts</div><div style="font-size:22px;font-weight:700;color:' + (totalReclaimGb > 1 ? '#F87171' : '#16A34A') + '">' + totalReclaimGb.toFixed(1) + ' GB</div><div class="meta">' + (totalReclaimGb > 1 ? 'Oversized blocked cache detected!' : 'All worker SSDs clean') + '</div></div>' +
+      '</div>';
+
+    // Worker Cards with live logs, model readiness, errors & 1-click remote actions
+    html += '<div style="display:grid;gap:14px;margin-bottom:16px">' + workers.map(w => {
+      const da = w.dependencyAudit || {};
+      const mods = w.models || [];
+      const readyMods = mods.filter(m => m.verifiedReady);
+      const partMods = mods.filter(m => !m.downloading && m.readiness && m.readiness.state === 'partial');
+      const reclaim = w.reclaimableCaches || [];
+      const snap = w.deepSnapshot || null;
+      const logLines = (snap && Array.isArray(snap.logs) && snap.logs.length) ? snap.logs : (w.logs || []);
+      const diag = (snap && snap.diagnostics) || w.diagnostics || {};
+      const reclaimHtml = reclaim.length
+        ? '<div class="sub-box" style="margin-top:8px;border-color:rgba(248,113,113,0.5);background:rgba(248,113,113,0.08)">' +
+            reclaim.map(rc => '<div class="row" style="justify-content:space-between"><div><span class="tag err">SSD ALERT</span> <strong>' + esc(rc.modelId) + ' (' + rc.diskSizeGb + ' GB)</strong><div class="meta">' + esc(rc.reason || '') + '</div></div><button class="btn accent sm" onclick="if(confirm(\\'Remotely delete ' + esc(rc.modelId) + ' cache on ' + esc(w.workerName) + '?\\'))queueWorkerDebugCmd(\\'' + esc(w.workerId) + '\\',\\'delete_model_cache\\',{modelId:\\'' + esc(rc.modelId) + '\\'})">Remote Delete (' + rc.diskSizeGb + ' GB)</button></div>').join('') +
+          '</div>'
+        : '';
+      const errHtml = (w.lastError || w.cloudError)
+        ? '<div class="meta" style="color:#F87171;margin-top:6px"><strong>Last Error:</strong> ' + esc([w.lastError, w.cloudError].filter(Boolean).join(' · ')) + '</div>'
+        : '';
+      return '<div class="sub-box">' +
+        '<div class="row" style="justify-content:space-between;margin-bottom:8px">' +
+          '<div><span class="tag ' + (w.online ? 'ok' : 'err') + '">' + (w.online ? 'ONLINE (' + w.ageSec + 's ago)' : 'OFFLINE (' + w.ageSec + 's ago)') + '</span> <strong style="margin-left:6px;font-size:14px">' + esc(w.workerName) + '</strong> <span class="tag gold">v' + esc(w.version) + '</span> <span class="meta">' + esc(w.gpuName || w.platform) + ' · SSD Free: <strong>' + Number(w.ssdFreeGb || 0).toFixed(1) + ' GB</strong> · Models: <strong>' + readyMods.length + '/' + mods.length + ' ready</strong>' + (partMods.length ? ' · <strong style="color:#F59E0B">' + partMods.length + ' partial</strong>' : '') + ' · Deps: <strong style="color:' + (da.ok ? '#16A34A' : '#F87171') + '">' + (da.ok ? 'OK' : ('Missing ' + (da.missingPip || []).join(', '))) + '</strong></span></div>' +
+          '<div class="row" style="gap:6px">' +
+            '<button class="btn ghost sm" onclick="queueWorkerDebugCmd(\\'' + esc(w.workerId) + '\\',\\'fetch_full_debug\\')">Pull Deep Snapshot</button>' +
+            '<button class="btn ghost sm" onclick="queueWorkerDebugCmd(\\'' + esc(w.workerId) + '\\',\\'verify_models\\')">Remote Verify Models</button>' +
+            (!da.ok ? '<button class="btn ghost sm" onclick="queueWorkerDebugCmd(\\'' + esc(w.workerId) + '\\',\\'install_deps\\')">Remote Install Deps</button>' : '') +
+            '<button class="btn accent sm" onclick="if(confirm(\\'Remotely update & restart ' + esc(w.workerName) + ' to latest Companion version?\\'))queueWorkerDebugCmd(\\'' + esc(w.workerId) + '\\',\\'apply_update\\')">Remote Update</button>' +
+          '</div>' +
+        '</div>' +
+        errHtml + reclaimHtml +
+        (diag.pythonVersion ? '<div class="meta" style="margin-top:6px;font-size:11px">Python ' + esc(diag.pythonVersion) + ' · CUDA=' + diag.cudaAvailable + ' · MPS=' + diag.mpsAvailable + ' · FFmpeg: <code>' + esc(diag.ffmpegPath || 'missing') + '</code>' + (snap && snap.updatedAt ? ' · Deep Snapshot: <strong>' + esc(snap.updatedAt) + '</strong>' : '') + '</div>' : '') +
+        '<details style="margin-top:8px"><summary class="meta" style="cursor:pointer;font-weight:600">Inspect Live Console Logs (' + logLines.length + ' lines) &amp; Active Downloads (' + (w.activeDownloads || []).length + ')</summary>' +
+          '<pre style="margin-top:8px;max-height:220px;overflow:auto;padding:10px;border-radius:10px;background:#080A0F;color:#D8DEE9;font-size:11px;line-height:1.45;white-space:pre-wrap">' + esc(logLines.join('\\n') || 'Waiting for next heartbeat from v2.10.5+ Companion...') + '</pre>' +
+        '</details>' +
+      '</div>';
+    }).join('') + '</div>';
+
+    // Website Debug + Remote Commands History
+    const webEvents = web.recentEvents || [];
+    html += '<div class="grid2">' +
+      '<div class="sub-box">' +
+        '<div class="row" style="justify-content:space-between;margin-bottom:8px"><strong>Website (chroniclesofarda.com) Live Error &amp; DB Audit</strong><span class="tag ' + (web.ok ? 'ok' : 'err') + '">' + (web.ok ? ('DB ' + web.dbPingMs + 'ms') : 'UNREACHABLE') + '</span></div>' +
+        (web.tableCounts ? '<div class="meta" style="margin-bottom:8px;font-size:11px">' + Object.entries(web.tableCounts).map(([k, v]) => '<code>' + esc(k) + '</code>: <strong>' + v + '</strong>').join(' · ') + '</div>' : '') +
+        '<div style="max-height:220px;overflow:auto;font-size:11.5px">' +
+          (webEvents.length ? webEvents.slice(0, 25).map(ev => '<div style="padding:5px 0;border-bottom:1px solid rgba(148,163,184,0.16)"><span class="tag ' + (ev.level === 'error' ? 'err' : 'run') + '">' + esc(ev.source) + '</span> <code>' + esc(ev.route) + '</code> · ' + esc(ev.message) + ' <span class="meta">(' + esc(ev.created_at) + ')</span></div>').join('') : '<div class="meta" style="color:#16A34A">✓ Zero client or edge Worker errors logged on chroniclesofarda.com!</div>') +
+        '</div>' +
+      '</div>' +
+      '<div class="sub-box">' +
+        '<div class="row" style="justify-content:space-between;margin-bottom:8px"><strong>Remote Debug Commands &amp; Results (' + cmds.length + ')</strong><span class="meta">Auto-delivered on 8s heartbeat</span></div>' +
+        '<div style="max-height:220px;overflow:auto;font-size:11.5px">' +
+          (cmds.length ? cmds.slice(0, 20).map(c => '<div style="padding:5px 0;border-bottom:1px solid rgba(148,163,184,0.16)"><span class="tag ' + (c.status === 'completed' ? 'ok' : (c.status === 'error' ? 'err' : 'run')) + '">' + esc(c.status) + '</span> <strong>' + esc(c.command) + '</strong> → <code>' + esc(c.workerId) + '</code> <span class="meta">(' + esc(c.createdAt) + ')</span>' + (c.result && Object.keys(c.result).length ? '<div class="meta" style="font-size:10.5px;margin-top:2px"><code>' + esc(JSON.stringify(c.result).slice(0, 180)) + '</code></div>' : '') + '</div>').join('') : '<div class="meta">No remote debug commands queued yet — click Pull Deep Snapshot or Remote Verify above!</div>') +
+        '</div>' +
+      '</div>' +
+    '</div>';
+
+    box.innerHTML = html;
+  } catch (e) {
+    box.innerHTML = '<div class="sub-box">Could not load Unified Debug Hub: ' + esc(String(e)) + '</div>';
+  }
+}
+
+// Report unexpected Cloud Studio frontend errors cleanly to Studio Debug Hub
+window.addEventListener('error', (ev) => {
+  if (!ev.message || ev.message.includes('ResizeObserver')) return;
+  fetch('/api/debug/studio-event', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ source: 'studio_client', level: 'error', route: location.pathname, message: ev.message, meta: { file: ev.filename, line: ev.lineno } }) }).catch(() => {});
+});
 
 function downloadCsvFile(filename, headers, rows) {
   const esc = v => '"' + String(v ?? '').replace(/"/g, '""') + '"';
