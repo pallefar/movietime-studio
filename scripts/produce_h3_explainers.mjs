@@ -1,17 +1,23 @@
 import { execFile } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 
 const execFileAsync = promisify(execFile);
 
-const WORKSPACE = "/Users/te451223/Downloads/movie time";
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const WORKSPACE = path.resolve(__dirname, "..");
 const FFMPEG_BIN = [
-  path.join(WORKSPACE, "node_modules", "ffmpeg-static", "ffmpeg"),
+  path.join(WORKSPACE, "node_modules", "ffmpeg-static", process.platform === "win32" ? "ffmpeg.exe" : "ffmpeg"),
   path.join(WORKSPACE, "local_engines", "ltx-2-mlx", ".venv", "bin", "ffmpeg"),
   "ffmpeg",
 ].find((p) => p === "ffmpeg" || fs.existsSync(p));
-const KOKORO_PY = path.join(WORKSPACE, "local_engines", "kokoro-venv", "bin", "python3");
+const KOKORO_PY = [
+  path.join(WORKSPACE, "local_engines", "kokoro-venv", process.platform === "win32" ? "Scripts" : "bin", process.platform === "win32" ? "python.exe" : "python3"),
+  path.join(WORKSPACE, "companion-gpu-worker", ".venv", process.platform === "win32" ? "Scripts" : "bin", process.platform === "win32" ? "python.exe" : "python3"),
+  "python3",
+].find((p) => p === "python3" || fs.existsSync(p));
 const KOKORO_DIR = path.join(WORKSPACE, "local_engines", "kokoro-models");
 const EXPORTS_ROOT = path.join(WORKSPACE, "exports", "explainers_h3");
 
@@ -23,7 +29,7 @@ function getArg(name, fallback) {
 const hasFlag = (name) => argv.includes(`--${name}`);
 
 const SCRIPTS_ARG = getArg("scripts", "01_morgoth_saurons_master,02_beings_older_than_sauron,03_untold_life_of_galadriel");
-const WORKER_URL = getArg("worker", "http://192.168.1.206:8789").replace(/\/+$/, "");
+const WORKER_URL = getArg("worker", process.env.COMPANION_URL || "http://192.168.1.206:8789").replace(/\/+$/, "");
 const FLUX_MODEL = getArg("flux-model", "black-forest-labs/FLUX.1-dev");
 const H3_MODEL = getArg("h3-model", "unsloth/MiniMax-H3-GGUF");
 const FLUX_STEPS = Number(getArg("flux-steps", "20"));
@@ -205,9 +211,12 @@ async function buildBeatVisualAndSfx({ beat, beatDur, fluxPng, h3Mp4, outVisMp4,
     `zoompan=z='1.10':d=${frames}:x='(iw-iw/zoom)*(1-on/${frames})':y='ih/2-(ih/zoom/2)':s=1920x1080:fps=24`,
   ];
   const kb = kbVariants[beat.beatIndex % kbVariants.length];
-  const chFont = fs.existsSync("/System/Library/Fonts/Supplemental/Georgia.ttf")
-    ? "fontfile=/System/Library/Fonts/Supplemental/Georgia.ttf:"
-    : "";
+  const fontCand = [
+    "/System/Library/Fonts/Supplemental/Georgia.ttf",
+    "C:/Windows/Fonts/georgia.ttf",
+    "/usr/share/fonts/truetype/dejavu/DejaVuSerif.ttf",
+  ].find((p) => fs.existsSync(p));
+  const chFont = fontCand ? `fontfile='${fontCand.replace(/:/g, "\\:")}':` : "";
   const chOverlay = isChapterStart
     ? `,drawbox=x=0:y=890:w=1920:h=110:color=black@0.58:enable='between(t,0.4,5.2)':t=fill,drawtext=${chFont}text='CHAPTER ${beat.chapter}  ·  ${escapeDrawtext(beat.chapterTitle).toUpperCase()}':fontcolor=0xE2BE78:fontsize=34:x=(w-text_w)/2:y=928:enable='between(t,0.4,5.2)'`
     : "";

@@ -27,6 +27,7 @@ companion-gpu-worker/generated_outputs/
 companion-gpu-worker/.backup_prev/
 
 # Large media & build archives
+exports/
 *.mp4
 *.m4a
 *.wav

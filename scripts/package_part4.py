@@ -24,15 +24,17 @@ import sys
 from pathlib import Path
 from PIL import Image, ImageDraw, ImageEnhance, ImageFont
 
-ROOT = Path("/Users/te451223/Downloads/movie time")
-FFMPEG = str(ROOT / "node_modules/ffmpeg-static/ffmpeg")
+ROOT = Path(__file__).resolve().parent.parent
+FFMPEG = str(ROOT / "node_modules/ffmpeg-static" / ("ffmpeg.exe" if os.name == "nt" else "ffmpeg"))
+if not os.path.exists(FFMPEG):
+    FFMPEG = "ffmpeg"
 DATA = ROOT / "data"
 REL = DATA / "projects/5c5af5a5-878c-466f-b648-4421502771f7/youtube_release"
 EP4_ID = "1904f1e1-6ac6-4e69-a01d-86bcc8b980af"
 
-FONT_IMPACT = "/System/Library/Fonts/Supplemental/Impact.ttf"
-FONT_GEORGIA = "/System/Library/Fonts/Supplemental/Georgia.ttf"
-FONT_GEORGIA_B = "/System/Library/Fonts/Supplemental/Georgia Bold.ttf"
+FONT_IMPACT = next((p for p in ["/System/Library/Fonts/Supplemental/Impact.ttf", "C:/Windows/Fonts/impact.ttf"] if os.path.exists(p)), "")
+FONT_GEORGIA = next((p for p in ["/System/Library/Fonts/Supplemental/Georgia.ttf", "C:/Windows/Fonts/georgia.ttf"] if os.path.exists(p)), "")
+FONT_GEORGIA_B = next((p for p in ["/System/Library/Fonts/Supplemental/Georgia Bold.ttf", "C:/Windows/Fonts/georgiab.ttf"] if os.path.exists(p)), FONT_GEORGIA)
 
 
 def fnt(sz: int, impact: bool = False, bold: bool = False):

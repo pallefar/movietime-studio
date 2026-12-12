@@ -1,0 +1,144 @@
+{
+  "startedAt": "2026-12-12T11:15:55.527Z",
+  "workerVersion": "2.10.19",
+  "torchVersion": "2.6.0+cu124",
+  "keyframes": [
+    {
+      "shot": 1,
+      "title": "The Starlit Glade of Doriath",
+      "path": "/Users/te451223/Downloads/movie time/exports/rtx3090_showdown/keyframes_flux_dev/01_doriath_starlight.png",
+      "wallSec": 66.2,
+      "rtxSec": 65.99,
+      "cached": true
+    },
+    {
+      "shot": 2,
+      "title": "The Iron Gates of Angband",
+      "path": "/Users/te451223/Downloads/movie time/exports/rtx3090_showdown/keyframes_flux_dev/02_gates_of_angband.png",
+      "wallSec": 46.8,
+      "rtxSec": 46.6,
+      "cached": true
+    },
+    {
+      "shot": 3,
+      "title": "The Iron Crown of Morgoth",
+      "path": "/Users/te451223/Downloads/movie time/exports/rtx3090_showdown/keyframes_flux_dev/03_iron_crown_silmarils.png",
+      "wallSec": 46.5,
+      "rtxSec": 46.3,
+      "cached": true
+    },
+    {
+      "shot": 4,
+      "title": "The Theft of the Silmaril",
+      "path": "/Users/te451223/Downloads/movie time/exports/rtx3090_showdown/keyframes_flux_dev/04_theft_of_silmaril.png",
+      "wallSec": 46.5,
+      "rtxSec": 46.34,
+      "cached": true
+    }
+  ],
+  "engines": {
+    "ltx_distilled": {
+      "model": "Lightricks/LTX-Video-0.9.7-distilled",
+      "label": "LTX-Video 0.9.7 Distilled",
+      "shots": [
+        {
+          "shot": 1,
+          "title": "The Starlit Glade of Doriath",
+          "wallSec": 69.3,
+          "rtxSec": 68.92
+        },
+        {
+          "shot": 2,
+          "title": "The Iron Gates of Angband",
+          "wallSec": 36.1,
+          "rtxSec": 35.84
+        },
+        {
+          "shot": 3,
+          "title": "The Iron Crown of Morgoth",
+          "wallSec": 33.9,
+          "rtxSec": 33.5
+        },
+        {
+          "shot": 4,
+          "title": "The Theft of the Silmaril",
+          "wallSec": 33.3,
+          "rtxSec": 33.07
+        }
+      ],
+      "totalWallSec": 172.6,
+      "error": null,
+      "outputMp4": "/Users/te451223/Downloads/movie time/exports/rtx3090_showdown/showdown_ltx_distilled.mp4"
+    },
+    "cogvideox_5b_i2v": {
+      "model": "THUDM/CogVideoX-5b-I2V",
+      "label": "CogVideoX-5b I2V",
+      "shots": [
+        {
+          "shot": 1,
+          "title": "The Starlit Glade of Doriath",
+          "wallSec": 204.5,
+          "rtxSec": 204.21
+        },
+        {
+          "shot": 2,
+          "title": "The Iron Gates of Angband",
+          "wallSec": 192,
+          "rtxSec": 191.64
+        },
+        {
+          "shot": 3,
+          "title": "The Iron Crown of Morgoth",
+          "wallSec": 192.2,
+          "rtxSec": 191.95
+        },
+        {
+          "shot": 4,
+          "title": "The Theft of the Silmaril",
+          "wallSec": 192,
+          "rtxSec": 191.81
+        }
+      ],
+      "totalWallSec": 780.7,
+      "error": null,
+      "outputMp4": "/Users/te451223/Downloads/movie time/exports/rtx3090_showdown/showdown_cogvideox_5b_i2v.mp4"
+    },
+    "minimax_h3_gguf": {
+      "model": "unsloth/MiniMax-H3-GGUF",
+      "label": "MiniMax-H3 Q4_K GGUF (Video+Audio)",
+      "shots": [
+        {
+          "shot": 1,
+          "title": "The Starlit Glade of Doriath",
+          "wallSec": 199.9,
+          "rtxSec": 199.46
+        },
+        {
+          "shot": 2,
+          "title": "The Iron Gates of Angband",
+          "wallSec": 155.9,
+          "rtxSec": 155.46
+        },
+        {
+          "shot": 3,
+          "title": "The Iron Crown of Morgoth",
+          "wallSec": 155.1,
+          "rtxSec": 154.68
+        },
+        {
+          "shot": 4,
+          "title": "The Theft of the Silmaril",
+          "wallSec": 154.8,
+          "rtxSec": 154.5
+        }
+      ],
+      "totalWallSec": 665.7,
+      "error": null,
+      "outputMp4": "/Users/te451223/Downloads/movie time/exports/rtx3090_showdown/showdown_minimax_h3_gguf.mp4"
+    }
+  },
+  "comparisonMp4": "/Users/te451223/Downloads/movie time/exports/rtx3090_showdown/showdown_3way_comparison.mp4",
+  "finishedAt": "2026-12-12T11:15:57.334Z",
+  "runId": "rtx3090_flux_3model_1797072806293",
+  "cloudShowdownUrl": "https://studio.chroniclesofarda.com/showdown"
+}

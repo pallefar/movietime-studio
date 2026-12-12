@@ -2,10 +2,13 @@ import { execFile } from "node:child_process";
 import fs from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 
 const execFileAsync = promisify(execFile);
-const require = createRequire("/Users/te451223/Downloads/movie time/package.json");
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const WORKSPACE_ROOT = path.resolve(__dirname, "..");
+const require = createRequire(path.join(WORKSPACE_ROOT, "package.json"));
 const { Pool } = require("pg");
 
 // CLI args:
@@ -22,7 +25,7 @@ function getArg(name, fallback) {
 const hasFlag = (name) => argv.includes(`--${name}`);
 
 const EPISODE_NUM = Number(getArg("episode", "5"));
-const WORKER_URL = getArg("worker", "http://192.168.1.206:8789").replace(/\/+$/, "");
+const WORKER_URL = getArg("worker", process.env.COMPANION_URL || "http://192.168.1.206:8789").replace(/\/+$/, "");
 const IMAGE_MODEL = getArg("image-model", "Tongyi-MAI/Z-Image-Turbo");
 const VIDEO_MODEL = getArg("video-model", "Lightricks/LTX-Video-0.9.7-distilled");
 const IMG_STEPS = Number(getArg("img-steps", "8"));
@@ -36,9 +39,9 @@ const BATCH_SIZE = Math.max(1, Number(getArg("batch-size", "3")));
 const FORCE_RERENDER = hasFlag("force");
 
 const PROJECT_ID = "5c5af5a5-878c-466f-b648-4421502771f7";
-const WORKSPACE = "/Users/te451223/Downloads/movie time";
+const WORKSPACE = WORKSPACE_ROOT;
 const FFMPEG_BIN = [
-  path.join(WORKSPACE, "node_modules", "ffmpeg-static", "ffmpeg"),
+  path.join(WORKSPACE, "node_modules", "ffmpeg-static", process.platform === "win32" ? "ffmpeg.exe" : "ffmpeg"),
   path.join(WORKSPACE, "local_engines", "ltx-2-mlx", ".venv", "bin", "ffmpeg"),
   "ffmpeg",
 ].find((p) => p === "ffmpeg" || fs.existsSync(p));

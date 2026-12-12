@@ -11,12 +11,20 @@ import { spawn } from "node:child_process";
 import fs from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 
-const require = createRequire("/Users/te451223/Downloads/movie time/package.json");
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const WORKSPACE = path.resolve(__dirname, "..");
+const require = createRequire(path.join(WORKSPACE, "package.json"));
 const { Pool } = require("pg");
 
-const WORKSPACE = "/Users/te451223/Downloads/movie time";
-const WORKER_URL = "http://192.168.1.206:8789";
+const argv = process.argv.slice(2);
+function getArg(name, fallback) {
+  const i = argv.indexOf(`--${name}`);
+  return i !== -1 && i + 1 < argv.length ? argv[i + 1] : fallback;
+}
+
+const WORKER_URL = getArg("worker", process.env.COMPANION_URL || "http://192.168.1.206:8789").replace(/\/+$/, "");
 const PROJECT_ID = "5c5af5a5-878c-466f-b648-4421502771f7";
 const EXPORTS_ROOT = path.join(WORKSPACE, "exports", "explainers_h3");
 const AI_CUTOFF_MS = Date.parse("2026-12-09T00:00:00Z");
@@ -51,7 +59,11 @@ function runNode(scriptRel, args) {
 
 function runPy(scriptRel, args) {
   return new Promise((resolve, reject) => {
-    const py = path.join(WORKSPACE, "companion-gpu-worker", ".venv", "bin", "python3");
+    const py = [
+      path.join(WORKSPACE, "companion-gpu-worker", ".venv", process.platform === "win32" ? "Scripts" : "bin", process.platform === "win32" ? "python.exe" : "python3"),
+      "python3",
+      "python",
+    ].find((p) => !p.includes(path.sep) || fs.existsSync(p));
     const child = spawn(py, [path.join(WORKSPACE, scriptRel), ...args], {
       cwd: WORKSPACE,
       stdio: "inherit",
