@@ -128,7 +128,7 @@ export async function waitForWorkerHealthy(workerUrl, maxWaitSec = 180) {
         const dash = await cloudFetchJson(workerUrl, "/api/dashboard");
         const w = (dash.workers || []).find((x) => (x.backend === "nvidia_cuda" || x.cudaAvailable) && !x.paused);
         if (w) {
-          const busy = Boolean(w.activeRender);
+          const busy = Boolean(w.activeRender?.busy);
           if (!busy) return true;
           console.log(`  [WAIT] Cloud RTX 3090 (${w.worker_name || w.worker_id}) busy (${w.activeRender?.label || "rendering"}) — waiting 10s...`);
         } else {
