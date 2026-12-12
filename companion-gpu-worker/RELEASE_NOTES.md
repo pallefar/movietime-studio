@@ -1,8 +1,10 @@
-# MovieTime GPU Companion v2.10.15 — Release Notes
+# MovieTime GPU Companion v2.10.16 — Release Notes
 
-- **Zero-Disruption Modular Hot-Reload & Deferred Core Auto-Restart**:
-  - Updating `companion_ui.py`, `RELEASE_NOTES.md`, `update_companion.py`, `cloud_video_api_bridge.py`, `social_auto_poster.py`, or `social_profile_sync.py` now **hot-reloads live in-memory with ZERO restart and ZERO disruption** to active GPU renders or model downloads!
-  - When a release ALSO updates core `worker_rtx3090.py` while a GPU render or model download is running, Companion hot-reloads UI & helper modules immediately, pauses claiming new Cloud queue jobs, lets the active job & download finish 100% undisturbed, then cleanly auto-restarts into the new version and immediately resumes the job queue!
-- **Interactive Side-by-Side Workflow Showdown & Scoring Page (`https://studio.chroniclesofarda.com/showdown`)**: Compare shared `FLUX.1-dev` master keyframes alongside synchronized HTML5 video players for all 3 RTX 3090 video engines (`LTX-Video-0.9.7-distilled`, `CogVideoX-5b-I2V`, `MiniMax-H3 Q4_K GGUF Video+Audio`), play all 3 synchronized per-shot or full-reel, score Visual / Motion / Fidelity / Audio `1–10`, and crown a winner directly into Cloud Studio's reusable Workflow Profiles!
-- **Native `unsloth/MiniMax-H3-GGUF` (Video + Native 32 kHz Stereo Audio) Engine (`v2.10.14`)**: Auto-installs official Windows CUDA 12 `stable-diffusion.cpp` (`sd-cli.exe`), executes all 4 Q4_K GGUF/VAE weights with live step telemetry, and preserves native stereo audio.
-- **Live Cinema Render Monitor + 20x–30x Faster RTX 3090 `LTX-Video` (`v2.10.11`–`v2.10.13`)**: Live 16:9 shot preview thumbnails & per-step progress bars across Companion + Cloud Studio, plus Tier-2 T5-XXL RAM offloading (zero Windows WDDM VRAM spillover!).
+- **Fixed `Expected a 'cuda' device type for generator but found 'cpu'` + Hard No-CPU-Fallback CUDA Guard**:
+  - Switched seed generators on CUDA pipelines (`LTX-Video-0.9.7-distilled`, `CogVideoX-5b-I2V`, `FLUX.1-dev`, `Z-Image-Turbo`) from `torch.Generator("cpu")` to `torch.Generator("cuda")` (with automatic fallback only if a legacy pipeline explicitly demands a CPU generator), eliminating the `LTXImageToVideoPipeline` post-denoise crash!
+  - Added a strict **No-CPU-Fallback Guard** (`active_torch_device(require_gpu=True)`): on Windows machines with an NVIDIA GPU, Companion will NEVER silently fall back to CPU rendering, and logs the active CUDA GPU (`NVIDIA GeForce RTX 3090`) on every live denoising step!
+- **Includes all `v2.10.11`–`v2.10.15` upgrades**:
+  - Zero-disruption modular hot-reload + deferred core auto-restart while jobs/downloads run.
+  - Native `unsloth/MiniMax-H3-GGUF` (`sd-cli` CUDA 12) Video + Native 32 kHz Stereo Audio engine.
+  - Live Cinema Render Monitor (Companion UI + `studio.chroniclesofarda.com`) & Side-by-Side Showdown Compare & Score page (`/showdown`).
+  - Tier 2 T5-XXL RAM offloading on 24 GB GPUs (eliminating the 34-min Windows WDDM Shared GPU Memory spillover!).

@@ -41,7 +41,7 @@ import uvicorn
 import companion_ui
 from companion_ui import PRO_DASHBOARD_HTML
 
-APP_VERSION = "2.10.15"
+APP_VERSION = "2.10.16"
 _UI_MTIME: float = 0.0
 _UI_HTML_CACHE: str = PRO_DASHBOARD_HTML
 
@@ -3192,13 +3192,27 @@ def record_job(label: str, job_type: str, duration_sec: float, status: str, deta
         STATE["lastCompletedRender"] = item
 
 
-def active_torch_device() -> str:
+def active_torch_device(require_gpu: bool = False) -> str:
     import torch
     if torch.cuda.is_available():
         return "cuda"
     if hasattr(torch.backends, "mps") and torch.backends.mps.is_available():
         return "mps"
+    if require_gpu and not IS_APPLE_SILICON and os.name == "nt" and shutil.which("nvidia-smi"):
+        raise RuntimeError(
+            "NVIDIA GPU detected (nvidia-smi OK) but PyTorch CUDA is unavailable! "
+            "Refusing silent CPU rendering — run 'repair_cuda_torch' from Cloud Debug Hub to restore CUDA PyTorch."
+        )
     return "cpu"
+
+
+def _make_torch_generator(dev: str, seed: Optional[int]):
+    """Create a seed generator matching the active GPU execution device (uses CUDA on NVIDIA GPUs to prevent LTX/VAE device mismatch)."""
+    if seed is None:
+        return None
+    import torch
+    gen_dev = "cuda" if dev == "cuda" else dev
+    return torch.Generator(device=gen_dev).manual_seed(int(seed))
 
 
 def get_video_pipeline(is_t2v: bool = False, model_override: Optional[str] = None):
@@ -3212,7 +3226,7 @@ def get_video_pipeline(is_t2v: bool = False, model_override: Optional[str] = Non
 
     _release_pipeline("image")
     _release_pipeline("video")
-    dev = active_torch_device()
+    dev = active_torch_device(require_gpu=True)
     mode_lbl = "T2V" if is_t2v else "I2V"
     STATE["videoModelStatus"] = f"loading ({model_id} · {mode_lbl})"
     log(f"Loading {dev.upper()} {mode_lbl} video model: {model_id} ...")
@@ -3256,7 +3270,7 @@ def get_image_pipeline(model_override: Optional[str] = None):
 
     _release_pipeline("video")
     _release_pipeline("image")
-    dev = active_torch_device()
+    dev = active_torch_device(require_gpu=True)
     STATE["imageModelStatus"] = f"loading ({model_id})"
     log(f"Loading {dev.upper()} image model: {model_id} ...")
     dtype = torch.bfloat16 if (dev == "cuda" and torch.cuda.is_bf16_supported()) or dev == "mps" else torch.float16
@@ -5281,12 +5295,12 @@ def render_image(req: RenderImageRequest):
                     os.remove(out_png)
         else:
             import torch
-            dev = active_torch_device()
+            dev = active_torch_device(require_gpu=True)
+            gpu_lbl = torch.cuda.get_device_name(0) if dev == "cuda" else dev.upper()
             pipe = get_image_pipeline(model_override=active_img_model)
-            STATE["activeJobPhase"] = f"Denoising image (0/{req.steps} steps)..."
+            STATE["activeJobPhase"] = f"Denoising on {gpu_lbl} (0/{req.steps} steps)..."
             denoise_t0 = time.time()
-            gen_dev = "cpu" if dev == "cuda" else dev
-            gen = torch.Generator(gen_dev).manual_seed(req.seed) if req.seed is not None else None
+            gen = _make_torch_generator(dev, req.seed)
             mid_low = active_img_model.lower()
             call_kwargs = {
                 "prompt": req.prompt,
@@ -5313,12 +5327,20 @@ def render_image(req: RenderImageRequest):
                     STATE["activeJobPct"] = round(min(96.0, (cur / tot) * 94.0), 1)
                     STATE["activeJobSecPerStep"] = round(sps, 2)
                     STATE["activeJobEtaSec"] = round(rem, 1)
-                    STATE["activeJobPhase"] = f"Denoising step {cur}/{tot} ({sps:.2f}s/step)"
+                    STATE["activeJobPhase"] = f"CUDA step {cur}/{tot} on {gpu_lbl} ({sps:.2f}s/step)"
                     return cb_kwargs
                 call_kwargs["callback_on_step_end"] = _img_step_cb
             filtered = {k: v for k, v in call_kwargs.items() if k in sig_params}
-            with torch.inference_mode():
-                img = pipe(**filtered).images[0]
+            try:
+                with torch.inference_mode():
+                    img = pipe(**filtered).images[0]
+            except RuntimeError as ge:
+                if "generator" in str(ge).lower() and "expected a 'cpu' device" in str(ge).lower() and req.seed is not None:
+                    filtered["generator"] = torch.Generator(device="cpu").manual_seed(int(req.seed))
+                    with torch.inference_mode():
+                        img = pipe(**filtered).images[0]
+                else:
+                    raise
             if dev == "cuda":
                 torch.cuda.empty_cache()
             STATE["activeJobPhase"] = "Encoding PNG & saving..."
@@ -5693,20 +5715,20 @@ def render_video(req: RenderVideoRequest):
             from PIL import Image
             from diffusers.utils import export_to_video
 
-            dev = active_torch_device()
+            dev = active_torch_device(require_gpu=True)
+            gpu_lbl = torch.cuda.get_device_name(0) if dev == "cuda" else dev.upper()
             pipe = get_video_pipeline(is_t2v=is_t2v, model_override=active_vid_model)
             vid_low = active_vid_model.lower()
             w_adj = (max(256, int(req.width)) // 32) * 32 if "ltx" in vid_low else int(req.width)
             h_adj = (max(256, int(req.height)) // 32) * 32 if "ltx" in vid_low else int(req.height)
             init_img = Image.open(io.BytesIO(img_bytes)).convert("RGB").resize((w_adj, h_adj)) if has_kf else None
-            gen_dev = "cpu" if dev == "cuda" else dev
-            gen = torch.Generator(gen_dev).manual_seed(req.seed) if req.seed is not None else None
+            gen = _make_torch_generator(dev, req.seed)
             nf = num_frames
             if "cogvideo" in vid_low:
                 nf = min(49, ((max(17, nf) - 1) // 8) * 8 + 1)
             elif "wan" in vid_low:
                 nf = min(81, ((max(17, nf) - 1) // 4) * 4 + 1)
-            STATE["activeJobPhase"] = f"Encoding prompt & denoising {nf}f ({w_adj}x{h_adj})..."
+            STATE["activeJobPhase"] = f"Encoding prompt & denoising {nf}f on {gpu_lbl} ({w_adj}x{h_adj})..."
             denoise_t0 = time.time()
             call_kwargs = {
                 "prompt": req.prompt,
@@ -5735,13 +5757,21 @@ def render_video(req: RenderVideoRequest):
                     STATE["activeJobPct"] = round(min(92.0, (cur / tot) * 88.0 + 4.0), 1)
                     STATE["activeJobSecPerStep"] = round(sps, 2)
                     STATE["activeJobEtaSec"] = round(rem, 1)
-                    STATE["activeJobPhase"] = f"Denoising step {cur}/{tot} ({sps:.2f}s/step · ETA {rem:.0f}s)"
-                    log(f"  [Live Step] {label}: {cur}/{tot} ({sps:.2f}s/step, ETA {rem:.0f}s)")
+                    STATE["activeJobPhase"] = f"CUDA step {cur}/{tot} on {gpu_lbl} ({sps:.2f}s/step · ETA {rem:.0f}s)"
+                    log(f"  [Live Step · {gpu_lbl}] {label}: {cur}/{tot} ({sps:.2f}s/step, ETA {rem:.0f}s)")
                     return cb_kwargs
                 call_kwargs["callback_on_step_end"] = _vid_step_cb
             filtered = {k: v for k, v in call_kwargs.items() if k in sig_params}
-            with torch.inference_mode():
-                frames = pipe(**filtered).frames[0]
+            try:
+                with torch.inference_mode():
+                    frames = pipe(**filtered).frames[0]
+            except RuntimeError as ge:
+                if "generator" in str(ge).lower() and "expected a 'cpu' device" in str(ge).lower() and req.seed is not None:
+                    filtered["generator"] = torch.Generator(device="cpu").manual_seed(int(req.seed))
+                    with torch.inference_mode():
+                        frames = pipe(**filtered).frames[0]
+                else:
+                    raise
             if dev == "cuda":
                 torch.cuda.empty_cache()
             STATE["activeJobPhase"] = f"Encoding {len(frames)} frames to MP4 & syncing..."
