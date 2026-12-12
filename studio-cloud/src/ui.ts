@@ -609,6 +609,7 @@ export function renderStudioDashboardHtml(adminEmail: string, mustChangePassword
             <option value="local_gpu|Lightricks/LTX-Video-0.9.7-distilled|0|nvidia_cuda">RTX 3090 · LTX-Video Distilled ($0 Local)</option>
             <option value="local_gpu|Wan-AI/Wan2.1-I2V-14B-480P-Diffusers|0|nvidia_cuda">RTX 3090 · Wan 2.1 14B 480p ($0 Local)</option>
             <option value="local_gpu|Wan-AI/Wan2.1-I2V-14B-720P-Diffusers|0|nvidia_cuda">RTX 3090 · Wan 2.1 14B 720p ($0 Local)</option>
+            <option value="local_gpu|unsloth/MiniMax-H3-GGUF|0|nvidia_cuda">RTX 3090 · MiniMax H3 Q4_K GGUF Video+Audio ($0 Local · 33 GB)</option>
             <option value="local_gpu|THUDM/CogVideoX-5b-I2V|0|nvidia_cuda">RTX 3090 · CogVideoX 5B I2V ($0 Local)</option>
             <option value="local_gpu|hunyuanvideo-community/HunyuanVideo|0|nvidia_cuda">RTX 3090 · HunyuanVideo 13B T2V ($0 Local)</option>
             <option value="local_gpu|dgrauet/ltx-2.3-mlx-q4|0|apple_mlx_mps">Mac M5 Max · LTX-2.3 MLX ($0 Local)</option>

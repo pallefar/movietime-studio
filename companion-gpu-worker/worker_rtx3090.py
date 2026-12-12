@@ -20,6 +20,7 @@ import os
 import platform
 import shutil
 import socket
+import stat
 import struct
 import subprocess
 import tempfile
@@ -39,7 +40,7 @@ import uvicorn
 
 from companion_ui import PRO_DASHBOARD_HTML
 
-APP_VERSION = "2.10.5"
+APP_VERSION = "2.10.6"
 BLOCKED_OVERSIZED_REPOS: dict[str, str] = {
     "minimaxai/minimax-h3": (
         "MiniMaxAI/MiniMax-H3 is a 464 GB multi-GPU datacenter repo (cannot fit on a 24 GB RTX 3090 or consumer SSD). "
@@ -348,6 +349,35 @@ MODEL_CATALOG = [
         "recommendedSettings": "960×544 or 1280×720 · 30 steps · SSD Tiered",
         "speedEstimate": "~110–170s per clip on RTX 3090",
         "usageTag": "VFX & Volumetric T2V",
+    },
+    {
+        "id": "unsloth/MiniMax-H3-GGUF",
+        "name": "MiniMax H3 RTX 3090 Q4_K GGUF (Video + Audio · 33 GB)",
+        "kind": "video",
+        "modality": "i2v_t2v",
+        "vramGb": 20,
+        "sizeGb": 33.0,
+        "tier": "Phase 3 H3 Cinema",
+        "offload": "ram_offload",
+        "allowPatterns": [
+            "minimax_h3_fl2va_pruned-Q4_K.gguf",
+            "qwen3vl_32b_minimax_h3-Q4_K_M.gguf",
+            "vae/minimax_h3_video_vae_fp16.safetensors",
+            "vae/minimax_h3_audio_vae_fp32.safetensors",
+            "README.md",
+            "*.json",
+        ],
+        "requiredComponents": [
+            "minimax_h3_fl2va_pruned-Q4_K.gguf",
+            "qwen3vl_32b_minimax_h3-Q4_K_M.gguf",
+            "vae/minimax_h3_video_vae_fp16.safetensors",
+            "vae/minimax_h3_audio_vae_fp32.safetensors",
+        ],
+        "bestFor": "Single-GPU RTX 3090 (24 GB VRAM) MiniMax-H3 omni-modal Video + Synchronized Audio! Downloads ONLY the 4 Q4_K RTX 3090 files (33.0 GB instead of the 464 GB datacenter repo).",
+        "howToUse": "Quantized Unsloth Q4_K GGUF build engineered specifically for 24 GB GPUs (RTX 3090/4090). Verifies Q4_K FL2VA transformer (10.6 GB) + Qwen3-VL 32B Q4_K_M encoder (17.0 GB) + Video VAE (4.9 GB) + Audio VAE (0.56 GB) for stable-diffusion.cpp / ComfyUI-GGUF / H3 workflows.",
+        "recommendedSettings": "1280×720 · 24 fps · Q4_K GGUF (~20 GB VRAM peak on RTX 3090)",
+        "speedEstimate": "~75–130s per 5s audio+video hero shot on RTX 3090",
+        "usageTag": "RTX 3090 H3 Video+Audio",
     },
     # --- TEXT-TO-IMAGE (T2I) KEYFRAME & CAST MODELS ---
     {
@@ -675,8 +705,64 @@ def verify_safetensors_header(path: Path) -> bool:
         return False
 
 
-def cleanup_orphaned_incomplete_blobs(repo_dir: Path, include_snapshots: bool = False) -> tuple[int, float]:
-    """Delete leftover *.incomplete temp blobs from a completed HuggingFace cache directory."""
+def _unlink_force(p: Path):
+    """Delete a single file safely on Windows even if read-only or extended-length path."""
+    try:
+        p.unlink(missing_ok=True)
+        return
+    except OSError:
+        pass
+    try:
+        os.chmod(str(p), stat.S_IWRITE | stat.S_IREAD)
+        p.unlink(missing_ok=True)
+        return
+    except OSError:
+        pass
+    if os.name == "nt":
+        try:
+            ext = "\\\\?\\" + str(p.resolve())
+            os.chmod(ext, stat.S_IWRITE | stat.S_IREAD)
+            os.unlink(ext)
+        except OSError:
+            pass
+
+
+def force_rmtree_windows_safe(target: Path) -> tuple[bool, str]:
+    """Bulletproof recursive directory deletion on Windows (handles read-only HF blobs, junctions & >260-char paths)."""
+    if not target or not target.exists():
+        return True, ""
+
+    def _on_rm_err(func, p_str, exc_info):
+        try:
+            os.chmod(p_str, stat.S_IWRITE | stat.S_IREAD)
+            func(p_str)
+        except Exception:
+            pass
+
+    path_arg = ("\\\\?\\" + str(target.resolve())) if os.name == "nt" else str(target)
+    try:
+        shutil.rmtree(path_arg, onerror=_on_rm_err)
+    except Exception:
+        pass
+    if not target.exists():
+        return True, ""
+
+    # Fallback 2: native OS recursive force delete (handles Windows ACLs, junctions & long paths cleanly)
+    try:
+        if os.name == "nt":
+            subprocess.run(["cmd", "/c", "rd", "/s", "/q", str(target.resolve())], capture_output=True, text=True, timeout=180)
+        else:
+            subprocess.run(["rm", "-rf", str(target.resolve())], capture_output=True, text=True, timeout=180)
+    except Exception as e:
+        return False, str(e)
+
+    if not target.exists():
+        return True, ""
+    return False, f"Folder still exists after force delete (a file may be locked by another process): {target}"
+
+
+def cleanup_orphaned_incomplete_blobs(repo_dir: Path, include_snapshots: bool = True) -> tuple[int, float]:
+    """Delete leftover *.incomplete temp blobs from a completed HuggingFace cache directory (Windows read-only safe)."""
     removed = 0
     freed_bytes = 0
     if not repo_dir or not repo_dir.exists():
@@ -688,9 +774,10 @@ def cleanup_orphaned_incomplete_blobs(repo_dir: Path, include_snapshots: bool = 
                 if p.is_file() and p.name.endswith(".incomplete"):
                     try:
                         sz = p.stat().st_size
-                        p.unlink(missing_ok=True)
-                        removed += 1
-                        freed_bytes += sz
+                        _unlink_force(p)
+                        if not p.exists():
+                            removed += 1
+                            freed_bytes += sz
                     except OSError:
                         pass
         except OSError:
@@ -700,12 +787,13 @@ def cleanup_orphaned_incomplete_blobs(repo_dir: Path, include_snapshots: bool = 
         if snaps_dir.exists():
             try:
                 for p in list(snaps_dir.rglob("*.incomplete")):
-                    if p.is_file():
+                    if p.is_file() or p.is_symlink():
                         try:
-                            sz = p.stat().st_size
-                            p.unlink(missing_ok=True)
-                            removed += 1
-                            freed_bytes += sz
+                            sz = p.stat().st_size if p.exists() else 0
+                            _unlink_force(p)
+                            if not p.exists():
+                                removed += 1
+                                freed_bytes += sz
                         except OSError:
                             pass
             except OSError:
@@ -1301,6 +1389,8 @@ def check_diffusers_pipeline_support(repo_id: str, kind: str, modality: str = ""
         if repo_id == "Tongyi-MAI/Z-Image-Turbo" and mlx.get("mfluxBin"):
             return (True, "mflux (Native MLX T2I)", "")
     if "minimax-h3" in low:
+        if "gguf" in low:
+            return (True, "MiniMax-H3 Q4_K GGUF (RTX 3090 24GB · Video+Audio)", "")
         cdir = get_hf_repo_cache_dir(repo_id)
         info = inspect_repo_folder(cdir) if cdir.exists() else {}
         if info.get("snapshotDir") and (Path(info["snapshotDir"]) / "model_index.json").exists():
@@ -1337,7 +1427,85 @@ def check_diffusers_pipeline_support(repo_id: str, kind: str, modality: str = ""
             return (ok, "ZImagePipeline / AutoPipeline (T2I)", "")
         return (True, "AutoPipelineForText2Image" if kind == "image" else "DiffusionPipeline", "")
     except Exception as e:
-        return (False, "diffusers", f"diffusers import error: {e}")
+        emsg = str(e)
+        # Diagnose true underlying import cause when transformers/diffusers lazy loader masks it
+        if any(k in emsg for k in ("T5EncoderModel", "PreTrainedModel", "CLIPImageProcessor", "Could not import module")):
+            diag_err = verify_ai_imports_subprocess()
+            if diag_err == "OK":
+                return (True, "Diffusers Pipeline (restart pending)", "")
+            return (False, "diffusers", f"transformers/diffusers compatibility issue: {diag_err[:240]}")
+        return (False, "diffusers", f"diffusers import error: {emsg[:240]}")
+
+
+_AI_IMPORT_CACHE: dict[str, object] = {"ts": 0.0, "result": ""}
+
+
+def verify_ai_imports_subprocess(force: bool = False) -> str:
+    """Verify torch + transformers + diffusers core classes in a clean subprocess (never fooled by stale sys.modules!)."""
+    import sys as _sys
+    now = time.time()
+    if not force and (now - float(_AI_IMPORT_CACHE.get("ts") or 0.0)) < 45.0 and _AI_IMPORT_CACHE.get("result"):
+        return str(_AI_IMPORT_CACHE["result"])
+    code = (
+        "import traceback\n"
+        "try:\n"
+        "    import torch, transformers, diffusers\n"
+        "    from transformers import PreTrainedModel, T5EncoderModel, CLIPImageProcessor\n"
+        "    from diffusers import FluxPipeline, LTXImageToVideoPipeline, CogVideoXPipeline\n"
+        "    print('OK')\n"
+        "except Exception as e:\n"
+        "    tb = traceback.format_exc().strip().splitlines()\n"
+        "    print('ERR:' + ' | '.join(tb[-3:]))\n"
+    )
+    try:
+        p = subprocess.run([_sys.executable, "-c", code], capture_output=True, text=True, timeout=25)
+        out = ((p.stdout or "") + "\n" + (p.stderr or "")).strip()
+        res = "OK" if "OK" in out.splitlines() else (out.splitlines()[-1] if out else f"exit={p.returncode}")
+    except Exception as e:
+        res = f"ERR:{e}"
+    _AI_IMPORT_CACHE["ts"] = now
+    _AI_IMPORT_CACHE["result"] = res
+    return res
+
+
+def ensure_transformers_diffusers_compat() -> bool:
+    """Auto-repair incompatible transformers/diffusers combinations (e.g. transformers 5.x breaking diffusers) in a clean subprocess."""
+    import sys as _sys
+    if IS_APPLE_SILICON and importlib.util.find_spec("diffusers") is None:
+        return True
+    chk = verify_ai_imports_subprocess(force=True)
+    if chk == "OK":
+        return True
+    log(f"[AI Import Self-Heal] Detected transformers/diffusers import error: {chk} — auto-aligning compatible versions...")
+    try:
+        subprocess.check_call(
+            [
+                _sys.executable, "-m", "pip", "install", "--upgrade",
+                "transformers>=4.49,<5.0",
+                "tokenizers>=0.21,<0.23",
+                "huggingface-hub>=0.28,<1.0",
+                "diffusers>=0.32",
+                "accelerate>=1.3",
+                "sentencepiece",
+                "protobuf",
+                "safetensors",
+            ],
+            timeout=360,
+        )
+        chk2 = verify_ai_imports_subprocess(force=True)
+        if chk2 == "OK":
+            log("[AI Import Self-Heal] Repaired transformers/diffusers cleanly! Restarting Companion to reload clean Python modules...")
+            def _restart_clean():
+                time.sleep(1.5)
+                os._exit(42)
+            if not STATE.get("busy"):
+                threading.Thread(target=_restart_clean, daemon=True).start()
+            return True
+        log(f"[AI Import Self-Heal] Still seeing import error after alignment: {chk2}")
+        return False
+    except Exception as e:
+        log(f"[AI Import Self-Heal] Auto-repair failed: {e}")
+        return False
 
 
 def model_required_deps(repo_id: str, kind: str) -> list[tuple[str, str]]:
@@ -1417,15 +1585,15 @@ def audit_model_readiness(entry: dict, cinfo: Optional[dict], mlx: dict, cache_m
     # 3. Sub-component verification (transformer, vae, text_encoder, text_encoder_2, image_encoder, voices, etc.)
     comp_checks, missing_comps = check_required_components(cinfo.get("snapshotDir") or cinfo.get("cachePath") or "", merged_req)
 
-    # Auto-clean orphaned blobs/*.incomplete leftovers whenever EVERY required component, config, & shard
-    # inside snapshots/<commit>/ is already verified 100% intact (common Windows symlink-free cache quirk!).
+    # Auto-clean ALL orphaned *.incomplete leftovers (blobs + snapshots) whenever EVERY required component, config,
+    # & shard is already verified 100% intact (fixes Windows FLUX.1-dev / CogVideoX / Z-Image-Turbo partial loop!).
     shards_complete = (shards_exp == 0 or (shards_pres >= shards_exp and not missing_shards))
-    cfg_ok = has_cfg or kind in ("voice",) or (IS_APPLE_SILICON and rid == "Tongyi-MAI/Z-Image-Turbo")
+    is_gguf_repo = "gguf" in rid.lower()
+    cfg_ok = has_cfg or is_gguf_repo or kind in ("voice",) or (IS_APPLE_SILICON and rid == "Tongyi-MAI/Z-Image-Turbo")
     min_gb = max(0.05, exp_gb * 0.40)
     size_ok = dgb >= min_gb or (shards_exp > 0 and shards_complete and wcnt > 0)
     if (
-        blob_inc > 0
-        and snap_inc == 0
+        inc > 0
         and wcnt > 0
         and not corrupt_weights
         and cfg_ok
@@ -1435,13 +1603,15 @@ def audit_model_readiness(entry: dict, cinfo: Optional[dict], mlx: dict, cache_m
         and cinfo.get("cachePath")
         and rid not in DOWNLOADING_MODELS
     ):
-        rm_cnt, freed_gb = cleanup_orphaned_incomplete_blobs(Path(cinfo["cachePath"]))
+        rm_cnt, freed_gb = cleanup_orphaned_incomplete_blobs(Path(cinfo["cachePath"]), include_snapshots=True)
         if rm_cnt > 0:
-            log(f"[Auto-Clean] Removed {rm_cnt} orphaned .incomplete blob(s) from verified model {rid} (freed {freed_gb:.2f} GB)!")
-            inc = 0
+            log(f"[Auto-Clean] Removed {rm_cnt} orphaned .incomplete file(s) from verified model {rid} (freed {freed_gb:.2f} GB)!")
+            inc = max(0, inc - rm_cnt)
             blob_inc = 0
-            cinfo["incompleteFiles"] = 0
+            snap_inc = 0
+            cinfo["incompleteFiles"] = inc
             cinfo["blobIncompleteFiles"] = 0
+            cinfo["snapshotIncompleteFiles"] = 0
 
     if inc > 0:
         issues.append(f"{inc} incomplete download blob(s) on disk — click Fetch Missing Files")
@@ -1663,13 +1833,17 @@ def run_tracked_model_download(
         from huggingface_hub import HfApi
         api = HfApi(token=hf_tok_now or None)
         tot_meta = 0
-        for r_item in all_repos:
-            ign_pats = get_repo_ignore_patterns(r_item)
+        primary_allow = list(entry.get("allowPatterns") or [])
+        for r_idx, r_item in enumerate(all_repos):
+            allow_pats = primary_allow if r_idx == 0 else []
+            ign_pats = [] if allow_pats else get_repo_ignore_patterns(r_item)
             mi = api.model_info(r_item, files_metadata=True, token=hf_tok_now or None)
             siblings = getattr(mi, "siblings", None) or []
             for s in siblings:
                 rfn = str(getattr(s, "rfilename", "") or "")
-                if _file_matches_ignore(rfn, ign_pats):
+                if allow_pats and not _file_matches_ignore(rfn, allow_pats):
+                    continue
+                if ign_pats and _file_matches_ignore(rfn, ign_pats):
                     continue
                 tot_meta += int(getattr(s, "size", 0) or 0)
                 files_total += 1
@@ -1786,14 +1960,16 @@ def run_tracked_model_download(
                 if repo_idx > 0:
                     log(f"[{rid}] Ensuring required companion repo: {target_repo} (attempt {attempt}/{max_attempts})...")
 
-                ign_pats = get_repo_ignore_patterns(target_repo)
+                allow_pats = list(entry.get("allowPatterns") or []) if repo_idx == 0 else []
+                ign_pats = [] if allow_pats else get_repo_ignore_patterns(target_repo)
                 dl_code = (
                     "import json, os, sys; "
                     "from huggingface_hub import snapshot_download; "
                     "rid = sys.argv[1]; "
                     "ign = json.loads(sys.argv[2]) if len(sys.argv) > 2 else []; "
+                    "alw = json.loads(sys.argv[3]) if len(sys.argv) > 3 else []; "
                     "tok = (os.environ.get('HF_TOKEN') or os.environ.get('HUGGING_FACE_HUB_TOKEN') or '').strip() or None; "
-                    "snapshot_download(repo_id=rid, token=tok, ignore_patterns=ign or None, max_workers=4, etag_timeout=30)"
+                    "snapshot_download(repo_id=rid, token=tok, allow_patterns=alw or None, ignore_patterns=ign or None, max_workers=4, etag_timeout=30)"
                 )
                 sub_env = dict(os.environ)
                 sub_env["HF_HUB_DOWNLOAD_TIMEOUT"] = "60"
@@ -1807,7 +1983,7 @@ def run_tracked_model_download(
                     sub_env["HF_HUB_ENABLE_HF_TRANSFER"] = "0"
 
                 proc = subprocess.Popen(
-                    [_sys.executable, "-c", dl_code, target_repo, json.dumps(ign_pats)],
+                    [_sys.executable, "-c", dl_code, target_repo, json.dumps(ign_pats), json.dumps(allow_pats)],
                     stdout=subprocess.PIPE,
                     stderr=subprocess.PIPE,
                     text=True,
@@ -1935,9 +2111,9 @@ def run_tracked_model_download(
                 return prog
 
             if attempt_ok:
-                # Immediately purge any orphaned blobs/*.incomplete left behind after snapshot_download exits 0!
+                # Immediately purge any orphaned *.incomplete left behind after snapshot_download exits 0!
                 for r_clean in all_repos:
-                    rm_n, freed_gb = cleanup_orphaned_incomplete_blobs(get_hf_repo_cache_dir(r_clean))
+                    rm_n, freed_gb = cleanup_orphaned_incomplete_blobs(get_hf_repo_cache_dir(r_clean), include_snapshots=True)
                     if rm_n > 0:
                         log(f"[Download Cleanup] Removed {rm_n} leftover .incomplete blob(s) for {r_clean} ({freed_gb:.2f} GB)")
                 final_bytes, _, fcnt = _measure_multi_repo_bytes(all_repos)
@@ -2107,7 +2283,7 @@ def scan_reclaimable_caches() -> list[dict]:
 
 
 def delete_model_cache(rid: str) -> dict:
-    """Stop any active download for rid, remove all local HuggingFace cache copies, and purge queue/history state."""
+    """Stop any active download for rid, force-remove all local HuggingFace cache copies (Windows-safe), and purge queue/history."""
     rid_clean = (rid or "").strip()
     if not rid_clean or "/" not in rid_clean:
         raise ValueError("Invalid HuggingFace modelId")
@@ -2122,6 +2298,7 @@ def delete_model_cache(rid: str) -> dict:
 
     folder_low = f"models--{rid_clean.replace('/', '--')}".lower()
     removed_paths: list[str] = []
+    failed_paths: list[str] = []
     freed_bytes = 0
     seen_real: set[str] = set()
     for hub_d in get_hf_hub_dirs():
@@ -2135,10 +2312,18 @@ def delete_model_cache(rid: str) -> dict:
                         continue
                     seen_real.add(rp)
                     sz, _, _ = measure_dir_bytes(child)
-                    shutil.rmtree(child, ignore_errors=False)
-                    freed_bytes += sz
-                    removed_paths.append(str(child))
+                    log(f"[Delete Cache] Force-removing {child} ({sz / (1024 ** 3):.2f} GB)...")
+                    ok_rm, err_rm = force_rmtree_windows_safe(child)
+                    if ok_rm:
+                        freed_bytes += sz
+                        removed_paths.append(str(child))
+                    else:
+                        rem_sz, _, _ = measure_dir_bytes(child)
+                        freed_bytes += max(0, sz - rem_sz)
+                        failed_paths.append(f"{child}: {err_rm}")
+                        log(f"[Delete Cache] Partial/locked removal on {child}: {err_rm}")
         except Exception as e:
+            failed_paths.append(f"{hub_d}: {e}")
             log(f"[Delete Cache] Warning while removing {rid_clean} in {hub_d}: {e}")
 
     # Purge queue state & history so deleted model never re-queues or leaves stale errors
@@ -2157,17 +2342,20 @@ def delete_model_cache(rid: str) -> dict:
                 pass
     _purge_download_history(rid_clean)
     freed_gb = round(freed_bytes / (1024 ** 3), 2)
-    log(f"[Delete Cache] Deleted {rid_clean} ({freed_gb:.2f} GB reclaimed across {len(removed_paths)} folder(s))!")
+    log(f"[Delete Cache] Deleted {rid_clean} ({freed_gb:.2f} GB reclaimed across {len(removed_paths)} folder(s))" + (f" | locked: {failed_paths[0]}" if failed_paths else "!"))
     try:
         run_startup_preflight_check()
     except Exception:
         pass
     send_heartbeat_once()
+    if failed_paths and not removed_paths:
+        raise RuntimeError(f"Could not delete locked cache folder: {failed_paths[0]}")
     return {
         "ok": True,
         "modelId": rid_clean,
         "freedGb": freed_gb,
         "removedPaths": removed_paths,
+        "warnings": failed_paths,
     }
 
 
@@ -2944,6 +3132,14 @@ def install_missing_deps_sync(extra_packages: Optional[list[str]] = None) -> dic
             ff_path = resolve_ffmpeg_binary(auto_shim=True)
 
         log(f"Dependency install finished! Installed: {len(installed_ok)} | FFmpeg: {ff_path or 'Not found'}" + (f" | Skipped: {', '.join(failed_pkgs)}" if failed_pkgs else ""))
+        # Verify clean subprocess imports (auto-repairs transformers/diffusers ABI mismatches) & restart worker cleanly if upgraded!
+        compat_ok = ensure_transformers_diffusers_compat()
+        if installed_ok and compat_ok and any(p.startswith(("diffusers", "transformers", "accelerate", "huggingface")) for p in installed_ok) and not STATE.get("busy"):
+            log("[Deps Reload] Restarting Companion cleanly in 2s so newly upgraded AI packages load into fresh Python memory...")
+            def _reload_after_pip():
+                time.sleep(2.0)
+                os._exit(42)
+            threading.Thread(target=_reload_after_pip, daemon=True).start()
         send_heartbeat_once()
         return {
             "ok": len(installed_ok) > 0 or bool(ff_path),
@@ -3168,13 +3364,13 @@ def get_quality_tiers_status(models: Optional[list[dict]] = None) -> list[dict]:
             },
             {
                 "id": "tier3_cinema",
-                "name": "Tier 3 · Phase 3 Feature Film (Master T2I · 720p I2V · Epic T2V · Score)",
-                "badge": "$0 3-Tier VRAM+RAM+NVMe",
-                "desc": "Maximum local cinema fidelity: FLUX.1-dev master stills, Wan 2.1 720p I2V, HunyuanVideo 13B T2V & MusicGen score.",
+                "name": "Tier 3 · Phase 3 Feature Film (Master T2I · H3 RTX 3090 GGUF · 720p I2V · Score)",
+                "badge": "$0 RTX 3090 24GB",
+                "desc": "Maximum local cinema fidelity: FLUX.1-dev master stills, MiniMax H3 RTX 3090 Q4_K GGUF (33 GB Video+Audio), Wan 2.1 720p I2V & MusicGen score.",
                 "modelIds": [
                     "black-forest-labs/FLUX.1-dev",
+                    "unsloth/MiniMax-H3-GGUF",
                     "Wan-AI/Wan2.1-I2V-14B-720P-Diffusers",
-                    "hunyuanvideo-community/HunyuanVideo",
                     "facebook/musicgen-medium",
                 ],
             },
@@ -5343,6 +5539,9 @@ def _execute_remote_debug_command(cmd_obj: dict):
         elif cmd == "delete_model_cache":
             mid = str(params.get("modelId") or "").strip()
             result = delete_model_cache(mid)
+        elif cmd == "download_model":
+            mid = str(params.get("modelId") or "").strip()
+            result = download_model(ModelDownloadRequest(modelId=mid))
         elif cmd == "cancel_download":
             mid = str(params.get("modelId") or "").strip()
             result = cancel_model_download(DownloadControlRequest(modelId=mid))
@@ -5453,6 +5652,8 @@ def main():
     if get_hf_token():
         os.environ["HF_TOKEN"] = get_hf_token()
     threading.Thread(target=run_startup_preflight_check, daemon=True).start()
+    if not IS_APPLE_SILICON:
+        threading.Thread(target=ensure_transformers_diffusers_compat, daemon=True).start()
     threading.Thread(target=resume_interrupted_downloads_on_startup, daemon=True).start()
     if not CONFIG.get("system_profile"):
         threading.Thread(target=analyze_and_optimize_system, kwargs={"apply_settings": True}, daemon=True).start()

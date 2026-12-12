@@ -2288,6 +2288,7 @@ ${itemsXml}
         "fetch_full_debug",
         "verify_models",
         "delete_model_cache",
+        "download_model",
         "cancel_download",
         "resume_download",
         "install_deps",

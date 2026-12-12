@@ -1313,7 +1313,7 @@ function openModelDetailModal(idx) {
     : '';
 
   const deleteBtn = (m.diskSizeGb > 0 && !m.downloading)
-    ? `<button class="btn ghost sm" style="color:#F87171;border-color:rgba(248,113,113,0.4)" onclick="deleteModelCache('${escHtml(m.id)}', ${m.diskSizeGb});closeModelDetailModal()">Delete Cache (Free ${m.diskSizeGb} GB)</button>`
+    ? `<button class="btn ghost sm" style="color:#F87171;border-color:rgba(248,113,113,0.4)" onclick="deleteModelCache('${escHtml(m.id)}', ${m.diskSizeGb}, this)">Delete Cache (Free ${m.diskSizeGb} GB)</button>`
     : '';
 
   let actionBtns = '';
@@ -1790,46 +1790,71 @@ async function verifyAllModels() {
   showToast(`Verified: ${d.preflight?.readyModels ?? 0}/${d.preflight?.totalModels ?? 0} models ready on disk${cleanMsg}`);
   refresh();
 }
-async function deleteModelCache(modelId, sizeGb) {
-  const ok = confirm(`Delete cached files for "${modelId}"${sizeGb ? ' (~' + sizeGb + ' GB)' : ''}?\n\nThis stops any active download for this model and frees the SSD space immediately.`);
-  if (!ok) return;
-  showToast(`Deleting ${modelId} cache to free disk space...`);
-  const r = await fetch('/models/delete', {
-    method: 'POST',
-    headers: {'Content-Type': 'application/json'},
-    body: JSON.stringify({ modelId }),
-  });
-  const d = await r.json().catch(() => ({}));
-  if (!r.ok || !d.ok) {
-    showToast(d.detail || 'Could not delete model cache', true);
+async function deleteModelCache(modelId, sizeGb, btnEl) {
+  // Inline 2-click safety confirmation (never silently blocked by desktop webviews unlike window.confirm!)
+  if (btnEl && btnEl.dataset.armed !== '1') {
+    btnEl.dataset.armed = '1';
+    const origTxt = btnEl.textContent;
+    btnEl.textContent = `Click Again to Confirm Delete (${sizeGb || '?'} GB)`;
+    btnEl.className = 'btn ember sm';
+    setTimeout(() => {
+      if (btnEl && btnEl.dataset.armed === '1' && !btnEl.disabled) {
+        btnEl.dataset.armed = '';
+        btnEl.textContent = origTxt;
+      }
+    }, 6000);
     return;
   }
-  showToast(`Deleted ${modelId} — reclaimed ${d.freedGb || sizeGb || 0} GB SSD space!`);
-  refresh();
+  if (btnEl) {
+    btnEl.disabled = true;
+    btnEl.textContent = `Deleting ${sizeGb || ''} GB (please wait)...`;
+  }
+  showToast(`Force-deleting ${modelId} cache (${sizeGb || ''} GB) — this may take 10–30s on Windows...`);
+  try {
+    const r = await fetch('/models/delete', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({ modelId }),
+    });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok || !d.ok) {
+      showToast(d.detail || d.error || 'Could not delete model cache', true);
+      if (btnEl) { btnEl.disabled = false; btnEl.dataset.armed = ''; btnEl.textContent = `Retry Delete (${sizeGb || ''} GB)`; }
+      return;
+    }
+    showToast(`✓ Deleted ${modelId} — reclaimed ${d.freedGb || sizeGb || 0} GB SSD space!`);
+    refresh();
+  } catch (e) {
+    showToast('Delete failed: ' + e.message, true);
+    if (btnEl) { btnEl.disabled = false; btnEl.dataset.armed = ''; btnEl.textContent = `Retry Delete (${sizeGb || ''} GB)`; }
+  }
 }
 function renderReclaimBanner(items) {
   const el = document.getElementById('reclaimBanner');
   if (!el) return;
   const list = Array.isArray(items) ? items : [];
   if (!list.length) {
+    _csig['reclaim'] = '';
     el.style.display = 'none';
     el.innerHTML = '';
     return;
   }
-  el.style.display = 'block';
-  el.innerHTML = list.map(rc => `
-    <div class="row" style="justify-content:space-between;gap:12px;padding:4px 0">
-      <div style="flex:1;min-width:260px">
-        <div class="row" style="gap:8px;margin-bottom:4px">
-          <span class="tag ${rc.severity === 'critical' ? 'err' : 'gold'}">${rc.severity === 'critical' ? 'SSD SPACE ALERT' : 'UNUSED CACHE'}</span>
-          <strong style="color:#FFF;font-size:13.5px">${escHtml(rc.modelId)} (${rc.diskSizeGb} GB on disk)</strong>
+  setCompIfChanged('reclaim', JSON.stringify(list), () => {
+    el.style.display = 'block';
+    el.innerHTML = list.map(rc => `
+      <div class="row" style="justify-content:space-between;gap:12px;padding:4px 0">
+        <div style="flex:1;min-width:260px">
+          <div class="row" style="gap:8px;margin-bottom:4px">
+            <span class="tag ${rc.severity === 'critical' ? 'err' : 'gold'}">${rc.severity === 'critical' ? 'SSD SPACE ALERT' : 'UNUSED CACHE'}</span>
+            <strong style="color:#FFF;font-size:13.5px">${escHtml(rc.modelId)} (${rc.diskSizeGb} GB on disk)</strong>
+          </div>
+          <div class="meta" style="font-size:12px">${escHtml(rc.reason)}</div>
+          <div class="meta" style="font-size:10.8px;margin-top:2px">Path: <code>${escHtml(rc.cachePath)}</code></div>
         </div>
-        <div class="meta" style="font-size:12px">${escHtml(rc.reason)}</div>
-        <div class="meta" style="font-size:10.8px;margin-top:2px">Path: <code>${escHtml(rc.cachePath)}</code></div>
+        <button class="btn ember sm" onclick="deleteModelCache('${escHtml(rc.modelId)}', ${rc.diskSizeGb}, this)">Delete Cache &amp; Free ${rc.diskSizeGb} GB Now</button>
       </div>
-      <button class="btn ember sm" onclick="deleteModelCache('${escHtml(rc.modelId)}', ${rc.diskSizeGb})">Delete Cache &amp; Free ${rc.diskSizeGb} GB Now</button>
-    </div>
-  `).join('<hr style="border:0;border-top:1px solid rgba(255,255,255,0.08);margin:8px 0"/>');
+    `).join('<hr style="border:0;border-top:1px solid rgba(255,255,255,0.08);margin:8px 0"/>');
+  });
 }
 async function installMissingDeps(upgradeDiffusers) {
   showToast('Installing missing Python AI packages (tiktoken, sentencepiece, protobuf, etc.)...');
