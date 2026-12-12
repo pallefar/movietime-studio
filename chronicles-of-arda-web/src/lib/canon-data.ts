@@ -117,7 +117,7 @@ export const TOLKIEN_BOOKS: TolkienBook[] = [
     whyRead: "Essential foundation for understanding Morgoth, the Two Trees, Fëanor, Galadriel, Sauron, and every echo in Lord of the Rings.",
     amazonQuery: "The+Silmarillion+Illustrated+by+JRR+Tolkien",
     youtubeUrl: "https://youtu.be/tN6g2emuL1U",
-    youtubeLabel: "Watch Our Illustrated Series (Parts 1–3 Live!)",
+    youtubeLabel: "Watch Our Illustrated Series (Parts 1–4 Live!)",
   },
   {
     id: "unfinished-tales",

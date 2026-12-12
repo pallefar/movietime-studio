@@ -13,6 +13,8 @@ import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { isCloudRelayUrl, normalizeWorkerTarget, waitForWorkerHealthy } from "./lib/rtx3090_client.mjs";
+
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const WORKSPACE = path.resolve(__dirname, "..");
 const require = createRequire(path.join(WORKSPACE, "package.json"));
@@ -24,7 +26,7 @@ function getArg(name, fallback) {
   return i !== -1 && i + 1 < argv.length ? argv[i + 1] : fallback;
 }
 
-const WORKER_URL = getArg("worker", process.env.COMPANION_URL || "http://192.168.1.206:8789").replace(/\/+$/, "");
+const WORKER_URL = normalizeWorkerTarget(getArg("worker", process.env.COMPANION_URL || "http://192.168.1.206:8789"));
 const PROJECT_ID = "5c5af5a5-878c-466f-b648-4421502771f7";
 const EXPORTS_ROOT = path.join(WORKSPACE, "exports", "explainers_h3");
 const AI_CUTOFF_MS = Date.parse("2026-12-09T00:00:00Z");
@@ -38,29 +40,6 @@ const EXPLAINERS = [
 const PART5_SHOTS_PER_ROUND = 4;    // ~16 min warm Z-Image + LTX-Video batch (fewer swaps!)
 const FLUX_PLATES_PER_EXPLAINER = 6; // 18 warm FLUX.1-dev plates (~10 min total)
 const H3_CLIPS_PER_EXPLAINER = 3;    // 9 warm MiniMax-H3 Q4_K clips (~22 min total)
-
-async function waitForWorkerHealthy(workerUrl, maxWaitSec = 180) {
-  const { execFile } = await import("node:child_process");
-  const { promisify } = await import("node:util");
-  const execFileAsync = promisify(execFile);
-  const deadline = Date.now() + maxWaitSec * 1000;
-  while (Date.now() < deadline) {
-    try {
-      const { stdout } = await execFileAsync(
-        "curl",
-        ["--noproxy", "*", "-sS", "--max-time", "5", `${workerUrl}/health`],
-        { maxBuffer: 5 * 1024 * 1024 }
-      );
-      const j = JSON.parse(stdout);
-      if (j && j.ok && !j.busy) return true;
-      console.log(`  [WAIT] Worker ${workerUrl} busy=${j?.busy} (${j?.activeJob || "starting"}) — waiting 10s...`);
-    } catch {
-      console.log(`  [WAIT] Worker ${workerUrl} unreachable / restarting — waiting 10s...`);
-    }
-    await new Promise((r) => setTimeout(r, 10000));
-  }
-  return false;
-}
 
 const pool = new Pool({
   connectionString: process.env.DATABASE_URL || "postgresql://movietime:movietime@localhost:5432/movietime",
@@ -100,23 +79,28 @@ function runPy(scriptRel, args) {
 }
 
 async function getPart5Remaining() {
-  const ep = (
-    await pool.query(
-      "SELECT id FROM episodes WHERE project_id=$1 AND episode_number=5",
-      [PROJECT_ID]
-    )
-  ).rows[0];
-  if (!ep) return 0;
-  const shots = (
-    await pool.query("SELECT id, video_path FROM shots WHERE episode_id=$1", [ep.id])
-  ).rows;
-  let rem = 0;
-  for (const s of shots) {
-    const vp = s.video_path ? path.join(WORKSPACE, "data", s.video_path) : "";
-    const ok = vp && fs.existsSync(vp) && fs.statSync(vp).size > 20_000 && fs.statSync(vp).mtimeMs >= AI_CUTOFF_MS;
-    if (!ok) rem++;
+  try {
+    const ep = (
+      await pool.query(
+        "SELECT id FROM episodes WHERE project_id=$1 AND episode_number=5",
+        [PROJECT_ID]
+      )
+    ).rows[0];
+    if (!ep) return 0;
+    const shots = (
+      await pool.query("SELECT id, video_path FROM shots WHERE episode_id=$1", [ep.id])
+    ).rows;
+    let rem = 0;
+    for (const s of shots) {
+      const vp = s.video_path ? path.join(WORKSPACE, "data", s.video_path) : "";
+      const ok = vp && fs.existsSync(vp) && fs.statSync(vp).size > 20_000 && fs.statSync(vp).mtimeMs >= AI_CUTOFF_MS;
+      if (!ok) rem++;
+    }
+    return rem;
+  } catch (err) {
+    console.warn(`  [WARN] Local Postgres Part V lookup skipped (${err.message?.slice(0, 80)})`);
+    return 0;
   }
-  return rem;
 }
 
 function getExplainerStatus(slug) {
@@ -154,9 +138,10 @@ function getExplainerStatus(slug) {
 }
 
 async function main() {
+  const modeLabel = isCloudRelayUrl(WORKER_URL) ? "CLOUD RELAY (HTTPS -> RTX 3090)" : "DIRECT LAN/LOCALHOST";
   console.log("=================================================================");
   console.log("RTX 3090 PARALLEL WARM-BATCH ORCHESTRATOR");
-  console.log(`  Worker: ${WORKER_URL} (0 models stored on Mac!)`);
+  console.log(`  Worker: ${WORKER_URL} [${modeLabel}]`);
   console.log(`  Interleaving: Part V (${PART5_SHOTS_PER_ROUND} shots/round) <-> 3 Explainers (FLUX.1-dev + MiniMax-H3 Q4_K)`);
   console.log("=================================================================");
 

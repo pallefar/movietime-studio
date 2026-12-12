@@ -16,7 +16,7 @@ interface LeadMagnetStripProps {
 export function LeadMagnetStrip({
   source,
   headline = "Receive the 17-Page Illuminated First Age Art Book",
-  subheadline = "A widescreen collector's folio painted straight from The Silmarillion Illustrated — paired with 10 high-resolution desktop plates and early notice of Part IV.",
+  subheadline = "A widescreen collector's folio painted straight from The Silmarillion Illustrated — paired with 10 high-resolution desktop plates and early notice of Part V (Beren & Lúthien).",
   showMerchPill = true,
 }: LeadMagnetStripProps) {
   const [email, setEmail] = useState("");

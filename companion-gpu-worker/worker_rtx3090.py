@@ -4283,6 +4283,8 @@ def cloud_pull_once():
                 steps=int(params.get("steps", 20)),
                 seed=params.get("seed"),
                 jobLabel=label,
+                model=params.get("model") or params.get("modelOverride"),
+                guidanceScale=params.get("guidanceScale"),
             ))
             out_bytes = resp_obj.body
             r2_key = f"projects/{proj_id}/cloud_renders/{job_id}.mp4"

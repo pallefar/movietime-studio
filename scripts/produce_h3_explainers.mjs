@@ -4,6 +4,8 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 
+import { normalizeWorkerTarget, renderRemoteBinary as clientRenderRemoteBinary } from "./lib/rtx3090_client.mjs";
+
 const execFileAsync = promisify(execFile);
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -29,7 +31,7 @@ function getArg(name, fallback) {
 const hasFlag = (name) => argv.includes(`--${name}`);
 
 const SCRIPTS_ARG = getArg("scripts", "01_morgoth_saurons_master,02_beings_older_than_sauron,03_untold_life_of_galadriel");
-const WORKER_URL = getArg("worker", process.env.COMPANION_URL || "http://192.168.1.206:8789").replace(/\/+$/, "");
+const WORKER_URL = normalizeWorkerTarget(getArg("worker", process.env.COMPANION_URL || "http://192.168.1.206:8789"));
 const FLUX_MODEL = getArg("flux-model", "black-forest-labs/FLUX.1-dev");
 const H3_MODEL = getArg("h3-model", "unsloth/MiniMax-H3-GGUF");
 const FLUX_STEPS = Number(getArg("flux-steps", "20"));
@@ -90,43 +92,7 @@ function escapeDrawtext(s) {
 }
 
 async function renderRemoteBinary(endpoint, payload, outAbsPath, timeoutSec = 900) {
-  const payloadFile = `${outAbsPath}.req.json`;
-  const hdrFile = `${outAbsPath}.hdr.txt`;
-  fs.writeFileSync(payloadFile, JSON.stringify(payload), "utf-8");
-  try {
-    const { stdout } = await execFileAsync(
-      "curl",
-      [
-        "--noproxy", "*",
-        "-sS",
-        "--max-time", String(timeoutSec),
-        "-D", hdrFile,
-        "-o", outAbsPath,
-        "-w", "%{http_code}",
-        "-X", "POST",
-        "-H", "Content-Type: application/json",
-        "--data-binary", `@${payloadFile}`,
-        `${WORKER_URL}${endpoint}`,
-      ],
-      { maxBuffer: 10 * 1024 * 1024 }
-    );
-    const httpCode = Number(stdout.trim());
-    if (httpCode < 200 || httpCode >= 300) {
-      const errBody = fs.existsSync(outAbsPath) ? fs.readFileSync(outAbsPath, "utf-8").slice(0, 500) : "";
-      if (fs.existsSync(outAbsPath)) fs.unlinkSync(outAbsPath);
-      throw new Error(`HTTP ${httpCode} from ${WORKER_URL}${endpoint}: ${errBody}`);
-    }
-    if (!fs.existsSync(outAbsPath) || fs.statSync(outAbsPath).size < 10_000) {
-      throw new Error(`Empty/tiny response from ${WORKER_URL}${endpoint}`);
-    }
-    const hdr = fs.existsSync(hdrFile) ? fs.readFileSync(hdrFile, "utf-8") : "";
-    const m = hdr.match(/x-render-seconds:\s*([0-9.]+)/i);
-    return m ? Number(m[1]) : null;
-  } finally {
-    for (const f of [payloadFile, hdrFile]) {
-      try { if (fs.existsSync(f)) fs.unlinkSync(f); } catch {}
-    }
-  }
+  return await clientRenderRemoteBinary(WORKER_URL, endpoint, payload, outAbsPath, timeoutSec);
 }
 
 async function generateKokoroBatch(beats, beatsDir, voice, speed) {

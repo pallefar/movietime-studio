@@ -5,6 +5,12 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 
+import {
+  getWorkerDiagnostics,
+  normalizeWorkerTarget,
+  renderRemoteBinary as clientRenderRemoteBinary,
+} from "./lib/rtx3090_client.mjs";
+
 const execFileAsync = promisify(execFile);
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const WORKSPACE_ROOT = path.resolve(__dirname, "..");
@@ -12,7 +18,7 @@ const require = createRequire(path.join(WORKSPACE_ROOT, "package.json"));
 const { Pool } = require("pg");
 
 // CLI args:
-//   node scripts/produce_episode_rtx3090.mjs [--episode 5] [--worker http://192.168.1.206:8789]
+//   node scripts/produce_episode_rtx3090.mjs [--episode 5] [--worker http://192.168.1.206:8789 | cloud]
 //     [--image-model Tongyi-MAI/Z-Image-Turbo] [--video-model Lightricks/LTX-Video-0.9.7-distilled]
 //     [--img-steps 8] [--vid-steps 8] [--width 768] [--height 512] [--fps 24]
 //     [--limit 2] [--shot-number 3] [--force]
@@ -25,7 +31,7 @@ function getArg(name, fallback) {
 const hasFlag = (name) => argv.includes(`--${name}`);
 
 const EPISODE_NUM = Number(getArg("episode", "5"));
-const WORKER_URL = getArg("worker", process.env.COMPANION_URL || "http://192.168.1.206:8789").replace(/\/+$/, "");
+const WORKER_URL = normalizeWorkerTarget(getArg("worker", process.env.COMPANION_URL || "http://192.168.1.206:8789"));
 const IMAGE_MODEL = getArg("image-model", "Tongyi-MAI/Z-Image-Turbo");
 const VIDEO_MODEL = getArg("video-model", "Lightricks/LTX-Video-0.9.7-distilled");
 const IMG_STEPS = Number(getArg("img-steps", "8"));
@@ -120,40 +126,7 @@ async function curlJson(url, payload, timeoutSec = 60) {
 }
 
 async function renderRemoteBinary(endpoint, payload, outAbsPath, timeoutSec = 900) {
-  const payloadFile = `${outAbsPath}.req.json`;
-  const hdrFile = `${outAbsPath}.hdr.txt`;
-  fs.writeFileSync(payloadFile, JSON.stringify(payload), "utf-8");
-  try {
-    const { stdout } = await execFileAsync(
-      "curl",
-      [
-        "--noproxy", "*",
-        "-sS",
-        "--max-time", String(timeoutSec),
-        "-D", hdrFile,
-        "-o", outAbsPath,
-        "-w", "%{http_code}",
-        "-X", "POST",
-        "-H", "Content-Type: application/json",
-        "--data-binary", `@${payloadFile}`,
-        `${WORKER_URL}${endpoint}`,
-      ],
-      { maxBuffer: 10 * 1024 * 1024 }
-    );
-    const httpCode = Number(stdout.trim());
-    if (httpCode < 200 || httpCode >= 300) {
-      const errBody = fs.existsSync(outAbsPath) ? fs.readFileSync(outAbsPath, "utf-8").slice(0, 500) : "";
-      if (fs.existsSync(outAbsPath)) fs.unlinkSync(outAbsPath);
-      throw new Error(`HTTP ${httpCode} from ${endpoint}: ${errBody}`);
-    }
-    const hdr = fs.existsSync(hdrFile) ? fs.readFileSync(hdrFile, "utf-8") : "";
-    const m = hdr.match(/x-render-seconds:\s*([0-9.]+)/i);
-    return m ? Number(m[1]) : null;
-  } finally {
-    for (const f of [payloadFile, hdrFile]) {
-      try { if (fs.existsSync(f)) fs.unlinkSync(f); } catch {}
-    }
-  }
+  return await clientRenderRemoteBinary(WORKER_URL, endpoint, payload, outAbsPath, timeoutSec);
 }
 
 async function probeDuration(absPath) {
@@ -241,7 +214,7 @@ async function stitchAndMuxShot({ segPaths, wavPaths, targetDur, outVideoAbs, ou
 
 async function main() {
   // 1. Preflight check: verify RTX 3090 worker is online with CUDA enabled!
-  const diag = await curlJson(`${WORKER_URL}/diagnostics`, undefined, 10);
+  const diag = await getWorkerDiagnostics(WORKER_URL);
   console.log(`=== RTX 3090 Episode Producer (Part ${EPISODE_NUM}) ===`);
   console.log(`Worker: ${WORKER_URL} | v${diag.version} | torch=${diag.torchVersion} | cuda=${diag.cudaAvailable} (${diag.cudaVersion})`);
   console.log(`Models: Image=${IMAGE_MODEL} (${IMG_STEPS} steps) | Video=${VIDEO_MODEL} (${VID_STEPS} steps, ${VID_WIDTH}x${VID_HEIGHT} @ ${VID_FPS}fps)`);

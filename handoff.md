@@ -97,16 +97,17 @@ All 3 complete 60-beat (~3,000-word) scripts live in `scripts/explainers/` and v
 ## 4. Complete Index of Upload, Packaging, Social & Sync Scripts in Repo (`scripts/`)
 
 Every upload, syndication, packaging, QA, and sync script is tracked in git:
-- **RTX 3090 Production & Orchestration (Cross-OS macOS + Windows):**
-  - `scripts/rtx3090_parallel_orchestrator.mjs` — Warm-batch parallel scheduler for Part V + all 3 Explainers (health-check guard, fewer swaps)
+- **RTX 3090 Production & Orchestration (Cross-OS macOS + Linux + Windows, Direct LAN OR Cloud Relay):**
+  - `scripts/rtx3090_parallel_orchestrator.mjs` — Warm-batch parallel scheduler for Part V + all 3 Explainers (supports direct `--worker http://127.0.0.1:8789` / LAN OR `--worker cloud` HTTPS Cloud Studio Relay)
+  - `scripts/lib/rtx3090_client.mjs` — Unified RTX 3090 client (direct Companion HTTP or `studio.chroniclesofarda.com` job queue + R2 streaming)
   - `scripts/produce_h3_explainers.mjs` — End-to-end 3-track dual-audio Explainer pipeline (Kokoro → RTX 3090 `FLUX.1-dev` → RTX 3090 `MiniMax-H3 Q4_K` → 1080p Broadcast Master + Track 1 & Track 2 WAVs)
   - `scripts/produce_episode_rtx3090.mjs` — Animated Book Series producer (locked canon voices + `Z-Image-Turbo` + `LTX-Video-0.9.7`)
 - **Packaging & Pre-Upload QA:**
-  - `scripts/package_part4.py` / `scripts/package_part3.py` — Parallel CPU packager into Part A/B/C films + 18s prestige intros + `.srt` + thumbnails + 12 viral Shorts + automatic QA gate
+  - `scripts/package_part5.py` / `scripts/package_part4.py` / `scripts/package_part3.py` — Parallel CPU packager into Part A/B/C films + 18s prestige intros + `.srt` + thumbnails + 12 viral Shorts + automatic QA gate
   - `scripts/video_preupload_qa_gate.py` — Mandatory technical & 5-frame visual filmstrip QA + human approval queue
   - `scripts/vision_qa_gate.py` & `scripts/run_qa_audit_episode.py`
 - **YouTube Upload & Growth:**
-  - `scripts/upload_part4_youtube.py` / `scripts/upload_part3_youtube.py` / `scripts/upload_part2_youtube.py` — Resumable 4 MB chunk public uploaders with auto-retry, thumbnails, English `.srt`, and playlist insertion
+  - `scripts/upload_part5_youtube.py` / `scripts/upload_part4_youtube.py` / `scripts/upload_part3_youtube.py` / `scripts/upload_part2_youtube.py` — Resumable 4 MB chunk public uploaders with auto-retry, thumbnails, English `.srt`, and playlist insertion (`upload_part5_youtube.py` enforces `--approved` QA sign-off)
   - `scripts/upload_shorts_batch.py` — Daily strategy-weighted A/B/C/D Shorts uploader (QA-gated)
   - `scripts/cloud_youtube_publish.py`, `scripts/youtube_upload.py`, `scripts/youtube_shorts_crosspost.py`, `scripts/youtube_growth_analyzer.py`, `scripts/daily_1k_growth_runner.py`
 - **Multi-Platform Social Cross-Posting & Cloud Sync:**
@@ -128,6 +129,8 @@ git pull origin main
 node scripts/rtx3090_parallel_orchestrator.mjs --worker http://127.0.0.1:8789
 #    - From Mac / another LAN computer:
 node scripts/rtx3090_parallel_orchestrator.mjs --worker http://192.168.1.206:8789
+#    - From ANY remote cloud VM / outside LAN via Cloud Studio HTTPS Relay (requires WORKER_API_TOKEN):
+WORKER_API_TOKEN=... node scripts/rtx3090_parallel_orchestrator.mjs --worker cloud
 
 # 3. Run ONLY the 3 Explainers on RTX 3090:
 node scripts/produce_h3_explainers.mjs --worker http://127.0.0.1:8789
@@ -135,7 +138,11 @@ node scripts/produce_h3_explainers.mjs --worker http://127.0.0.1:8789
 # 4. Run ONLY Part V (or Part VI+) on RTX 3090:
 node scripts/produce_episode_rtx3090.mjs --episode 5 --worker http://127.0.0.1:8789 --batch-size 4
 
-# 5. Upload next batch of Part IV Shorts (remaining 9/12 approved in manifest):
+# 5. Package & upload Part V once 183/183 shots finish (QA-gated!):
+python3 scripts/package_part5.py
+python3 scripts/upload_part5_youtube.py --approved --privacy public
+
+# 6. Upload next batch of Part IV Shorts (remaining 9/12 approved in manifest):
 python scripts/upload_shorts_batch.py --part part4 --limit 4 --privacy public --prioritize S2_LoreCorrection
 ```
 
@@ -143,11 +150,11 @@ python scripts/upload_shorts_batch.py --part part4 --limit 4 --privacy public --
 
 ## 6. Open Follow-Up Backlog (Ready for Next Chat)
 
-1. **Finish Parallel RTX 3090 Run (`v2.10.20`):** Complete remaining `107 / 180` `FLUX.1-dev` plates → `72` `MiniMax-H3-GGUF Q4_K` hero clips → 3-track 1080p assembly & QA for the 3 × 22-min Explainers + remaining `145 / 183` Part V shots. *(Note: `exports/explainers_h3/` on the Mac holds the 73 FLUX plates + 180 WAVs already rendered; either copy that folder over LAN to the Windows PC or let `produce_h3_explainers.mjs` regenerate cleanly on `http://127.0.0.1:8789`!)*
+1. **Finish Parallel RTX 3090 Run (`v2.10.20`):** Complete remaining `107 / 180` `FLUX.1-dev` plates → `72` `MiniMax-H3-GGUF Q4_K` hero clips → 3-track 1080p assembly & QA for the 3 × 22-min Explainers + remaining `145 / 183` Part V shots. *(Note: `exports/explainers_h3/` on the Mac holds the 73 FLUX plates + 180 WAVs already rendered; either copy that folder over LAN to the Windows PC or let `produce_h3_explainers.mjs` regenerate cleanly on `http://127.0.0.1:8789`. Update Companion on Windows RTX 3090 if using Cloud Relay video jobs so `modelOverride` is forwarded.)*
 2. **Finish 2 Quick Manual Social Clicks:**
    - Complete the TikTok slider CAPTCHA in browser to finalize posting the Part 4C Fingolfin Short on `@chroniclesofardatv` (+ optionally post Part 4A Gondolin Short).
    - Click the Bluesky email verification link sent to `karsten.haldan@gmail.com` for `@chroniclesofardatv.bsky.social` to enable Bluesky posting & ATProto automation.
-3. **Website TikTok Link Flip:** Since TikTok is now verified as `@chroniclesofardatv`, update any remaining `@karstenhaldan` links in `chronicles-of-arda-web/` to `@chroniclesofardatv` and redeploy (`wrangler deploy`).
+3. **Redeploy Website (`chronicles-of-arda-web`):** All TikTok links are already `@chroniclesofardatv`, and Parts 4A/4B/4C (`jPDPye9BqSo`, `r8ZqjwglGn4`, `ltoD0B0b1UU`) + Part V teasers are now wired in `src/lib/content.ts` & thumbnails copied to `public/images/part4{a,b,c}.jpg` — run `wrangler deploy` in `chronicles-of-arda-web/` to push live to `chroniclesofarda.com`.
 4. **Daily Shorts Cadence:** Publish remaining `9 / 12` approved Part IV Shorts on YouTube (`2–4/day` via `upload_shorts_batch.py --part part4`) and wire native YouTube Studio Related Video links to Part 4A / 4B / 4C.
 
 ---

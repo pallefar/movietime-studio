@@ -26,7 +26,7 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
-ROOT = Path("/Users/te451223/Downloads/movie time")
+ROOT = Path(__file__).resolve().parent.parent
 CLOUD_URL = os.environ.get("STUDIO_CLOUD_URL", "https://studio.chroniclesofarda.com").rstrip("/")
 PROJ_ID = "5c5af5a5-878c-466f-b648-4421502771f7"
 PROJ_DIR = ROOT / "data/projects" / PROJ_ID

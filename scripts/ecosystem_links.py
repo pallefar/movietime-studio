@@ -14,6 +14,20 @@ CANON_URL = "https://chroniclesofarda.com/canon"
 SUB_URL = "https://www.youtube.com/@ChroniclesOfArdaTV?sub_confirmation=1"
 PLAYLIST_URL = "https://www.youtube.com/playlist?list=PLZKDzNUQJEVY"
 
+SERIES_LINKS = f"""🎬 WATCH THE COMPLETE ILLUSTRATED SERIES:
+• Part 1A (Creation of Arda): https://youtu.be/tN6g2emuL1U
+• Part 1B (The Two Trees & Dwarves): https://youtu.be/H4-16R375VQ
+• Part 2A (Awakening of the Elves): https://youtu.be/-5O4ggfSyQU
+• Part 2B (Fëanor & The Silmarils): https://youtu.be/NFRji8Hzvq4
+• Part 3A (Oath of Fëanor & First Kinslaying): https://youtu.be/J90DeyDUs5Q
+• Part 3B (Sun, Moon & Mortal Men): https://youtu.be/QU69sfNdflQ
+• Part 3C (Death of Fëanor & Return of the Noldor): https://youtu.be/ofrKNpKxs6M
+• Part 4A (Hidden City of Gondolin & Beleriand): https://youtu.be/jPDPye9BqSo
+• Part 4B (Curse of Maeglin & Coming of Men): https://youtu.be/r8ZqjwglGn4
+• Part 4C (Fingolfin vs. Morgoth: Fall of the High King): https://youtu.be/ltoD0B0b1UU
+• 3-Hour Sleep & Study Edition: https://youtu.be/LuJ-OlYzOlI
+• Full Series Playlist: {PLAYLIST_URL}"""
+
 MARKER = "━━━ EXPLORE CHRONICLES OF ARDA ━━━"
 
 LONG_FORM_FOOTER = f"""

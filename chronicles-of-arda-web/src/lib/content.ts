@@ -105,6 +105,42 @@ export const EPISODES: Episode[] = [
     summary:
       "Balrogs ambush Fëanor before Angband's gates, Fingon rescues Maedhros from Thangorodrim, and the Exiles forge the Great Kingdoms of Beleriand.",
   },
+  {
+    id: "part-4a",
+    part: "PART 4A",
+    title: "The Realms of Beleriand & Hidden City of Gondolin",
+    subtitle: "Nargothrond, Turgon's Secret City & The Noldor in Beleriand",
+    duration: "39:26",
+    youtubeId: "jPDPye9BqSo",
+    thumb: "/images/part4a.jpg",
+    languages: 15,
+    summary:
+      "Ulmo guides Finrod to carve Nargothrond and Turgon to raise the hidden white city of Gondolin behind the Encircling Mountains.",
+  },
+  {
+    id: "part-4b",
+    part: "PART 4B",
+    title: "The Curse of Maeglin & The Coming of Men",
+    subtitle: "Dark Elf Eöl, Aredhel's Flight & The Three Houses of the Edain",
+    duration: "57:32",
+    youtubeId: "r8ZqjwglGn4",
+    thumb: "/images/part4b.jpg",
+    languages: 15,
+    summary:
+      "Aredhel wanders into the shadowed woods of Nan Elmoth to meet Eöl the Dark Elf, while Bëor, Haleth, and Hador lead mortal Men into Beleriand.",
+  },
+  {
+    id: "part-4c",
+    part: "PART 4C",
+    title: "Fingolfin vs. Morgoth: Fall of the High King",
+    subtitle: "Dagor Bragollach, Seven Wounds & The Hammer Grond",
+    duration: "36:43",
+    youtubeId: "ltoD0B0b1UU",
+    thumb: "/images/part4c.jpg",
+    languages: 15,
+    summary:
+      "Morgoth breaks the Siege of Angband in rivers of flame, and High King Fingolfin rides alone to the iron gates to challenge the Dark Lord in single combat.",
+  },
 ];
 
 export const FEATURED_SPECIALS = [
@@ -287,8 +323,12 @@ export const LORE_ARTICLES: LoreArticle[] = [
         body: "Now live in Parts 3A, 3B, and 3C: the Oath of Fëanor, the First Kinslaying at Alqualondë, the Crossing of the Helcaraxë, the Rising of the Sun and Moon, the Awakening of Men, and the rescue of Maedhros from Thangorodrim.",
       },
       {
-        heading: "The Fall of Fingolfin & Three Great Tales (Parts IV–IX)",
-        body: "Coming next: the Realms of Beleriand and Fingolfin's duel with Morgoth (Part IV, rendering now!), Beren & Lúthien, Túrin Turambar, the Fall of Gondolin, the War of Wrath, and the Downfall of Númenor.",
+        heading: "The Realms of Beleriand & Fall of Fingolfin (Parts 4A–4C — Live!)",
+        body: "Now live in Parts 4A, 4B, and 4C: Nargothrond, the Hidden City of Gondolin, Eöl and Maeglin, the Coming of Men into Beleriand, the Battle of Sudden Flame (Dagor Bragollach), and High King Fingolfin's legendary duel with Morgoth.",
+      },
+      {
+        heading: "The Three Great Tales & Downfall of Númenor (Parts V–IX)",
+        body: "Coming next: Beren & Lúthien and the Battle of Unnumbered Tears (Part V, rendering now!), Túrin Turambar, the Fall of Gondolin, the War of Wrath, and the Downfall of Númenor.",
       },
     ],
   },
@@ -585,7 +625,7 @@ export const MEMBERSHIP_TIERS = [
     badge: "Early Access",
     stripeUrl: process.env.NEXT_PUBLIC_STRIPE_LOREKEEPER_URL || "",
     perks: [
-      "48-hour early access to every new Silmarillion Part (Part IV next!)",
+      "48-hour early access to every new Silmarillion Part (Part V: Beren & Lúthien next!)",
       "Ad-free 4K downloads + full 15-language audio packs",
       "Instant access to the 17-Page Collector's Art Book & 4K Wallpaper Vault",
       "Syncs with YouTube Channel Memberships when unlocked",
@@ -615,7 +655,7 @@ export const MEMBERSHIP_TIERS = [
     stripeUrl: process.env.NEXT_PUBLIC_STRIPE_PATRON_URL || "",
     perks: [
       "Everything in Chronicler",
-      "Executive Producer credit on Parts IV–IX & Phase 3 Feature Film",
+      "Executive Producer credit on Parts V–IX & Phase 3 Feature Film",
       "Early screening access to our Phase 3 Cinema Feature Film cuts",
       "Permanent 20% VIP discount on Chronicles of Arda merch & jewelry",
     ],
@@ -705,7 +745,10 @@ export const TIMELINE_EVENTS = [
   { age: "First Age · Dawn", title: "The Flight of the Noldor & Crossing of the Helcaraxë", part: "Part 3A (Live)", youtubeId: "J90DeyDUs5Q", summary: "The Oath of Fëanor, the First Kinslaying at Alqualondë, the Doom of Mandos, and Fingolfin's march across the Grinding Ice." },
   { age: "First Age · Years of the Sun", title: "The Rising of Sun & Moon and Awakening of Men", part: "Part 3B (Live)", youtubeId: "QU69sfNdflQ", summary: "The last flower of Telperion and golden fruit of Laurelin sail the skies; mortal Men awaken in Hildórien." },
   { age: "First Age · Siege of Angband", title: "Return of the Noldor & Rescue of Maedhros", part: "Part 3C (Live)", youtubeId: "ofrKNpKxs6M", summary: "Fëanor falls against the Balrogs, Fingon rescues Maedhros from Thangorodrim, and the Siege of Angband begins." },
-  { age: "First Age · High Drama", title: "The Realms of Beleriand & Fall of Fingolfin", part: "Part IV (Rendering Now)", youtubeId: "", summary: "Nargothrond, Gondolin, Dagor Bragollach, and High King Fingolfin's legendary duel with Morgoth." },
+  { age: "First Age · Hidden Realms", title: "The Realms of Beleriand & Hidden City of Gondolin", part: "Part 4A (Live)", youtubeId: "jPDPye9BqSo", summary: "Ulmo guides Finrod to carve Nargothrond and King Turgon to raise the secret white city of Gondolin." },
+  { age: "First Age · Coming of Men", title: "The Curse of Maeglin & Awakening of the Edain", part: "Part 4B (Live)", youtubeId: "r8ZqjwglGn4", summary: "Aredhel meets Eöl the Dark Elf in Nan Elmoth, while Bëor, Haleth, and Hador lead mortal Men into Beleriand." },
+  { age: "First Age · High Drama", title: "Dagor Bragollach & Fingolfin vs. Morgoth", part: "Part 4C (Live)", youtubeId: "ltoD0B0b1UU", summary: "Morgoth breaks the Siege of Angband in rivers of flame, and High King Fingolfin challenges the Dark Lord in single combat." },
+  { age: "First Age · Great Tales", title: "Beren & Lúthien and The Tears Unnumbered", part: "Part V (Rendering Now)", youtubeId: "", summary: "The mortal ranger and immortal Elf-maiden quest into Angband to wrench a Silmaril from Morgoth's Iron Crown." },
 ];
 
 export const SLEEP_MARATHON = {
@@ -720,8 +763,8 @@ export const BOOKS_AND_THEMES = {
   books: [
     { id: "book-1", label: "Book I · Ainulindalë & Valaquenta", parts: "Part 1A", status: "Live", youtubeId: "tN6g2emuL1U", desc: "The Music of the Ainur, the First Discord of Melkor, and the Lords of the Valar." },
     { id: "book-2", label: "Book II · Years of the Trees & The Silmarils", parts: "Parts 1B, 2A, 2B", status: "Live", youtubeId: "NFRji8Hzvq4", desc: "The Two Lamps, Two Trees of Valinor, Awakening of the Elves, Fëanor, and Ungoliant." },
-    { id: "book-3", label: "Book III · Flight of the Noldor & Beleriand", parts: "Parts 3A–3C (Live) & Part 4", status: "Live", youtubeId: "J90DeyDUs5Q", desc: "The Oath of Fëanor, the Grinding Ice, Rising of Sun & Moon, and the Realms of Beleriand." },
-    { id: "book-4", label: "Book IV · The Three Great Tales", parts: "Parts 5, 6 & 7", status: "Upcoming", youtubeId: "", desc: "Beren & Lúthien, Túrin Turambar, the Fall of Gondolin, and the War of Wrath." },
+    { id: "book-3", label: "Book III · Flight of the Noldor & Fall of Fingolfin", parts: "Parts 3A–3C & 4A–4C (Live)", status: "Live", youtubeId: "ltoD0B0b1UU", desc: "The Oath of Fëanor, the Grinding Ice, Gondolin, the Coming of Men, and Fingolfin's duel with Morgoth." },
+    { id: "book-4", label: "Book IV · The Three Great Tales", parts: "Part 5 (Rendering) · Parts 6 & 7", status: "Upcoming", youtubeId: "", desc: "Beren & Lúthien, Túrin Turambar, the Fall of Gondolin, and the War of Wrath." },
     { id: "book-5", label: "Book V · Akallabêth & Rings of Power", parts: "Parts 8 & 9", status: "Upcoming", youtubeId: "", desc: "The Downfall of Númenor, Sauron's Deception, and the Forging of the Rings." },
   ],
   themes: [

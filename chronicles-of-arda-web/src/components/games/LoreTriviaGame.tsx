@@ -11,7 +11,7 @@ function getRank(score: number): { title: string; badge: string } {
   if (score >= 8) return { title: "High Chronicler of Rivendell", badge: "✦ Master of The Silmarillion & Letters" };
   if (score >= 6) return { title: "Ranger of the North", badge: "⚔ Deep First Age Knowledge" };
   if (score >= 4) return { title: "Traveler of Eriador", badge: "🌿 Rising Lore Explorer" };
-  return { title: "Shire Bounder", badge: "📖 Time to Binge Parts 1–3!" };
+  return { title: "Shire Bounder", badge: "📖 Time to Binge Parts 1–4!" };
 }
 
 export function LoreTriviaGame() {

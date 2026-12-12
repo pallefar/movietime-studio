@@ -50,7 +50,7 @@ export default function GamesPage() {
       <LeadMagnetStrip
         source="games-arcade"
         headline="Finished the Trials? Unlock the Free 17-Page Collector's Art Book"
-        subheadline="Reward yourself with our widescreen illustrated First Age Art Book PDF, 10 HD wallpapers, and early Part IV premiere alerts."
+        subheadline="Reward yourself with our widescreen illustrated First Age Art Book PDF, 10 HD wallpapers, and early Part V (Beren & Lúthien) premiere alerts."
       />
     </div>
   );
