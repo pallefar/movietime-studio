@@ -294,13 +294,28 @@ PRO_DASHBOARD_HTML = r"""<!doctype html>
     padding: 3px 8px; border-radius: 999px; text-transform: uppercase;
   }
   .media-body { padding: 12px 14px; display: flex; flex-direction: column; gap: 6px; }
-  .media-title { font-size: 12.8px; font-weight: 600; color: #FFF; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .media-title { font-size: 12.8px; font-weight: 600; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .media-links { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 4px; }
 
   .kv-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 11px; }
   .kv { background: rgba(7,8,11,0.55); border: 1px solid var(--border); border-radius: 10px; padding: 11px 13px; }
   .kv .k { font-family: ui-monospace, Consolas, monospace; font-size: 10px; text-transform: uppercase; color: var(--ink-muted); margin-bottom: 4px; }
-  .kv .v { font-size: 12.2px; font-weight: 600; color: #FFF; word-break: break-all; }
+  .kv .v { font-size: 12.2px; font-weight: 600; color: var(--ink); word-break: break-word; }
+
+  /* Crisp Segmented Light / Dark Theme Switcher */
+  .theme-switch {
+    display: inline-flex; align-items: center; padding: 2px; border-radius: 999px;
+    background: rgba(255,255,255,0.06); border: 1px solid var(--border); gap: 2px;
+  }
+  .theme-switch button {
+    border: none; background: transparent; color: var(--ink-soft); cursor: pointer;
+    font-size: 11px; font-weight: 700; padding: 4px 10px; border-radius: 999px;
+    transition: all 0.15s ease;
+  }
+  .theme-switch button.active {
+    background: linear-gradient(135deg, #E2BE78 0%, #C89B4B 100%);
+    color: #0B0C10; box-shadow: 0 2px 8px rgba(0,0,0,0.2);
+  }
 
   .wf-card {
     cursor: pointer; padding: 15px; border-radius: 12px;
@@ -491,10 +506,32 @@ PRO_DASHBOARD_HTML = r"""<!doctype html>
     background: rgba(15, 23, 42, 0.06) !important; color: #9A6700 !important;
   }
   html[data-theme="light"] .bar,
+  html[data-theme="light"] .dl-track,
   html[data-theme="light"] .prog-track { background: #E2E8F0 !important; }
+  html[data-theme="light"] .dl-bar {
+    background: linear-gradient(135deg, #FFFBEB 0%, #FEF3C7 100%) !important;
+    border-color: rgba(180, 120, 20, 0.48) !important;
+    box-shadow: 0 8px 24px rgba(15, 23, 42, 0.08) !important;
+    color: #0F172A !important;
+  }
+  html[data-theme="light"] .dl-bar strong,
+  html[data-theme="light"] .dl-bar #dlBarTitle,
+  html[data-theme="light"] .modal-box h2,
+  html[data-theme="light"] .kv .v,
+  html[data-theme="light"] .media-title,
+  html[data-theme="light"] #activity { color: #0F172A !important; }
+  html[data-theme="light"] .dl-bar #dlBarStats { color: #92400E !important; font-weight: 700; }
+  html[data-theme="light"] .dl-bar #dlBarFile { color: #334155 !important; }
+  html[data-theme="light"] .theme-switch { background: #F1F5F9; border-color: rgba(15, 23, 42, 0.14); }
+  html[data-theme="light"] .theme-switch button { color: #475569; }
+  html[data-theme="light"] .theme-switch button.active { background: #0F172A; color: #FFFFFF; }
+  html[data-theme="light"] .tag.ok { background: rgba(16, 185, 129, 0.14); color: #047857; border-color: rgba(16, 185, 129, 0.32); }
+  html[data-theme="light"] .tag.gold { background: rgba(180, 120, 20, 0.12); color: #92400E; border-color: rgba(180, 120, 20, 0.35); }
+  html[data-theme="light"] .tag.err { background: rgba(239, 68, 68, 0.12); color: #B91C1C; border-color: rgba(239, 68, 68, 0.32); }
   html[data-theme="light"] .tag.wait { background: rgba(15, 23, 42, 0.06); color: #475569; border-color: rgba(15, 23, 42, 0.12); }
-  html[data-theme="light"] .tag.run { background: rgba(217, 119, 6, 0.12); color: #B45309; border-color: rgba(217, 119, 6, 0.3); }
+  html[data-theme="light"] .tag.run { background: rgba(217, 119, 6, 0.14); color: #B45309; border-color: rgba(217, 119, 6, 0.35); }
   html[data-theme="light"] .toast { background: #FFFFFF; color: #0F172A; border-color: var(--border-hi); box-shadow: 0 14px 36px rgba(15, 23, 42, 0.16); }
+  html[data-theme="light"] .toast.err { background: #FEF2F2; color: #991B1B; border-color: rgba(220, 38, 38, 0.45); }
   html[data-theme="light"] .cmd-item { background: #F8FAFC; color: #0F172A; }
   html[data-theme="light"] .cmd-item:hover { background: rgba(180, 120, 20, 0.14); color: #0F172A; }
   html[data-theme="light"] kbd { background: #F1F5F9; border-color: #CBD5E1; color: #334155; }
@@ -506,12 +543,19 @@ PRO_DASHBOARD_HTML = r"""<!doctype html>
   html[data-theme="light"] [style*="color:#FFF"],
   html[data-theme="light"] [style*="color: #FFF"],
   html[data-theme="light"] [style*="color:#fff"],
+  html[data-theme="light"] [style*="color:#EAECEF"],
   html[data-theme="light"] [style*="color:#F4F2EC"],
   html[data-theme="light"] [style*="color:#E5E1D6"] { color: #0F172A !important; }
   html[data-theme="light"] [style*="color:#E2BE78"],
   html[data-theme="light"] [style*="color: #E2BE78"] { color: #9A6700 !important; }
   html[data-theme="light"] [style*="color:#4ADE80"],
   html[data-theme="light"] [style*="color: #4ADE80"] { color: #047857 !important; }
+  html[data-theme="light"] [style*="color:#FCA5A5"],
+  html[data-theme="light"] [style*="color:#FECACA"],
+  html[data-theme="light"] [style*="color:#F87171"] { color: #B91C1C !important; }
+  html[data-theme="light"] [style*="color:#F59E0B"] { color: #B45309 !important; }
+  html[data-theme="light"] [style*="border-bottom:1px solid rgba(255,255,255"],
+  html[data-theme="light"] [style*="border-top:1px solid rgba(255,255,255"] { border-color: rgba(15, 23, 42, 0.10) !important; }
   html[data-theme="light"] [style*="background:#080A0F"],
   html[data-theme="light"] [style*="background:#0A0C12"],
   html[data-theme="light"] [style*="background:rgba(255,255,255,0.03)"] { background: #F1F5F9 !important; color: #1E293B !important; }
@@ -553,6 +597,13 @@ PRO_DASHBOARD_HTML = r"""<!doctype html>
   </div>
 
   <div class="side-foot">
+    <div class="row" style="justify-content:space-between;padding:0 4px 4px">
+      <div class="nav-label" style="padding:0">Appearance</div>
+      <div class="theme-switch" role="group" aria-label="Theme Switcher">
+        <button id="sideLightBtn" onclick="setTheme('light')">☀️ Light</button>
+        <button id="sideDarkBtn" onclick="setTheme('dark')">🌙 Dark</button>
+      </div>
+    </div>
     <div class="nav-label" style="padding:0 4px 2px">Live Telemetry Links</div>
     <a id="openLocalLink" href="http://127.0.0.1:3100" target="_blank" class="sync-chip">
       <span><span class="dot" id="localDot"></span>Local Studio</span>
@@ -573,7 +624,10 @@ PRO_DASHBOARD_HTML = r"""<!doctype html>
       <span class="tag ok" id="stateBadge">ONLINE · READY</span>
     </div>
     <div class="row">
-      <button class="btn ghost sm" id="themeToggleBtn" onclick="toggleTheme()" title="Switch Light / Dark Theme">🌙 Dark</button>
+      <div class="theme-switch" role="group" aria-label="Light / Dark Mode">
+        <button id="topLightBtn" onclick="setTheme('light')">☀️ Light</button>
+        <button id="topDarkBtn" onclick="setTheme('dark')">🌙 Dark</button>
+      </div>
       <button class="btn ghost sm" onclick="openCmdPalette()" title="Quick Actions & Search (Cmd/Ctrl+K)">⌘K Quick Actions</button>
       <button class="btn ghost sm" id="dlNavBtn" onclick="openDownloadsModal()" style="display:none">
         <span class="dot busy" style="margin-right:2px"></span>
@@ -1220,7 +1274,7 @@ function renderDownloadsModalBody(d) {
           <strong style="color:#FFF;font-size:13.5px">${escHtml(x.name)}</strong>
           <span class="row" style="gap:6px">${stalledBadge}<span class="tag run">${x.percent || 0}% · ${x.speedMbps || 0} MB/s</span></span>
         </div>
-        <div class="meta" style="margin-bottom:8px"><code>${escHtml(x.modelId)}</code> · Source: ${escHtml(x.source || 'Companion')}${x.resumes ? ' · Auto-resumes: <strong>' + x.resumes + '</strong>' : ''}${x.xetFallback ? ' · <span style="color:#E2BE78">HTTP Fallback Mode</span>' : ''}</div>
+        <div class="meta" style="margin-bottom:8px"><code>${escHtml(x.modelId)}</code> · Source: ${escHtml(x.source || 'Companion')}${x.transport ? ' · <span style="color:#E2BE78">' + escHtml(x.transport) + '</span>' : ''}${x.resumes ? ' · Auto-resumes: <strong>' + x.resumes + '</strong>' : ''}</div>
         <div class="dl-track" style="margin-bottom:8px"><div class="dl-fill" style="width:${Math.max(2, x.percent || 2)}%"></div></div>
         <div class="kv-grid" style="margin-top:8px">
           <div class="kv"><div class="k">Transferred</div><div class="v">${x.downloadedGb || 0} / ${x.totalGb || '?'} GB</div></div>
@@ -1943,15 +1997,19 @@ function renderPreflight(pf, hasHfTok, depAudit) {
 }
 function updateThemeBtn() {
   const cur = document.documentElement.getAttribute('data-theme') || 'light';
-  const btn = document.getElementById('themeToggleBtn');
-  if (btn) btn.textContent = cur === 'light' ? '🌙 Dark' : '☀️ Light';
+  const isLight = cur === 'light';
+  ['topLightBtn', 'sideLightBtn'].forEach(id => { const el = document.getElementById(id); if (el) el.className = isLight ? 'active' : ''; });
+  ['topDarkBtn', 'sideDarkBtn'].forEach(id => { const el = document.getElementById(id); if (el) el.className = !isLight ? 'active' : ''; });
 }
-function toggleTheme() {
-  const cur = document.documentElement.getAttribute('data-theme') || 'light';
-  const next = cur === 'light' ? 'dark' : 'light';
+function setTheme(mode) {
+  const next = mode === 'dark' ? 'dark' : 'light';
   document.documentElement.setAttribute('data-theme', next);
   try { localStorage.setItem('mt_theme', next); } catch {}
   updateThemeBtn();
+}
+function toggleTheme() {
+  const cur = document.documentElement.getAttribute('data-theme') || 'light';
+  setTheme(cur === 'light' ? 'dark' : 'light');
 }
 updateThemeBtn();
 

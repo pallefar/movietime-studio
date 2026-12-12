@@ -40,7 +40,9 @@ import uvicorn
 
 from companion_ui import PRO_DASHBOARD_HTML
 
-APP_VERSION = "2.10.8"
+APP_VERSION = "2.10.9"
+_AUTO_CLEAN_LOCK = threading.Lock()
+_DIFFUSERS_IMPORT_LOCK = threading.Lock()
 BLOCKED_OVERSIZED_REPOS: dict[str, str] = {
     "minimaxai/minimax-h3": (
         "MiniMaxAI/MiniMax-H3 is a 464 GB multi-GPU datacenter repo (cannot fit on a 24 GB RTX 3090 or consumer SSD). "
@@ -784,35 +786,36 @@ def cleanup_orphaned_incomplete_blobs(repo_dir: Path, include_snapshots: bool = 
     freed_bytes = 0
     if not repo_dir or not repo_dir.exists():
         return 0, 0.0
-    targets: list[Path] = []
-    if include_snapshots:
-        try:
-            targets = [p for p in repo_dir.rglob("*.incomplete") if p.is_file() or p.is_symlink()]
-        except OSError:
-            targets = []
-    else:
-        blobs_dir = repo_dir / "blobs"
-        if blobs_dir.exists():
+    with _AUTO_CLEAN_LOCK:
+        targets: list[Path] = []
+        if include_snapshots:
             try:
-                targets = [p for p in blobs_dir.rglob("*.incomplete") if p.is_file() or p.is_symlink()]
+                targets = [p for p in repo_dir.rglob("*.incomplete") if p.is_file() or p.is_symlink()]
             except OSError:
                 targets = []
-    killed_locks = False
-    for p in targets:
-        try:
-            sz = p.stat().st_size if p.exists() else 0
-            _unlink_force(p)
-            if p.exists() and os.name == "nt" and repo_id and not killed_locks:
-                _kill_orphaned_windows_dl_locks(repo_id)
-                killed_locks = True
+        else:
+            blobs_dir = repo_dir / "blobs"
+            if blobs_dir.exists():
+                try:
+                    targets = [p for p in blobs_dir.rglob("*.incomplete") if p.is_file() or p.is_symlink()]
+                except OSError:
+                    targets = []
+        killed_locks = False
+        for p in targets:
+            try:
+                sz = p.stat().st_size if p.exists() else 0
                 _unlink_force(p)
-            if not p.exists():
-                removed += 1
-                freed_bytes += sz
-            else:
-                log(f"[Auto-Clean WARN] Could not delete locked .incomplete file: {p}")
-        except OSError as e:
-            log(f"[Auto-Clean WARN] Failed deleting {p}: {e}")
+                if p.exists() and os.name == "nt" and repo_id and not killed_locks:
+                    _kill_orphaned_windows_dl_locks(repo_id)
+                    killed_locks = True
+                    _unlink_force(p)
+                if not p.exists():
+                    removed += 1
+                    freed_bytes += sz
+                else:
+                    log(f"[Auto-Clean WARN] Could not delete locked .incomplete file: {p}")
+            except OSError as e:
+                log(f"[Auto-Clean WARN] Failed deleting {p}: {e}")
     return removed, round(freed_bytes / (1024 ** 3), 2)
 
 
@@ -1415,32 +1418,33 @@ def check_diffusers_pipeline_support(repo_id: str, kind: str, modality: str = ""
     if importlib.util.find_spec("diffusers") is None:
         return (False, "diffusers", "diffusers package not installed")
     try:
-        import diffusers
-        if "flux" in low:
-            ok = hasattr(diffusers, "FluxPipeline")
-            return (ok, "FluxPipeline (T2I)", "" if ok else "Upgrade diffusers for FluxPipeline")
-        if "ltx" in low:
-            ok = hasattr(diffusers, "LTXImageToVideoPipeline") and hasattr(diffusers, "LTXPipeline")
-            return (ok, "LTXImageToVideoPipeline + LTXPipeline (I2V+T2V)", "" if ok else "Upgrade diffusers for LTX I2V+T2V pipelines")
-        if "cogvideo" in low:
-            if modality == "t2v" or "i2v" not in low:
-                ok = hasattr(diffusers, "CogVideoXPipeline")
-                return (ok, "CogVideoXPipeline (T2V)", "" if ok else "Upgrade diffusers for CogVideoXPipeline")
-            ok = hasattr(diffusers, "CogVideoXImageToVideoPipeline")
-            return (ok, "CogVideoXImageToVideoPipeline (I2V)", "" if ok else "Upgrade diffusers for CogVideoXImageToVideoPipeline")
-        if "wan2" in low or "wan-ai" in low:
-            if modality == "t2v" or "t2v" in low:
-                ok = hasattr(diffusers, "WanPipeline")
-                return (ok, "WanPipeline (T2V)", "" if ok else "Upgrade diffusers (>=0.33) for WanPipeline T2V")
-            ok = hasattr(diffusers, "WanImageToVideoPipeline")
-            return (ok, "WanImageToVideoPipeline (I2V)", "" if ok else "Upgrade diffusers (>=0.33) for WanImageToVideoPipeline I2V")
-        if "hunyuan" in low:
-            ok = hasattr(diffusers, "HunyuanVideoPipeline")
-            return (ok, "HunyuanVideoPipeline (T2V)", "" if ok else "Upgrade diffusers (>=0.32) for HunyuanVideoPipeline")
-        if "z-image" in low:
-            ok = hasattr(diffusers, "ZImagePipeline") or hasattr(diffusers, "AutoPipelineForText2Image")
-            return (ok, "ZImagePipeline / AutoPipeline (T2I)", "")
-        return (True, "AutoPipelineForText2Image" if kind == "image" else "DiffusionPipeline", "")
+        with _DIFFUSERS_IMPORT_LOCK:
+            import diffusers
+            if "flux" in low:
+                ok = hasattr(diffusers, "FluxPipeline")
+                return (ok, "FluxPipeline (T2I)", "" if ok else "Upgrade diffusers for FluxPipeline")
+            if "ltx" in low:
+                ok = hasattr(diffusers, "LTXImageToVideoPipeline") and hasattr(diffusers, "LTXPipeline")
+                return (ok, "LTXImageToVideoPipeline + LTXPipeline (I2V+T2V)", "" if ok else "Upgrade diffusers for LTX I2V+T2V pipelines")
+            if "cogvideo" in low:
+                if modality == "t2v" or "i2v" not in low:
+                    ok = hasattr(diffusers, "CogVideoXPipeline")
+                    return (ok, "CogVideoXPipeline (T2V)", "" if ok else "Upgrade diffusers for CogVideoXPipeline")
+                ok = hasattr(diffusers, "CogVideoXImageToVideoPipeline")
+                return (ok, "CogVideoXImageToVideoPipeline (I2V)", "" if ok else "Upgrade diffusers for CogVideoXImageToVideoPipeline")
+            if "wan2" in low or "wan-ai" in low:
+                if modality == "t2v" or "t2v" in low:
+                    ok = hasattr(diffusers, "WanPipeline")
+                    return (ok, "WanPipeline (T2V)", "" if ok else "Upgrade diffusers (>=0.33) for WanPipeline T2V")
+                ok = hasattr(diffusers, "WanImageToVideoPipeline")
+                return (ok, "WanImageToVideoPipeline (I2V)", "" if ok else "Upgrade diffusers (>=0.33) for WanImageToVideoPipeline I2V")
+            if "hunyuan" in low:
+                ok = hasattr(diffusers, "HunyuanVideoPipeline")
+                return (ok, "HunyuanVideoPipeline (T2V)", "" if ok else "Upgrade diffusers (>=0.32) for HunyuanVideoPipeline")
+            if "z-image" in low:
+                ok = hasattr(diffusers, "ZImagePipeline") or hasattr(diffusers, "AutoPipelineForText2Image")
+                return (ok, "ZImagePipeline / AutoPipeline (T2I)", "")
+            return (True, "AutoPipelineForText2Image" if kind == "image" else "DiffusionPipeline", "")
     except Exception as e:
         emsg = str(e)
         # Diagnose true underlying import cause when transformers/diffusers lazy loader masks it
@@ -1825,7 +1829,7 @@ def run_tracked_model_download(
     rid: str,
     source_label: str = "Manual",
     max_attempts: int = 8,
-    stall_timeout_sec: int = 120,
+    stall_timeout_sec: int = 60,
 ) -> dict:
     """Crash-proof, stall-detecting, byte-exact resumable HuggingFace model downloader (primary + companion repos)."""
     import sys as _sys
@@ -1940,12 +1944,17 @@ def run_tracked_model_download(
         for attempt in range(1, max_attempts + 1):
             if rid in DOWNLOAD_CANCEL_FLAGS:
                 break
-            use_xet_fallback = attempt >= 2
+            # Always bypass flaky hf_xet on Windows (causes 100MB freezes on 10-17 GB GGUF files!):
+            # Attempt 1 uses hf_transfer (fast Rust parallel HTTP ranges) -> Attempt 2+ falls back to standard HTTP resume.
+            use_hf_transfer = (attempt == 1) and (importlib.util.find_spec("hf_transfer") is not None)
+            use_xet_fallback = (os.name == "nt") or (attempt >= 2)
+            transport_lbl = "HF-Transfer Fast HTTP" if use_hf_transfer else "Standard HTTP Resume"
             prog.update({
                 "attempt": attempt,
                 "resumes": resumes,
                 "stalledSec": 0,
                 "xetFallback": use_xet_fallback,
+                "transport": transport_lbl,
                 "status": "downloading",
             })
             save_download_queue_entry(rid, {
@@ -1977,28 +1986,29 @@ def run_tracked_model_download(
 
                 allow_pats = list(entry.get("allowPatterns") or []) if repo_idx == 0 else []
                 ign_pats = [] if allow_pats else get_repo_ignore_patterns(target_repo)
+                dl_workers = 2 if ("gguf" in target_repo.lower() or allow_pats) else 4
                 dl_code = (
                     "import json, os, sys; "
                     "from huggingface_hub import snapshot_download; "
                     "rid = sys.argv[1]; "
                     "ign = json.loads(sys.argv[2]) if len(sys.argv) > 2 else []; "
                     "alw = json.loads(sys.argv[3]) if len(sys.argv) > 3 else []; "
+                    "mw = int(sys.argv[4]) if len(sys.argv) > 4 else 4; "
                     "tok = (os.environ.get('HF_TOKEN') or os.environ.get('HUGGING_FACE_HUB_TOKEN') or '').strip() or None; "
-                    "snapshot_download(repo_id=rid, token=tok, allow_patterns=alw or None, ignore_patterns=ign or None, max_workers=4, etag_timeout=30)"
+                    "snapshot_download(repo_id=rid, token=tok, allow_patterns=alw or None, ignore_patterns=ign or None, max_workers=mw, etag_timeout=30)"
                 )
                 sub_env = dict(os.environ)
                 sub_env["HF_HUB_DOWNLOAD_TIMEOUT"] = "60"
                 sub_env["HF_HUB_ETAG_TIMEOUT"] = "30"
+                sub_env["HF_HUB_DISABLE_XET"] = "1" if use_xet_fallback else "0"
+                sub_env["HF_HUB_ENABLE_HF_TRANSFER"] = "1" if use_hf_transfer else "0"
                 hf_tok_now = get_hf_token()
                 if hf_tok_now:
                     sub_env["HF_TOKEN"] = hf_tok_now
                     sub_env["HUGGING_FACE_HUB_TOKEN"] = hf_tok_now
-                if use_xet_fallback:
-                    sub_env["HF_HUB_DISABLE_XET"] = "1"
-                    sub_env["HF_HUB_ENABLE_HF_TRANSFER"] = "0"
 
                 proc = subprocess.Popen(
-                    [_sys.executable, "-c", dl_code, target_repo, json.dumps(ign_pats), json.dumps(allow_pats)],
+                    [_sys.executable, "-c", dl_code, target_repo, json.dumps(ign_pats), json.dumps(allow_pats), str(dl_workers)],
                     stdout=subprocess.PIPE,
                     stderr=subprocess.PIPE,
                     text=True,
@@ -2018,7 +2028,8 @@ def run_tracked_model_download(
                     cur_bytes, cur_file, fcnt = _measure_multi_repo_bytes(all_repos)
                     dt = max(0.25, now - prev_t)
                     delta = max(0, cur_bytes - prev_bytes)
-                    if delta > 4096 or fcnt > prev_fcnt or (cur_file and cur_file != prev_file):
+                    # Require meaningful byte progress (>=64 KB in a 1.5s tick) or new file completion so 1 KB dead-socket trickles still trigger fast auto-resume!
+                    if delta >= 65536 or fcnt > prev_fcnt:
                         last_progress_t = now
                     inst_mbps = (delta / (1024 * 1024)) / dt
                     smooth_speed = inst_mbps if smooth_speed == 0.0 else (0.65 * smooth_speed + 0.35 * inst_mbps)
