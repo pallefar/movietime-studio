@@ -138,5 +138,5 @@ Every approved strategy, growth playbook, giveaway/summit blueprint, and archite
 ## 7. Copy-Paste Prompt to Continue on Another Computer
 
 ```text
-Read HANDOFF_CONTINUITY.md and check git log -n 5. We are continuing Chronicles of Arda / MovieTime Studio from this machine. All image and video generation must run on the Windows RTX 3090 (never download models onto the Mac). Check what is currently running / ready and let's continue from the Open Follow-Up Backlog!
+Read handoff.md and check git log -n 5. We are continuing Chronicles of Arda / MovieTime Studio from this machine. All image and video generation must run on the Windows RTX 3090 (never download models onto the Mac). Check what is currently running / ready and let's continue from the Open Follow-Up Backlog!
 ```
