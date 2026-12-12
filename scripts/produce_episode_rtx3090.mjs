@@ -362,8 +362,9 @@ async function main() {
               height: 576,
               steps: IMG_STEPS,
               seed: 42 + sh.shot_number * 100 + i * 13,
-              jobLabel: `P${EPISODE_NUM} Sh${sh.shot_number} KF ${i + 1}/${kfs.length}`,
+              jobLabel: `Part ${EPISODE_NUM} · Sc${sc.scene_number} Sh${sh.shot_number} · Keyframe ${i + 1}/${kfs.length}`,
               model: IMAGE_MODEL,
+              syncTarget: "Local Studio (:3100) → Cloud Studio (R2)",
             },
             outAbs,
             300
@@ -417,8 +418,9 @@ async function main() {
                 fps: VID_FPS,
                 steps: VID_STEPS,
                 seed: 42 + sh.shot_number * 100 + i * 17,
-                jobLabel: `P${EPISODE_NUM} Sh${sh.shot_number} Seg ${i + 1}/${segCount}`,
+                jobLabel: `Part ${EPISODE_NUM} · Sc${sc.scene_number} Sh${sh.shot_number} · Video Beat ${i + 1}/${segCount}`,
                 model: VIDEO_MODEL,
+                syncTarget: "Local Studio (:3100) → Cloud Studio (R2)",
               },
               segOut,
               600

@@ -724,16 +724,36 @@ PRO_DASHBOARD_HTML = r"""<!doctype html>
 
       <div class="card">
         <h2>
-          <span>Active GPU Pipeline &amp; Loaded Models</span>
+          <span>Live Cinema Render Monitor &amp; Studio Sync</span>
           <div class="row">
             <span class="meta">Video: <code id="vidModel">—</code> <span id="vidStatus" class="tag wait">idle</span></span>
             <span class="meta">Image: <code id="imgModel">—</code> <span id="imgStatus" class="tag wait">idle</span></span>
           </div>
         </h2>
         <div class="active-box" id="activeBox">
-          <div style="font-weight:600;font-size:13.5px;color:#FFF" id="activity">Initializing GPU Companion...</div>
-          <div class="meta" id="activePrompt" style="margin-top:5px"></div>
-          <div class="meta" id="errBox" style="margin-top:6px;color:var(--err)"></div>
+          <div style="display:flex;gap:16px;align-items:flex-start;flex-wrap:wrap">
+            <div id="activeThumbWrap" style="display:none;width:192px;aspect-ratio:16/9;border-radius:10px;overflow:hidden;border:1px solid var(--border-hi);background:#000;flex-shrink:0;position:relative">
+              <img id="activeThumb" src="" alt="Active Render Frame" style="width:100%;height:100%;object-fit:cover;display:block" />
+              <span id="activeThumbBadge" style="position:absolute;bottom:6px;left:6px;font-size:10px;font-weight:700;padding:2px 6px;border-radius:5px;background:rgba(10,12,18,0.82);color:#E2BE78;border:1px solid rgba(226,190,120,0.4)">LIVE</span>
+            </div>
+            <div style="flex:1;min-width:240px">
+              <div class="row" style="justify-content:space-between;align-items:center">
+                <div style="font-weight:700;font-size:14px;color:var(--ink)" id="activity">Initializing GPU Companion...</div>
+                <span id="activeModelBadge" class="tag wait" style="display:none"></span>
+              </div>
+              <div class="meta" id="activePhase" style="margin-top:4px;font-weight:600;color:var(--gold)"></div>
+              <div id="activeProgWrap" style="display:none;margin-top:8px">
+                <div class="bar" style="height:8px;margin-top:0"><div class="bar-fill" id="activeProgBar" style="width:0%"></div></div>
+                <div class="row" style="justify-content:space-between;margin-top:4px">
+                  <span class="meta" id="activeStepMeta" style="font-family:ui-monospace,Consolas,monospace;font-size:11px"></span>
+                  <span class="meta" id="activeSyncBadge" style="font-size:11px;color:var(--ok)"></span>
+                </div>
+              </div>
+              <div class="meta" id="activePrompt" style="margin-top:6px;line-height:1.45"></div>
+              <div class="row" id="activeLinksRow" style="margin-top:8px;display:none"></div>
+              <div class="meta" id="errBox" style="margin-top:6px;color:var(--err)"></div>
+            </div>
+          </div>
         </div>
       </div>
 
@@ -1473,16 +1493,85 @@ async function refresh() {
     if (!document.getElementById('cloudStudioUrl').value && d.cloudStudioUrl) document.getElementById('cloudStudioUrl').value = d.cloudStudioUrl;
     if (!document.getElementById('workerName').value && d.workerName) document.getElementById('workerName').value = d.workerName;
 
-    // Active Job Box
+    // Live Cinema Render Monitor
     document.getElementById('vidModel').textContent = d.videoModel || '—';
     const vs = document.getElementById('vidStatus'); vs.textContent = d.videoModelStatus; vs.className = badgeClass(d.videoModelStatus);
     document.getElementById('imgModel').textContent = d.imageModel || '—';
     const ims = document.getElementById('imgStatus'); ims.textContent = d.imageModelStatus; ims.className = badgeClass(d.imageModelStatus);
     document.getElementById('activeBox').className = d.busy ? 'active-box running' : 'active-box';
-    document.getElementById('activity').textContent = d.paused
-      ? 'Paused — not accepting new GPU jobs (Local & Cloud heartbeats live)'
-      : (d.busy ? `[${d.activeJobType || 'Job'}] ${d.activeJob} — running (${d.activeJobElapsedSec}s)` : 'Idle — synchronized with Local & Cloud Studio and standing by for renders');
-    document.getElementById('activePrompt').textContent = d.activeJobPrompt || '';
+    const lastDone = d.lastCompletedRender || null;
+    const thumbWrap = document.getElementById('activeThumbWrap');
+    const thumbImg = document.getElementById('activeThumb');
+    const thumbBadge = document.getElementById('activeThumbBadge');
+    const modelBadge = document.getElementById('activeModelBadge');
+    const phaseEl = document.getElementById('activePhase');
+    const progWrap = document.getElementById('activeProgWrap');
+    const progBar = document.getElementById('activeProgBar');
+    const stepMeta = document.getElementById('activeStepMeta');
+    const syncBadge = document.getElementById('activeSyncBadge');
+    const linksRow = document.getElementById('activeLinksRow');
+
+    if (d.busy) {
+      document.getElementById('activity').textContent = `[${d.activeJobType || 'GPU Render'}] ${d.activeJob || 'Rendering...'} · ${d.activeJobElapsedSec || 0}s`;
+      modelBadge.style.display = 'inline-flex';
+      modelBadge.className = 'tag run';
+      modelBadge.textContent = (d.activeJobModel || '').split('/').pop() || (d.activeJobType || 'GPU');
+      phaseEl.textContent = d.activeJobPhase || 'Running on GPU...';
+      progWrap.style.display = 'block';
+      const pct = Math.max(3, Math.min(100, Number(d.activeJobPct || 0)));
+      progBar.style.width = pct + '%';
+      const stepTxt = d.activeJobTotalSteps
+        ? `Step ${d.activeJobStep || 0}/${d.activeJobTotalSteps} (${pct.toFixed(0)}%)${d.activeJobSecPerStep ? ' · ' + d.activeJobSecPerStep + 's/step' : ''}${d.activeJobEtaSec != null ? ' · ETA ' + d.activeJobEtaSec + 's' : ''}`
+        : `Elapsed ${d.activeJobElapsedSec || 0}s`;
+      stepMeta.textContent = stepTxt;
+      syncBadge.textContent = 'Sync: ' + (d.activeJobSyncTarget || 'Local Studio (:3100) → Cloud R2');
+      if (d.activeJobPreview) {
+        thumbWrap.style.display = 'block';
+        if (thumbImg.src !== d.activeJobPreview) thumbImg.src = d.activeJobPreview;
+        thumbBadge.textContent = 'RENDERING LIVE';
+      } else {
+        thumbWrap.style.display = 'none';
+      }
+      linksRow.style.display = 'none';
+      document.getElementById('activePrompt').textContent = d.activeJobPrompt || '';
+    } else if (d.paused) {
+      document.getElementById('activity').textContent = 'Paused — not accepting new GPU jobs (Local & Cloud heartbeats live)';
+      modelBadge.style.display = 'none';
+      phaseEl.textContent = '';
+      progWrap.style.display = 'none';
+      thumbWrap.style.display = 'none';
+      linksRow.style.display = 'none';
+      document.getElementById('activePrompt').textContent = '';
+    } else if (lastDone) {
+      document.getElementById('activity').textContent = `Last Rendered: [${lastDone.type}] ${lastDone.label} (${lastDone.durationSec}s · ${lastDone.time})`;
+      modelBadge.style.display = 'inline-flex';
+      modelBadge.className = 'tag ok';
+      modelBadge.textContent = (lastDone.model || '').split('/').pop() || 'COMPLETED';
+      phaseEl.textContent = `Completed & pushed → ${lastDone.syncTarget || 'Local Studio (:3100) & Cloud Studio (R2)'}`;
+      progWrap.style.display = 'none';
+      if (lastDone.preview) {
+        thumbWrap.style.display = 'block';
+        if (thumbImg.src !== lastDone.preview) thumbImg.src = lastDone.preview;
+        thumbBadge.textContent = 'LAST OUTPUT';
+      } else {
+        thumbWrap.style.display = 'none';
+      }
+      const lks = [];
+      if (lastDone.localUrl) lks.push(`<a class="btn accent sm" href="${lastDone.localUrl}" target="_blank">Preview Output ↗</a>`);
+      if (d.studioUrl) lks.push(`<a class="btn ghost sm" href="${d.studioUrl}" target="_blank">Open Local Studio ↗</a>`);
+      if (d.cloudStudioUrl) lks.push(`<a class="btn ghost sm" href="${d.cloudStudioUrl}" target="_blank">Open Cloud Studio ↗</a>`);
+      linksRow.style.display = lks.length ? 'flex' : 'none';
+      linksRow.innerHTML = lks.join(' ');
+      document.getElementById('activePrompt').textContent = lastDone.detail || 'Standing by for next shot...';
+    } else {
+      document.getElementById('activity').textContent = 'Idle — synchronized with Local & Cloud Studio and standing by for renders';
+      modelBadge.style.display = 'none';
+      phaseEl.textContent = '';
+      progWrap.style.display = 'none';
+      thumbWrap.style.display = 'none';
+      linksRow.style.display = 'none';
+      document.getElementById('activePrompt').textContent = '';
+    }
     document.getElementById('pauseBtn').textContent = d.paused ? 'Resume GPU' : 'Pause GPU';
     document.getElementById('errBox').textContent = [d.lastError, d.cloudError].filter(Boolean).join(' · ');
 
@@ -1490,17 +1579,20 @@ async function refresh() {
     if (d.systemProfile) {
       const p = d.systemProfile;
       pb.style.display = 'block';
-      pb.innerHTML = `<strong style="color:#FFF">Auto-Optimized Profile:</strong> ${escHtml(p.tierLabel)} · <code>${escHtml(p.precision.toUpperCase())}</code> · Offload: <code>${escHtml(p.recommendedOffloadMode)}</code> · SSD: <code>${p.bestDriveFreeGb} GB free (${p.ssdWriteMbPerSec || 0} MB/s)</code> · Cinema Pick: <code>${escHtml(p.recommendedCinemaVideo)}</code>`;
+      pb.innerHTML = `<strong style="color:var(--ink)">Auto-Optimized Profile:</strong> ${escHtml(p.tierLabel)} · <code>${escHtml(p.precision.toUpperCase())}</code> · Offload: <code>${escHtml(p.recommendedOffloadMode)}</code> · SSD: <code>${p.bestDriveFreeGb} GB free (${p.ssdWriteMbPerSec || 0} MB/s)</code> · Cinema Pick: <code>${escHtml(p.recommendedCinemaVideo)}</code>`;
     }
 
     const tb = document.getElementById('jobsTable');
-    setCompIfChanged('jobs', JSON.stringify(d.recentJobs || []), () => {
+    setCompIfChanged('jobs', JSON.stringify((d.recentJobs || []).map(j => [j.time, j.label, j.status, j.durationSec, j.localUrl, j.cloudUrl])), () => {
       if (d.recentJobs && d.recentJobs.length) {
         tb.innerHTML = d.recentJobs.map(j => {
           const links = [];
-          if (j.localUrl) links.push(`<a class="btn ghost sm" href="${j.localUrl}" target="_blank">Local ↗</a>`);
+          if (j.localUrl) links.push(`<a class="btn ghost sm" href="${j.localUrl}" target="_blank">Preview ↗</a>`);
           if (j.cloudUrl) links.push(`<a class="btn accent sm" href="${j.cloudUrl}" target="_blank">Cloud R2 ↗</a>`);
-          return `<tr><td>${escHtml(j.time)}</td><td><strong>${escHtml(j.label)}</strong><div class="meta">${escHtml(j.detail || '')}</div></td><td>${escHtml(j.type)}</td><td>${j.durationSec}s</td><td><span class="${badgeClass(j.status)}">${escHtml(j.status)}</span></td><td>${links.join(' ') || '—'}</td></tr>`;
+          const thumbHtml = j.preview
+            ? `<img src="${j.preview}" alt="" style="width:54px;height:30px;object-fit:cover;border-radius:5px;border:1px solid var(--border);vertical-align:middle;margin-right:8px" />`
+            : '';
+          return `<tr><td>${escHtml(j.time)}</td><td><div style="display:flex;align-items:center">${thumbHtml}<div><strong>${escHtml(j.label)}</strong><div class="meta">${escHtml(j.detail || '')}</div></div></div></td><td>${escHtml(j.type)}</td><td>${j.durationSec}s</td><td><span class="${badgeClass(j.status)}">${escHtml(j.status)}</span></td><td>${links.join(' ') || '—'}</td></tr>`;
         }).join('');
       }
     });

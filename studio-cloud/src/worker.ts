@@ -852,6 +852,7 @@ ${itemsXml}
               dependencyAudit: w.dependencyAudit || null,
               activeDownloads: Array.isArray(w.activeDownloads) ? w.activeDownloads : [],
               downloadHistory: Array.isArray(w.downloadHistory) ? w.downloadHistory : [],
+              activeRender: w.activeRender || null,
               logs: Array.isArray(w.logs) ? w.logs.slice(-50) : [],
               diagnostics: w.diagnostics || null,
             })
@@ -1807,6 +1808,7 @@ ${itemsXml}
           dependencyAudit: meta.dependencyAudit || null,
           activeDownloads: Array.isArray(meta.activeDownloads) ? meta.activeDownloads : [],
           downloadHistory: Array.isArray(meta.downloadHistory) ? meta.downloadHistory : [],
+          activeRender: meta.activeRender || null,
           mlxReady: Boolean(meta.mlxReady),
           cudaAvailable: Boolean(meta.cudaAvailable),
           studioConnected: Boolean(meta.studioConnected),

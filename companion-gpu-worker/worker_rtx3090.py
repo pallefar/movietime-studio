@@ -40,7 +40,7 @@ import uvicorn
 
 from companion_ui import PRO_DASHBOARD_HTML
 
-APP_VERSION = "2.10.12"
+APP_VERSION = "2.10.13"
 _AUTO_CLEAN_LOCK = threading.Lock()
 _DIFFUSERS_IMPORT_LOCK = threading.Lock()
 BLOCKED_OVERSIZED_REPOS: dict[str, str] = {
@@ -3004,6 +3004,16 @@ STATE = {
     "activeJobType": None,
     "activeJobPrompt": None,
     "activeJobStartedAt": None,
+    "activeJobModel": None,
+    "activeJobPhase": None,
+    "activeJobStep": 0,
+    "activeJobTotalSteps": 0,
+    "activeJobPct": 0.0,
+    "activeJobSecPerStep": 0.0,
+    "activeJobEtaSec": None,
+    "activeJobPreview": None,
+    "activeJobSyncTarget": None,
+    "lastCompletedRender": None,
     "jobsCompleted": 0,
     "avgRenderSec": 0.0,
     "totalRenderSec": 0.0,
@@ -3066,8 +3076,44 @@ def log(msg: str):
         STATE["logs"] = STATE["logs"][-200:]
 
 
-def record_job(label: str, job_type: str, duration_sec: float, status: str, detail: str = "", local_url: str = "", cloud_url: str = ""):
-    STATE["recentJobs"].insert(0, {
+def _make_preview_data_url(img_or_bytes, max_w: int = 280) -> Optional[str]:
+    """Encode a compact ~6-10 KB JPEG thumbnail data URL for the Live Render Monitor & Cloud Studio."""
+    try:
+        from PIL import Image
+        if isinstance(img_or_bytes, (bytes, bytearray)):
+            im = Image.open(io.BytesIO(img_or_bytes)).convert("RGB")
+        else:
+            im = img_or_bytes.convert("RGB")
+        w, h = im.size
+        if w > max_w:
+            nh = max(1, int(round(h * (max_w / float(w)))))
+            im = im.resize((max_w, nh), Image.LANCZOS)
+        buf = io.BytesIO()
+        im.save(buf, format="JPEG", quality=76, optimize=True)
+        return "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode("ascii")
+    except Exception:
+        return None
+
+
+def _clear_active_render_state():
+    STATE["busy"] = False
+    STATE["activeJob"] = None
+    STATE["activeJobType"] = None
+    STATE["activeJobPrompt"] = None
+    STATE["activeJobStartedAt"] = None
+    STATE["activeJobModel"] = None
+    STATE["activeJobPhase"] = None
+    STATE["activeJobStep"] = 0
+    STATE["activeJobTotalSteps"] = 0
+    STATE["activeJobPct"] = 0.0
+    STATE["activeJobSecPerStep"] = 0.0
+    STATE["activeJobEtaSec"] = None
+    STATE["activeJobPreview"] = None
+    STATE["activeJobSyncTarget"] = None
+
+
+def record_job(label: str, job_type: str, duration_sec: float, status: str, detail: str = "", local_url: str = "", cloud_url: str = "", preview: Optional[str] = None, model: str = "", sync_target: str = ""):
+    item = {
         "time": time.strftime("%H:%M:%S"),
         "label": label,
         "type": job_type,
@@ -3076,8 +3122,14 @@ def record_job(label: str, job_type: str, duration_sec: float, status: str, deta
         "detail": detail[:140],
         "localUrl": local_url,
         "cloudUrl": cloud_url,
-    })
+        "preview": preview or "",
+        "model": model,
+        "syncTarget": sync_target,
+    }
+    STATE["recentJobs"].insert(0, item)
     STATE["recentJobs"] = STATE["recentJobs"][:25]
+    if status == "OK":
+        STATE["lastCompletedRender"] = item
 
 
 def active_torch_device() -> str:
@@ -3386,6 +3438,7 @@ class RenderImageRequest(BaseModel):
     jobLabel: Optional[str] = None
     model: Optional[str] = None
     guidanceScale: Optional[float] = None
+    syncTarget: Optional[str] = None
 
 
 class RenderVideoRequest(BaseModel):
@@ -3401,6 +3454,7 @@ class RenderVideoRequest(BaseModel):
     jobLabel: Optional[str] = None
     model: Optional[str] = None
     guidanceScale: Optional[float] = None
+    syncTarget: Optional[str] = None
 
 
 def run_startup_preflight_check() -> dict:
@@ -3668,6 +3722,33 @@ def build_health_payload() -> dict:
         "activeJobType": STATE["activeJobType"],
         "activeJobPrompt": STATE["activeJobPrompt"],
         "activeJobElapsedSec": elapsed,
+        "activeJobModel": STATE.get("activeJobModel"),
+        "activeJobPhase": STATE.get("activeJobPhase"),
+        "activeJobStep": STATE.get("activeJobStep", 0),
+        "activeJobTotalSteps": STATE.get("activeJobTotalSteps", 0),
+        "activeJobPct": STATE.get("activeJobPct", 0.0),
+        "activeJobSecPerStep": STATE.get("activeJobSecPerStep", 0.0),
+        "activeJobEtaSec": STATE.get("activeJobEtaSec"),
+        "activeJobPreview": STATE.get("activeJobPreview"),
+        "activeJobSyncTarget": STATE.get("activeJobSyncTarget"),
+        "lastCompletedRender": STATE.get("lastCompletedRender"),
+        "activeRender": {
+            "busy": STATE["busy"],
+            "label": STATE["activeJob"],
+            "type": STATE["activeJobType"],
+            "model": STATE.get("activeJobModel"),
+            "phase": STATE.get("activeJobPhase"),
+            "step": STATE.get("activeJobStep", 0),
+            "totalSteps": STATE.get("activeJobTotalSteps", 0),
+            "pct": STATE.get("activeJobPct", 0.0),
+            "secPerStep": STATE.get("activeJobSecPerStep", 0.0),
+            "etaSec": STATE.get("activeJobEtaSec"),
+            "elapsedSec": elapsed,
+            "prompt": STATE["activeJobPrompt"],
+            "preview": STATE.get("activeJobPreview"),
+            "syncTarget": STATE.get("activeJobSyncTarget") or "Local Studio (:3100) + Cloud Studio (R2)",
+            "lastCompleted": STATE.get("lastCompletedRender"),
+        },
         "jobsCompleted": STATE["jobsCompleted"],
         "avgRenderSec": round(STATE["avgRenderSec"], 1),
         "recentJobs": STATE["recentJobs"],
@@ -5020,15 +5101,27 @@ def render_image(req: RenderImageRequest):
         raise HTTPException(status_code=429, detail="Worker is currently busy")
     t0 = time.time()
     label = req.jobLabel or "Keyframe Image"
+    active_img_model = (req.model or "").strip() or str(CONFIG.get("image_model") or "Tongyi-MAI/Z-Image-Turbo")
+    sync_target = (req.syncTarget or "").strip() or "Local Studio (:3100) → Cloud Studio (R2)"
     STATE["busy"] = True
     STATE["activeJob"] = label
     STATE["activeJobType"] = "Image"
-    STATE["activeJobPrompt"] = req.prompt[:160]
+    STATE["activeJobPrompt"] = req.prompt[:220]
     STATE["activeJobStartedAt"] = t0
-    log(f"Starting Image job: {label}")
+    STATE["activeJobModel"] = active_img_model
+    STATE["activeJobPhase"] = "Loading image pipeline into GPU..."
+    STATE["activeJobStep"] = 0
+    STATE["activeJobTotalSteps"] = int(req.steps)
+    STATE["activeJobPct"] = 2.0
+    STATE["activeJobSecPerStep"] = 0.0
+    STATE["activeJobEtaSec"] = None
+    STATE["activeJobPreview"] = None
+    STATE["activeJobSyncTarget"] = sync_target
+    log(f"Starting Image job: {label} ({active_img_model})")
     try:
         mlx = detect_mac_mlx_engines() if IS_APPLE_SILICON else {}
         if IS_APPLE_SILICON and mlx.get("mfluxBin"):
+            STATE["activeJobPhase"] = "Rendering on Apple MLX (mflux)..."
             with tempfile.NamedTemporaryFile(suffix=".png", delete=False) as tmp:
                 out_png = tmp.name
             try:
@@ -5053,8 +5146,9 @@ def render_image(req: RenderImageRequest):
         else:
             import torch
             dev = active_torch_device()
-            active_img_model = (req.model or "").strip() or str(CONFIG.get("image_model") or "Tongyi-MAI/Z-Image-Turbo")
             pipe = get_image_pipeline(model_override=active_img_model)
+            STATE["activeJobPhase"] = f"Denoising image (0/{req.steps} steps)..."
+            denoise_t0 = time.time()
             gen_dev = "cpu" if dev == "cuda" else dev
             gen = torch.Generator(gen_dev).manual_seed(req.seed) if req.seed is not None else None
             mid_low = active_img_model.lower()
@@ -5072,15 +5166,32 @@ def render_image(req: RenderImageRequest):
             elif "flux.1-dev" in mid_low:
                 call_kwargs["guidance_scale"] = 3.5
             sig_params = inspect.signature(pipe.__call__).parameters
+            if "callback_on_step_end" in sig_params:
+                def _img_step_cb(_pipe, step_idx, _ts, cb_kwargs):
+                    cur = step_idx + 1
+                    tot = max(1, int(req.steps))
+                    sps = (time.time() - denoise_t0) / cur
+                    rem = max(0.0, (tot - cur) * sps)
+                    STATE["activeJobStep"] = cur
+                    STATE["activeJobTotalSteps"] = tot
+                    STATE["activeJobPct"] = round(min(96.0, (cur / tot) * 94.0), 1)
+                    STATE["activeJobSecPerStep"] = round(sps, 2)
+                    STATE["activeJobEtaSec"] = round(rem, 1)
+                    STATE["activeJobPhase"] = f"Denoising step {cur}/{tot} ({sps:.2f}s/step)"
+                    return cb_kwargs
+                call_kwargs["callback_on_step_end"] = _img_step_cb
             filtered = {k: v for k, v in call_kwargs.items() if k in sig_params}
             with torch.inference_mode():
                 img = pipe(**filtered).images[0]
             if dev == "cuda":
                 torch.cuda.empty_cache()
+            STATE["activeJobPhase"] = "Encoding PNG & saving..."
+            STATE["activeJobPct"] = 98.0
             buf = io.BytesIO()
             img.save(buf, format="PNG")
             png_bytes = buf.getvalue()
         elapsed = time.time() - t0
+        preview_url = _make_preview_data_url(png_bytes)
         safe_fn = f"{int(time.time())}_{''.join(c if c.isalnum() else '_' for c in label[:36])}.png"
         (OUTPUTS_DIR / safe_fn).write_bytes(png_bytes)
         local_url = f"/media-file?slot=companion&name={safe_fn}"
@@ -5088,21 +5199,17 @@ def render_image(req: RenderImageRequest):
         STATE["totalRenderSec"] += elapsed
         STATE["avgRenderSec"] = STATE["totalRenderSec"] / STATE["jobsCompleted"]
         STATE["lastError"] = None
-        record_job(label, "Image", elapsed, "OK", f"{req.width}x{req.height}", local_url=local_url)
+        record_job(label, "Image", elapsed, "OK", f"{req.width}x{req.height} · {active_img_model.split('/')[-1]}", local_url=local_url, preview=preview_url, model=active_img_model, sync_target=sync_target)
         log(f"Finished Image job: {label} ({elapsed:.1f}s)")
         return Response(content=png_bytes, media_type="image/png", headers={"X-Render-Seconds": f"{elapsed:.2f}"})
     except Exception as e:
         elapsed = time.time() - t0
         STATE["lastError"] = str(e)
-        record_job(label, "Image", elapsed, "Error", str(e))
+        record_job(label, "Image", elapsed, "Error", str(e), model=active_img_model, sync_target=sync_target)
         log(f"FAILED Image job: {label} -> {e}")
         raise HTTPException(status_code=500, detail=str(e))
     finally:
-        STATE["busy"] = False
-        STATE["activeJob"] = None
-        STATE["activeJobType"] = None
-        STATE["activeJobPrompt"] = None
-        STATE["activeJobStartedAt"] = None
+        _clear_active_render_state()
         RENDER_LOCK.release()
 
 
@@ -5114,21 +5221,35 @@ def render_video(req: RenderVideoRequest):
         raise HTTPException(status_code=429, detail="Worker is currently busy")
     t0 = time.time()
     label = req.jobLabel or "LTX Video Beat"
+    active_vid_model = (req.model or "").strip() or str(CONFIG.get("video_model") or "Lightricks/LTX-Video-0.9.7-distilled")
+    sync_target = (req.syncTarget or "").strip() or "Local Studio (:3100) → Cloud Studio (R2)"
+    has_kf = bool((req.keyframeBase64 or "").strip()) and (req.mode or "").lower() != "t2v"
+    img_bytes = base64.b64decode(req.keyframeBase64) if has_kf else b""
+    input_preview = _make_preview_data_url(img_bytes) if img_bytes else None
     STATE["busy"] = True
     STATE["activeJob"] = label
-    STATE["activeJobType"] = "Video"
-    STATE["activeJobPrompt"] = req.prompt[:160]
+    STATE["activeJobType"] = "Video I2V" if has_kf else "Video T2V"
+    STATE["activeJobPrompt"] = req.prompt[:220]
     STATE["activeJobStartedAt"] = t0
-    log(f"Starting Video job: {label} ({req.durationSec:.1f}s @ {req.width}x{req.height})")
+    STATE["activeJobModel"] = active_vid_model
+    STATE["activeJobPhase"] = f"Loading {active_vid_model.split('/')[-1]} into GPU..."
+    STATE["activeJobStep"] = 0
+    STATE["activeJobTotalSteps"] = int(req.steps)
+    STATE["activeJobPct"] = 2.0
+    STATE["activeJobSecPerStep"] = 0.0
+    STATE["activeJobEtaSec"] = None
+    STATE["activeJobPreview"] = input_preview
+    STATE["activeJobSyncTarget"] = sync_target
+    log(f"Starting Video job: {label} ({req.durationSec:.1f}s @ {req.width}x{req.height} · {active_vid_model})")
     try:
         num_frames = max(25, int(round(req.durationSec * req.fps)))
         num_frames = ((num_frames - 1) // 8) * 8 + 1
-        has_kf = bool((req.keyframeBase64 or "").strip()) and (req.mode or "").lower() != "t2v"
         is_t2v = not has_kf
-        img_bytes = base64.b64decode(req.keyframeBase64) if has_kf else b""
         mlx = detect_mac_mlx_engines() if IS_APPLE_SILICON else {}
+        output_preview = input_preview
 
         if IS_APPLE_SILICON and mlx.get("ltxMlxBin"):
+            STATE["activeJobPhase"] = f"Generating {num_frames} frames on Apple MLX..."
             kf_path = ""
             with tempfile.NamedTemporaryFile(suffix=".mp4", delete=False) as tf_out:
                 out_path = tf_out.name
@@ -5161,7 +5282,6 @@ def render_video(req: RenderVideoRequest):
             from diffusers.utils import export_to_video
 
             dev = active_torch_device()
-            active_vid_model = (req.model or "").strip() or str(CONFIG.get("video_model") or "Lightricks/LTX-Video-0.9.7-distilled")
             pipe = get_video_pipeline(is_t2v=is_t2v, model_override=active_vid_model)
             vid_low = active_vid_model.lower()
             w_adj = (max(256, int(req.width)) // 32) * 32 if "ltx" in vid_low else int(req.width)
@@ -5174,6 +5294,8 @@ def render_video(req: RenderVideoRequest):
                 nf = min(49, ((max(17, nf) - 1) // 8) * 8 + 1)
             elif "wan" in vid_low:
                 nf = min(81, ((max(17, nf) - 1) // 4) * 4 + 1)
+            STATE["activeJobPhase"] = f"Encoding prompt & denoising {nf}f ({w_adj}x{h_adj})..."
+            denoise_t0 = time.time()
             call_kwargs = {
                 "prompt": req.prompt,
                 "negative_prompt": "worst quality, blurry, jittery, distorted faces, watermark, text",
@@ -5190,11 +5312,32 @@ def render_video(req: RenderVideoRequest):
             if init_img is not None:
                 call_kwargs["image"] = init_img
             sig_params = inspect.signature(pipe.__call__).parameters
+            if "callback_on_step_end" in sig_params:
+                def _vid_step_cb(_pipe, step_idx, _ts, cb_kwargs):
+                    cur = step_idx + 1
+                    tot = max(1, int(req.steps))
+                    sps = (time.time() - denoise_t0) / cur
+                    rem = max(0.0, (tot - cur) * sps)
+                    STATE["activeJobStep"] = cur
+                    STATE["activeJobTotalSteps"] = tot
+                    STATE["activeJobPct"] = round(min(92.0, (cur / tot) * 88.0 + 4.0), 1)
+                    STATE["activeJobSecPerStep"] = round(sps, 2)
+                    STATE["activeJobEtaSec"] = round(rem, 1)
+                    STATE["activeJobPhase"] = f"Denoising step {cur}/{tot} ({sps:.2f}s/step · ETA {rem:.0f}s)"
+                    log(f"  [Live Step] {label}: {cur}/{tot} ({sps:.2f}s/step, ETA {rem:.0f}s)")
+                    return cb_kwargs
+                call_kwargs["callback_on_step_end"] = _vid_step_cb
             filtered = {k: v for k, v in call_kwargs.items() if k in sig_params}
             with torch.inference_mode():
                 frames = pipe(**filtered).frames[0]
             if dev == "cuda":
                 torch.cuda.empty_cache()
+            STATE["activeJobPhase"] = f"Encoding {len(frames)} frames to MP4 & syncing..."
+            STATE["activeJobPct"] = 96.0
+            if frames:
+                mid_frame = frames[min(len(frames) - 1, len(frames) // 2)]
+                output_preview = _make_preview_data_url(mid_frame) or input_preview
+                STATE["activeJobPreview"] = output_preview
             with tempfile.NamedTemporaryFile(suffix=".mp4", delete=False) as tmp:
                 out_path = tmp.name
             try:
@@ -5211,21 +5354,17 @@ def render_video(req: RenderVideoRequest):
         STATE["totalRenderSec"] += elapsed
         STATE["avgRenderSec"] = STATE["totalRenderSec"] / STATE["jobsCompleted"]
         STATE["lastError"] = None
-        record_job(label, "Video", elapsed, "OK", f"{num_frames}f {req.width}x{req.height}", local_url=local_url)
+        record_job(label, "Video", elapsed, "OK", f"{num_frames}f {req.width}x{req.height} · {active_vid_model.split('/')[-1]}", local_url=local_url, preview=output_preview, model=active_vid_model, sync_target=sync_target)
         log(f"Finished Video job: {label} ({elapsed:.1f}s)")
         return Response(content=mp4_bytes, media_type="video/mp4", headers={"X-Render-Seconds": f"{elapsed:.2f}"})
     except Exception as e:
         elapsed = time.time() - t0
         STATE["lastError"] = str(e)
-        record_job(label, "Video", elapsed, "Error", str(e))
+        record_job(label, "Video", elapsed, "Error", str(e), preview=input_preview, model=active_vid_model, sync_target=sync_target)
         log(f"FAILED Video job: {label} -> {e}")
         raise HTTPException(status_code=500, detail=str(e))
     finally:
-        STATE["busy"] = False
-        STATE["activeJob"] = None
-        STATE["activeJobType"] = None
-        STATE["activeJobPrompt"] = None
-        STATE["activeJobStartedAt"] = None
+        _clear_active_render_state()
         RENDER_LOCK.release()
 
 

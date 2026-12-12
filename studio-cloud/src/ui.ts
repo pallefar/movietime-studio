@@ -2036,7 +2036,7 @@ async function loadAll() {
   window.__workers = workers;
   window.__jobs = d.jobs || [];
   renderCloudDownloadBar(workers, d.jobs || []);
-  const fleetSig = JSON.stringify(workers.map(w => [w.worker_id, w.version, w.busy, w.paused, w.active_job, isOnline(w.last_seen_at), w.vram_used_mb, w.dependencyAudit?.ok, (w.dependencyAudit?.missingPip || []).join(','), (w.models || []).map(m => [m.id, m.downloaded, m.verifiedReady, m.readiness?.state, m.downloading, m.active, m.diskSizeGb, m.downloadProgress?.percent])]));
+  const fleetSig = JSON.stringify(workers.map(w => [w.worker_id, w.version, w.busy, w.paused, w.active_job, isOnline(w.last_seen_at), w.vram_used_mb, w.activeRender?.phase, w.activeRender?.step, w.activeRender?.pct, w.activeRender?.lastCompleted?.time, w.dependencyAudit?.ok, (w.dependencyAudit?.missingPip || []).join(','), (w.models || []).map(m => [m.id, m.downloaded, m.verifiedReady, m.readiness?.state, m.downloading, m.active, m.diskSizeGb, m.downloadProgress?.percent])]));
   setIfChanged('fleet', fleetSig, () => {
     const fg = document.getElementById('fleetGrid');
     if (!workers.length) {
@@ -2093,11 +2093,27 @@ async function loadAll() {
             (m.bestFor ? '<div class="meta" style="font-size:10.8px;margin-top:2px;color:#B4BCCB">' + m.bestFor.slice(0, 95) + '</div>' : '') +
             compMini + issueMini + dlMini + '</td><td><span class="tag wait">' + (m.modalityLabel || m.kind) + '</span></td><td>' + st + '</td><td>' + btn + '</td></tr>';
         }).join('');
+        const ar = w.activeRender || null;
+        const liveRenderBox = (w.busy && ar)
+          ? '<div style="margin-top:10px;padding:10px 12px;border-radius:10px;background:linear-gradient(135deg,rgba(226,190,120,0.10),rgba(200,75,49,0.08));border:1px solid rgba(226,190,120,0.35);display:flex;gap:12px;align-items:center">' +
+              (ar.preview ? '<img src="' + ar.preview + '" alt="" style="width:112px;height:63px;object-fit:cover;border-radius:7px;border:1px solid rgba(255,255,255,0.16);flex-shrink:0" />' : '') +
+              '<div style="flex:1;min-width:160px">' +
+                '<div class="row" style="justify-content:space-between"><strong style="color:#FFF;font-size:12.5px">Rendering Live: ' + (ar.label || w.active_job || 'GPU Job') + '</strong><span class="tag run">' + (ar.totalSteps ? ('Step ' + (ar.step || 0) + '/' + ar.totalSteps + ' · ' + Math.round(ar.pct || 0) + '%') : ((ar.elapsedSec || 0) + 's')) + '</span></div>' +
+                '<div class="meta" style="color:#E2BE78;margin-top:3px">' + (ar.phase || 'Executing on GPU...') + (ar.model ? ' · <code>' + String(ar.model).split('/').pop() + '</code>' : '') + '</div>' +
+                '<div class="dl-track" style="margin-top:6px"><div class="dl-fill" style="width:' + Math.max(4, Math.min(100, Number(ar.pct || 4))) + '%"></div></div>' +
+                '<div class="meta" style="font-size:10.5px;margin-top:4px;color:#4ADE80">Sync: ' + (ar.syncTarget || 'Local Studio (:3100) → Cloud Studio (R2)') + '</div>' +
+              '</div></div>'
+          : (ar && ar.lastCompleted
+              ? '<div style="margin-top:10px;padding:8px 11px;border-radius:10px;background:rgba(255,255,255,0.03);border:1px solid var(--border);display:flex;gap:10px;align-items:center">' +
+                  (ar.lastCompleted.preview ? '<img src="' + ar.lastCompleted.preview + '" alt="" style="width:84px;height:47px;object-fit:cover;border-radius:6px;border:1px solid var(--border);flex-shrink:0" />' : '') +
+                  '<div style="flex:1;min-width:140px"><div class="meta" style="color:#FFF"><strong>Last Rendered:</strong> ' + ar.lastCompleted.label + ' <span class="tag ok">' + ar.lastCompleted.durationSec + 's</span></div><div class="meta" style="font-size:10.5px;margin-top:2px">' + (ar.lastCompleted.detail || '') + ' · ' + ar.lastCompleted.time + '</div></div></div>'
+              : '');
         return '<div class="sub-box">' +
           '<div class="row" style="justify-content:space-between"><strong style="color:#FFF"><span class="dot ' + (w.busy ? 'busy' : (on ? 'on' : '')) + '"></span>' + w.worker_name + '</strong><span class="tag ' + (on ? 'ok' : 'wait') + '">' + (w.busy ? (w.active_job || 'Working') : (on ? 'Online' : 'Offline')) + '</span></div>' +
           '<div class="meta" style="margin:6px 0">' + w.gpu_name + ' · <code>' + w.backend + '</code> · v' + w.version + ' · Local Studio: <strong>' + (w.studioConnected ? 'Synced' : 'Cloud Only') + '</strong></div>' +
           '<div class="meta">Memory: <strong style="color:#FFF">' + mem + '</strong> · SSD Free: <strong style="color:#FFF">' + (w.ssdFreeGb || '—') + ' GB</strong> · Verified Ready: <strong style="color:#4ADE80">' + readyCnt + '/' + models.length + '</strong></div>' +
           '<div class="meta" style="margin-top:5px">Active Video: <code>' + (w.video_model || '—') + '</code> · Image: <code>' + (w.image_model || '—') + '</code></div>' +
+          liveRenderBox +
           depWarn +
           (models.length ? '<div style="margin-top:12px;max-height:310px;overflow-y:auto;border:1px solid var(--border);border-radius:10px;background:#090B10"><table><thead><tr><th>Model &amp; Readiness</th><th>Kind</th><th>Status</th><th>Action</th></tr></thead><tbody>' + modelRows + '</tbody></table></div>' : '') +
           '<div class="row" style="margin-top:12px">' +
