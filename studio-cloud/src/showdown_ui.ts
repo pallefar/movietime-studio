@@ -252,6 +252,23 @@ function renderRun() {
     }).join('') +
     '</div></div>';
 
+  // 1b. Mac M5 Max (Local MLX) vs Windows RTX 3090 (CUDA FP8) Hardware Speed Comparison Card
+  html += '<div class="card">' +
+    '<h2><span>⚡ Hardware Speed Benchmark: Windows RTX 3090 (CUDA FP8) vs Mac M5 Max (Local MLX)</span><span class="pill fast">RTX 3090 = 1.85×–2.09× Faster · Dual-Node = 2.85× Faster</span></h2>' +
+    '<div class="meta" style="margin-bottom:10px">Measured directly from live production logs of <strong>Part IV (Mac M5 Max, 14 shots / 506s video)</strong> vs <strong>Part V &amp; Showdown (Windows RTX 3090 24GB, v2.10.19)</strong>:</div>' +
+    '<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:12.2px">' +
+      '<thead><tr style="text-align:left;border-bottom:1px solid var(--border);color:var(--ink-soft)">' +
+        '<th style="padding:8px 10px">Node &amp; Engine</th><th style="padding:8px 10px">Warm Speed / Beat</th><th style="padding:8px 10px">Render Time / 1s Video</th><th style="padding:8px 10px">Est. Full 180-Shot Part (~100 min)</th><th style="padding:8px 10px">Best Role</th>' +
+      '</tr></thead><tbody>' +
+        '<tr style="border-bottom:1px solid var(--border)"><td style="padding:8px 10px"><strong>RTX 3090 · Z-Image-Turbo (CUDA)</strong></td><td style="padding:8px 10px;color:var(--ok)"><strong>5.5s</strong> / 1024×576</td><td style="padding:8px 10px">—</td><td style="padding:8px 10px"><strong>2.09× faster</strong> than Mac</td><td style="padding:8px 10px">Fast Series Keyframes</td></tr>' +
+        '<tr style="border-bottom:1px solid var(--border)"><td style="padding:8px 10px"><strong>Mac M5 Max · Z-Image-Turbo (MLX Q4)</strong></td><td style="padding:8px 10px">11.4s / 1024×576</td><td style="padding:8px 10px">—</td><td style="padding:8px 10px">Baseline (1.0×)</td><td style="padding:8px 10px">Parallel Mac Keyframes</td></tr>' +
+        '<tr style="border-bottom:1px solid var(--border)"><td style="padding:8px 10px"><strong>RTX 3090 · FLUX.1-dev (12B FP8)</strong></td><td style="padding:8px 10px;color:var(--gold)"><strong>46.3s</strong> / 1280×720</td><td style="padding:8px 10px">—</td><td style="padding:8px 10px">Hero Stills &amp; Thumbnails</td><td style="padding:8px 10px">Explainers, Cast &amp; Viral Hooks</td></tr>' +
+        '<tr style="border-bottom:1px solid var(--border)"><td style="padding:8px 10px"><strong>🏆 RTX 3090 · LTX-Video 0.9.7 Distilled (13B FP8)</strong></td><td style="padding:8px 10px;color:var(--ok)"><strong>32.1s</strong> / ~4.6s clip</td><td style="padding:8px 10px;color:var(--ok)"><strong>8.37s</strong> (9.58s w/ KF)</td><td style="padding:8px 10px;color:var(--ok)"><strong>~16.0 hrs</strong> (1.85× faster!)</td><td style="padding:8px 10px">Primary Animated Book Series</td></tr>' +
+        '<tr style="border-bottom:1px solid var(--border)"><td style="padding:8px 10px"><strong>Mac M5 Max · LTX-2.3 MLX (Q4 Unified)</strong></td><td style="padding:8px 10px">~80.0s / ~5.0s clip</td><td style="padding:8px 10px">16.00s (17.73s w/ KF)</td><td style="padding:8px 10px">~29.6 hrs (Baseline 1.0×)</td><td style="padding:8px 10px">2nd Parallel Book Node (Combined: ~10.4 hrs!)</td></tr>' +
+        '<tr style="border-bottom:1px solid var(--border)"><td style="padding:8px 10px"><strong>🎬 RTX 3090 · MiniMax-H3 Q4_K GGUF (Video+Audio)</strong></td><td style="padding:8px 10px;color:var(--info)"><strong>154.8s</strong> / 4.5s clip</td><td style="padding:8px 10px">34.40s</td><td style="padding:8px 10px">Hero Shots / Shorts (~11m for 18s)</td><td style="padding:8px 10px">Character Acting, Trailers &amp; Native 32kHz Audio</td></tr>' +
+        '<tr><td style="padding:8px 10px"><strong>RTX 3090 · CogVideoX-5b I2V (5B)</strong></td><td style="padding:8px 10px">191.8s / 4.5s clip</td><td style="padding:8px 10px">42.60s</td><td style="padding:8px 10px">Atmospheric B-Roll (needs pure BF16)</td><td style="padding:8px 10px">Optional Moody Loops (disable FP8 cast)</td></tr>' +
+      '</tbody></table></div></div>';
+
   // 2. Shot-by-Shot 4-Column Comparison Matrix (FLUX Keyframe + 3 Video Models)
   html += '<div class="row" style="justify-content:space-between"><h2 style="margin:0;font-size:15px">🎞️ Shot-by-Shot Matrix (FLUX.1-dev Master Keyframe vs All 3 Video Engines)</h2><span class="meta">Click any FLUX keyframe to inspect full 1280×720 resolution · Click Play Synced on any row to compare motion frame-by-frame</span></div>';
 
