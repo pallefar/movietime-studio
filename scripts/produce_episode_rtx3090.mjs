@@ -67,6 +67,11 @@ const CAMERA_BEATS = [
 function cleanPromptText(s) {
   return String(s || "")
     .replace(/\b(crane|dolly|gimbal|steadicam|camera|tripod|rig|35mm|65mm|anamorphic)\b/gi, "")
+    .replace(/THEME\s+(INTRO|OUTRO)[^.,;]*/gi, "Opening mythic vista of First Age Beleriand, ancient silver-leafed forest of Doriath under starlight and rising dawn mist")
+    .replace(/THE SILMARILLION ILLUSTRATED[^.,;]*/gi, "")
+    .replace(/PART\s+[IVX0-9]+:[^.,;]*/gi, "")
+    .replace(/CH(APTER)?\s+[IVX0-9]+(\s*·\s*SEQ\s*\d+\/\d+)?/gi, "")
+    .replace(/\b(title card|text overlay|opening title|credits|subtitle|typography)\b/gi, "")
     .replace(/\s{2,}/g, " ")
     .trim();
 }
@@ -344,7 +349,7 @@ async function main() {
             fs.existsSync(path.join(DATA_DIR, kf.imagePath));
           if (hasPng) continue;
 
-          const fullPrompt = `Epic live-action mythic fantasy film still, ${kf.prompt} Photorealistic natural lighting, rich cinematic textures, zero text or watermarks.`;
+          const fullPrompt = `Epic live-action mythic fantasy film still, ${kf.prompt} Photorealistic natural lighting, rich cinematic textures, completely wordless pure photography with no text, no letters, no titles, no captions, and no watermarks.`;
           const fn = `kf_${sh.id}_${i}_rtx_${Date.now()}.png`;
           const outAbs = path.join(KF_DIR, fn);
           const rel = path.join("projects", PROJECT_ID, "keyframes", fn);

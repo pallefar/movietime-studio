@@ -40,7 +40,7 @@ import uvicorn
 
 from companion_ui import PRO_DASHBOARD_HTML
 
-APP_VERSION = "2.10.11"
+APP_VERSION = "2.10.12"
 _AUTO_CLEAN_LOCK = threading.Lock()
 _DIFFUSERS_IMPORT_LOCK = threading.Lock()
 BLOCKED_OVERSIZED_REPOS: dict[str, str] = {
@@ -5073,7 +5073,10 @@ def render_image(req: RenderImageRequest):
                 call_kwargs["guidance_scale"] = 3.5
             sig_params = inspect.signature(pipe.__call__).parameters
             filtered = {k: v for k, v in call_kwargs.items() if k in sig_params}
-            img = pipe(**filtered).images[0]
+            with torch.inference_mode():
+                img = pipe(**filtered).images[0]
+            if dev == "cuda":
+                torch.cuda.empty_cache()
             buf = io.BytesIO()
             img.save(buf, format="PNG")
             png_bytes = buf.getvalue()
@@ -5188,7 +5191,10 @@ def render_video(req: RenderVideoRequest):
                 call_kwargs["image"] = init_img
             sig_params = inspect.signature(pipe.__call__).parameters
             filtered = {k: v for k, v in call_kwargs.items() if k in sig_params}
-            frames = pipe(**filtered).frames[0]
+            with torch.inference_mode():
+                frames = pipe(**filtered).frames[0]
+            if dev == "cuda":
+                torch.cuda.empty_cache()
             with tempfile.NamedTemporaryFile(suffix=".mp4", delete=False) as tmp:
                 out_path = tmp.name
             try:
@@ -5773,10 +5779,23 @@ def _execute_remote_debug_command(cmd_obj: dict):
                     _ack_remote_debug_command(cid, "completed", result)
                     return
         elif cmd == "apply_update":
-            if STATE["busy"]:
+            force_upd = bool(params.get("force", False))
+            if STATE["busy"] and not force_upd:
                 status = "error"
-                result = {"error": "Worker is busy rendering — retry once idle"}
+                result = {"error": "Worker is busy rendering — retry once idle (or pass force=true)"}
             else:
+                if force_upd and STATE["busy"]:
+                    import update_companion
+                    res_u = update_companion.apply_update(force=True)
+                    _ack_remote_debug_command(cid, "completed", {**res_u, "restarting": True, "forced": True, "fromVersion": APP_VERSION})
+                    for _dl_rid, _dl_proc in list(DOWNLOAD_PROCS.items()):
+                        DOWNLOAD_CANCEL_FLAGS.add(_dl_rid)
+                        _terminate_proc_safely(_dl_proc)
+                    def _force_restart():
+                        time.sleep(0.8)
+                        os._exit(42)
+                    threading.Thread(target=_force_restart, daemon=True).start()
+                    return
                 _ack_remote_debug_command(cid, "completed", {"restarting": True, "fromVersion": APP_VERSION})
                 apply_companion_update()
                 return
