@@ -409,9 +409,9 @@ def main():
             d.text(((1080 - (b1[2] - b1[0])) // 2, 108), h1, fill=(232, 201, 122, 255), font=fnt(56, impact=True))
             b2 = d.textbbox((0, 0), h2, font=fnt(40, impact=True))
             d.text(((1080 - (b2[2] - b2[0])) // 2, 202), h2, fill=(244, 239, 230, 255), font=fnt(40, impact=True))
-            cta = "WATCH FULL PART IV FILM ▼"
-            b3 = d.textbbox((0, 0), cta, font=fnt(36, bold=True))
-            d.text(((1080 - (b3[2] - b3[0])) // 2, 1730), cta, fill=(232, 201, 122, 255), font=fnt(36, bold=True))
+            cta = "WATCH FULL PART IV FILM  •  CHRONICLES OF ARDA"
+            b3 = d.textbbox((0, 0), cta, font=fnt(30, bold=True))
+            d.text(((1080 - (b3[2] - b3[0])) // 2, 1735), cta, fill=(232, 201, 122, 255), font=fnt(30, bold=True))
             ov_png = f"/tmp/p4ov_{fn}.png"
             ov.save(ov_png, "PNG")
             subprocess.run([

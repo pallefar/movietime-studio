@@ -35,9 +35,32 @@ const EXPLAINERS = [
   "03_untold_life_of_galadriel",
 ];
 
-const PART5_SHOTS_PER_ROUND = 3;   // ~12-14 min warm Z-Image + LTX-Video batch
-const FLUX_PLATES_PER_EXPLAINER = 4; // 12 warm FLUX.1-dev plates (~9 min total)
-const H3_CLIPS_PER_EXPLAINER = 2;    // 6 warm MiniMax-H3 Q4_K clips (~15 min total)
+const PART5_SHOTS_PER_ROUND = 4;    // ~16 min warm Z-Image + LTX-Video batch (fewer swaps!)
+const FLUX_PLATES_PER_EXPLAINER = 6; // 18 warm FLUX.1-dev plates (~10 min total)
+const H3_CLIPS_PER_EXPLAINER = 3;    // 9 warm MiniMax-H3 Q4_K clips (~22 min total)
+
+async function waitForWorkerHealthy(workerUrl, maxWaitSec = 180) {
+  const { execFile } = await import("node:child_process");
+  const { promisify } = await import("node:util");
+  const execFileAsync = promisify(execFile);
+  const deadline = Date.now() + maxWaitSec * 1000;
+  while (Date.now() < deadline) {
+    try {
+      const { stdout } = await execFileAsync(
+        "curl",
+        ["--noproxy", "*", "-sS", "--max-time", "5", `${workerUrl}/health`],
+        { maxBuffer: 5 * 1024 * 1024 }
+      );
+      const j = JSON.parse(stdout);
+      if (j && j.ok && !j.busy) return true;
+      console.log(`  [WAIT] Worker ${workerUrl} busy=${j?.busy} (${j?.activeJob || "starting"}) — waiting 10s...`);
+    } catch {
+      console.log(`  [WAIT] Worker ${workerUrl} unreachable / restarting — waiting 10s...`);
+    }
+    await new Promise((r) => setTimeout(r, 10000));
+  }
+  return false;
+}
 
 const pool = new Pool({
   connectionString: process.env.DATABASE_URL || "postgresql://movietime:movietime@localhost:5432/movietime",
@@ -157,6 +180,9 @@ async function main() {
       console.log("\n🎉 ALL WORK COMPLETE! Part V (183/183) + All 3 x 22-min Explainers DONE!");
       break;
     }
+
+    // Wait cleanly if Worker is restarting/updating or finishing a job
+    await waitForWorkerHealthy(WORKER_URL, 180);
 
     // STEP A: Warm Explainer Batch on RTX 3090 (FLUX.1-dev plates first across all 3 explainers -> then MiniMax-H3 Q4_K clips!)
     if (totalFluxRem > 0) {

@@ -41,7 +41,7 @@ import uvicorn
 import companion_ui
 from companion_ui import PRO_DASHBOARD_HTML
 
-APP_VERSION = "2.10.19"
+APP_VERSION = "2.10.20"
 _UI_MTIME: float = 0.0
 _UI_HTML_CACHE: str = PRO_DASHBOARD_HTML
 
@@ -2995,7 +2995,7 @@ def apply_tiered_offload(pipe, model_id: str):
     except Exception:
         pass
 
-    if vram_gb <= 26.0 and any(k in low_mid for k in ("ltx", "cogvideo", "wan2", "hunyuan", "flux")):
+    if vram_gb <= 26.0 and any(k in low_mid for k in ("ltx", "wan2", "hunyuan", "flux")):
         try:
             import torch as _t
             tr = getattr(pipe, "transformer", None)
@@ -3181,30 +3181,60 @@ CUDA_REPAIR_RESULT_PATH = Path(__file__).parent / ".cuda_repair_result.json"
 
 
 def _release_pipeline(kind: str):
-    """Release cached image or video pipeline from GPU VRAM before loading the other so RTX 3090 24GB never OOMs."""
+    """Release cached image or video pipeline AND strip accelerate CPU-offload hooks so multi-round model swaps NEVER leak RAM or VRAM!"""
     global _video_pipe, _video_pipe_key, _image_pipe, _image_pipe_key
     import gc
-    released = False
+    pipe_obj = None
     if kind == "image" and _image_pipe is not None:
+        pipe_obj = _image_pipe
         _image_pipe = None
         _image_pipe_key = None
-        STATE["imageModelStatus"] = "unloaded (freed VRAM for video)"
-        released = True
+        STATE["imageModelStatus"] = "unloaded (freed VRAM/RAM)"
     elif kind == "video" and _video_pipe is not None:
+        pipe_obj = _video_pipe
         _video_pipe = None
         _video_pipe_key = None
-        STATE["videoModelStatus"] = "unloaded (freed VRAM for image)"
-        released = True
-    if released:
+        STATE["videoModelStatus"] = "unloaded (freed VRAM/RAM)"
+    if pipe_obj is not None:
+        # 1. Strip accelerate CpuOffload / AlignDevices circular hooks (critical to prevent 18GB+ RAM leaks on Windows!)
+        try:
+            if hasattr(pipe_obj, "maybe_free_model_hooks"):
+                pipe_obj.maybe_free_model_hooks()
+        except Exception:
+            pass
+        try:
+            if hasattr(pipe_obj, "remove_all_hooks"):
+                pipe_obj.remove_all_hooks()
+        except Exception:
+            pass
+        try:
+            from accelerate.hooks import remove_hook_from_module
+            comps = getattr(pipe_obj, "components", {}) or {}
+            for comp in comps.values():
+                if comp is not None and hasattr(comp, "parameters"):
+                    try:
+                        remove_hook_from_module(comp, recurse=True)
+                    except Exception:
+                        pass
+        except Exception:
+            pass
+        try:
+            if hasattr(pipe_obj, "to"):
+                pipe_obj.to("cpu")
+        except Exception:
+            pass
+        del pipe_obj
+        gc.collect()
         gc.collect()
         try:
             import torch
             if torch.cuda.is_available():
+                torch.cuda.synchronize()
                 torch.cuda.empty_cache()
                 torch.cuda.ipc_collect()
         except Exception:
             pass
-        log(f"[VRAM Manager] Released cached {kind} pipeline and cleared CUDA cache.")
+        log(f"[VRAM Manager] Released cached {kind} pipeline, stripped offload hooks, and flushed CUDA/RAM.")
 
 
 def log(msg: str):
@@ -3301,7 +3331,8 @@ def get_video_pipeline(is_t2v: bool = False, model_override: Optional[str] = Non
     if _video_pipe is not None and _video_pipe_key == want_key:
         return _video_pipe
     import torch
-    import diffusers
+    with _DIFFUSERS_IMPORT_LOCK:
+        import diffusers
 
     _release_pipeline("image")
     _release_pipeline("video")
@@ -3345,7 +3376,8 @@ def get_image_pipeline(model_override: Optional[str] = None):
     if _image_pipe is not None and _image_pipe_key == model_id:
         return _image_pipe
     import torch
-    import diffusers
+    with _DIFFUSERS_IMPORT_LOCK:
+        import diffusers
 
     _release_pipeline("video")
     _release_pipeline("image")
@@ -5444,6 +5476,9 @@ def render_image(req: RenderImageRequest):
         STATE["lastError"] = str(e)
         record_job(label, "Image", elapsed, "Error", str(e), model=active_img_model, sync_target=sync_target)
         log(f"FAILED Image job: {label} -> {e}")
+        if any(k in str(e).lower() for k in ("out of memory", "cuda", "alloc", "memory")):
+            _release_pipeline("image")
+            _release_pipeline("video")
         raise HTTPException(status_code=500, detail=str(e))
     finally:
         _clear_active_render_state()
@@ -5883,6 +5918,9 @@ def render_video(req: RenderVideoRequest):
         STATE["lastError"] = str(e)
         record_job(label, "Video", elapsed, "Error", str(e), preview=input_preview, model=active_vid_model, sync_target=sync_target)
         log(f"FAILED Video job: {label} -> {e}")
+        if any(k in str(e).lower() for k in ("out of memory", "cuda", "alloc", "memory")):
+            _release_pipeline("video")
+            _release_pipeline("image")
         raise HTTPException(status_code=500, detail=str(e))
     finally:
         _clear_active_render_state()

@@ -1,10 +1,15 @@
 #!/usr/bin/env python3
 """Upload and publish Part 4A, 4B, 4C publicly to YouTube with viral thumbnails, English SRT captions, chapters, and Series Playlist links."""
 import json
+import socket
+import time
 from pathlib import Path
 from google.oauth2.credentials import Credentials
 from googleapiclient.discovery import build
+from googleapiclient.errors import HttpError
 from googleapiclient.http import MediaFileUpload
+
+socket.setdefaulttimeout(300)
 
 ROOT = Path(__file__).resolve().parent.parent
 REL = ROOT / "data/projects/5c5af5a5-878c-466f-b648-4421502771f7/youtube_release"
@@ -85,7 +90,7 @@ for key, mp4, thumb, srt, title, desc, tags in PARTS:
         continue
     try:
         print(f"\nUploading [{key}] ({mp4.stat().st_size // (1024*1024)} MB): {title}", flush=True)
-        media = MediaFileUpload(str(mp4), mimetype="video/mp4", chunksize=32 * 1024 * 1024, resumable=True)
+        media = MediaFileUpload(str(mp4), mimetype="video/mp4", chunksize=4 * 1024 * 1024, resumable=True)
         req = yt.videos().insert(
             part="snippet,status",
             body={
@@ -105,10 +110,26 @@ for key, mp4, thumb, srt, title, desc, tags in PARTS:
             media_body=media,
         )
         resp = None
+        last_pct = -5
+        retry = 0
         while resp is None:
-            st, resp = req.next_chunk()
-            if st:
-                print(f"  {key} upload {int(st.progress() * 100)}%", flush=True)
+            try:
+                st, resp = req.next_chunk(num_retries=3)
+                retry = 0
+                if st:
+                    pct = int(st.progress() * 100)
+                    if pct >= last_pct + 5 or pct == 100:
+                        print(f"  {key} upload {pct}%", flush=True)
+                        last_pct = pct
+            except (TimeoutError, OSError, HttpError) as e:
+                if isinstance(e, HttpError) and e.resp.status not in (500, 502, 503, 504):
+                    raise
+                retry += 1
+                if retry > 8:
+                    raise
+                wait = min(30, 2 ** retry)
+                print(f"  [RETRY {retry}/8] transient error on {key}: {e} (waiting {wait}s)...", flush=True)
+                time.sleep(wait)
         vid = resp["id"]
         state[key] = vid
         STATE_F.write_text(json.dumps(state, indent=2))
