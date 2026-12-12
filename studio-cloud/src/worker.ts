@@ -2242,7 +2242,7 @@ ${itemsXml}
 
       const failedJobs = (
         await env.DB.prepare(
-          "SELECT id, job_type, status, target_backend, error_message, created_at, completed_at FROM render_jobs WHERE status IN ('failed','error') ORDER BY created_at DESC LIMIT 12"
+          "SELECT id, job_type, label, status, target_backend, error, created_at, completed_at FROM render_jobs WHERE status IN ('failed','error') ORDER BY created_at DESC LIMIT 12"
         ).all<Record<string, unknown>>()
       ).results || [];
       const studioEvents = (
