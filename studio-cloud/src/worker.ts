@@ -16,12 +16,21 @@ export interface StudioCloudEnv extends Env {
   SITE_ADMIN_KEY?: string;
 }
 
+const STUDIO_SEC_HEADERS: Record<string, string> = {
+  "X-Content-Type-Options": "nosniff",
+  "X-Frame-Options": "SAMEORIGIN",
+  "Referrer-Policy": "strict-origin-when-cross-origin",
+  "Strict-Transport-Security": "max-age=31536000; includeSubDomains",
+  "X-Robots-Tag": "noindex, nofollow",
+};
+
 function json(data: unknown, status = 200, extraHeaders?: Record<string, string>): Response {
   return new Response(JSON.stringify(data), {
     status,
     headers: {
       "Content-Type": "application/json; charset=utf-8",
       "Cache-Control": "no-store",
+      ...STUDIO_SEC_HEADERS,
       ...(extraHeaders || {}),
     },
   });
@@ -540,7 +549,7 @@ ${itemsXml}
       const session = await readAdminSession(request, sessionSecret);
       if (session) return Response.redirect(`${url.origin}/`, 302);
       return new Response(LOGIN_HTML, {
-        headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" },
+        headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", ...STUDIO_SEC_HEADERS },
       });
     }
 
@@ -645,7 +654,7 @@ ${itemsXml}
         .bind(adminSession.email)
         .first<{ must_change_password: number }>();
       return new Response(renderStudioDashboardHtml(adminSession.email, Boolean(u?.must_change_password)), {
-        headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" },
+        headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", ...STUDIO_SEC_HEADERS },
       });
     }
 

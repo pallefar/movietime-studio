@@ -13,7 +13,7 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   const { slug } = await params;
   const article = LORE_ARTICLES.find((a) => a.slug === slug);
   if (!article) return {};
-  const ogUrl = `/api/og?title=${encodeURIComponent(article.title)}&subtitle=${encodeURIComponent(article.category + " · " + article.readTime)}`;
+  const img = article.image || "/images/hero_banner.jpg";
   return {
     title: article.seoTitle,
     description: article.description,
@@ -21,14 +21,14 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
     openGraph: {
       title: article.seoTitle,
       description: article.description,
-      images: [ogUrl, article.image],
+      images: [img],
       type: "article",
     },
     twitter: {
       card: "summary_large_image",
       title: article.seoTitle,
       description: article.description,
-      images: [ogUrl],
+      images: [img],
     },
   };
 }

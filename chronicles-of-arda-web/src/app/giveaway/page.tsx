@@ -11,9 +11,11 @@ export const metadata: Metadata = {
     title: "Monthly High-End Tolkien Collector's Vault Giveaway ($500+ Prize!)",
     description:
       "New collector grand prize every month! Stack tickets via store multipliers, multi-platform quests, daily check-ins & +10 referral bonuses.",
-    images: [
-      "/api/og?title=Monthly%20Collector%27s%20Vault%20Giveaway&subtitle=%24500%2B%20Tolkien%20Grand%20Prize%20Every%20Month%20%C2%B7%20Store%20Multipliers%20%26%20Leaderboard",
-    ],
+    images: [{ url: "/images/merch_beleriand_deskmat.jpg", width: 1024, height: 1024, alt: "Monthly Collector's Vault Giveaway" }],
+  },
+  twitter: {
+    card: "summary_large_image",
+    images: ["/images/merch_beleriand_deskmat.jpg"],
   },
 };
 

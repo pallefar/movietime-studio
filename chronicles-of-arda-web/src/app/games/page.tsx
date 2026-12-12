@@ -12,7 +12,11 @@ export const metadata: Metadata = {
   openGraph: {
     title: "Middle-earth Interactive Mini-Games Arcade — Chronicles of Arda",
     description: "Daily Arda-dle puzzle, Great House Personality Quiz, 10-Question Loremaster Trial & Ainulindalë Synth.",
-    images: ["/api/og?title=Middle-earth%20Mini-Games&subtitle=Daily%20Arda-dle%20%C2%B7%20House%20Quiz%20%C2%B7%20Loremaster%20Trial"],
+    images: [{ url: "/images/plates/silmarils.jpg", width: 1376, height: 768, alt: "Middle-earth Interactive Mini-Games Arcade" }],
+  },
+  twitter: {
+    card: "summary_large_image",
+    images: ["/images/plates/silmarils.jpg"],
   },
 };
 

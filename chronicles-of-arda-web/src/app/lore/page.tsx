@@ -11,7 +11,11 @@ export const metadata: Metadata = {
   openGraph: {
     title: "Chronicles of Arda — Complete Middle-earth Lore Encyclopedia",
     description: "16 canonical illustrated Tolkien guides with embedded videos & FAQ schema.",
-    images: ["/api/og?title=Tolkien%20Lore%20Encyclopedia&subtitle=16%20Deep%20Illustrated%20Guides%20%C2%B7%20First%2C%20Second%20%26%20Third%20Ages"],
+    images: [{ url: "/images/plates/gondolin.jpg", width: 1376, height: 768, alt: "Middle-earth & Silmarillion Lore Encyclopedia" }],
+  },
+  twitter: {
+    card: "summary_large_image",
+    images: ["/images/plates/gondolin.jpg"],
   },
 };
 

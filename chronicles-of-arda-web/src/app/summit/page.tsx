@@ -10,9 +10,11 @@ export const metadata: Metadata = {
   openGraph: {
     title: "The Arda Lore Summit — 3-Day Virtual Tolkien Creator Festival",
     description: "Free 48-hour festival pass + All-Access Pass & 50% Creator Partner Affiliate Program.",
-    images: [
-      "/api/og?title=The%20Arda%20Lore%20Summit&subtitle=3-Day%20Global%20Tolkien%20%26%20Fantasy%20Creator%20Festival%20%C2%B7%20Free%20Pass",
-    ],
+    images: [{ url: "/images/plates/valinor.jpg", width: 1376, height: 768, alt: "The Arda Lore Summit" }],
+  },
+  twitter: {
+    card: "summary_large_image",
+    images: ["/images/plates/valinor.jpg"],
   },
 };
 

@@ -14,6 +14,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
     { url: `${base}/letters`, lastModified: now, changeFrequency: "weekly", priority: 0.95 },
     { url: `${base}/games`, lastModified: now, changeFrequency: "daily", priority: 0.95 },
     { url: `${base}/giveaway`, lastModified: now, changeFrequency: "weekly", priority: 0.96 },
+    { url: `${base}/summit`, lastModified: now, changeFrequency: "weekly", priority: 0.95 },
     { url: `${base}/lore`, lastModified: now, changeFrequency: "weekly", priority: 0.94 },
     { url: `${base}/library`, lastModified: now, changeFrequency: "weekly", priority: 0.9 },
     { url: `${base}/timeline`, lastModified: now, changeFrequency: "weekly", priority: 0.9 },

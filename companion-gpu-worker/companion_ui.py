@@ -419,7 +419,11 @@ PRO_DASHBOARD_HTML = r"""<!doctype html>
   html[data-theme="light"] .stat .val,
   html[data-theme="light"] .stat strong,
   html[data-theme="light"] td strong,
+  html[data-theme="light"] .guide-box strong,
+  html[data-theme="light"] .pf-item strong,
   html[data-theme="light"] .model-card h3 { color: #0F172A !important; }
+  html[data-theme="light"] #reclaimBanner { background: rgba(239, 68, 68, 0.08) !important; border-color: rgba(220, 38, 38, 0.45) !important; }
+  html[data-theme="light"] #verifySummaryBox { background: rgba(16, 185, 129, 0.06) !important; border-color: rgba(16, 185, 129, 0.36) !important; }
   html[data-theme="light"] .nav button { color: #475569; }
   html[data-theme="light"] .nav button:hover { background: rgba(15, 23, 42, 0.05); color: #0F172A; }
   html[data-theme="light"] .nav button.active {
@@ -621,6 +625,9 @@ PRO_DASHBOARD_HTML = r"""<!doctype html>
       <ul class="whats-new-list" id="whatsNewList" style="display:none"></ul>
     </div>
 
+    <!-- RECLAIMABLE / OVERSIZED CACHE DISK ALERT BANNER (e.g. 464 GB MiniMax-H3) -->
+    <div id="reclaimBanner" class="guide-box" style="display:none;margin-bottom:18px;border-color:rgba(248,113,113,0.55);background:rgba(248,113,113,0.10)"></div>
+
     <!-- VIEW 1: OVERVIEW -->
     <section id="view-overview" class="view active">
       <div class="grid4">
@@ -735,12 +742,13 @@ PRO_DASHBOARD_HTML = r"""<!doctype html>
         <h2>
           <span>Local AI Model Catalog, Integrity Audit &amp; Usage Guides</span>
           <div class="row">
-            <button class="btn ghost sm" onclick="verifyAllModels()">Verify Files &amp; Deps</button>
+            <button class="btn accent sm" onclick="verifyAllModels()">Deep Verify All Files &amp; Clean Temp Blobs</button>
             <button class="btn ghost sm" onclick="openDownloadsModal()">Download Manager</button>
-            <button class="btn accent sm" onclick="preloadModels()">Pre-Load Active Models</button>
+            <button class="btn ghost sm" onclick="preloadModels()">Pre-Load Active Models</button>
           </div>
         </h2>
         <div id="depAuditBox" class="guide-box" style="margin-bottom:14px;display:none"></div>
+        <div id="verifySummaryBox" class="guide-box" style="margin-bottom:14px;display:none"></div>
         <div class="guide-box" style="margin-bottom:14px">
           <div class="row" style="justify-content:space-between;gap:10px;flex-wrap:wrap">
             <div style="flex:1;min-width:260px">
@@ -964,7 +972,7 @@ const VIEW_TITLES = {
 const COMP_WFS = [
   { id: 'series', name: '1. Daily Animated Series', badge: 'Series Fast', desc: 'Chapter-by-chapter Silmarillion renders using native LTX-2.3 MLX / LTX Distilled + Z-Image-Turbo.' },
   { id: 'shorts', name: '2. Viral Shorts & Explainers', badge: 'Zero-GPU CPU', desc: 'High-CTR 1080p documentaries, Elvish Shorts & EN/ES/PT-BR dubs with -14 LUFS sidechain audio.' },
-  { id: 'cinema', name: '3. Phase 3 Feature Movie', badge: 'Cinema Tier', desc: 'MiniMax H3 + Wan 2.1 14B + FLUX.1-dev with 3-tier VRAM/RAM/NVMe SSD streaming.' },
+  { id: 'cinema', name: '3. Phase 3 Feature Movie', badge: 'Cinema Tier', desc: 'Wan 2.1 14B 720p I2V + HunyuanVideo 13B T2V + FLUX.1-dev with 3-tier VRAM/RAM/NVMe SSD streaming.' },
   { id: 'podcast', name: '4. Podcast & 5-Hr Sleep', badge: 'Cloudflare R2', desc: 'Zero-egress Spotify/Apple RSS + 5-Hour Sleep Marathons + 9-platform syndication.' },
 ];
 
@@ -1066,9 +1074,10 @@ function renderCompWizard(d) {
         ${mTag}
       </div>`;
     }).join('');
+    const depsAllOk = Boolean(d.dependencyAudit && d.dependencyAudit.ok);
     const btn = t.allReady
       ? `<span class="tag ok" style="padding:6px 12px">✓ Ready for MovieTime Studio Jobs</span>`
-      : `<button class="btn accent sm" onclick="provisionTier('${t.id}')">Provision Missing Models &amp; Deps (${t.missingGb} GB)</button>`;
+      : `<button class="btn accent sm" onclick="provisionTier('${t.id}')">${depsAllOk ? 'Download Missing Models' : 'Provision Missing Models &amp; Deps'} (${t.missingGb} GB)</button>`;
     return `<div class="guide-box" style="${t.allReady ? 'border-color:rgba(34,197,94,0.38)' : 'border-color:rgba(226,190,120,0.3)'}">
       <div class="row" style="justify-content:space-between;margin-bottom:6px">
         <strong style="color:#FFF;font-size:14px">${escHtml(t.name)}</strong>
@@ -1286,11 +1295,11 @@ function openModelDetailModal(idx) {
         <div style="font-weight:700;color:#FCA5A5;margin-bottom:5px;font-size:12px;text-transform:uppercase">Missing Files / Integrity Issues Found</div>
         <ul style="margin:0;padding-left:18px;color:#FECACA;font-size:12.4px">${rd.issues.map(i => `<li>${escHtml(i)}</li>`).join('')}</ul>
        </div>`
-    : (m.verifiedReady ? `<div class="guide-box" style="border-color:rgba(34,197,94,0.38);background:rgba(34,197,94,0.07)"><strong style="color:#4ADE80">7-Point Verification Passed</strong> <span class="meta">· Pipeline: <code>${escHtml(rd.pipelineClass || 'Ready')}</code> · Every sub-component, shard manifest, companion repo &amp; Python package verified.</span></div>` : '');
+    : (m.verifiedReady ? `<div class="guide-box" style="border-color:rgba(34,197,94,0.38);background:rgba(34,197,94,0.07)"><strong style="color:#4ADE80">8-Point Deep File Verification Passed</strong> <span class="meta">· Pipeline: <code>${escHtml(rd.pipelineClass || 'Ready')}</code> · Every <code>model_index.json</code> component, weight shard manifest, <code>.safetensors</code> binary header, companion repo &amp; package verified intact on disk.</span></div>` : '');
 
   const comps = Array.isArray(rd.components) ? rd.components : [];
   const compPills = comps.length
-    ? `<div class="guide-box"><div style="font-weight:700;color:#E2BE78;margin-bottom:7px;font-size:11.5px;text-transform:uppercase;letter-spacing:0.06em">Required Model Sub-Files &amp; Components (${comps.filter(c => c.ok).length}/${comps.length})</div><div class="row" style="gap:6px">${comps.map(c => `<span class="tag ${c.ok ? 'ok' : 'err'}">${c.ok ? '✓' : '✗'} ${escHtml(c.name)}</span>`).join('')}</div>${rd.shardsExpected ? `<div class="meta" style="margin-top:8px">Shard Manifest: <strong style="color:${(rd.missingShards||[]).length ? '#FCA5A5' : '#4ADE80'}">${rd.shardsPresent || 0}/${rd.shardsExpected} shards present</strong></div>` : ''}</div>`
+    ? `<div class="guide-box"><div style="font-weight:700;color:#E2BE78;margin-bottom:7px;font-size:11.5px;text-transform:uppercase;letter-spacing:0.06em">Required Model Sub-Files &amp; Components (${comps.filter(c => c.ok).length}/${comps.length})</div><div class="row" style="gap:6px">${comps.map(c => `<span class="tag ${c.ok ? 'ok' : 'err'}">${c.ok ? '✓' : '✗'} ${escHtml(c.name)}${c.ok && c.sizeGb > 0 ? ' (' + c.sizeGb + ' GB · ' + (c.fileCount || 1) + 'f)' : (c.ok && c.fileCount ? ' (' + c.fileCount + 'f)' : '')}</span>`).join('')}</div>${rd.shardsExpected ? `<div class="meta" style="margin-top:8px">Shard Manifest: <strong style="color:${(rd.missingShards||[]).length ? '#FCA5A5' : '#4ADE80'}">${rd.shardsPresent || 0}/${rd.shardsExpected} shards verified</strong>${rd.safetensorsVerified ? ' · <strong style="color:#4ADE80">✓ Safetensors headers valid</strong>' : ''}</div>` : (rd.safetensorsVerified ? `<div class="meta" style="margin-top:8px"><strong style="color:#4ADE80">✓ All ${m.weightFiles || 0} weight file header(s) verified intact</strong></div>` : '')}</div>`
     : '';
 
   const companions = Array.isArray(rd.companions) ? rd.companions : [];
@@ -1298,17 +1307,21 @@ function openModelDetailModal(idx) {
     ? `<div class="guide-box" style="border-color:rgba(226,190,120,0.34)"><div style="font-weight:700;color:#E2BE78;margin-bottom:7px;font-size:11.5px;text-transform:uppercase;letter-spacing:0.06em">Required Companion / Auxiliary Model Repos (Auto-Downloaded Together)</div>${companions.map(cp => `<div class="row" style="justify-content:space-between;padding:5px 0;border-bottom:1px solid rgba(255,255,255,0.06)"><div><code style="color:#FFF">${escHtml(cp.id)}</code><div class="meta">${escHtml(cp.role)} · ${cp.diskSizeGb > 0 ? (cp.diskSizeGb + ' GB on disk') : ('~' + cp.sizeGb + ' GB')}</div></div><span class="tag ${cp.ok ? 'ok' : 'err'}">${cp.ok ? '✓ VERIFIED' : '✗ MISSING'}</span></div>`).join('')}</div>`
     : '';
 
+  const deleteBtn = (m.diskSizeGb > 0 && !m.downloading)
+    ? `<button class="btn ghost sm" style="color:#F87171;border-color:rgba(248,113,113,0.4)" onclick="deleteModelCache('${escHtml(m.id)}', ${m.diskSizeGb});closeModelDetailModal()">Delete Cache (Free ${m.diskSizeGb} GB)</button>`
+    : '';
+
   let actionBtns = '';
   if (m.downloading) {
     actionBtns = `<button class="btn accent" onclick="closeModelDetailModal();openDownloadsModal()">Watch Live Download Progress ↗</button>`;
   } else if (rd.state === 'needs_deps') {
-    actionBtns = `<button class="btn ember" onclick="installMissingDeps(true);closeModelDetailModal()">Install / Upgrade Missing Packages Now</button>`;
+    actionBtns = `${deleteBtn}<button class="btn ember" onclick="installMissingDeps(true);closeModelDetailModal()">Install / Upgrade Missing Packages Now</button>`;
   } else if (rd.state === 'partial') {
-    actionBtns = `<button class="btn ember" onclick="downloadModel('${m.id}');closeModelDetailModal();openDownloadsModal()">Fetch Missing Files &amp; Companions</button>`;
+    actionBtns = `${deleteBtn}<button class="btn ember" onclick="downloadModel('${m.id}');closeModelDetailModal();openDownloadsModal()">Fetch Missing Files &amp; Companions</button>`;
   } else if (m.active) {
-    actionBtns = `<span class="tag ok" style="padding:7px 12px">Currently Active for ${escHtml(m.modalityLabel || m.kind.toUpperCase())}</span>`;
+    actionBtns = `${deleteBtn}<span class="tag ok" style="padding:7px 12px">Currently Active for ${escHtml(m.modalityLabel || m.kind.toUpperCase())}</span>`;
   } else if (m.verifiedReady || m.downloaded) {
-    actionBtns = `<button class="btn accent" onclick="selectModel('${m.kind}','${m.id}');closeModelDetailModal()">Activate This Model Now</button>`;
+    actionBtns = `${deleteBtn}<button class="btn accent" onclick="selectModel('${m.kind}','${m.id}');closeModelDetailModal()">Activate This Model Now</button>`;
   } else {
     actionBtns = `<button class="btn accent" onclick="downloadModel('${m.id}');closeModelDetailModal();openDownloadsModal()">Download All Required Files (~${m.sizeGb} GB)</button>`;
   }
@@ -1360,8 +1373,9 @@ async function refresh() {
 
     // Automatic update banner whenever a newer release exists!
     if (d.updateInfo) renderUpdateBanner(d.updateInfo, false);
+    renderReclaimBanner(d.reclaimableCaches || []);
     renderDownloadTelemetry(d);
-    renderPreflight(d.preflight, d.hasHfToken);
+    renderPreflight(d.preflight, d.hasHfToken, d.dependencyAudit);
 
     // Telemetry
     document.getElementById('memLabel').textContent = d.isAppleSilicon ? 'Unified GPU Memory' : 'RTX VRAM Telemetry';
@@ -1435,18 +1449,40 @@ async function refresh() {
     const da = d.dependencyAudit;
     const depBox = document.getElementById('depAuditBox');
     if (da && depBox) {
-      depBox.style.display = 'block';
       if (da.installing) {
+        depBox.style.display = 'block';
         depBox.style.borderColor = 'rgba(245,158,11,0.5)';
-        depBox.innerHTML = `<div class="row" style="justify-content:space-between"><strong style="color:#E2BE78">Installing missing Python packages (tiktoken, sentencepiece, protobuf, etc.)...</strong><span class="tag run">INSTALLING</span></div><div class="meta" style="margin-top:4px">Watch Diagnostics &amp; Logs — Companion will automatically refresh readiness once pip completes.</div>`;
-      } else if (!da.ok && da.missingPip && da.missingPip.length) {
+        depBox.innerHTML = `<div class="row" style="justify-content:space-between"><strong style="color:#E2BE78">Installing missing Python packages &amp; FFmpeg...</strong><span class="tag run">INSTALLING</span></div><div class="meta" style="margin-top:4px">Watch Diagnostics &amp; Logs — Companion will automatically refresh &amp; hide this alert once pip completes.</div>`;
+      } else if (!da.ok || !da.ffmpegOk || (da.missingPip && da.missingPip.length)) {
+        depBox.style.display = 'block';
         depBox.style.borderColor = 'rgba(248,113,113,0.45)';
-        depBox.innerHTML = `<div class="row" style="justify-content:space-between"><div><strong style="color:#FCA5A5">Missing Python Packages Detected:</strong> <code>${escHtml(da.missingPip.join(', '))}</code><div class="meta" style="margin-top:4px">Required by FLUX.1, LTX-Video, CogVideoX, Wan 2.1 &amp; video export. Click once to install cleanly into your Companion venv.</div></div><button class="btn accent sm" onclick="installMissingDeps(false)">Install Missing Packages Now</button></div>`;
+        const missingList = [...(da.missingPip || [])];
+        if (!da.ffmpegOk) missingList.unshift('FFmpeg');
+        depBox.innerHTML = `<div class="row" style="justify-content:space-between"><div><strong style="color:#FCA5A5">Missing Required Dependencies:</strong> <code>${escHtml(missingList.join(', '))}</code><div class="meta" style="margin-top:4px">Required by FLUX.1, LTX-Video, CogVideoX, Wan 2.1 &amp; video export. Click once to install cleanly — this banner disappears automatically once installed.</div></div><button class="btn accent sm" onclick="installMissingDeps(false)">Install Missing Packages Now</button></div>`;
       } else {
-        depBox.style.borderColor = 'rgba(34,197,94,0.34)';
-        const readyCnt = (d.models || []).filter(m => m.verifiedReady).length;
-        depBox.innerHTML = `<div class="row" style="justify-content:space-between"><div><span class="tag ok">ALL PACKAGES READY</span> <strong style="color:#FFF;margin-left:8px">${readyCnt} / ${(d.models || []).length} models verified ready on disk</strong> <span class="meta" style="margin-left:8px">${da.diffusersVersion ? 'diffusers ' + escHtml(da.diffusersVersion) : ''}${da.torchVersion ? ' · torch ' + escHtml(da.torchVersion) : ''}</span></div><button class="btn ghost sm" onclick="installMissingDeps(true)">Upgrade Diffusers &amp; Tokenizers</button></div>`;
+        // All required dependencies & FFmpeg are installed — hide the dependency banner completely!
+        depBox.style.display = 'none';
+        depBox.innerHTML = '';
       }
+    }
+
+    const vBox = document.getElementById('verifySummaryBox');
+    if (vBox) {
+      const modsAll = d.models || [];
+      const readyMods = modsAll.filter(m => m.verifiedReady);
+      const dlMods = modsAll.filter(m => m.downloading);
+      const partMods = modsAll.filter(m => !m.downloading && m.readiness && m.readiness.state === 'partial');
+      const totalDiskGb = modsAll.reduce((acc, m) => acc + (Number(m.diskSizeGb) || 0), 0).toFixed(1);
+      vBox.style.display = 'block';
+      vBox.style.borderColor = partMods.length ? 'rgba(245,158,11,0.45)' : 'rgba(34,197,94,0.34)';
+      vBox.innerHTML = `<div class="row" style="justify-content:space-between">
+        <div>
+          <span class="tag ${partMods.length ? 'run' : 'ok'}">${readyMods.length} / ${modsAll.length} VERIFIED READY</span>
+          <strong style="color:#FFF;margin-left:8px">${totalDiskGb} GB cached on disk</strong>
+          <span class="meta" style="margin-left:8px">${dlMods.length ? dlMods.length + ' downloading · ' : ''}${partMods.length ? partMods.length + ' incomplete (click Deep Verify or Fetch Missing) · ' : 'All cached weights, shards &amp; safetensors headers intact · '}${d.ssdFreeGb || '—'} GB SSD free</span>
+        </div>
+        <button class="btn ghost sm" onclick="verifyAllModels()">Re-Verify All Files</button>
+      </div>`;
     }
 
     setCompIfChanged('models', activeModelModFilter + '|' + JSON.stringify(d.models || []), () => {
@@ -1489,7 +1525,7 @@ function renderModelsTable(allModels) {
     const compOk = comps.filter(c => c.ok).length;
     const companions = Array.isArray(rd.companions) ? rd.companions : [];
     const compSummary = (comps.length || companions.length)
-      ? `<div class="meta" style="font-size:10.6px;margin-top:3px">${comps.length ? `Files: <strong style="color:${compOk === comps.length ? '#4ADE80' : '#FCA5A5'}">${compOk}/${comps.length} parts</strong>` : ''}${rd.shardsExpected ? ` · Shards: <strong style="color:${(rd.missingShards||[]).length ? '#FCA5A5' : '#4ADE80'}">${rd.shardsPresent}/${rd.shardsExpected}</strong>` : ''}${companions.length ? ` · Companion: <strong style="color:${companions.every(c => c.ok) ? '#4ADE80' : '#F59E0B'}">${companions.map(c => (c.ok ? '✓ ' : '✗ ') + c.id.split('/').pop()).join(', ')}</strong>` : ''}</div>`
+      ? `<div class="meta" style="font-size:10.6px;margin-top:3px">${comps.length ? `Files: <strong style="color:${compOk === comps.length ? '#4ADE80' : '#FCA5A5'}">${compOk}/${comps.length} parts</strong>` : ''}${rd.shardsExpected ? ` · Shards: <strong style="color:${(rd.missingShards||[]).length ? '#FCA5A5' : '#4ADE80'}">${rd.shardsPresent}/${rd.shardsExpected}</strong>` : ''}${rd.safetensorsVerified ? ` · <strong style="color:#4ADE80">✓ Headers OK</strong>` : ''}${companions.length ? ` · Companion: <strong style="color:${companions.every(c => c.ok) ? '#4ADE80' : '#F59E0B'}">${companions.map(c => (c.ok ? '✓ ' : '✗ ') + c.id.split('/').pop()).join(', ')}</strong>` : ''}</div>`
       : '';
     const issueNote = (!m.downloading && rd.issues && rd.issues.length)
       ? `<div class="meta" style="color:#FCA5A5;font-size:10.8px;margin-top:3px">⚠ ${escHtml(rd.issues[0])}</div>`
@@ -1736,11 +1772,53 @@ async function selectModel(kind, modelId) {
   refresh();
 }
 async function verifyAllModels() {
-  showToast('Running 6-Point Startup Preflight & Model Integrity Audit...');
+  showToast('Running Deep 8-Point File, Shard & Safetensors Verification + Temp Blob Cleanup...');
   const r = await fetch('/models/verify', { method: 'POST' });
   const d = await r.json();
-  showToast(`Verified: ${d.preflight?.readyModels ?? 0}/${d.preflight?.totalModels ?? 0} models ready on disk!`);
+  const cleanMsg = d.cleanedBlobs ? ` · Cleaned ${d.cleanedBlobs} orphaned .incomplete blob(s) (${d.cleanedGb || 0} GB)!` : '';
+  showToast(`Verified: ${d.preflight?.readyModels ?? 0}/${d.preflight?.totalModels ?? 0} models ready on disk${cleanMsg}`);
   refresh();
+}
+async function deleteModelCache(modelId, sizeGb) {
+  const ok = confirm(`Delete cached files for "${modelId}"${sizeGb ? ' (~' + sizeGb + ' GB)' : ''}?\n\nThis stops any active download for this model and frees the SSD space immediately.`);
+  if (!ok) return;
+  showToast(`Deleting ${modelId} cache to free disk space...`);
+  const r = await fetch('/models/delete', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({ modelId }),
+  });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok || !d.ok) {
+    showToast(d.detail || 'Could not delete model cache', true);
+    return;
+  }
+  showToast(`Deleted ${modelId} — reclaimed ${d.freedGb || sizeGb || 0} GB SSD space!`);
+  refresh();
+}
+function renderReclaimBanner(items) {
+  const el = document.getElementById('reclaimBanner');
+  if (!el) return;
+  const list = Array.isArray(items) ? items : [];
+  if (!list.length) {
+    el.style.display = 'none';
+    el.innerHTML = '';
+    return;
+  }
+  el.style.display = 'block';
+  el.innerHTML = list.map(rc => `
+    <div class="row" style="justify-content:space-between;gap:12px;padding:4px 0">
+      <div style="flex:1;min-width:260px">
+        <div class="row" style="gap:8px;margin-bottom:4px">
+          <span class="tag ${rc.severity === 'critical' ? 'err' : 'gold'}">${rc.severity === 'critical' ? 'SSD SPACE ALERT' : 'UNUSED CACHE'}</span>
+          <strong style="color:#FFF;font-size:13.5px">${escHtml(rc.modelId)} (${rc.diskSizeGb} GB on disk)</strong>
+        </div>
+        <div class="meta" style="font-size:12px">${escHtml(rc.reason)}</div>
+        <div class="meta" style="font-size:10.8px;margin-top:2px">Path: <code>${escHtml(rc.cachePath)}</code></div>
+      </div>
+      <button class="btn ember sm" onclick="deleteModelCache('${escHtml(rc.modelId)}', ${rc.diskSizeGb})">Delete Cache &amp; Free ${rc.diskSizeGb} GB Now</button>
+    </div>
+  `).join('<hr style="border:0;border-top:1px solid rgba(255,255,255,0.08);margin:8px 0"/>');
 }
 async function installMissingDeps(upgradeDiffusers) {
   showToast('Installing missing Python AI packages (tiktoken, sentencepiece, protobuf, etc.)...');
@@ -1793,18 +1871,26 @@ function showToast(msg, isErr = false) {
   wrap.appendChild(el);
   setTimeout(() => { el.remove(); }, 4200);
 }
-function renderPreflight(pf, hasHfTok) {
+function renderPreflight(pf, hasHfTok, depAudit) {
   const hfSt = document.getElementById('hfTokStatus');
   if (hfSt) hfSt.innerHTML = hasHfTok
     ? '<span style="color:#4ADE80">✓ HuggingFace Token Saved</span> — gated models like <code>FLUX.1-dev</code> are unlocked.'
     : 'Optional — paste an <code>hf_...</code> read token from huggingface.co/settings/tokens to download gated models like <code>FLUX.1-dev</code>.';
   if (!pf || !pf.checks) return;
-  setCompIfChanged('preflight', JSON.stringify(pf), () => {
+  const sig = JSON.stringify({ pf, depsOk: Boolean(depAudit?.ok) });
+  setCompIfChanged('preflight', sig, () => {
     const at = document.getElementById('pfCheckedAt');
-    if (at) at.textContent = 'Checked at ' + pf.checkedAt;
+    const depsDone = Boolean(depAudit && depAudit.ok && depAudit.ffmpegOk);
+    if (at) at.textContent = (depsDone ? '✓ Dependencies & FFmpeg Ready · ' : '') + 'Checked at ' + pf.checkedAt;
     const grid = document.getElementById('pfGrid');
     if (!grid) return;
-    grid.innerHTML = pf.checks.map(c => {
+    // Hide satisfied dependency & FFmpeg tiles once installed so user only sees actionable items + core hardware/models!
+    const visibleChecks = pf.checks.filter(c => {
+      if ((c.id === 'deps' || c.id === 'ffmpeg') && c.ok) return false;
+      if (c.id === 'hf_token' && c.ok) return false;
+      return true;
+    });
+    grid.innerHTML = visibleChecks.map(c => {
       const tagCls = c.severity === 'ok' ? 'ok' : (c.severity === 'err' ? 'err' : (c.severity === 'warn' ? 'run' : 'wait'));
       const tagLbl = c.severity === 'ok' ? 'READY' : (c.severity === 'err' ? 'ACTION NEEDED' : (c.severity === 'warn' ? 'CHECK' : 'OPTIONAL'));
       let btn = '';

@@ -10,6 +10,7 @@ Live web UI on http://localhost:8787 showing:
 """
 import argparse
 import base64
+import fnmatch
 import importlib
 import importlib.util
 import inspect
@@ -19,6 +20,7 @@ import os
 import platform
 import shutil
 import socket
+import struct
 import subprocess
 import tempfile
 import threading
@@ -37,7 +39,13 @@ import uvicorn
 
 from companion_ui import PRO_DASHBOARD_HTML
 
-APP_VERSION = "2.10.3"
+APP_VERSION = "2.10.4"
+BLOCKED_OVERSIZED_REPOS: dict[str, str] = {
+    "minimaxai/minimax-h3": (
+        "MiniMaxAI/MiniMax-H3 is a 464 GB multi-GPU datacenter repo (cannot fit on a 24 GB RTX 3090 or consumer SSD). "
+        "Delete its cache to reclaim disk space and use Wan 2.1 14B I2V/T2V, HunyuanVideo 13B, or CogVideoX-5B instead."
+    ),
+}
 IS_MAC = platform.system() == "Darwin"
 IS_APPLE_SILICON = IS_MAC and platform.machine().lower() in ("arm64", "aarch64")
 CONFIG_PATH = Path(__file__).parent / "companion_config.json"
@@ -126,12 +134,12 @@ MAC_MODEL_CATALOG = [
         "kind": "image",
         "modality": "t2i",
         "vramGb": 16,
-        "sizeGb": 23.0,
+        "sizeGb": 33.8,
         "tier": "High Quality",
         "offload": "unified",
         "requiredComponents": ["model_index.json", "transformer", "vae", "text_encoder", "text_encoder_2", "tokenizer", "tokenizer_2", "scheduler"],
         "bestFor": "High-CTR YouTube thumbnails, Explainer Cast portraits & painterly oil plates.",
-        "howToUse": "Download once (includes CLIP-L + T5-XXL text encoders + VAE + Transformer) -> select in Cloud Studio 'Cast & Characters' (Explainer HD tab).",
+        "howToUse": "Download once (includes CLIP-L + T5-XXL text encoders + VAE + Transformer; skips 24 GB duplicate single-file weights) -> select in Cloud Studio 'Cast & Characters' (Explainer HD tab).",
         "recommendedSettings": "1024×1024 (Cast) or 1280×720 (Thumbnails) · 4–8 steps",
         "speedEstimate": "~12–20s per image on M5 Max",
         "usageTag": "Explainer Cast & Thumbnails",
@@ -177,22 +185,6 @@ MAC_MODEL_CATALOG = [
         "usageTag": "Subtitles & Auto-Chapters",
     },
     {
-        "id": "MiniMaxAI/MiniMax-H3",
-        "name": "MiniMax H3 (Metal SSD-Streaming Cinema)",
-        "kind": "video",
-        "modality": "i2v_t2v",
-        "vramGb": 24,
-        "sizeGb": 34.0,
-        "tier": "Phase 3 H3 Cinema",
-        "offload": "ssd_tiered",
-        "requiredComponents": ["config.json|model_index.json"],
-        "bestFor": "Phase 3 Feature Movie hero shots, synchronized video+audio scenes & dramatic close-ups.",
-        "howToUse": "Download once (34 GB), click Activate, then dispatch Cinema Video jobs from Cloud Studio -> Render Queue or AI Director Chat.",
-        "recommendedSettings": "1280×720 · 24 fps · SSD-tiered unified memory",
-        "speedEstimate": "~2–4 min per hero shot",
-        "usageTag": "Phase 3 Feature Film",
-    },
-    {
         "id": "facebook/musicgen-medium",
         "name": "MusicGen Medium (Local Cinema Score & SFX)",
         "kind": "audio",
@@ -234,7 +226,7 @@ MODEL_CATALOG = [
         "kind": "video",
         "modality": "i2v_t2v",
         "vramGb": 12,
-        "sizeGb": 9.5,
+        "sizeGb": 19.5,
         "tier": "Series Fast",
         "offload": "vram",
         "requiredComponents": ["model_index.json", "transformer", "vae", "text_encoder", "tokenizer", "scheduler"],
@@ -282,7 +274,7 @@ MODEL_CATALOG = [
         "kind": "video",
         "modality": "i2v",
         "vramGb": 16,
-        "sizeGb": 14.0,
+        "sizeGb": 20.2,
         "tier": "High Quality",
         "offload": "ram_offload",
         "requiredComponents": ["model_index.json", "transformer", "vae", "text_encoder", "tokenizer", "scheduler"],
@@ -331,7 +323,7 @@ MODEL_CATALOG = [
         "kind": "video",
         "modality": "t2v",
         "vramGb": 16,
-        "sizeGb": 13.5,
+        "sizeGb": 20.1,
         "tier": "High Quality T2V",
         "offload": "ram_offload",
         "requiredComponents": ["model_index.json", "transformer", "vae", "text_encoder", "tokenizer", "scheduler"],
@@ -357,22 +349,6 @@ MODEL_CATALOG = [
         "speedEstimate": "~110–170s per clip on RTX 3090",
         "usageTag": "VFX & Volumetric T2V",
     },
-    {
-        "id": "MiniMaxAI/MiniMax-H3",
-        "name": "MiniMax H3 (Cinema Video+Audio+Ref2VA)",
-        "kind": "video",
-        "modality": "i2v_t2v",
-        "vramGb": 24,
-        "sizeGb": 34.0,
-        "tier": "Phase 3 H3 Cinema",
-        "offload": "ssd_tiered",
-        "requiredComponents": ["config.json|model_index.json"],
-        "bestFor": "Flagship Phase 3 Feature Film shots with cinema lighting, acting & Ref2VA consistency.",
-        "howToUse": "Uses 3-tier RTX 3090 VRAM + System RAM + NVMe SSD streaming. Download -> Activate -> dispatch Movie hero shots from Cloud Studio.",
-        "recommendedSettings": "1280×720 · 24 fps · 3-tier SSD Offload",
-        "speedEstimate": "~90–180s per hero shot on RTX 3090",
-        "usageTag": "Phase 3 Cinema Flagship",
-    },
     # --- TEXT-TO-IMAGE (T2I) KEYFRAME & CAST MODELS ---
     {
         "id": "Tongyi-MAI/Z-Image-Turbo",
@@ -380,7 +356,7 @@ MODEL_CATALOG = [
         "kind": "image",
         "modality": "t2i",
         "vramGb": 10,
-        "sizeGb": 6.5,
+        "sizeGb": 30.6,
         "tier": "Series Fast",
         "offload": "vram",
         "requiredComponents": ["transformer", "vae", "text_encoder", "tokenizer"],
@@ -396,12 +372,12 @@ MODEL_CATALOG = [
         "kind": "image",
         "modality": "t2i",
         "vramGb": 16,
-        "sizeGb": 23.0,
+        "sizeGb": 33.8,
         "tier": "High Quality",
         "offload": "ram_offload",
         "requiredComponents": ["model_index.json", "transformer", "vae", "text_encoder", "text_encoder_2", "tokenizer", "tokenizer_2", "scheduler"],
         "bestFor": "Fast photoreal Explainer Cast portraits, viral thumbnails & 3-angle character sheets.",
-        "howToUse": "Checks ALL 8 FLUX components (transformer + VAE + CLIP-L + T5-XXL text_encoder_2 + tokenizers + scheduler). Pick in Cast Studio Model Override.",
+        "howToUse": "Checks ALL 8 FLUX components (transformer + VAE + CLIP-L + T5-XXL text_encoder_2 + tokenizers + scheduler; automatically skips 24 GB duplicate single-file checkpoints). Pick in Cast Studio Model Override.",
         "recommendedSettings": "1024×1024 (Cast) or 1280×720 · 4–8 steps · BF16",
         "speedEstimate": "~6–10s per portrait on RTX 3090",
         "usageTag": "Fast Photoreal Explainer Cast",
@@ -412,7 +388,7 @@ MODEL_CATALOG = [
         "kind": "image",
         "modality": "t2i",
         "vramGb": 20,
-        "sizeGb": 23.0,
+        "sizeGb": 33.8,
         "tier": "Phase 3 Movie",
         "offload": "ram_offload",
         "requiredComponents": ["model_index.json", "transformer", "vae", "text_encoder", "text_encoder_2", "tokenizer", "tokenizer_2", "scheduler"],
@@ -595,8 +571,14 @@ def get_resumable_downloads(models: Optional[list[dict]] = None) -> list[dict]:
     for rid, rec in qstate.items():
         if rid in DOWNLOADING_MODELS:
             continue
+        rid_low = rid.strip().lower()
+        if rid_low in BLOCKED_OVERSIZED_REPOS:
+            if str(rec.get("status") or "") not in ("cancelled", "deleted"):
+                save_download_queue_entry(rid, {"status": "cancelled", "lastError": BLOCKED_OVERSIZED_REPOS[rid_low]})
+            _purge_download_history(rid)
+            continue
         st = str(rec.get("status") or "")
-        if rid.strip().lower() in ready_ids:
+        if rid_low in ready_ids:
             if st in ("downloading", "queued", "stalled_retrying", "paused", "error"):
                 save_download_queue_entry(rid, {"status": "completed", "lastError": ""})
             _purge_download_history(rid, only_failed=True)
@@ -633,6 +615,102 @@ def get_resumable_downloads(models: Optional[list[dict]] = None) -> list[dict]:
                     "source": "Disk Audit",
                 }
     return list(out.values())
+
+
+def get_repo_ignore_patterns(repo_id: str) -> list[str]:
+    """Skip duplicate single-file ComfyUI checkpoints and unused framework weights so downloads are fast & byte-accurate."""
+    low = (repo_id or "").strip().lower()
+    patterns = [
+        "*.ckpt",
+        "*.msgpack",
+        "*.h5",
+        "*.ot",
+        "*.flax",
+        "original/*",
+        "flax_model*",
+        "tf_model*",
+    ]
+    if "flux.1-" in low:
+        # FLUX repos ship BOTH Diffusers shards (~33.8 GB) AND legacy 24 GB single-file ComfyUI checkpoints!
+        patterns.extend([
+            "flux1-dev.safetensors",
+            "flux1-schnell.safetensors",
+            "ae.safetensors",
+            "flux1-dev.sft",
+            "flux1-schnell.sft",
+        ])
+    elif any(k in low for k in ("wan-ai/", "thudm/", "hunyuanvideo", "lightricks/", "z-image")):
+        patterns.extend(["*.gguf", "onnx/*", "*.onnx"])
+    return patterns
+
+
+def _file_matches_ignore(filename: str, ignore_patterns: list[str]) -> bool:
+    if not ignore_patterns:
+        return False
+    norm = (filename or "").replace("\\", "/")
+    base = norm.rsplit("/", 1)[-1]
+    for pat in ignore_patterns:
+        if fnmatch.fnmatch(norm, pat) or fnmatch.fnmatch(base, pat):
+            return True
+    return False
+
+
+def verify_safetensors_header(path: Path) -> bool:
+    """Fast (<0.2ms) structural check proving a .safetensors file is non-empty with a valid JSON header length."""
+    try:
+        st = path.stat()
+        if st.st_size < 16:
+            return False
+        with path.open("rb") as f:
+            raw = f.read(9)
+        if len(raw) < 9:
+            return False
+        hdr_len = struct.unpack("<Q", raw[:8])[0]
+        if hdr_len == 0 or hdr_len > 256 * 1024 * 1024:
+            return False
+        if 8 + hdr_len > st.st_size:
+            return False
+        return raw[8:9] == b"{"
+    except OSError:
+        return False
+
+
+def cleanup_orphaned_incomplete_blobs(repo_dir: Path, include_snapshots: bool = False) -> tuple[int, float]:
+    """Delete leftover *.incomplete temp blobs from a completed HuggingFace cache directory."""
+    removed = 0
+    freed_bytes = 0
+    if not repo_dir or not repo_dir.exists():
+        return 0, 0.0
+    blobs_dir = repo_dir / "blobs"
+    if blobs_dir.exists():
+        try:
+            for p in list(blobs_dir.iterdir()):
+                if p.is_file() and p.name.endswith(".incomplete"):
+                    try:
+                        sz = p.stat().st_size
+                        p.unlink(missing_ok=True)
+                        removed += 1
+                        freed_bytes += sz
+                    except OSError:
+                        pass
+        except OSError:
+            pass
+    if include_snapshots:
+        snaps_dir = repo_dir / "snapshots"
+        if snaps_dir.exists():
+            try:
+                for p in list(snaps_dir.rglob("*.incomplete")):
+                    if p.is_file():
+                        try:
+                            sz = p.stat().st_size
+                            p.unlink(missing_ok=True)
+                            removed += 1
+                            freed_bytes += sz
+                        except OSError:
+                            pass
+            except OSError:
+                pass
+    return removed, round(freed_bytes / (1024 ** 3), 2)
 
 
 def find_catalog_entry(repo_id: str) -> dict:
@@ -738,16 +816,20 @@ def inspect_repo_folder(repo_dir: Path) -> dict:
     """Deep-inspect a model cache directory (works cleanly on macOS symlinks AND Windows symlink-free snapshots!)."""
     blob_bytes = 0
     blob_files = 0
+    blob_incomplete_files = 0
+    blob_incomplete_bytes = 0
     snap_bytes = 0
     snap_files = 0
-    incomplete_files = 0
+    snap_incomplete_files = 0
     weight_files = 0
+    corrupt_weights: list[str] = []
     has_config = False
     latest_mtime = 0.0
     snapshot_dir = ""
     shards_expected = 0
     shards_present = 0
     missing_shards: list[str] = []
+    model_index_components: list[str] = []
 
     blobs_dir = repo_dir / "blobs"
     if blobs_dir.exists():
@@ -756,11 +838,12 @@ def inspect_repo_folder(repo_dir: Path) -> dict:
                 if p.is_file():
                     try:
                         st = p.stat()
-                        blob_bytes += st.st_size
                         latest_mtime = max(latest_mtime, st.st_mtime)
                         if p.name.endswith(".incomplete"):
-                            incomplete_files += 1
+                            blob_incomplete_files += 1
+                            blob_incomplete_bytes += st.st_size
                         else:
+                            blob_bytes += st.st_size
                             blob_files += 1
                     except OSError:
                         pass
@@ -770,16 +853,33 @@ def inspect_repo_folder(repo_dir: Path) -> dict:
     scan_root = _pick_best_snapshot(repo_dir)
     if scan_root and scan_root.exists():
         snapshot_dir = str(scan_root)
+        # Dynamically read model_index.json components if present so we audit every pipeline part Diffusers needs
+        mi_path = scan_root / "model_index.json"
+        if mi_path.is_file() or mi_path.is_symlink():
+            try:
+                mi_data = json.loads(mi_path.read_text(encoding="utf-8", errors="ignore"))
+                if isinstance(mi_data, dict):
+                    for k, v in mi_data.items():
+                        if k.startswith("_") or v is None:
+                            continue
+                        if k in ("safety_checker", "feature_extractor", "watermarker"):
+                            continue
+                        if isinstance(v, list) and any(x is not None for x in v):
+                            model_index_components.append(k)
+            except Exception:
+                pass
         try:
             for p in scan_root.rglob("*"):
                 if p.is_file() or p.is_symlink():
                     nm = p.name.lower()
+                    st_size = 0
                     # Always count snapshot files & bytes independently — on Windows without Developer Mode,
                     # huggingface_hub leaves blobs/ empty and stores every real file inside snapshots/<commit>/!
                     try:
                         st = p.stat()
-                        if st.st_size > 0:
-                            snap_bytes += st.st_size
+                        st_size = st.st_size
+                        if st_size > 0:
+                            snap_bytes += st_size
                             if not nm.endswith(".incomplete"):
                                 snap_files += 1
                         latest_mtime = max(latest_mtime, st.st_mtime)
@@ -788,9 +888,14 @@ def inspect_repo_folder(repo_dir: Path) -> dict:
                     if nm in ("model_index.json", "config.json", "config.yaml"):
                         has_config = True
                     if nm.endswith((".safetensors", ".bin", ".gguf", ".npz", ".pt", ".pth", ".ckpt", ".onnx")):
-                        weight_files += 1
+                        if st_size <= 0:
+                            corrupt_weights.append(f"{p.name} (0 bytes)")
+                        elif nm.endswith(".safetensors") and not verify_safetensors_header(p):
+                            corrupt_weights.append(f"{p.name} (truncated/corrupt safetensors header)")
+                        else:
+                            weight_files += 1
                     if nm.endswith(".incomplete"):
-                        incomplete_files += 1
+                        snap_incomplete_files += 1
                     if nm.endswith(".index.json"):
                         try:
                             import re as _re
@@ -805,7 +910,9 @@ def inspect_repo_folder(repo_dir: Path) -> dict:
                                     sp = p.parent / sf
                                     ok_shard = False
                                     try:
-                                        ok_shard = sp.exists() and sp.stat().st_size > 0
+                                        ok_shard = sp.exists() and sp.stat().st_size > 0 and (
+                                            not sf.lower().endswith(".safetensors") or verify_safetensors_header(sp)
+                                        )
                                     except OSError:
                                         ok_shard = False
                                     if ok_shard:
@@ -815,7 +922,7 @@ def inspect_repo_folder(repo_dir: Path) -> dict:
                                 if not present_here and missing_here:
                                     local_sf = sorted(
                                         f.name for f in p.parent.iterdir()
-                                        if (f.is_file() or f.is_symlink()) and f.name.endswith(".safetensors") and f.stat().st_size > 0
+                                        if (f.is_file() or f.is_symlink()) and f.name.endswith(".safetensors") and verify_safetensors_header(f)
                                     )
                                     groups: dict[str, tuple[int, set[int]]] = {}
                                     for lnm in local_sf:
@@ -838,16 +945,22 @@ def inspect_repo_folder(repo_dir: Path) -> dict:
         except OSError:
             pass
 
-    total_bytes = max(blob_bytes, snap_bytes)
+    incomplete_files = blob_incomplete_files + snap_incomplete_files
+    total_bytes = max(blob_bytes + blob_incomplete_bytes, snap_bytes)
     nb_files = max(blob_files, snap_files)
 
     return {
         "diskSizeGb": round(total_bytes / (1024 ** 3), 2),
         "nbFiles": nb_files,
         "incompleteFiles": incomplete_files,
+        "blobIncompleteFiles": blob_incomplete_files,
+        "snapshotIncompleteFiles": snap_incomplete_files,
+        "blobIncompleteGb": round(blob_incomplete_bytes / (1024 ** 3), 2),
         "weightFiles": weight_files,
+        "corruptWeights": corrupt_weights[:8],
         "hasConfig": has_config,
         "snapshotDir": snapshot_dir,
+        "modelIndexComponents": model_index_components,
         "shardsExpected": shards_expected,
         "shardsPresent": shards_present,
         "missingShards": missing_shards[:12],
@@ -857,7 +970,7 @@ def inspect_repo_folder(repo_dir: Path) -> dict:
 
 
 def check_required_components(snapshot_dir: str, required_components: list[str]) -> tuple[list[dict], list[str]]:
-    """Verify every required sub-folder or weight file exists & is non-empty inside a model snapshot."""
+    """Verify every required sub-folder or weight file exists, is non-empty, and report exact file counts & GB size."""
     if not required_components:
         return [], []
     root = Path(snapshot_dir) if snapshot_dir else None
@@ -866,26 +979,50 @@ def check_required_components(snapshot_dir: str, required_components: list[str])
     for spec in required_components:
         alts = [a.strip() for a in str(spec).split("|") if a.strip()]
         found_alt = ""
+        file_count = 0
+        comp_bytes = 0
         if root and root.exists():
             for alt in alts:
                 cand = root / alt
                 if cand.is_dir():
                     try:
-                        if any(f.is_file() or f.is_symlink() for f in cand.rglob("*")):
+                        fc = 0
+                        cb = 0
+                        for f in cand.rglob("*"):
+                            if f.is_file() or f.is_symlink():
+                                try:
+                                    sz = f.stat().st_size
+                                    if sz > 0 and not f.name.endswith(".incomplete"):
+                                        fc += 1
+                                        cb += sz
+                                except OSError:
+                                    pass
+                        if fc > 0:
                             found_alt = alt
+                            file_count = fc
+                            comp_bytes = cb
                             break
                     except OSError:
                         pass
                 elif cand.is_file() or cand.is_symlink():
                     try:
-                        if cand.stat().st_size > 0:
+                        sz = cand.stat().st_size
+                        if sz > 0:
                             found_alt = alt
+                            file_count = 1
+                            comp_bytes = sz
                             break
                     except OSError:
                         pass
         ok = bool(found_alt)
         disp = found_alt if ok else alts[0]
-        results.append({"name": disp, "spec": spec, "ok": ok})
+        results.append({
+            "name": disp,
+            "spec": spec,
+            "ok": ok,
+            "fileCount": file_count,
+            "sizeGb": round(comp_bytes / (1024 ** 3), 2),
+        })
         if not ok:
             missing.append(alts[0])
     return results, missing
@@ -986,7 +1123,6 @@ RUNTIME_DEPS_SPEC = [
     ("kokoro_onnx", "kokoro-onnx"),
     ("faster_whisper", "faster-whisper"),
     ("vocos", "vocos"),
-    ("f5_tts", "f5-tts"),
     ("numpy", "numpy"),
     ("PIL", "pillow"),
     ("diffusers", "diffusers"),
@@ -1004,7 +1140,6 @@ MAC_RUNTIME_DEPS_SPEC = [
     ("google.protobuf", "protobuf"),
     ("imageio", "imageio[ffmpeg]"),
     ("imageio_ffmpeg", "imageio-ffmpeg"),
-    ("static_ffmpeg", "static-ffmpeg"),
     ("av", "av"),
     ("soundfile", "soundfile"),
     ("scipy", "scipy"),
@@ -1088,12 +1223,18 @@ def resolve_ffmpeg_binary(auto_shim: bool = True) -> str:
 
 
 def audit_runtime_dependencies() -> dict:
-    """Fast (<30ms) audit of FFmpeg + all Python packages needed by FLUX, LTX, Wan 2.1, CogVideoX, Hunyuan, Kokoro, F5-TTS, Whisper & MusicGen."""
+    """Fast (<30ms) audit of FFmpeg + required Python packages (optional model-specific pkgs like f5-tts checked per-model)."""
     installed: list[str] = []
     missing_mods: list[str] = []
     missing_pip: list[str] = []
+    ffmpeg_path = resolve_ffmpeg_binary(auto_shim=True)
+    ffmpeg_ok = bool(ffmpeg_path)
     specs = MAC_RUNTIME_DEPS_SPEC if IS_APPLE_SILICON else RUNTIME_DEPS_SPEC
     for mod, pip_name in specs:
+        # If FFmpeg is already working (via imageio-ffmpeg or system PATH), static-ffmpeg is redundant
+        if mod == "static_ffmpeg" and ffmpeg_ok:
+            installed.append(pip_name)
+            continue
         try:
             ok = importlib.util.find_spec(mod) is not None
         except Exception:
@@ -1103,8 +1244,6 @@ def audit_runtime_dependencies() -> dict:
         else:
             missing_mods.append(mod)
             missing_pip.append(pip_name)
-    ffmpeg_path = resolve_ffmpeg_binary(auto_shim=True)
-    ffmpeg_ok = bool(ffmpeg_path)
     diffusers_ver = ""
     torch_ver = ""
     try:
@@ -1122,6 +1261,8 @@ def audit_runtime_dependencies() -> dict:
     return {
         "ok": len(missing_pip) == 0 and ffmpeg_ok,
         "installed": installed,
+        "installedCount": len(installed),
+        "requiredCount": len(specs),
         "missing": missing_mods,
         "missingPip": missing_pip,
         "ffmpegOk": ffmpeg_ok,
@@ -1255,27 +1396,65 @@ def audit_model_readiness(entry: dict, cinfo: Optional[dict], mlx: dict, cache_m
 
     issues: list[str] = []
     inc = int(cinfo.get("incompleteFiles") or 0)
+    blob_inc = int(cinfo.get("blobIncompleteFiles") or 0)
+    snap_inc = int(cinfo.get("snapshotIncompleteFiles") or 0)
     wcnt = int(cinfo.get("weightFiles") or 0)
+    corrupt_weights = list(cinfo.get("corruptWeights") or [])
     dgb = float(cinfo.get("diskSizeGb") or 0.0)
     has_cfg = bool(cinfo.get("hasConfig"))
     shards_exp = int(cinfo.get("shardsExpected") or 0)
     shards_pres = int(cinfo.get("shardsPresent") or 0)
     missing_shards = list(cinfo.get("missingShards") or [])
 
+    # Merge explicit requiredComponents with dynamic components declared in model_index.json
+    merged_req = list(req_comps)
+    seen_req_bases = {s.split("|")[0].strip().lower() for s in merged_req}
+    for mic in (cinfo.get("modelIndexComponents") or []):
+        if mic.lower() not in seen_req_bases:
+            merged_req.append(mic)
+            seen_req_bases.add(mic.lower())
+
+    # 3. Sub-component verification (transformer, vae, text_encoder, text_encoder_2, image_encoder, voices, etc.)
+    comp_checks, missing_comps = check_required_components(cinfo.get("snapshotDir") or cinfo.get("cachePath") or "", merged_req)
+
+    # Auto-clean orphaned blobs/*.incomplete leftovers whenever EVERY required component, config, & shard
+    # inside snapshots/<commit>/ is already verified 100% intact (common Windows symlink-free cache quirk!).
+    shards_complete = (shards_exp == 0 or (shards_pres >= shards_exp and not missing_shards))
+    cfg_ok = has_cfg or kind in ("voice",) or (IS_APPLE_SILICON and rid == "Tongyi-MAI/Z-Image-Turbo")
     min_gb = max(0.05, exp_gb * 0.40)
+    size_ok = dgb >= min_gb or (shards_exp > 0 and shards_complete and wcnt > 0)
+    if (
+        blob_inc > 0
+        and snap_inc == 0
+        and wcnt > 0
+        and not corrupt_weights
+        and cfg_ok
+        and shards_complete
+        and not missing_comps
+        and size_ok
+        and cinfo.get("cachePath")
+        and rid not in DOWNLOADING_MODELS
+    ):
+        rm_cnt, freed_gb = cleanup_orphaned_incomplete_blobs(Path(cinfo["cachePath"]))
+        if rm_cnt > 0:
+            log(f"[Auto-Clean] Removed {rm_cnt} orphaned .incomplete blob(s) from verified model {rid} (freed {freed_gb:.2f} GB)!")
+            inc = 0
+            blob_inc = 0
+            cinfo["incompleteFiles"] = 0
+            cinfo["blobIncompleteFiles"] = 0
+
     if inc > 0:
         issues.append(f"{inc} incomplete download blob(s) on disk — click Fetch Missing Files")
+    if corrupt_weights:
+        issues.append(f"Corrupted/truncated weight file(s): {', '.join(corrupt_weights[:3])} — click Fetch Missing Files")
     if wcnt == 0:
-        issues.append("No weight files (.safetensors/.onnx/.pth/.bin) found (metadata-only or gated HF repo)")
-    elif dgb < min_gb:
+        issues.append("No valid weight files (.safetensors/.onnx/.pth/.bin) found (metadata-only or gated HF repo)")
+    elif not size_ok:
         issues.append(f"Only {dgb:.2f} GB on disk (expected ~{exp_gb:.2f} GB — incomplete or gated HF token needed)")
-    if not has_cfg and kind not in ("voice",) and not (IS_APPLE_SILICON and rid == "Tongyi-MAI/Z-Image-Turbo"):
+    if not cfg_ok:
         issues.append("Missing model_index.json / config.json in snapshot")
     if missing_shards:
         issues.append(f"Missing {len(missing_shards)}/{shards_exp} required weight shard(s): {', '.join(missing_shards[:3])}")
-
-    # 3. Sub-component verification (transformer, vae, text_encoder, text_encoder_2, image_encoder, voices, etc.)
-    comp_checks, missing_comps = check_required_components(cinfo.get("snapshotDir") or cinfo.get("cachePath") or "", req_comps)
     if missing_comps:
         issues.append(f"Missing model sub-files: {', '.join(missing_comps)}")
 
@@ -1290,9 +1469,25 @@ def audit_model_readiness(entry: dict, cinfo: Optional[dict], mlx: dict, cache_m
         c_w = int((ci or {}).get("weightFiles") or 0)
         c_gb = float((ci or {}).get("diskSizeGb") or 0.0)
         c_msh = list((ci or {}).get("missingShards") or [])
+        c_corrupt = list((ci or {}).get("corruptWeights") or [])
         c_exp_gb = float(cdef.get("sizeGb") or 0.05)
         _, c_mcomp = check_required_components((ci or {}).get("snapshotDir") or "", list(cdef.get("requiredComponents") or []))
-        c_ok = bool(ci) and c_inc == 0 and c_w > 0 and c_gb >= max(0.02, c_exp_gb * 0.40) and not c_msh and not c_mcomp
+        if (
+            ci
+            and c_inc > 0
+            and int(ci.get("snapshotIncompleteFiles") or 0) == 0
+            and c_w > 0
+            and not c_corrupt
+            and not c_msh
+            and not c_mcomp
+            and c_gb >= max(0.02, c_exp_gb * 0.40)
+            and ci.get("cachePath")
+        ):
+            rm_c, _ = cleanup_orphaned_incomplete_blobs(Path(ci["cachePath"]))
+            if rm_c > 0:
+                c_inc = 0
+                ci["incompleteFiles"] = 0
+        c_ok = bool(ci) and c_inc == 0 and c_w > 0 and not c_corrupt and c_gb >= max(0.02, c_exp_gb * 0.40) and not c_msh and not c_mcomp
         companions_out.append({
             "id": cid,
             "role": cdef.get("role", "Companion Model"),
@@ -1308,7 +1503,10 @@ def audit_model_readiness(entry: dict, cinfo: Optional[dict], mlx: dict, cache_m
 
     # 5. Python package dependencies
     missing_pip: list[str] = []
+    ff_ready = bool(resolve_ffmpeg_binary(auto_shim=False))
     for mod, pip_name in model_required_deps(rid, kind):
+        if mod == "static_ffmpeg" and ff_ready:
+            continue
         try:
             if importlib.util.find_spec(mod) is None:
                 missing_pip.append(pip_name)
@@ -1324,12 +1522,13 @@ def audit_model_readiness(entry: dict, cinfo: Optional[dict], mlx: dict, cache_m
 
     has_file_gaps = (
         inc > 0
+        or bool(corrupt_weights)
         or wcnt == 0
-        or dgb < min_gb
+        or not size_ok
         or bool(missing_shards)
         or bool(missing_comps)
         or bool(missing_companions)
-        or (not has_cfg and kind not in ("voice",) and not (IS_APPLE_SILICON and rid == "Tongyi-MAI/Z-Image-Turbo"))
+        or not cfg_ok
     )
 
     base_out = {
@@ -1337,12 +1536,14 @@ def audit_model_readiness(entry: dict, cinfo: Optional[dict], mlx: dict, cache_m
         "missingComponents": missing_comps,
         "missingShards": missing_shards,
         "missingCompanions": missing_companions,
+        "corruptWeights": corrupt_weights,
         "components": comp_checks,
         "companions": companions_out,
         "shardsExpected": shards_exp,
         "shardsPresent": shards_pres,
         "incompleteFiles": inc,
         "weightFiles": wcnt,
+        "safetensorsVerified": wcnt > 0 and not corrupt_weights,
         "pipelineClass": pipe_cls,
         "issues": issues,
     }
@@ -1364,6 +1565,7 @@ def is_model_cached(repo_id: str) -> bool:
 
 
 def _measure_multi_repo_bytes(repo_ids: list[str]) -> tuple[int, str, int]:
+    """Measure deduplicated bytes on disk across primary + companion repos without double-counting blobs/ and snapshots/."""
     total = 0
     latest_name = ""
     latest_mtime = 0.0
@@ -1372,20 +1574,51 @@ def _measure_multi_repo_bytes(repo_ids: list[str]) -> tuple[int, str, int]:
         d = get_hf_repo_cache_dir(rid)
         if not d.exists():
             continue
-        try:
-            for p in d.rglob("*"):
-                if p.is_file():
-                    try:
-                        st = p.stat()
-                        total += st.st_size
-                        fcnt += 1
-                        if st.st_mtime >= latest_mtime:
-                            latest_mtime = st.st_mtime
-                            latest_name = p.name
-                    except OSError:
-                        pass
-        except Exception:
-            pass
+        blob_done = 0
+        blob_inc = 0
+        blob_fcnt = 0
+        snap_bytes = 0
+        snap_fcnt = 0
+        blobs_dir = d / "blobs"
+        if blobs_dir.exists():
+            try:
+                for p in blobs_dir.iterdir():
+                    if p.is_file():
+                        try:
+                            st = p.stat()
+                            if p.name.endswith(".incomplete"):
+                                blob_inc += st.st_size
+                            else:
+                                blob_done += st.st_size
+                                blob_fcnt += 1
+                            if st.st_mtime >= latest_mtime:
+                                latest_mtime = st.st_mtime
+                                latest_name = p.name
+                        except OSError:
+                            pass
+            except Exception:
+                pass
+        snap_root = _pick_best_snapshot(d)
+        if snap_root and snap_root.exists() and snap_root != d:
+            try:
+                for p in snap_root.rglob("*"):
+                    if p.is_file() or p.is_symlink():
+                        try:
+                            st = p.stat()
+                            if st.st_size > 0:
+                                snap_bytes += st.st_size
+                                if not p.name.endswith(".incomplete"):
+                                    snap_fcnt += 1
+                            if st.st_mtime >= latest_mtime:
+                                latest_mtime = st.st_mtime
+                                latest_name = p.name
+                        except OSError:
+                            pass
+            except Exception:
+                pass
+        # On Windows without symlinks, finalized files live in snapshots/ while active streams write to blobs/*.incomplete
+        total += max(blob_done + blob_inc, snap_bytes + blob_inc)
+        fcnt += max(blob_fcnt, snap_fcnt)
     return total, latest_name, fcnt
 
 
@@ -1412,22 +1645,34 @@ def run_tracked_model_download(
     """Crash-proof, stall-detecting, byte-exact resumable HuggingFace model downloader (primary + companion repos)."""
     import sys as _sys
 
+    rid_low = (rid or "").strip().lower()
+    if rid_low in BLOCKED_OVERSIZED_REPOS:
+        msg = BLOCKED_OVERSIZED_REPOS[rid_low]
+        save_download_queue_entry(rid, {"status": "cancelled", "lastError": msg})
+        raise RuntimeError(msg)
+
     entry = find_catalog_entry(rid)
     comp_defs = list(entry.get("companionRepos") or [])
     all_repos = [rid] + [c["id"] for c in comp_defs]
+    hf_tok_now = get_hf_token()
     est_total = int(
         (float(entry.get("sizeGb") or 10.0) + sum(float(c.get("sizeGb") or 0.0) for c in comp_defs)) * (1024 ** 3)
     )
     files_total = 0
     try:
         from huggingface_hub import HfApi
-        api = HfApi()
+        api = HfApi(token=hf_tok_now or None)
         tot_meta = 0
         for r_item in all_repos:
-            mi = api.model_info(r_item, files_metadata=True)
+            ign_pats = get_repo_ignore_patterns(r_item)
+            mi = api.model_info(r_item, files_metadata=True, token=hf_tok_now or None)
             siblings = getattr(mi, "siblings", None) or []
-            tot_meta += sum(int(getattr(s, "size", 0) or 0) for s in siblings)
-            files_total += len(siblings)
+            for s in siblings:
+                rfn = str(getattr(s, "rfilename", "") or "")
+                if _file_matches_ignore(rfn, ign_pats):
+                    continue
+                tot_meta += int(getattr(s, "size", 0) or 0)
+                files_total += 1
         if tot_meta > 0:
             est_total = tot_meta
     except Exception:
@@ -1436,6 +1681,27 @@ def run_tracked_model_download(
     cache_dir = get_hf_repo_cache_dir(rid)
     t0 = time.time()
     init_bytes, _, _ = _measure_multi_repo_bytes(all_repos)
+
+    # Disk space guard: refuse to start a download that would exhaust the cache drive!
+    try:
+        disk_probe = cache_dir if cache_dir.exists() else cache_dir.parent
+        while disk_probe and not disk_probe.exists() and disk_probe.parent != disk_probe:
+            disk_probe = disk_probe.parent
+        free_gb = shutil.disk_usage(str(disk_probe)).free / (1024 ** 3)
+        remaining_gb = max(0.0, (est_total - init_bytes) / (1024 ** 3))
+        if remaining_gb + 6.0 > free_gb:
+            msg = (
+                f"Insufficient SSD space for {rid}: needs ~{remaining_gb:.1f} GB more (+6 GB headroom), "
+                f"but only {free_gb:.1f} GB is free on disk! Delete unused/oversized caches first."
+            )
+            log(f"[Disk Guard] {msg}")
+            save_download_queue_entry(rid, {"status": "error", "lastError": msg})
+            raise RuntimeError(msg)
+    except RuntimeError:
+        raise
+    except Exception:
+        pass
+
     DOWNLOAD_CANCEL_FLAGS.discard(rid)
     DOWNLOAD_FORCE_RESTART_FLAGS.discard(rid)
 
@@ -1452,7 +1718,7 @@ def run_tracked_model_download(
         "percent": min(99.0, round((init_bytes / max(est_total, init_bytes, 1)) * 100.0, 1)),
         "speedMbps": 0.0,
         "etaSec": None,
-        "currentFile": "Resolving HuggingFace files (byte-exact resume enabled)...",
+        "currentFile": "Resolving HuggingFace files (skipping duplicate weights · byte-exact resume)...",
         "filesDone": 0,
         "filesTotal": files_total,
         "cachePath": str(cache_dir),
@@ -1520,12 +1786,14 @@ def run_tracked_model_download(
                 if repo_idx > 0:
                     log(f"[{rid}] Ensuring required companion repo: {target_repo} (attempt {attempt}/{max_attempts})...")
 
+                ign_pats = get_repo_ignore_patterns(target_repo)
                 dl_code = (
-                    "import os, sys; "
+                    "import json, os, sys; "
                     "from huggingface_hub import snapshot_download; "
                     "rid = sys.argv[1]; "
+                    "ign = json.loads(sys.argv[2]) if len(sys.argv) > 2 else []; "
                     "tok = (os.environ.get('HF_TOKEN') or os.environ.get('HUGGING_FACE_HUB_TOKEN') or '').strip() or None; "
-                    "snapshot_download(repo_id=rid, token=tok, max_workers=4, etag_timeout=30)"
+                    "snapshot_download(repo_id=rid, token=tok, ignore_patterns=ign or None, max_workers=4, etag_timeout=30)"
                 )
                 sub_env = dict(os.environ)
                 sub_env["HF_HUB_DOWNLOAD_TIMEOUT"] = "60"
@@ -1539,7 +1807,7 @@ def run_tracked_model_download(
                     sub_env["HF_HUB_ENABLE_HF_TRANSFER"] = "0"
 
                 proc = subprocess.Popen(
-                    [_sys.executable, "-c", dl_code, target_repo],
+                    [_sys.executable, "-c", dl_code, target_repo, json.dumps(ign_pats)],
                     stdout=subprocess.PIPE,
                     stderr=subprocess.PIPE,
                     text=True,
@@ -1667,6 +1935,11 @@ def run_tracked_model_download(
                 return prog
 
             if attempt_ok:
+                # Immediately purge any orphaned blobs/*.incomplete left behind after snapshot_download exits 0!
+                for r_clean in all_repos:
+                    rm_n, freed_gb = cleanup_orphaned_incomplete_blobs(get_hf_repo_cache_dir(r_clean))
+                    if rm_n > 0:
+                        log(f"[Download Cleanup] Removed {rm_n} leftover .incomplete blob(s) for {r_clean} ({freed_gb:.2f} GB)")
                 final_bytes, _, fcnt = _measure_multi_repo_bytes(all_repos)
                 elapsed = round(time.time() - t0, 1)
                 prog.update({
@@ -1680,7 +1953,7 @@ def run_tracked_model_download(
                     "etaSec": 0,
                     "stalledSec": 0,
                     "resumes": resumes,
-                    "currentFile": "Verified primary + companion files on disk",
+                    "currentFile": "Verified primary + companion files & safetensors headers on disk",
                     "filesDone": fcnt,
                     "elapsedSec": elapsed,
                     "finishedAt": time.strftime("%H:%M:%S"),
@@ -1754,15 +2027,21 @@ def run_tracked_model_download(
 
 
 def resume_interrupted_downloads_on_startup():
-    """Automatically resume any model downloads that were active when Companion crashed, updated, or rebooted."""
+    """Automatically resume any valid model downloads interrupted by crash/update, while blocking oversized datacenter repos."""
     time.sleep(2.5)
     qstate = load_download_queue_state()
-    to_resume = [
-        (rid, rec)
-        for rid, rec in qstate.items()
-        if str(rec.get("status") or "") in ("downloading", "queued", "stalled_retrying")
-        and rid not in DOWNLOADING_MODELS
-    ]
+    to_resume = []
+    for rid, rec in qstate.items():
+        if rid in DOWNLOADING_MODELS:
+            continue
+        rid_low = rid.strip().lower()
+        if rid_low in BLOCKED_OVERSIZED_REPOS:
+            if str(rec.get("status") or "") not in ("cancelled", "deleted"):
+                save_download_queue_entry(rid, {"status": "cancelled", "lastError": BLOCKED_OVERSIZED_REPOS[rid_low]})
+                log(f"[Disk Guard] Auto-cancelled oversized repo {rid} on startup — delete its cache to reclaim disk space!")
+            continue
+        if str(rec.get("status") or "") in ("downloading", "queued", "stalled_retrying"):
+            to_resume.append((rid, rec))
     if not to_resume:
         return
     log(f"[Crash/Restart Recovery] Found {len(to_resume)} interrupted model download(s) — auto-resuming from exact byte offset!")
@@ -1772,6 +2051,124 @@ def resume_interrupted_downloads_on_startup():
             log(f"[Crash/Restart Recovery] Auto-resumed {rid} (previously at {rec.get('downloadedGb', 0)} GB)")
         except Exception as e:
             log(f"[Crash/Restart Recovery] Could not auto-resume {rid}: {e}")
+
+
+def scan_reclaimable_caches() -> list[dict]:
+    """Detect oversized blocked repos (e.g. 464 GB MiniMax-H3) or orphaned non-catalog HuggingFace caches wasting SSD space."""
+    known_ids: set[str] = set()
+    for m in active_catalog() + MODEL_CATALOG + MAC_MODEL_CATALOG:
+        known_ids.add(m["id"].strip().lower())
+        for c in (m.get("companionRepos") or []):
+            known_ids.add(c["id"].strip().lower())
+
+    found: dict[str, dict] = {}
+    for hub_d in get_hf_hub_dirs():
+        if not hub_d.exists():
+            continue
+        try:
+            for child in hub_d.iterdir():
+                if not child.is_dir() or not child.name.lower().startswith("models--"):
+                    continue
+                rid = child.name[len("models--"):].replace("--", "/", 1)
+                rid_low = rid.strip().lower()
+                is_blocked = rid_low in BLOCKED_OVERSIZED_REPOS
+                if not is_blocked and rid_low in known_ids:
+                    continue
+                info = inspect_repo_folder(child)
+                gb = float(info.get("diskSizeGb") or 0.0)
+                if is_blocked and gb < 0.05:
+                    # Auto-clean tiny empty metadata-only stub of a blocked repo without flashing a red alert
+                    try:
+                        shutil.rmtree(child, ignore_errors=True)
+                    except Exception:
+                        pass
+                    continue
+                if not is_blocked and gb < 5.0:
+                    continue
+                if rid_low not in found or gb > found[rid_low]["diskSizeGb"]:
+                    found[rid_low] = {
+                        "modelId": rid,
+                        "diskSizeGb": gb,
+                        "nbFiles": info.get("nbFiles", 0),
+                        "incompleteFiles": info.get("incompleteFiles", 0),
+                        "cachePath": str(child),
+                        "severity": "critical" if (is_blocked and gb >= 0.5) else "info",
+                        "reason": (
+                            BLOCKED_OVERSIZED_REPOS[rid_low]
+                            if is_blocked
+                            else f"Not in active model catalog ({gb:.1f} GB on disk) — safe to delete to free SSD space."
+                        ),
+                    }
+        except Exception:
+            pass
+    items = list(found.values())
+    items.sort(key=lambda x: (0 if x["severity"] == "critical" else 1, -x["diskSizeGb"]))
+    return items
+
+
+def delete_model_cache(rid: str) -> dict:
+    """Stop any active download for rid, remove all local HuggingFace cache copies, and purge queue/history state."""
+    rid_clean = (rid or "").strip()
+    if not rid_clean or "/" not in rid_clean:
+        raise ValueError("Invalid HuggingFace modelId")
+    # Stop active download first if running
+    if rid_clean in DOWNLOADING_MODELS:
+        DOWNLOAD_CANCEL_FLAGS.add(rid_clean)
+        _terminate_proc_safely(DOWNLOAD_PROCS.get(rid_clean))
+        for _ in range(25):
+            if rid_clean not in DOWNLOADING_MODELS:
+                break
+            time.sleep(0.2)
+
+    folder_low = f"models--{rid_clean.replace('/', '--')}".lower()
+    removed_paths: list[str] = []
+    freed_bytes = 0
+    seen_real: set[str] = set()
+    for hub_d in get_hf_hub_dirs():
+        if not hub_d.exists():
+            continue
+        try:
+            for child in list(hub_d.iterdir()):
+                if child.is_dir() and child.name.lower() == folder_low:
+                    rp = str(child.resolve())
+                    if rp in seen_real:
+                        continue
+                    seen_real.add(rp)
+                    sz, _, _ = measure_dir_bytes(child)
+                    shutil.rmtree(child, ignore_errors=False)
+                    freed_bytes += sz
+                    removed_paths.append(str(child))
+        except Exception as e:
+            log(f"[Delete Cache] Warning while removing {rid_clean} in {hub_d}: {e}")
+
+    # Purge queue state & history so deleted model never re-queues or leaves stale errors
+    with DOWNLOAD_STATE_LOCK:
+        if DOWNLOAD_QUEUE_PATH.exists():
+            try:
+                cur = json.loads(DOWNLOAD_QUEUE_PATH.read_text(encoding="utf-8"))
+                if isinstance(cur, dict):
+                    keys_del = [k for k in cur if k.strip().lower() == rid_clean.lower()]
+                    for k in keys_del:
+                        cur.pop(k, None)
+                    tmp = DOWNLOAD_QUEUE_PATH.with_suffix(".tmp")
+                    tmp.write_text(json.dumps(cur, indent=2), encoding="utf-8")
+                    os.replace(tmp, DOWNLOAD_QUEUE_PATH)
+            except Exception:
+                pass
+    _purge_download_history(rid_clean)
+    freed_gb = round(freed_bytes / (1024 ** 3), 2)
+    log(f"[Delete Cache] Deleted {rid_clean} ({freed_gb:.2f} GB reclaimed across {len(removed_paths)} folder(s))!")
+    try:
+        run_startup_preflight_check()
+    except Exception:
+        pass
+    send_heartbeat_once()
+    return {
+        "ok": True,
+        "modelId": rid_clean,
+        "freedGb": freed_gb,
+        "removedPaths": removed_paths,
+    }
 
 
 def active_catalog() -> list[dict]:
@@ -2158,15 +2555,15 @@ def analyze_and_optimize_system(apply_settings: bool = True) -> dict:
         tier_label = f"{gpu.get('gpuName', 'Apple Silicon')} ({ram_gb:.0f}GB Unified Metal/MLX)"
         offload_mode = "unified"
         rec_series_video = "dgrauet/ltx-2.3-mlx-q4" if mlx_info.get("ltxMlxBin") else "Lightricks/LTX-Video-0.9.7-distilled"
-        rec_cinema_video = "MiniMaxAI/MiniMax-H3" if (ram_gb >= 32 and best_free >= 80) else "dgrauet/ltx-2.3-mlx-q4"
+        rec_cinema_video = "dgrauet/ltx-2.3-mlx-q4" if mlx_info.get("ltxMlxBin") else "Lightricks/LTX-Video-0.9.7-distilled"
         rec_image = "Tongyi-MAI/Z-Image-Turbo"
         rec_res = "768x448 (MLX LTX-2.3 4-bit) / 1024x576 (Z-Image)"
         vae_tiling = True
     elif vram_gb >= 22:
         tier_label = "Ultra 24GB Workstation (RTX 3090/4090 class)"
-        offload_mode = "auto"  # VRAM for fast models, RAM/SSD tiered for H3 & Wan 14B
+        offload_mode = "auto"  # VRAM for fast models, RAM/SSD tiered for Wan 14B & Hunyuan 13B
         rec_series_video = "Lightricks/LTX-Video-0.9.7-distilled"
-        rec_cinema_video = "MiniMaxAI/MiniMax-H3" if (ram_gb >= 48 or best_free >= 100) else "Wan-AI/Wan2.1-I2V-14B-480P-Diffusers"
+        rec_cinema_video = "Wan-AI/Wan2.1-I2V-14B-720P-Diffusers" if (ram_gb >= 32 or best_free >= 100) else "Wan-AI/Wan2.1-I2V-14B-480P-Diffusers"
         rec_image = "Tongyi-MAI/Z-Image-Turbo"
         rec_res = "768x512 (Fast Series) / 1280x720 (Cinema)"
         vae_tiling = True
@@ -2613,10 +3010,16 @@ class RenderVideoRequest(BaseModel):
 
 def run_startup_preflight_check() -> dict:
     """Comprehensive 6-point startup check executed automatically when Companion opens."""
+    if str(CONFIG.get("video_model") or "").strip().lower() in BLOCKED_OVERSIZED_REPOS:
+        fallback_vid = "dgrauet/ltx-2.3-mlx-q4" if IS_APPLE_SILICON else "Lightricks/LTX-Video-0.9.7-distilled"
+        CONFIG["video_model"] = fallback_vid
+        save_config(CONFIG)
+        log(f"[Disk Guard] Reset active video model from blocked oversized repo -> {fallback_vid}")
     gpu = query_gpu_telemetry()
     sys_mem = query_system_memory_and_ssd()
     dep = audit_runtime_dependencies()
     models = get_models_status()
+    reclaimable = scan_reclaimable_caches()
     mlx = detect_mac_mlx_engines() if IS_APPLE_SILICON else {}
     ffmpeg_bin = resolve_ffmpeg_binary(auto_shim=True)
     ffmpeg_ok = bool(ffmpeg_bin)
@@ -2644,7 +3047,7 @@ def run_startup_preflight_check() -> dict:
             "ok": bool(dep.get("ok")),
             "severity": "ok" if dep.get("ok") else "err",
             "detail": (
-                f"All packages verified ({dep.get('diffusersVersion') or 'MLX'})"
+                f"All {dep.get('installedCount', 0)} required packages verified ({dep.get('diffusersVersion') or 'MLX'})"
                 if dep.get("ok")
                 else f"Missing: {', '.join(dep.get('missingPip') or [])}"
             ),
@@ -2671,9 +3074,17 @@ def run_startup_preflight_check() -> dict:
         {
             "id": "storage",
             "title": "SSD Cache Space",
-            "ok": ssd_free >= 30.0,
-            "severity": "ok" if ssd_free >= 30.0 else "warn",
-            "detail": f"{ssd_free:.1f} GB free on cache drive",
+            "ok": ssd_free >= 30.0 and not any(rc.get("severity") == "critical" for rc in reclaimable),
+            "severity": (
+                "err" if any(rc.get("severity") == "critical" for rc in reclaimable)
+                else ("ok" if ssd_free >= 30.0 else "warn")
+            ),
+            "detail": (
+                f"{ssd_free:.1f} GB free · {sum(rc['diskSizeGb'] for rc in reclaimable if rc['severity'] == 'critical'):.1f} GB reclaimable from oversized blocked repo!"
+                if any(rc.get("severity") == "critical" for rc in reclaimable)
+                else f"{ssd_free:.1f} GB free on cache drive"
+            ),
+            "action": "models" if any(rc.get("severity") == "critical" for rc in reclaimable) else None,
         },
         {
             "id": "hf_token",
@@ -2727,10 +3138,10 @@ def get_quality_tiers_status(models: Optional[list[dict]] = None) -> list[dict]:
             },
             {
                 "id": "tier3_cinema",
-                "name": "Tier 3 · Feature Cinema & Original Score (Optional)",
-                "badge": "SSD-Tiered Cinema",
-                "desc": "Heavyweight cinema video + local MusicGen orchestral score (or mix-and-match with RTX 3090 / Kling / Seedance in Studio).",
-                "modelIds": ["MiniMaxAI/MiniMax-H3", "facebook/musicgen-medium"],
+                "name": "Tier 3 · Cinema Score & Fallback Video (Optional)",
+                "badge": "Unified GPU Cinema",
+                "desc": "Local MusicGen orchestral score + PyTorch MPS fallback video (or mix-and-match with RTX 3090 / Kling / Seedance in Studio).",
+                "modelIds": ["facebook/musicgen-medium", "Lightricks/LTX-Video-0.9.7-distilled"],
             },
         ]
         if IS_APPLE_SILICON
@@ -2872,6 +3283,7 @@ def build_health_payload() -> dict:
         "videoModelStatus": "mlx_ready" if (IS_APPLE_SILICON and mlx_engines.get("ltxMlxBin")) else STATE["videoModelStatus"],
         "imageModelStatus": "mlx_ready" if (IS_APPLE_SILICON and mlx_engines.get("mfluxBin")) else STATE["imageModelStatus"],
         "models": models_now,
+        "reclaimableCaches": scan_reclaimable_caches(),
         "qualityTiers": get_quality_tiers_status(models_now),
         "dependencyAudit": audit_runtime_dependencies(),
         "preflight": STATE.get("preflight"),
@@ -3791,9 +4203,46 @@ def list_models():
 
 @app.post("/models/verify")
 def verify_all_models():
+    cleaned_blobs = 0
+    cleaned_gb = 0.0
+    # First run pass triggers safe auto-cleanup of orphaned blobs/*.incomplete on verified models
+    cache_map = get_model_cache_map()
+    for m in active_catalog():
+        rid = m["id"]
+        if rid in DOWNLOADING_MODELS:
+            continue
+        ci = cache_map.get(rid)
+        if ci and int(ci.get("blobIncompleteFiles") or 0) > 0 and int(ci.get("snapshotIncompleteFiles") or 0) == 0:
+            if int(ci.get("weightFiles") or 0) > 0 and not ci.get("corruptWeights") and not ci.get("missingShards"):
+                req = list(m.get("requiredComponents") or [])
+                _, mcomp = check_required_components(ci.get("snapshotDir") or "", req)
+                if not mcomp and ci.get("cachePath"):
+                    n_rm, f_gb = cleanup_orphaned_incomplete_blobs(Path(ci["cachePath"]))
+                    cleaned_blobs += n_rm
+                    cleaned_gb += f_gb
     report = run_startup_preflight_check()
     send_heartbeat_once()
-    return {"ok": True, "preflight": report, "models": get_models_status(), "dependencyAudit": audit_runtime_dependencies()}
+    return {
+        "ok": True,
+        "cleanedBlobs": cleaned_blobs,
+        "cleanedGb": round(cleaned_gb, 2),
+        "reclaimableCaches": scan_reclaimable_caches(),
+        "preflight": report,
+        "models": get_models_status(),
+        "dependencyAudit": audit_runtime_dependencies(),
+    }
+
+
+@app.post("/models/delete")
+def delete_model_endpoint(req: ModelDownloadRequest):
+    rid = (req.modelId or "").strip()
+    if not rid:
+        raise HTTPException(status_code=400, detail="Missing modelId")
+    try:
+        res = delete_model_cache(rid)
+        return {**res, "reclaimableCaches": scan_reclaimable_caches(), "models": get_models_status()}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
 
 
 class HfTokenRequest(BaseModel):
@@ -3847,8 +4296,8 @@ def trigger_install_deps(upgrade_diffusers: bool = False):
     extra = [
         "diffusers", "transformers", "accelerate", "peft", "timm", "hf-transfer",
         "tiktoken", "sentencepiece", "protobuf", "einops", "ftfy", "scipy",
-        "imageio[ffmpeg]", "imageio-ffmpeg", "static-ffmpeg", "av", "opencv-python-headless",
-        "soundfile", "librosa", "pydub", "onnxruntime", "kokoro-onnx", "faster-whisper", "vocos", "f5-tts",
+        "imageio[ffmpeg]", "imageio-ffmpeg", "av", "opencv-python-headless",
+        "soundfile", "librosa", "pydub", "onnxruntime", "kokoro-onnx", "faster-whisper", "vocos",
     ] if upgrade_diffusers else None
     def _bg():
         install_missing_deps_sync(extra)
@@ -3862,6 +4311,8 @@ def download_model(req: ModelDownloadRequest):
     rid = req.modelId.strip()
     if not rid:
         raise HTTPException(status_code=400, detail="Missing modelId")
+    if rid.lower() in BLOCKED_OVERSIZED_REPOS:
+        raise HTTPException(status_code=400, detail=BLOCKED_OVERSIZED_REPOS[rid.lower()])
     if rid in DOWNLOADING_MODELS:
         return {"ok": True, "status": "already_downloading", "modelId": rid}
 
@@ -4030,9 +4481,9 @@ def apply_setup_wizard(req: WizardApplyRequest):
             else ("Lightricks/LTX-Video-0.9.7-distilled", "Tongyi-MAI/Z-Image-Turbo")
         ),
         "cinema": (
-            ("MiniMaxAI/MiniMax-H3", "black-forest-labs/FLUX.1-schnell")
+            ("dgrauet/ltx-2.3-mlx-q4", "black-forest-labs/FLUX.1-schnell")
             if IS_APPLE_SILICON
-            else ("MiniMaxAI/MiniMax-H3", "black-forest-labs/FLUX.1-dev")
+            else ("Wan-AI/Wan2.1-I2V-14B-720P-Diffusers", "black-forest-labs/FLUX.1-dev")
         ),
         "podcast": (CONFIG.get("video_model", ""), CONFIG.get("image_model", "")),
     }

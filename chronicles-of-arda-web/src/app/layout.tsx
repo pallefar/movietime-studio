@@ -33,6 +33,9 @@ const jakarta = Plus_Jakarta_Sans({
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE.url),
+  alternates: {
+    canonical: "./",
+  },
   title: {
     default: `${SITE.name} — An Illuminated Journey Through J.R.R. Tolkien's Universe`,
     template: `%s | ${SITE.name}`,
@@ -43,8 +46,12 @@ export const metadata: Metadata = {
     title: `${SITE.name} — An Illuminated Journey Through Tolkien's Universe`,
     description: SITE.tagline,
     images: [
-      "/api/og?title=Chronicles%20of%20Arda&subtitle=An%20Illuminated%20Journey%20Through%20Tolkien%27s%20Universe",
-      "/images/hero_banner.jpg",
+      {
+        url: "/images/hero_banner.jpg",
+        width: 1280,
+        height: 720,
+        alt: "Chronicles of Arda — Illuminated Tolkien Legendarium & Cinema",
+      },
     ],
     type: "website",
   },
@@ -52,9 +59,7 @@ export const metadata: Metadata = {
     card: "summary_large_image",
     title: `${SITE.name} — Illuminated Tolkien Universe`,
     description: SITE.tagline,
-    images: [
-      "/api/og?title=Chronicles%20of%20Arda&subtitle=An%20Illuminated%20Journey%20Through%20Tolkien%27s%20Universe",
-    ],
+    images: ["/images/hero_banner.jpg"],
   },
 };
 

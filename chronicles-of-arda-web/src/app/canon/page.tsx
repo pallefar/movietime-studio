@@ -15,7 +15,11 @@ export const metadata: Metadata = {
     title: "Complete 26-Book Tolkien Legendarium & Interactive Reading Order",
     description:
       "Track every Middle-earth book you have read, build your chronological or beginner reading path, and watch our illustrated series alongside.",
-    images: ["/api/og?title=All%2026%20Tolkien%20Books&subtitle=Interactive%20Reading%20Order%20%26%20Scholar%20Checklist"],
+    images: [{ url: "/images/plates/tirion.jpg", width: 1376, height: 768, alt: "All 26 Tolkien Middle-earth Books" }],
+  },
+  twitter: {
+    card: "summary_large_image",
+    images: ["/images/plates/tirion.jpg"],
   },
 };
 

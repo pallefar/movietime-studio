@@ -19,7 +19,11 @@ export const metadata: Metadata = {
   openGraph: {
     title: "Interactive Tolkien Universe — Map of Arda, Bloodlines & Music of the Ainur",
     description: "Explore every Age, Realm, and Royal Bloodline from Valinor to Mount Doom.",
-    images: ["/api/og?title=Interactive%20Tolkien%20Universe&subtitle=Atlas%20of%20Arda%20%C2%B7%20Bloodlines%20%C2%B7%20Music%20of%20the%20Ainur"],
+    images: [{ url: "/images/plates/numenor.jpg", width: 1376, height: 768, alt: "Interactive Tolkien Universe — Atlas of Arda" }],
+  },
+  twitter: {
+    card: "summary_large_image",
+    images: ["/images/plates/numenor.jpg"],
   },
 };
 

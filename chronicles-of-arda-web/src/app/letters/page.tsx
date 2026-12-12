@@ -13,7 +13,11 @@ export const metadata: Metadata = {
   openGraph: {
     title: "The Letters of J.R.R. Tolkien — Interactive Lore & Commentary Guide",
     description: "Tolkien answering the deepest questions about Middle-earth in his own voice.",
-    images: ["/api/og?title=Tolkien%E2%80%99s%20Letters%20Explorer&subtitle=1981%20%2B%202023%20Revised%20%26%20Expanded%20Insights"],
+    images: [{ url: "/images/plates/timeless_halls.jpg", width: 1376, height: 768, alt: "The Letters of J.R.R. Tolkien" }],
+  },
+  twitter: {
+    card: "summary_large_image",
+    images: ["/images/plates/timeless_halls.jpg"],
   },
 };
 

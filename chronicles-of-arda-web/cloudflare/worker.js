@@ -7,6 +7,8 @@ function json(data, status = 200, extraHeaders = {}) {
     headers: {
       "Content-Type": "application/json; charset=utf-8",
       "Cache-Control": "no-store",
+      "X-Content-Type-Options": "nosniff",
+      "Referrer-Policy": "strict-origin-when-cross-origin",
       ...extraHeaders,
     },
   });
@@ -1159,6 +1161,10 @@ async function handleShopifyOrderWebhook(request, env, url, requireAdmin = false
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    if (url.hostname === "www.chroniclesofarda.com") {
+      url.hostname = "chroniclesofarda.com";
+      return Response.redirect(url.toString(), 301);
+    }
     if (url.pathname === "/go" || url.pathname.startsWith("/go/")) return handleShortRedirect(request, env, url);
     if (url.pathname === "/api/og") return handleOg(url);
     if (url.pathname === "/api/leads") return handleLeads(request, env);
@@ -1168,7 +1174,12 @@ export default {
     if (url.pathname === "/api/summit") return handleSummit(request, env);
     if (url.pathname === "/api/utm-click") return handleUtmClick(request, env);
     if (url.pathname === "/api/utm-stats") return handleUtmStats(env);
-    if (url.pathname === "/api/promo-config") return handlePromoConfig(env);
+    if (url.pathname === "/api/promo-config") {
+      const resp = await handlePromoConfig(env);
+      const h = new Headers(resp.headers);
+      h.set("Cache-Control", "public, max-age=60, stale-while-revalidate=300");
+      return new Response(resp.body, { status: resp.status, headers: h });
+    }
     if (url.pathname === "/api/shopify/order-webhook") return handleShopifyOrderWebhook(request, env, url, false);
     if (url.pathname === "/api/admin/overview") return handleAdminOverview(request, env, url);
     if (url.pathname === "/api/admin/giveaway/draw") return handleAdminGiveawayDraw(request, env, url);

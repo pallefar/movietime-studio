@@ -14,9 +14,11 @@ export const metadata: Metadata = {
     title: "Lingua Arda — Learn Quenya, Sindarin, Khuzdul & All 8 Tolkien Languages",
     description:
       "Duolingo-style interactive lessons with voice playback, Elvish Name Forger, Cirth Rune Transliterator & 8-tongue Living Dictionary.",
-    images: [
-      "/api/og?title=Learn%20All%208%20Tolkien%20Languages&subtitle=Quenya%20%C2%B7%20Sindarin%20%C2%B7%20Khuzdul%20%C2%B7%20Black%20Speech%20%C2%B7%20Name%20Forger",
-    ],
+    images: [{ url: "/images/plates/doriath.jpg", width: 1376, height: 768, alt: "Lingua Arda — Learn All 8 Tolkien Languages" }],
+  },
+  twitter: {
+    card: "summary_large_image",
+    images: ["/images/plates/doriath.jpg"],
   },
 };
 
