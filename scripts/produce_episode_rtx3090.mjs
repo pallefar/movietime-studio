@@ -56,7 +56,7 @@ const KF_DIR = path.join(DATA_DIR, "projects", PROJECT_ID, "keyframes");
 const VID_DIR = path.join(DATA_DIR, "projects", PROJECT_ID, "videos");
 const PROXY_DIR = path.join(DATA_DIR, "projects", PROJECT_ID, "proxies");
 const TMP_SEG_DIR = path.join(VID_DIR, "_rtx3090_segs");
-const AI_CUTOFF_MS = Date.parse("2026-12-09T00:00:00Z");
+const AI_CUTOFF_MS = Date.parse("2026-12-12T16:38:00Z"); // Re-render all pre-v2.10.21 morphed Part V shots automatically!
 
 fs.mkdirSync(KF_DIR, { recursive: true });
 fs.mkdirSync(VID_DIR, { recursive: true });

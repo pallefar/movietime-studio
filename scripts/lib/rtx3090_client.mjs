@@ -194,7 +194,7 @@ export async function renderRemoteBinary(workerUrl, endpoint, payload, outAbsPat
   }
 
   // === CLOUD STUDIO RELAY MODE (HTTPS -> studio.chroniclesofarda.com -> RTX 3090 -> R2 -> Local File) ===
-  const isImage = endpoint.includes("render-image");
+  const isImage = endpoint.toLowerCase().includes("image");
   let inputR2Key = null;
   if (!isImage && payload.keyframeBase64) {
     const buf = Buffer.from(payload.keyframeBase64, "base64");

@@ -29,7 +29,7 @@ function getArg(name, fallback) {
 const WORKER_URL = normalizeWorkerTarget(getArg("worker", process.env.COMPANION_URL || "http://192.168.1.206:8789"));
 const PROJECT_ID = "5c5af5a5-878c-466f-b648-4421502771f7";
 const EXPORTS_ROOT = path.join(WORKSPACE, "exports", "explainers_h3");
-const AI_CUTOFF_MS = Date.parse("2026-12-09T00:00:00Z");
+const AI_CUTOFF_MS = Date.parse("2026-12-12T16:38:00Z"); // Re-render all pre-v2.10.21 morphed Part V shots automatically!
 
 const EXPLAINERS = [
   "01_morgoth_saurons_master",
