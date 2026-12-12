@@ -10,9 +10,10 @@
 
 1. **ALL Image & Video Generation Runs Exclusively on the Windows RTX 3090 (`24 GB` VRAM):**
    - **Never** download heavy image/video model weights onto the Mac laptop (Mac disk stays clean — only lightweight orchestration, Kokoro TTS, and FFmpeg assembly if needed).
-   - **RTX 3090 GPU Companion (`v2.10.20` — VERIFIED LIVE, crash-proof RAM/VRAM swap fix active, `20.4 / 63.1 GB` steady RAM!):**
+   - **RTX 3090 GPU Companion (`v2.10.21` — VERIFIED LIVE on Windows RTX 3090 + Mac! Fixes LTX-0.9.7 distilled character morphing/vanishing via `LTXConditionPipeline` + official distilled `timesteps` + `image_cond_noise_scale=0.0` + `decode_timestep=0.05` + `20.4 / 63.1 GB` steady RAM!):**
      - From another machine on LAN: `http://192.168.1.206:8789`
      - Directly on the Windows RTX 3090 PC: `http://127.0.0.1:8789` (pass `--worker http://127.0.0.1:8789` or set `COMPANION_URL=http://127.0.0.1:8789`)
+     - From ANY cloud machine via HTTPS Cloud Relay: `--worker cloud` (with `WORKER_API_TOKEN`)
    - **Verified Ready Models on RTX 3090 (`6/17` installed on ~`492 GB` free SSD):**
      - `black-forest-labs/FLUX.1-dev` (12B FP8 — **`33.8–36.2s` warm** per `1280×720` plate)
      - `unsloth/MiniMax-H3-GGUF` (`Q4_K` Video + Native 32 kHz Stereo Audio via CUDA 12 `sd-cli.exe` — **`154.8s` warm** per `4.5s` `832×480` clip)
