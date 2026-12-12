@@ -346,8 +346,9 @@ async function main() {
       // 1920x1080 3-way split showcase (top-left LTX, top-right CogVideoX, bottom-center MiniMax-H3!)
       args.push(
         "-filter_complex",
-        "[0:v]scale=960:540[v0];[1:v]scale=960:540[v1];[2:v]scale=960:540[v2];[v0][v1]hstack=inputs=2[top];color=c=0x0b0c10:s=1920x540:d=18[bg];[bg][v2]overlay=(W-w)/2:0[bot];[top][bot]vstack=inputs=2[vout]",
+        "[0:v]scale=960:540,fps=24[v0];[1:v]scale=960:540,fps=24[v1];[2:v]scale=960:540,fps=24,pad=1920:540:480:0:0x0b0c10[bot];[v0][v1]hstack=inputs=2[top];[top][bot]vstack=inputs=2[vout]",
         "-map", "[vout]", "-map", "2:a:0",
+        "-t", "18",
         "-shortest",
         "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p",
         "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart",
