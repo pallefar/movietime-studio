@@ -2292,6 +2292,7 @@ ${itemsXml}
         "cancel_download",
         "resume_download",
         "install_deps",
+        "repair_cuda_torch",
         "apply_update",
         "ping",
       ]);

@@ -40,7 +40,7 @@ import uvicorn
 
 from companion_ui import PRO_DASHBOARD_HTML
 
-APP_VERSION = "2.10.9"
+APP_VERSION = "2.10.10"
 _AUTO_CLEAN_LOCK = threading.Lock()
 _DIFFUSERS_IMPORT_LOCK = threading.Lock()
 BLOCKED_OVERSIZED_REPOS: dict[str, str] = {
@@ -2858,8 +2858,18 @@ def apply_tiered_offload(pipe, model_id: str):
     os.environ.setdefault("PYTORCH_CUDA_ALLOC_CONF", "expandable_segments:True")
 
     if mode == "vram":
-        pipe.to("cuda")
-        log(f"Loaded {model_id} in Tier 1 (Full RTX 3090 24GB VRAM)")
+        try:
+            pipe.to("cuda")
+            log(f"Loaded {model_id} in Tier 1 (Full RTX 3090 24GB VRAM)")
+        except Exception as oom_err:
+            log(f"Tier 1 VRAM load hit memory limit for {model_id} ({oom_err}) — falling back to Tier 2 RAM PCIe Offload")
+            try:
+                import torch as _t
+                _t.cuda.empty_cache()
+            except Exception:
+                pass
+            pipe.enable_model_cpu_offload()
+            log(f"Loaded {model_id} in Tier 2 (RTX 3090 VRAM + System RAM PCIe Streaming)")
     elif mode == "ram_offload":
         pipe.enable_model_cpu_offload()
         log(f"Loaded {model_id} in Tier 2 (RTX 3090 VRAM + System RAM PCIe Streaming)")
@@ -3002,6 +3012,36 @@ STATE = {
 _video_pipe = None
 _video_pipe_key = None
 _image_pipe = None
+_image_pipe_key = None
+CUDA_REPAIR_PENDING_PATH = Path(__file__).parent / ".cuda_repair_pending.json"
+CUDA_REPAIR_RESULT_PATH = Path(__file__).parent / ".cuda_repair_result.json"
+
+
+def _release_pipeline(kind: str):
+    """Release cached image or video pipeline from GPU VRAM before loading the other so RTX 3090 24GB never OOMs."""
+    global _video_pipe, _video_pipe_key, _image_pipe, _image_pipe_key
+    import gc
+    released = False
+    if kind == "image" and _image_pipe is not None:
+        _image_pipe = None
+        _image_pipe_key = None
+        STATE["imageModelStatus"] = "unloaded (freed VRAM for video)"
+        released = True
+    elif kind == "video" and _video_pipe is not None:
+        _video_pipe = None
+        _video_pipe_key = None
+        STATE["videoModelStatus"] = "unloaded (freed VRAM for image)"
+        released = True
+    if released:
+        gc.collect()
+        try:
+            import torch
+            if torch.cuda.is_available():
+                torch.cuda.empty_cache()
+                torch.cuda.ipc_collect()
+        except Exception:
+            pass
+        log(f"[VRAM Manager] Released cached {kind} pipeline and cleared CUDA cache.")
 
 
 def log(msg: str):
@@ -3035,21 +3075,17 @@ def active_torch_device() -> str:
     return "cpu"
 
 
-def get_video_pipeline(is_t2v: bool = False):
+def get_video_pipeline(is_t2v: bool = False, model_override: Optional[str] = None):
     global _video_pipe, _video_pipe_key
-    model_id = CONFIG.get("video_model", "Lightricks/LTX-Video-0.9.7-distilled")
+    model_id = (model_override or "").strip() or CONFIG.get("video_model", "Lightricks/LTX-Video-0.9.7-distilled")
     want_key = (model_id, bool(is_t2v))
     if _video_pipe is not None and _video_pipe_key == want_key:
         return _video_pipe
     import torch
     import diffusers
 
-    _video_pipe = None
-    try:
-        if torch.cuda.is_available():
-            torch.cuda.empty_cache()
-    except Exception:
-        pass
+    _release_pipeline("image")
+    _release_pipeline("video")
     dev = active_torch_device()
     mode_lbl = "T2V" if is_t2v else "I2V"
     STATE["videoModelStatus"] = f"loading ({model_id} · {mode_lbl})"
@@ -3084,14 +3120,16 @@ def get_video_pipeline(is_t2v: bool = False):
     return _video_pipe
 
 
-def get_image_pipeline():
-    global _image_pipe
-    if _image_pipe is not None:
+def get_image_pipeline(model_override: Optional[str] = None):
+    global _image_pipe, _image_pipe_key
+    model_id = (model_override or "").strip() or CONFIG.get("image_model", "Tongyi-MAI/Z-Image-Turbo")
+    if _image_pipe is not None and _image_pipe_key == model_id:
         return _image_pipe
     import torch
     import diffusers
 
-    model_id = CONFIG.get("image_model", "Tongyi-MAI/Z-Image-Turbo")
+    _release_pipeline("video")
+    _release_pipeline("image")
     dev = active_torch_device()
     STATE["imageModelStatus"] = f"loading ({model_id})"
     log(f"Loading {dev.upper()} image model: {model_id} ...")
@@ -3109,9 +3147,112 @@ def get_image_pipeline():
     else:
         pipe.to(dev)
     _image_pipe = pipe
+    _image_pipe_key = model_id
     STATE["imageModelStatus"] = "ready"
     log(f"Image model ready on {dev.upper()} via {cls.__name__} ({dtype})!")
     return _image_pipe
+
+
+def _run_pending_windows_cuda_repair_before_torch_import():
+    """Execute scheduled Windows CUDA PyTorch reinstall at boot BEFORE `import torch` loads any locked DLLs!"""
+    import sys as _sys
+    if IS_APPLE_SILICON or os.name != "nt":
+        return
+    if not CUDA_REPAIR_PENDING_PATH.exists():
+        return
+    # Delete marker immediately so a failed repair can NEVER cause a boot loop!
+    try:
+        CUDA_REPAIR_PENDING_PATH.unlink(missing_ok=True)
+    except Exception:
+        pass
+    if not shutil.which("nvidia-smi"):
+        CUDA_REPAIR_RESULT_PATH.write_text(json.dumps({"ok": False, "error": "nvidia-smi not found"}), encoding="utf-8")
+        return
+
+    log("[CUDA Boot Self-Heal] Running lock-free CUDA PyTorch reinstall before torch DLLs load...")
+    # Clean uninstall of CPU-only torch/torchvision/torchaudio first (zero Windows DLL locks!)
+    try:
+        subprocess.run(
+            [_sys.executable, "-m", "pip", "uninstall", "-y", "torch", "torchvision", "torchaudio"],
+            timeout=180,
+            check=False,
+        )
+    except Exception as e:
+        log(f"[CUDA Boot Self-Heal] Pre-uninstall warning: {e}")
+
+    last_err = ""
+    installed_idx = ""
+    verify_out = ""
+    for idx_url in (
+        "https://download.pytorch.org/whl/cu124",
+        "https://download.pytorch.org/whl/cu126",
+        "https://download.pytorch.org/whl/cu128",
+        "https://download.pytorch.org/whl/cu121",
+    ):
+        try:
+            log(f"[CUDA Boot Self-Heal] Installing torch + torchvision from {idx_url} ...")
+            subprocess.check_call(
+                [_sys.executable, "-m", "pip", "install", "--no-cache-dir", "torch", "torchvision", "--index-url", idx_url],
+                timeout=900,
+            )
+            chk = subprocess.run(
+                [_sys.executable, "-c", "import torch; print(torch.__version__, torch.cuda.is_available(), torch.version.cuda)"],
+                capture_output=True, text=True, timeout=30,
+            )
+            verify_out = (chk.stdout or "").strip()
+            log(f"[CUDA Boot Self-Heal] Subprocess verify: {verify_out}")
+            if "True" in verify_out:
+                installed_idx = idx_url
+                break
+            last_err = f"Installed from {idx_url} but cuda still False ({verify_out})"
+        except Exception as e:
+            last_err = str(e)
+            log(f"[CUDA Boot Self-Heal] {idx_url} failed: {e}")
+
+    result = {
+        "ok": bool(installed_idx),
+        "indexUrl": installed_idx,
+        "verify": verify_out,
+        "error": "" if installed_idx else last_err[:240],
+        "completedAt": time.strftime("%Y-%m-%d %H:%M:%S"),
+    }
+    try:
+        CUDA_REPAIR_RESULT_PATH.write_text(json.dumps(result, indent=2), encoding="utf-8")
+    except Exception:
+        pass
+    if installed_idx:
+        log(f"[CUDA Boot Self-Heal] SUCCESS! Restored CUDA PyTorch ({verify_out}) via {installed_idx}!")
+    else:
+        log(f"[CUDA Boot Self-Heal] FAILED: {last_err[:240]}")
+
+
+def repair_windows_cuda_torch() -> dict:
+    """Schedule a lock-free boot-time CUDA PyTorch reinstall on Windows NVIDIA GPUs and cleanly restart Companion."""
+    if IS_APPLE_SILICON or os.name != "nt":
+        return {"ok": True, "skipped": True, "reason": "Not Windows NVIDIA host"}
+    try:
+        import torch
+        if torch.cuda.is_available():
+            return {"ok": True, "alreadyCuda": True, "torchVersion": torch.__version__, "cudaVersion": str(torch.version.cuda)}
+    except Exception:
+        pass
+    if not shutil.which("nvidia-smi"):
+        return {"ok": False, "error": "nvidia-smi not found — NVIDIA driver not detected"}
+
+    CUDA_REPAIR_PENDING_PATH.write_text(
+        json.dumps({"requestedAt": time.strftime("%Y-%m-%d %H:%M:%S"), "reason": "CPU-only torch detected on NVIDIA GPU"}, indent=2),
+        encoding="utf-8",
+    )
+    log("[CUDA Self-Heal] Scheduled lock-free boot-time CUDA PyTorch reinstall. Stopping downloads cleanly & restarting...")
+    for _dl_rid, _dl_proc in list(DOWNLOAD_PROCS.items()):
+        DOWNLOAD_CANCEL_FLAGS.add(_dl_rid)
+        _terminate_proc_safely(_dl_proc)
+    def _restart_cuda():
+        time.sleep(1.5)
+        os._exit(42)
+    if not STATE.get("busy"):
+        threading.Thread(target=_restart_cuda, daemon=True).start()
+    return {"ok": True, "scheduledOnBoot": True, "restarting": True}
 
 
 def install_missing_deps_sync(extra_packages: Optional[list[str]] = None) -> dict:
@@ -3136,7 +3277,9 @@ def install_missing_deps_sync(extra_packages: Optional[list[str]] = None) -> dic
     try:
         if core_pkgs:
             try:
-                subprocess.check_call([_sys.executable, "-m", "pip", "install", "--upgrade", *core_pkgs], timeout=600)
+                # Never overwrite existing Windows CUDA PyTorch with CPU torch!
+                pip_cmd = [_sys.executable, "-m", "pip", "install", "--upgrade", "--upgrade-strategy", "only-if-needed", *core_pkgs]
+                subprocess.check_call(pip_cmd, timeout=600)
                 installed_ok.extend(core_pkgs)
             except Exception as e:
                 log(f"Batch pip install partial error ({e}) — retrying core packages individually...")
@@ -3227,6 +3370,8 @@ class RenderImageRequest(BaseModel):
     steps: int = 8
     seed: Optional[int] = None
     jobLabel: Optional[str] = None
+    model: Optional[str] = None
+    guidanceScale: Optional[float] = None
 
 
 class RenderVideoRequest(BaseModel):
@@ -3240,6 +3385,8 @@ class RenderVideoRequest(BaseModel):
     steps: int = 20
     seed: Optional[int] = None
     jobLabel: Optional[str] = None
+    model: Optional[str] = None
+    guidanceScale: Optional[float] = None
 
 
 def run_startup_preflight_check() -> dict:
@@ -4892,10 +5039,11 @@ def render_image(req: RenderImageRequest):
         else:
             import torch
             dev = active_torch_device()
-            pipe = get_image_pipeline()
+            active_img_model = (req.model or "").strip() or str(CONFIG.get("image_model") or "Tongyi-MAI/Z-Image-Turbo")
+            pipe = get_image_pipeline(model_override=active_img_model)
             gen_dev = "cpu" if dev == "cuda" else dev
             gen = torch.Generator(gen_dev).manual_seed(req.seed) if req.seed is not None else None
-            mid_low = str(CONFIG.get("image_model") or "").lower()
+            mid_low = active_img_model.lower()
             call_kwargs = {
                 "prompt": req.prompt,
                 "width": req.width,
@@ -4903,7 +5051,9 @@ def render_image(req: RenderImageRequest):
                 "num_inference_steps": req.steps,
                 "generator": gen,
             }
-            if "schnell" in mid_low or "z-image" in mid_low:
+            if req.guidanceScale is not None:
+                call_kwargs["guidance_scale"] = req.guidanceScale
+            elif "schnell" in mid_low or "z-image" in mid_low:
                 call_kwargs["guidance_scale"] = 0.0
             elif "flux.1-dev" in mid_low:
                 call_kwargs["guidance_scale"] = 3.5
@@ -4994,11 +5144,14 @@ def render_video(req: RenderVideoRequest):
             from diffusers.utils import export_to_video
 
             dev = active_torch_device()
-            pipe = get_video_pipeline(is_t2v=is_t2v)
-            init_img = Image.open(io.BytesIO(img_bytes)).convert("RGB").resize((req.width, req.height)) if has_kf else None
+            active_vid_model = (req.model or "").strip() or str(CONFIG.get("video_model") or "Lightricks/LTX-Video-0.9.7-distilled")
+            pipe = get_video_pipeline(is_t2v=is_t2v, model_override=active_vid_model)
+            vid_low = active_vid_model.lower()
+            w_adj = (max(256, int(req.width)) // 32) * 32 if "ltx" in vid_low else int(req.width)
+            h_adj = (max(256, int(req.height)) // 32) * 32 if "ltx" in vid_low else int(req.height)
+            init_img = Image.open(io.BytesIO(img_bytes)).convert("RGB").resize((w_adj, h_adj)) if has_kf else None
             gen_dev = "cpu" if dev == "cuda" else dev
             gen = torch.Generator(gen_dev).manual_seed(req.seed) if req.seed is not None else None
-            vid_low = str(CONFIG.get("video_model") or "").lower()
             nf = num_frames
             if "cogvideo" in vid_low:
                 nf = min(49, ((max(17, nf) - 1) // 8) * 8 + 1)
@@ -5007,12 +5160,16 @@ def render_video(req: RenderVideoRequest):
             call_kwargs = {
                 "prompt": req.prompt,
                 "negative_prompt": "worst quality, blurry, jittery, distorted faces, watermark, text",
-                "width": req.width,
-                "height": req.height,
+                "width": w_adj,
+                "height": h_adj,
                 "num_frames": nf,
                 "num_inference_steps": req.steps,
                 "generator": gen,
             }
+            if req.guidanceScale is not None:
+                call_kwargs["guidance_scale"] = req.guidanceScale
+            elif "ltx" in vid_low and "distilled" in vid_low:
+                call_kwargs["guidance_scale"] = 1.0
             if init_img is not None:
                 call_kwargs["image"] = init_img
             sig_params = inspect.signature(pipe.__call__).parameters
@@ -5592,6 +5749,15 @@ def _execute_remote_debug_command(cmd_obj: dict):
             result = resume_model_download(DownloadControlRequest(modelId=mid or None, all=(not mid)))
         elif cmd == "install_deps":
             result = trigger_install_deps(upgrade_diffusers=bool(params.get("upgrade", False)))
+        elif cmd == "repair_cuda_torch":
+            if STATE["busy"]:
+                status = "error"
+                result = {"error": "Worker is busy rendering — retry once idle"}
+            else:
+                result = repair_windows_cuda_torch()
+                if result.get("restarting"):
+                    _ack_remote_debug_command(cid, "completed", result)
+                    return
         elif cmd == "apply_update":
             if STATE["busy"]:
                 status = "error"
@@ -5636,12 +5802,22 @@ def get_diagnostics():
     ltx_cache = Path.home() / ".cache/huggingface/hub/models--dgrauet--ltx-2.3-mlx-q4"
     cuda_ok = False
     mps_ok = False
+    torch_ver = ""
+    cuda_ver = ""
     try:
         import torch
+        torch_ver = str(torch.__version__)
+        cuda_ver = str(torch.version.cuda or "")
         cuda_ok = bool(torch.cuda.is_available())
         mps_ok = bool(hasattr(torch.backends, "mps") and torch.backends.mps.is_available())
     except Exception:
         pass
+    cuda_repair_res = None
+    if CUDA_REPAIR_RESULT_PATH.exists():
+        try:
+            cuda_repair_res = json.loads(CUDA_REPAIR_RESULT_PATH.read_text(encoding="utf-8"))
+        except Exception:
+            pass
     ffmpeg_path = resolve_ffmpeg_binary(auto_shim=True)
     models_now = get_models_status()
     return {
@@ -5651,6 +5827,9 @@ def get_diagnostics():
         "platform": f"{platform.system()} {platform.release()} ({platform.machine()})",
         "pythonVersion": _sys.version.split()[0],
         "pythonExecutable": _sys.executable,
+        "torchVersion": torch_ver,
+        "cudaVersion": cuda_ver,
+        "cudaRepairResult": cuda_repair_res,
         "port": int(CONFIG.get("port", 8789)),
         "lanIp": get_lan_ip(),
         "localStudioUrl": CONFIG.get("studio_url", ""),
@@ -5681,6 +5860,7 @@ def dashboard():
 
 
 def main():
+    _run_pending_windows_cuda_repair_before_torch_import()
     ap = argparse.ArgumentParser()
     ap.add_argument("--port", type=int, default=int(CONFIG.get("port", 8789)))
     ap.add_argument("--studio", type=str, default=CONFIG.get("studio_url", ""))
