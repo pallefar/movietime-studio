@@ -998,6 +998,7 @@ export function renderStudioDashboardHtml(adminEmail: string, mustChangePassword
       <h2>
         <span>Saved Production Workflows (Series · Explainers · Shorts · Feature Movie)</span>
         <div class="row">
+          <a class="btn accent sm" href="/showdown" target="_blank">⚔️ Side-by-Side Showdown Compare &amp; Score ↗</a>
           <select id="wfCatFilter" onchange="renderWorkflowProfiles()" style="width:auto;padding:6px 12px;font-size:12px">
             <option value="all">All Formats</option>
             <option value="series">Animated Series</option>

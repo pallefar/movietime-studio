@@ -7,6 +7,7 @@ import {
   verifyWorkerBearer,
 } from "./auth";
 import { LOGIN_HTML, renderStudioDashboardHtml } from "./ui";
+import { SHOWDOWN_STUDIO_HTML } from "./showdown_ui";
 
 export interface StudioCloudEnv extends Env {
   ADMIN_EMAIL?: string;
@@ -93,6 +94,29 @@ function sanitizeDebugValue(val: unknown, depth = 0): unknown {
     return out;
   }
   return val;
+}
+
+let showdownTableReady = false;
+async function ensureShowdownTable(db: D1Database): Promise<void> {
+  if (showdownTableReady) return;
+  await db
+    .prepare(
+      `CREATE TABLE IF NOT EXISTS showdown_runs (
+        id TEXT PRIMARY KEY,
+        title TEXT NOT NULL,
+        concept TEXT NOT NULL DEFAULT '',
+        image_model TEXT NOT NULL DEFAULT 'black-forest-labs/FLUX.1-dev',
+        keyframes_json TEXT NOT NULL DEFAULT '[]',
+        engines_json TEXT NOT NULL DEFAULT '{}',
+        comparison_url TEXT NOT NULL DEFAULT '',
+        scores_json TEXT NOT NULL DEFAULT '{}',
+        winner_engine TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL DEFAULT (datetime('now')),
+        updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+      )`
+    )
+    .run();
+  showdownTableReady = true;
 }
 
 let debugTablesReady = false;
@@ -723,6 +747,14 @@ ${itemsXml}
       });
     }
 
+    // 3b. Side-by-Side Workflow Showdown & Scoring Page (/showdown)
+    if (pathname === "/showdown" && request.method === "GET") {
+      if (!adminSession) return Response.redirect(`${url.origin}/login`, 302);
+      return new Response(SHOWDOWN_STUDIO_HTML, {
+        headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", ...STUDIO_SEC_HEADERS },
+      });
+    }
+
     // All remaining /api/* routes require EITHER Admin Session OR valid Worker Bearer Token
     if (!adminSession && !isWorkerAuth) {
       return json({ ok: false, error: "Unauthorized — sign in or provide Worker Bearer token." }, 401);
@@ -762,6 +794,109 @@ ${itemsXml}
     if (pathname === "/api/admin/worker-token" && request.method === "GET") {
       if (!adminSession) return json({ ok: false, error: "Admin login required" }, 403);
       return json({ ok: true, workerToken: env.WORKER_API_TOKEN || "" });
+    }
+
+    // 4b. Side-by-Side Workflow Showdown Runs, Scoring & Winner Promotion
+    if (pathname === "/api/showdowns" && request.method === "GET") {
+      await ensureShowdownTable(env.DB);
+      const rows = (
+        await env.DB.prepare("SELECT * FROM showdown_runs ORDER BY updated_at DESC LIMIT 30").all<Record<string, unknown>>()
+      ).results || [];
+      const runs = rows.map((r) => ({
+        id: String(r.id),
+        title: String(r.title || ""),
+        concept: String(r.concept || ""),
+        imageModel: String(r.image_model || ""),
+        keyframes: (() => { try { return JSON.parse(String(r.keyframes_json || "[]")); } catch { return []; } })(),
+        engines: (() => { try { return JSON.parse(String(r.engines_json || "{}")); } catch { return {}; } })(),
+        comparisonUrl: String(r.comparison_url || ""),
+        scores: (() => { try { return JSON.parse(String(r.scores_json || "{}")); } catch { return {}; } })(),
+        winnerEngine: String(r.winner_engine || ""),
+        createdAt: String(r.created_at || ""),
+        updatedAt: String(r.updated_at || ""),
+      }));
+      return json({ ok: true, runs });
+    }
+
+    if (pathname === "/api/showdowns" && request.method === "POST") {
+      await ensureShowdownTable(env.DB);
+      const b = (await request.json().catch(() => ({}))) as Record<string, unknown>;
+      const id = String(b.id || `showdown_${Date.now()}`).slice(0, 80);
+      const title = String(b.title || "FLUX.1-dev + 3-Model Video Showdown").slice(0, 200);
+      const concept = String(b.concept || "").slice(0, 800);
+      const imageModel = String(b.imageModel || "black-forest-labs/FLUX.1-dev").slice(0, 140);
+      const keyframesJson = JSON.stringify(Array.isArray(b.keyframes) ? b.keyframes : []);
+      const enginesJson = JSON.stringify(b.engines && typeof b.engines === "object" ? b.engines : {});
+      const comparisonUrl = String(b.comparisonUrl || "").slice(0, 400);
+      await env.DB.prepare(
+        `INSERT INTO showdown_runs (id, title, concept, image_model, keyframes_json, engines_json, comparison_url, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, datetime('now'))
+         ON CONFLICT(id) DO UPDATE SET
+           title = excluded.title,
+           concept = excluded.concept,
+           image_model = excluded.image_model,
+           keyframes_json = excluded.keyframes_json,
+           engines_json = excluded.engines_json,
+           comparison_url = excluded.comparison_url,
+           updated_at = datetime('now')`
+      )
+        .bind(id, title, concept, imageModel, keyframesJson, enginesJson, comparisonUrl)
+        .run();
+      return json({ ok: true, id, showdownUrl: `${url.origin}/showdown` });
+    }
+
+    const sdScoreMatch = pathname.match(/^\/api\/showdowns\/([^/]+)\/score$/);
+    if (sdScoreMatch && request.method === "POST") {
+      await ensureShowdownTable(env.DB);
+      const id = decodeURIComponent(sdScoreMatch[1]);
+      const b = (await request.json().catch(() => ({}))) as { scores?: Record<string, unknown> };
+      await env.DB.prepare("UPDATE showdown_runs SET scores_json = ?, updated_at = datetime('now') WHERE id = ?")
+        .bind(JSON.stringify(b.scores || {}), id)
+        .run();
+      return json({ ok: true, id });
+    }
+
+    const sdPromoteMatch = pathname.match(/^\/api\/showdowns\/([^/]+)\/promote$/);
+    if (sdPromoteMatch && request.method === "POST") {
+      await ensureShowdownTable(env.DB);
+      const id = decodeURIComponent(sdPromoteMatch[1]);
+      const b = (await request.json().catch(() => ({}))) as {
+        winnerEngine?: string;
+        winnerLabel?: string;
+        videoModel?: string;
+        imageModel?: string;
+        avgScore?: number | null;
+        notes?: string;
+      };
+      const winKey = String(b.winnerEngine || "").trim();
+      const winLbl = String(b.winnerLabel || winKey || "Showdown Winner").trim();
+      await env.DB.prepare("UPDATE showdown_runs SET winner_engine = ?, updated_at = datetime('now') WHERE id = ?")
+        .bind(winKey, id)
+        .run();
+      const wfId = `wf_showdown_${winKey.replace(/[^a-z0-9_]/gi, "_").slice(0, 40)}`;
+      await env.DB.prepare(
+        `INSERT INTO workflow_profiles (
+          id, brand_id, name, category, image_model, video_model, voice_model, resolution, fps, steps,
+          foley_preset, prompt_template, negative_prompt, is_default, avg_human_score, notes, updated_at
+        ) VALUES (?, 'global', ?, 'series', ?, ?, 'hexgrad/Kokoro-82M', '1280x720', 24, 24, 'cinematic_epic', '', 'text, watermark, blurry', 0, ?, ?, datetime('now'))
+        ON CONFLICT(id) DO UPDATE SET
+          name = excluded.name,
+          image_model = excluded.image_model,
+          video_model = excluded.video_model,
+          avg_human_score = COALESCE(excluded.avg_human_score, workflow_profiles.avg_human_score),
+          notes = excluded.notes,
+          updated_at = datetime('now')`
+      )
+        .bind(
+          wfId,
+          `RTX 3090 Showdown Winner: ${winLbl}`,
+          String(b.imageModel || "black-forest-labs/FLUX.1-dev"),
+          String(b.videoModel || "Lightricks/LTX-Video-0.9.7-distilled"),
+          typeof b.avgScore === "number" ? b.avgScore : null,
+          String(b.notes || `Crowned from Side-by-Side Showdown ${id}`).slice(0, 600)
+        )
+        .run();
+      return json({ ok: true, id, winnerEngine: winKey, workflowProfileId: wfId });
     }
 
     // 5. Companion Auto-Update Bundle (served directly from Cloud D1 to Mac & Windows workers!)

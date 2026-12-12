@@ -38,9 +38,67 @@ from fastapi.responses import FileResponse, HTMLResponse, Response
 from pydantic import BaseModel
 import uvicorn
 
+import companion_ui
 from companion_ui import PRO_DASHBOARD_HTML
 
-APP_VERSION = "2.10.14"
+APP_VERSION = "2.10.15"
+_UI_MTIME: float = 0.0
+_UI_HTML_CACHE: str = PRO_DASHBOARD_HTML
+
+
+def _get_live_dashboard_html() -> str:
+    """Hot-reload companion_ui.py on the fly whenever updated on disk — ZERO restart or job disruption!"""
+    global _UI_MTIME, _UI_HTML_CACHE
+    ui_path = Path(__file__).parent / "companion_ui.py"
+    try:
+        mt = ui_path.stat().st_mtime
+        if mt != _UI_MTIME:
+            importlib.reload(companion_ui)
+            _UI_HTML_CACHE = getattr(companion_ui, "PRO_DASHBOARD_HTML", PRO_DASHBOARD_HTML)
+            _UI_MTIME = mt
+    except Exception:
+        pass
+    return _UI_HTML_CACHE
+
+
+def _hot_reload_safe_modules(changed_files: Optional[list[str]] = None) -> list[str]:
+    """Live hot-reload non-core Companion modules in-memory without interrupting running GPU jobs or downloads."""
+    import sys as _sys
+    reloaded: list[str] = []
+    hot_map = {
+        "companion_ui.py": "companion_ui",
+        "update_companion.py": "update_companion",
+        "cloud_video_api_bridge.py": "cloud_video_api_bridge",
+        "social_auto_poster.py": "social_auto_poster",
+        "social_profile_sync.py": "social_profile_sync",
+    }
+    targets = changed_files if changed_files is not None else list(hot_map.keys())
+    for fname in targets:
+        if fname == "RELEASE_NOTES.md":
+            reloaded.append("RELEASE_NOTES.md")
+            continue
+        mod_name = hot_map.get(fname)
+        if not mod_name:
+            continue
+        try:
+            if mod_name == "companion_ui":
+                global _UI_MTIME
+                _UI_MTIME = 0.0
+                _get_live_dashboard_html()
+                reloaded.append(fname)
+            elif mod_name in _sys.modules:
+                importlib.reload(_sys.modules[mod_name])
+                reloaded.append(fname)
+            else:
+                reloaded.append(fname)
+        except Exception as e:
+            log(f"[Hot-Reload] Skipped {fname}: {e}")
+    if reloaded:
+        STATE["hotReloadedModules"] = {
+            "files": reloaded,
+            "at": time.strftime("%H:%M:%S"),
+        }
+    return reloaded
 _AUTO_CLEAN_LOCK = threading.Lock()
 _DIFFUSERS_IMPORT_LOCK = threading.Lock()
 BLOCKED_OVERSIZED_REPOS: dict[str, str] = {
@@ -3031,6 +3089,8 @@ STATE = {
     "imageModelStatus": "not_loaded",
     "depsInstalling": False,
     "preflight": None,
+    "pendingRestartUpdate": None,
+    "hotReloadedModules": None,
 }
 
 _video_pipe = None
@@ -3773,6 +3833,8 @@ def build_health_payload() -> dict:
         "diagnostics": build_compact_diagnostics(),
         "debugBridge": STATE.get("debugBridge") or {"connected": STATE["cloudConnected"], "lastPushAt": "", "recentCommands": []},
         "updateInfo": STATE.get("updateInfo"),
+        "pendingRestartUpdate": STATE.get("pendingRestartUpdate"),
+        "hotReloadedModules": STATE.get("hotReloadedModules"),
         "localChangelog": read_local_changelog(),
         **gpu,
         **sys_mem,
@@ -4025,7 +4087,7 @@ def cloud_pull_once():
     token = get_worker_token()
     if not studio_url or not token:
         return
-    if STATE["paused"] or STATE["busy"]:
+    if STATE["paused"] or STATE["busy"] or STATE.get("pendingRestartUpdate"):
         return
 
     wname = CONFIG.get("worker_name", socket.gethostname())
@@ -5072,25 +5134,99 @@ def check_companion_update():
     return res
 
 
-@app.post("/update/apply")
-def apply_companion_update():
-    if STATE["busy"]:
-        raise HTTPException(status_code=409, detail="Cannot update while a GPU render job is running. Pause or wait for job completion.")
+def _pending_restart_watcher_loop():
+    """Wait quietly while active GPU render or model download finishes, then restart cleanly into staged update & resume jobs!"""
+    while True:
+        time.sleep(2.5)
+        pend = STATE.get("pendingRestartUpdate")
+        if not pend:
+            continue
+        if STATE.get("busy") or len(DOWNLOADING_MODELS) > 0:
+            reasons = []
+            if STATE.get("busy"):
+                reasons.append(f"render: {STATE.get('activeJob') or 'active GPU job'}")
+            if len(DOWNLOADING_MODELS) > 0:
+                reasons.append(f"download: {', '.join(sorted(DOWNLOADING_MODELS))}")
+            pend["waitingFor"] = " & ".join(reasons)
+            continue
+        log(f"[Hot-Update] All active renders & downloads finished! Finalizing staged core update -> v{pend.get('toVersion')} and restarting cleanly...")
+        try:
+            import update_companion
+            update_companion.post_update_install_deps()
+        except Exception as e:
+            log(f"[Hot-Update] Post-update deps notice: {e}")
+        time.sleep(1.0)
+        os._exit(42)
+
+
+def _perform_smart_companion_update(force_restart: bool = False) -> dict:
+    """Zero-disruption modular update: hot-reloads UI/helper modules immediately and defers core restart until active job/download completes!"""
     import update_companion
-    res = update_companion.apply_update(force=True)
-    if res.get("ok"):
-        log(f"Companion updated ({res.get('previousVersion')} -> {res.get('newVersion')}) via {res.get('source')}. Restarting...")
-        # Terminate active download child processes cleanly so none stay orphaned holding Windows file locks!
-        for _dl_rid, _dl_proc in list(DOWNLOAD_PROCS.items()):
-            DOWNLOAD_CANCEL_FLAGS.add(_dl_rid)
-            _terminate_proc_safely(_dl_proc)
-        def _restart():
-            time.sleep(0.8)
-            os._exit(42)
-        threading.Thread(target=_restart, daemon=True).start()
-        return {**res, "restarting": True}
-    log(f"Update failed: {res.get('error')}")
-    return res
+    is_working = bool(STATE.get("busy") or len(DOWNLOADING_MODELS) > 0)
+    res = update_companion.apply_update(force=True, skip_deps=(is_working and not force_restart))
+    if not res.get("ok"):
+        log(f"Update failed: {res.get('error')}")
+        return res
+
+    changed_files = list(res.get("changedFiles") or [])
+    core_changed = bool(res.get("coreChanged")) or (res.get("newVersion") != APP_VERSION)
+    hot_reloaded = _hot_reload_safe_modules(changed_files if changed_files else None)
+    new_ver = str(res.get("newVersion") or APP_VERSION)
+
+    # Refresh updateInfo so UI knows whether we are caught up or staged
+    if not core_changed:
+        STATE["updateInfo"] = {**(STATE.get("updateInfo") or {}), "updateAvailable": False, "latestVersion": new_ver}
+        log(f"[Hot-Update] Live-reloaded {len(hot_reloaded)} module(s) ({', '.join(hot_reloaded) or 'UI'}) with ZERO restart or job disruption!")
+        return {
+            **res,
+            "hotReloaded": hot_reloaded,
+            "restartRequired": False,
+            "restarting": False,
+            "deferredRestart": False,
+            "message": f"Hot-reloaded {', '.join(hot_reloaded) or 'modules'} live — zero restart needed!",
+        }
+
+    if is_working and not force_restart:
+        reasons = []
+        if STATE.get("busy"):
+            reasons.append(f"render ({STATE.get('activeJob') or 'GPU job'})")
+        if len(DOWNLOADING_MODELS) > 0:
+            reasons.append(f"download ({', '.join(sorted(DOWNLOADING_MODELS))})")
+        wait_str = " & ".join(reasons)
+        STATE["pendingRestartUpdate"] = {
+            "fromVersion": APP_VERSION,
+            "toVersion": new_ver,
+            "queuedAt": time.strftime("%H:%M:%S"),
+            "changedFiles": changed_files,
+            "hotReloaded": hot_reloaded,
+            "waitingFor": wait_str,
+        }
+        log(f"[Hot-Update] Hot-reloaded UI/modules live ({', '.join(hot_reloaded) or 'none'}). Core v{new_ver} staged — will auto-restart cleanly once {wait_str} finishes (new cloud queue claims paused)!")
+        return {
+            **res,
+            "hotReloaded": hot_reloaded,
+            "restartRequired": True,
+            "restarting": False,
+            "deferredRestart": True,
+            "waitingFor": wait_str,
+            "message": f"Hot-reloaded UI/modules live! Core v{new_ver} staged and will auto-restart cleanly as soon as {wait_str} completes.",
+        }
+
+    # Worker is idle (or force_restart=True) -> clean restart right away!
+    log(f"Companion updated ({APP_VERSION} -> {new_ver}) via {res.get('source')}. Restarting cleanly...")
+    for _dl_rid, _dl_proc in list(DOWNLOAD_PROCS.items()):
+        DOWNLOAD_CANCEL_FLAGS.add(_dl_rid)
+        _terminate_proc_safely(_dl_proc)
+    def _restart():
+        time.sleep(0.8)
+        os._exit(42)
+    threading.Thread(target=_restart, daemon=True).start()
+    return {**res, "hotReloaded": hot_reloaded, "restartRequired": True, "restarting": True, "deferredRestart": False}
+
+
+@app.post("/update/apply")
+def apply_companion_update(force: bool = False):
+    return _perform_smart_companion_update(force_restart=bool(force))
 
 
 @app.post("/render/image")
@@ -6195,25 +6331,11 @@ def _execute_remote_debug_command(cmd_obj: dict):
                     return
         elif cmd == "apply_update":
             force_upd = bool(params.get("force", False))
-            if STATE["busy"] and not force_upd:
-                status = "error"
-                result = {"error": "Worker is busy rendering — retry once idle (or pass force=true)"}
-            else:
-                if force_upd and STATE["busy"]:
-                    import update_companion
-                    res_u = update_companion.apply_update(force=True)
-                    _ack_remote_debug_command(cid, "completed", {**res_u, "restarting": True, "forced": True, "fromVersion": APP_VERSION})
-                    for _dl_rid, _dl_proc in list(DOWNLOAD_PROCS.items()):
-                        DOWNLOAD_CANCEL_FLAGS.add(_dl_rid)
-                        _terminate_proc_safely(_dl_proc)
-                    def _force_restart():
-                        time.sleep(0.8)
-                        os._exit(42)
-                    threading.Thread(target=_force_restart, daemon=True).start()
-                    return
-                _ack_remote_debug_command(cid, "completed", {"restarting": True, "fromVersion": APP_VERSION})
-                apply_companion_update()
+            res_u = _perform_smart_companion_update(force_restart=force_upd)
+            if res_u.get("restarting"):
+                _ack_remote_debug_command(cid, "completed", {**res_u, "fromVersion": APP_VERSION})
                 return
+            result = res_u
         else:
             status = "error"
             result = {"error": f"Unknown debug command: {cmd}"}
@@ -6304,7 +6426,15 @@ def get_diagnostics():
 
 @app.get("/", response_class=HTMLResponse)
 def dashboard():
-    return PRO_DASHBOARD_HTML
+    return _get_live_dashboard_html()
+
+
+@app.get("/showdown", response_class=HTMLResponse)
+def local_showdown_page():
+    p = Path(__file__).parent.parent / "exports" / "rtx3090_showdown" / "index.html"
+    if p.exists():
+        return HTMLResponse(p.read_text(encoding="utf-8"))
+    return HTMLResponse("<html><body style='background:#0b0c10;color:#e5e1d6;font-family:sans-serif;padding:40px'><h2>No local Showdown run generated yet.</h2><p>Run <code>node scripts/run_rtx3090_3model_showdown.mjs</code> or open <a style='color:#e2be78' href='https://studio.chroniclesofarda.com/showdown'>Cloud Studio Showdown Lab</a>.</p></body></html>")
 
 
 def main():
@@ -6330,6 +6460,7 @@ def main():
     threading.Thread(target=heartbeat_loop, daemon=True).start()
     threading.Thread(target=cloud_pull_loop, daemon=True).start()
     threading.Thread(target=update_check_loop, daemon=True).start()
+    threading.Thread(target=_pending_restart_watcher_loop, daemon=True).start()
     def _initial_debug_push():
         time.sleep(10)
         try:

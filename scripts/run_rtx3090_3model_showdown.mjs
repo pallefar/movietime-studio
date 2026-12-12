@@ -355,7 +355,110 @@ async function main() {
   report.finishedAt = new Date().toISOString();
   const reportPath = path.join(OUT_DIR, "showdown_report.json");
   fs.writeFileSync(reportPath, JSON.stringify(report, null, 2));
-  console.log(`\n=== SHOWDOWN COMPLETE! Report saved to ${reportPath} ===`);
+
+  // STEP 4: Upload all keyframes, per-shot videos, full reels & comparison video to Cloud Studio R2
+  // and register the run at https://studio.chroniclesofarda.com/showdown for interactive Side-by-Side Compare & Score!
+  let cloudTok = "";
+  for (const p of [
+    path.join(WORKSPACE, "companion-gpu-worker", "companion_secrets.json"),
+    path.join(WORKSPACE, "companion-gpu-worker", "companion_config.json"),
+  ]) {
+    if (fs.existsSync(p)) {
+      try {
+        const d = JSON.parse(fs.readFileSync(p, "utf-8"));
+        cloudTok = cloudTok || d.worker_token || d.sync_token || "";
+      } catch {}
+    }
+  }
+  const runId = `rtx3090_flux_3model_${Date.now()}`;
+  const cloudBase = "https://studio.chroniclesofarda.com";
+  async function uploadToR2(localAbs, r2Key, contentType) {
+    if (!cloudTok || !localAbs || !fs.existsSync(localAbs)) return "";
+    const { stdout } = await execFileAsync(
+      "curl",
+      [
+        "-sS", "--max-time", "300", "-w", "%{http_code}", "-o", "/dev/null",
+        "-X", "PUT",
+        "-H", `Authorization: Bearer ${cloudTok}`,
+        "-H", `X-Worker-Token: ${cloudTok}`,
+        "-H", "User-Agent: MovieTimeStudioSync/2.10",
+        "-H", `Content-Type: ${contentType}`,
+        "--data-binary", `@${localAbs}`,
+        `${cloudBase}/api/r2/upload?key=${encodeURIComponent(r2Key)}&title=${encodeURIComponent(path.basename(localAbs))}`,
+      ],
+      { maxBuffer: 10 * 1024 * 1024 }
+    );
+    return Number(stdout.trim()) >= 200 && Number(stdout.trim()) < 300 ? r2Key : "";
+  }
+
+  if (cloudTok) {
+    console.log("\n--- PHASE 3: Publishing Side-by-Side Showdown to Cloud Studio R2 (/showdown) ---");
+    const cloudKfs = [];
+    for (const shot of SHOTS) {
+      const kfPath = path.join(KF_DIR, `${shot.slug}.png`);
+      const kInfo = report.keyframes.find((x) => x.shot === shot.id) || {};
+      const r2Key = await uploadToR2(kfPath, `showdowns/${runId}/kf_${shot.slug}.png`, "image/png");
+      cloudKfs.push({
+        shot: shot.id,
+        title: shot.title,
+        narration: shot.narration,
+        wallSec: kInfo.wallSec || null,
+        url: r2Key,
+      });
+    }
+    const cloudEngines = {};
+    for (const eng of VIDEO_ENGINES) {
+      const st = report.engines[eng.key] || {};
+      const engDir = path.join(OUT_DIR, eng.key);
+      const cloudShots = [];
+      for (const shot of SHOTS) {
+        const sInfo = (st.shots || []).find((x) => x.shot === shot.id) || {};
+        const normMp4 = path.join(engDir, `${shot.slug}_norm.mp4`);
+        const r2Key = fs.existsSync(normMp4)
+          ? await uploadToR2(normMp4, `showdowns/${runId}/${eng.key}_${shot.slug}.mp4`, "video/mp4")
+          : "";
+        cloudShots.push({ shot: shot.id, title: shot.title, wallSec: sInfo.wallSec || null, url: r2Key });
+      }
+      const reelKey = st.outputMp4
+        ? await uploadToR2(st.outputMp4, `showdowns/${runId}/reel_${eng.key}.mp4`, "video/mp4")
+        : "";
+      cloudEngines[eng.key] = {
+        label: eng.label,
+        model: eng.model,
+        hasNativeAudio: eng.hasNativeAudio,
+        totalWallSec: st.totalWallSec || 0,
+        error: st.error || null,
+        outputUrl: reelKey,
+        shots: cloudShots,
+      };
+    }
+    const compKey = report.comparisonMp4
+      ? await uploadToR2(report.comparisonMp4, `showdowns/${runId}/comparison_3way.mp4`, "video/mp4")
+      : "";
+    const sdPayload = {
+      id: runId,
+      title: "RTX 3090 3-Model Showdown: Beren & Lúthien — Theft of the Silmaril",
+      concept: "4 master 1280x720 keyframes generated ONCE on FLUX.1-dev and animated identically across LTX-Video-0.9.7-distilled, CogVideoX-5b-I2V, and MiniMax-H3 Q4_K GGUF (Video + Native 32kHz Stereo Audio).",
+      imageModel: "black-forest-labs/FLUX.1-dev",
+      keyframes: cloudKfs,
+      engines: cloudEngines,
+      comparisonUrl: compKey,
+    };
+    const { stdout: regOut } = await execFileAsync("curl", [
+      "-sS", "--max-time", "30", "-X", "POST",
+      "-H", `Authorization: Bearer ${cloudTok}`,
+      "-H", `X-Worker-Token: ${cloudTok}`,
+      "-H", "User-Agent: MovieTimeStudioSync/2.10",
+      "-H", "Content-Type: application/json",
+      "-d", JSON.stringify(sdPayload),
+      `${cloudBase}/api/showdowns`,
+    ]);
+    console.log("  [CLOUD SHOWDOWN PUBLISHED]", regOut.trim());
+    report.cloudShowdownUrl = `${cloudBase}/showdown`;
+    fs.writeFileSync(reportPath, JSON.stringify(report, null, 2));
+  }
+
+  console.log(`\n=== SHOWDOWN COMPLETE! Open https://studio.chroniclesofarda.com/showdown to Compare & Score Side-by-Side! ===`);
   console.log(JSON.stringify(report, null, 2));
 }
 

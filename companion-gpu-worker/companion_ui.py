@@ -1451,7 +1451,17 @@ async function refresh() {
     else { sb.className = 'tag ok'; sb.textContent = 'ONLINE · READY'; }
 
     // Automatic update banner whenever a newer release exists!
-    if (d.updateInfo) renderUpdateBanner(d.updateInfo, false);
+    // Pending zero-disruption core restart banner
+    const ub = document.getElementById('updateBanner');
+    if (d.pendingRestartUpdate && ub) {
+      const pr = d.pendingRestartUpdate;
+      ub.style.display = 'flex';
+      document.getElementById('updatePill').className = 'tag gold';
+      document.getElementById('updatePill').textContent = `STAGED v${pr.toVersion} · HOT-RELOADED LIVE`;
+      document.getElementById('updateText').innerHTML = `UI &amp; helper modules hot-reloaded live with zero disruption. Core <code>v${escHtml(pr.toVersion)}</code> will auto-restart cleanly &amp; resume queued jobs as soon as <strong>${escHtml(pr.waitingFor || 'active job')}</strong> finishes.`;
+      const ab = document.getElementById('applyUpdateBtn');
+      if (ab) { ab.style.display = 'none'; }
+    } else if (d.updateInfo) renderUpdateBanner(d.updateInfo, false);
     renderReclaimBanner(d.reclaimableCaches || []);
     renderDownloadTelemetry(d);
     renderPreflight(d.preflight, d.hasHfToken, d.dependencyAudit);
@@ -1824,13 +1834,21 @@ async function applyUpdateNow() {
   const txt = document.getElementById('updateText');
   const btn = document.getElementById('applyUpdateBtn');
   btn.disabled = true;
-  txt.textContent = 'Downloading update & preserving config/models...';
+  txt.textContent = 'Applying zero-disruption modular hot-update (preserving running jobs & downloads)...';
   try {
     const r = await fetch('/update/apply', { method: 'POST' });
     const d = await r.json();
     if (d.ok) {
-      txt.innerHTML = `Updated to v${escHtml(d.newVersion)}! Restarting Companion Workstation...`;
-      setTimeout(() => location.reload(), 3200);
+      if (d.deferredRestart) {
+        txt.innerHTML = `<strong>Hot-reloaded UI &amp; modules live!</strong> Core <code>v${escHtml(d.newVersion)}</code> staged — will auto-restart cleanly once <strong>${escHtml(d.waitingFor || 'active job')}</strong> completes. Refreshing UI...`;
+        setTimeout(() => location.reload(), 1800);
+      } else if (d.restarting) {
+        txt.innerHTML = `Updated to <code>v${escHtml(d.newVersion)}</code>! Restarting Companion cleanly...`;
+        setTimeout(() => location.reload(), 3200);
+      } else {
+        txt.innerHTML = `<strong>Hot-reloaded live (zero restart needed)!</strong> Refreshing updated UI...`;
+        setTimeout(() => location.reload(), 1200);
+      }
     } else {
       txt.textContent = d.error || 'Update failed.';
       btn.disabled = false;

@@ -373,9 +373,31 @@ def post_update_install_deps() -> dict:
         return {"ok": False, "installedDeps": installed, "error": str(e)}
 
 
-def apply_update(force: bool = False) -> dict:
+def _snapshot_file_hashes() -> dict[str, str]:
+    import hashlib
+    hashes: dict[str, str] = {}
+    for fname in UPDATABLE_FILES:
+        p = ROOT / fname
+        if p.exists() and p.is_file():
+            try:
+                hashes[fname] = hashlib.sha256(p.read_bytes()).hexdigest()
+            except Exception:
+                pass
+    return hashes
+
+
+def _diff_hashes(before: dict[str, str], after: dict[str, str]) -> list[str]:
+    changed = []
+    for k in sorted(set(before.keys()) | set(after.keys())):
+        if before.get(k) != after.get(k):
+            changed.append(k)
+    return changed
+
+
+def apply_update(force: bool = False, skip_deps: bool = False) -> dict:
     current = read_local_version()
     cfg = load_config()
+    before_hashes = _snapshot_file_hashes()
 
     # Strategy 1: Git pull if running inside a git clone
     if is_git_checkout():
@@ -389,13 +411,16 @@ def apply_update(force: bool = False) -> dict:
                 timeout=30,
             )
             new_ver = read_local_version()
-            deps_res = post_update_install_deps()
+            changed_files = _diff_hashes(before_hashes, _snapshot_file_hashes())
+            deps_res = {"ok": True, "skippedWhileBusy": True} if skip_deps else post_update_install_deps()
             return {
                 "ok": True,
                 "source": "git",
                 "previousVersion": current,
                 "newVersion": new_ver,
-                "updated": new_ver != current or "Updating" in out,
+                "updated": bool(changed_files) or new_ver != current or "Updating" in out,
+                "changedFiles": changed_files,
+                "coreChanged": "worker_rtx3090.py" in changed_files,
                 "deps": deps_res,
                 "detail": out.strip()[:400],
             }
@@ -411,16 +436,19 @@ def apply_update(force: bool = False) -> dict:
         if force or version_tuple(studio_info["latestVersion"]) >= version_tuple(current):
             updated_files = backup_and_write_files(studio_info["files"])
             new_ver = read_local_version()
-            deps_res = post_update_install_deps()
+            changed_files = _diff_hashes(before_hashes, _snapshot_file_hashes())
+            deps_res = {"ok": True, "skippedWhileBusy": True} if skip_deps else post_update_install_deps()
             return {
                 "ok": True,
                 "source": "studio",
                 "previousVersion": current,
                 "newVersion": new_ver,
-                "updated": True,
+                "updated": bool(changed_files) or new_ver != current,
                 "updatedFiles": updated_files,
+                "changedFiles": changed_files,
+                "coreChanged": "worker_rtx3090.py" in changed_files,
                 "deps": deps_res,
-                "detail": f"Synced {len(updated_files)} files directly from MovieTime Studio ({studio_info['releaseUrl']}). FFmpeg & model deps verified.",
+                "detail": f"Synced {len(updated_files)} files ({len(changed_files)} changed) directly from MovieTime Studio ({studio_info['releaseUrl']}).",
             }
 
     # Strategy 3: GitHub Release ZIP download
@@ -457,16 +485,19 @@ def apply_update(force: bool = False) -> dict:
                             files_map[base] = zf.read(member).decode("utf-8")
                 updated_files = backup_and_write_files(files_map)
                 new_ver = read_local_version()
-                deps_res = post_update_install_deps()
+                changed_files = _diff_hashes(before_hashes, _snapshot_file_hashes())
+                deps_res = {"ok": True, "skippedWhileBusy": True} if skip_deps else post_update_install_deps()
                 return {
                     "ok": True,
                     "source": gh_info["source"],
                     "previousVersion": current,
                     "newVersion": new_ver,
-                    "updated": True,
+                    "updated": bool(changed_files) or new_ver != current,
                     "updatedFiles": updated_files,
+                    "changedFiles": changed_files,
+                    "coreChanged": "worker_rtx3090.py" in changed_files,
                     "deps": deps_res,
-                    "detail": f"Installed release {gh_info['tag']} ({len(updated_files)} files). FFmpeg & model deps verified.",
+                    "detail": f"Installed release {gh_info['tag']} ({len(changed_files)} files changed).",
                 }
             finally:
                 if tmp_zip.exists():
