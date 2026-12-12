@@ -40,7 +40,7 @@ import uvicorn
 
 from companion_ui import PRO_DASHBOARD_HTML
 
-APP_VERSION = "2.10.13"
+APP_VERSION = "2.10.14"
 _AUTO_CLEAN_LOCK = threading.Lock()
 _DIFFUSERS_IMPORT_LOCK = threading.Lock()
 BLOCKED_OVERSIZED_REPOS: dict[str, str] = {
@@ -5213,6 +5213,277 @@ def render_image(req: RenderImageRequest):
         RENDER_LOCK.release()
 
 
+SD_CPP_DIR = Path(__file__).parent / "bin" / "sd-cpp"
+
+
+def _ensure_sd_cpp_binary() -> Path:
+    """Auto-download the official Windows CUDA 12 stable-diffusion.cpp (sd-cli.exe) binary for MiniMax-H3 GGUF."""
+    import zipfile
+    exe_name = "sd-cli.exe" if os.name == "nt" else "sd-cli"
+    exe_path = SD_CPP_DIR / exe_name
+    if exe_path.exists():
+        return exe_path
+    if os.name != "nt":
+        found = shutil.which("sd-cli")
+        if found:
+            return Path(found)
+        raise RuntimeError("sd-cli (stable-diffusion.cpp) not found on PATH — install stable-diffusion.cpp to run MiniMax-H3 GGUF.")
+
+    SD_CPP_DIR.mkdir(parents=True, exist_ok=True)
+    log("[MiniMax-H3] Installing stable-diffusion.cpp CUDA 12 binary (sd-cli.exe) for RTX 3090...")
+    STATE["activeJobPhase"] = "Downloading stable-diffusion.cpp CUDA 12 engine..."
+    req = urllib.request.Request(
+        "https://api.github.com/repos/leejet/stable-diffusion.cpp/releases?per_page=3",
+        headers={"User-Agent": f"MovieTime-GPU-Companion/{APP_VERSION}"},
+    )
+    with urllib.request.urlopen(req, timeout=30) as resp:
+        rels = json.loads(resp.read().decode("utf-8", errors="ignore"))
+
+    sd_asset = None
+    cudart_asset = None
+    for rel in rels:
+        for a in rel.get("assets", []):
+            nm = str(a.get("name") or "").lower()
+            if nm.endswith(".zip") and "win" in nm and "x64" in nm:
+                if "cuda12" in nm and nm.startswith("sd-") and not sd_asset:
+                    sd_asset = a
+                elif "cudart" in nm and "cu12" in nm and not cudart_asset:
+                    cudart_asset = a
+        if sd_asset:
+            break
+    if not sd_asset:
+        raise RuntimeError("Could not locate Windows CUDA 12 release asset for stable-diffusion.cpp on GitHub.")
+
+    def _download_and_extract(asset: dict, label_txt: str):
+        url = asset["browser_download_url"]
+        total_b = int(asset.get("size") or 0)
+        zip_path = SD_CPP_DIR / asset["name"]
+        log(f"[MiniMax-H3] Downloading {asset['name']} ({total_b / 1e6:.1f} MB)...")
+        dreq = urllib.request.Request(url, headers={"User-Agent": f"MovieTime-GPU-Companion/{APP_VERSION}"})
+        got = 0
+        with urllib.request.urlopen(dreq, timeout=600) as r, open(zip_path, "wb") as f:
+            while True:
+                chunk = r.read(1024 * 512)
+                if not chunk:
+                    break
+                f.write(chunk)
+                got += len(chunk)
+                if total_b > 0:
+                    pct = round((got / total_b) * 100.0, 1)
+                    STATE["activeJobPhase"] = f"Installing {label_txt} ({got / 1e6:.0f}/{total_b / 1e6:.0f} MB · {pct:.0f}%)"
+        STATE["activeJobPhase"] = f"Extracting {label_txt}..."
+        with zipfile.ZipFile(zip_path, "r") as zf:
+            for member in zf.infolist():
+                if member.is_dir():
+                    continue
+                base_nm = Path(member.filename).name
+                if base_nm.lower().endswith((".exe", ".dll")):
+                    with zf.open(member) as src, open(SD_CPP_DIR / base_nm, "wb") as dst:
+                        shutil.copyfileobj(src, dst)
+        try:
+            zip_path.unlink(missing_ok=True)
+        except Exception:
+            pass
+
+    _download_and_extract(sd_asset, "sd-cli CUDA 12")
+    # Check if torch/lib already provides cublas64_12.dll + cudart64_12.dll; if not, grab cudart zip too!
+    have_cudart = (SD_CPP_DIR / "cudart64_12.dll").exists() and (SD_CPP_DIR / "cublas64_12.dll").exists()
+    if not have_cudart:
+        try:
+            import torch
+            tlib = Path(torch.__file__).parent / "lib"
+            if (tlib / "cudart64_12.dll").exists() and (tlib / "cublas64_12.dll").exists():
+                have_cudart = True
+        except Exception:
+            pass
+    if not have_cudart and cudart_asset:
+        _download_and_extract(cudart_asset, "CUDA 12 Runtime DLLs")
+
+    if not exe_path.exists():
+        raise RuntimeError(f"sd-cli.exe missing after extraction in {SD_CPP_DIR}")
+    log(f"[MiniMax-H3] stable-diffusion.cpp ready at {exe_path}!")
+    return exe_path
+
+
+def _find_minimax_h3_gguf_files(repo_id: str = "unsloth/MiniMax-H3-GGUF") -> dict[str, Path]:
+    """Locate the 4 downloaded MiniMax-H3 GGUF/VAE weights inside the HuggingFace cache."""
+    repo_dir = get_hf_hub_cache_dir() / f"models--{repo_id.replace('/', '--')}"
+    snap_root = repo_dir / "snapshots"
+    search_roots = []
+    if snap_root.exists():
+        snaps = sorted([p for p in snap_root.iterdir() if p.is_dir()], key=lambda p: p.stat().st_mtime, reverse=True)
+        search_roots.extend(snaps)
+    search_roots.append(repo_dir)
+
+    found: dict[str, Path] = {}
+    for root in search_roots:
+        if not root.exists():
+            continue
+        for p in root.rglob("*"):
+            if not p.is_file():
+                continue
+            nm = p.name.lower()
+            if nm.endswith(".incomplete"):
+                continue
+            if "fl2va" in nm and nm.endswith(".gguf") and "diffusion_model" not in found:
+                found["diffusion_model"] = p.resolve()
+            elif "qwen3vl" in nm and nm.endswith(".gguf") and "llm" not in found:
+                found["llm"] = p.resolve()
+            elif "video_vae" in nm and nm.endswith(".safetensors") and "vae" not in found:
+                found["vae"] = p.resolve()
+            elif "audio_vae" in nm and nm.endswith(".safetensors") and "audio_vae" not in found:
+                found["audio_vae"] = p.resolve()
+        if len(found) == 4:
+            break
+
+    missing = [k for k in ("diffusion_model", "llm", "vae", "audio_vae") if k not in found]
+    if missing:
+        raise RuntimeError(f"MiniMax-H3 GGUF incomplete — missing components: {', '.join(missing)}. Finish downloading {repo_id} first!")
+    return found
+
+
+def _render_minimax_h3_gguf(req: RenderVideoRequest, active_vid_model: str, img_bytes: bytes, label: str) -> tuple[bytes, Optional[str]]:
+    """Run unsloth/MiniMax-H3-GGUF (Q4_K Video + Native 32kHz Stereo Audio) on RTX 3090 via stable-diffusion.cpp!"""
+    import re as _re
+    _release_pipeline("image")
+    _release_pipeline("video")
+
+    files = _find_minimax_h3_gguf_files(active_vid_model)
+    sd_cli = _ensure_sd_cpp_binary()
+
+    w_adj = (max(384, int(req.width)) // 32) * 32
+    h_adj = (max(256, int(req.height)) // 32) * 32
+    # MiniMax-H3 native frame counts (multiples of 4, up to 124f = 5.1s @ 24fps)
+    h3_frames = max(24, min(124, int(round(req.durationSec * req.fps))))
+    h3_frames = max(24, (h3_frames // 4) * 4)
+    steps_n = max(4, min(16, int(req.steps or 8)))
+    STATE["activeJobTotalSteps"] = steps_n
+
+    tmp_dir = Path(tempfile.mkdtemp(prefix="movietime_h3_"))
+    kf_path = tmp_dir / "init_keyframe.png"
+    raw_out = tmp_dir / "h3_out.avi"
+    mp4_out = tmp_dir / "h3_out.mp4"
+    thumb_out = tmp_dir / "h3_mid.jpg"
+
+    try:
+        if img_bytes:
+            from PIL import Image
+            Image.open(io.BytesIO(img_bytes)).convert("RGB").resize((w_adj, h_adj)).save(kf_path, format="PNG")
+
+        cmd = [
+            str(sd_cli),
+            "-M", "vid_gen",
+            "--diffusion-model", str(files["diffusion_model"]),
+            "--llm", str(files["llm"]),
+            "--vae", str(files["vae"]),
+            "--audio-vae", str(files["audio_vae"]),
+            "-p", req.prompt[:1800],
+            "--cfg-scale", "1.0",
+            "--steps", str(steps_n),
+            "-W", str(w_adj),
+            "-H", str(h_adj),
+            "--fps", str(req.fps),
+            "--video-frames", str(h3_frames),
+            "--seed", str(req.seed if req.seed is not None else 42),
+            "--rng", "cpu",
+            "--backend", "te=cpu",
+            "--offload-to-cpu",
+            "--diffusion-fa",
+            "-o", str(raw_out),
+            "-v",
+        ]
+        if img_bytes:
+            cmd.extend(["-i", str(kf_path)])
+
+        env = os.environ.copy()
+        extra_paths = [str(SD_CPP_DIR)]
+        try:
+            import torch
+            extra_paths.append(str(Path(torch.__file__).parent / "lib"))
+        except Exception:
+            pass
+        env["PATH"] = os.pathsep.join(extra_paths + [env.get("PATH", "")])
+
+        STATE["activeJobPhase"] = f"MiniMax-H3 Q4_K encoding prompt on CPU & denoising {h3_frames}f ({w_adj}x{h_adj})..."
+        log(f"[MiniMax-H3] Launching sd-cli ({w_adj}x{h_adj}, {h3_frames}f @ {req.fps}fps, {steps_n} steps, native 32kHz stereo audio)...")
+        denoise_t0 = time.time()
+        proc = subprocess.Popen(
+            cmd,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            env=env,
+        )
+        tail_lines: list[str] = []
+        assert proc.stdout is not None
+        for line in proc.stdout:
+            s = line.strip()
+            if not s:
+                continue
+            tail_lines.append(s)
+            if len(tail_lines) > 40:
+                tail_lines.pop(0)
+            m = _re.search(r"\b(\d+)\s*/\s*(\d+)\b", s)
+            if m and ("|" in s or "step" in s.lower() or "it/s" in s.lower() or "s/it" in s.lower()):
+                cur, tot = int(m.group(1)), int(m.group(2))
+                if tot == steps_n and 1 <= cur <= tot:
+                    sps = (time.time() - denoise_t0) / cur
+                    rem = max(0.0, (tot - cur) * sps)
+                    STATE["activeJobStep"] = cur
+                    STATE["activeJobTotalSteps"] = tot
+                    STATE["activeJobPct"] = round(min(92.0, (cur / tot) * 86.0 + 6.0), 1)
+                    STATE["activeJobSecPerStep"] = round(sps, 2)
+                    STATE["activeJobEtaSec"] = round(rem, 1)
+                    STATE["activeJobPhase"] = f"MiniMax-H3 step {cur}/{tot} ({sps:.1f}s/step · ETA {rem:.0f}s)"
+                    log(f"  [MiniMax-H3 Step] {label}: {cur}/{tot} ({sps:.1f}s/step)")
+        rc = proc.wait(timeout=1800)
+        if rc != 0:
+            raise RuntimeError(f"sd-cli MiniMax-H3 exited with code {rc}: {' | '.join(tail_lines[-5:])}")
+
+        # Locate produced video file (.avi / .webm / .mp4)
+        produced = raw_out if raw_out.exists() else None
+        if not produced:
+            cands = [p for p in tmp_dir.iterdir() if p.suffix.lower() in (".avi", ".webm", ".mp4", ".mkv") and p.name != "h3_out.mp4"]
+            if cands:
+                produced = sorted(cands, key=lambda p: p.stat().st_size, reverse=True)[0]
+        if not produced or produced.stat().st_size < 1024:
+            raise RuntimeError(f"MiniMax-H3 produced no video file: {' | '.join(tail_lines[-5:])}")
+
+        # Transcode to crisp H.264 + AAC MP4 preserving H3's native 32 kHz stereo soundtrack!
+        STATE["activeJobPhase"] = "Encoding MiniMax-H3 video + native stereo audio to MP4..."
+        STATE["activeJobPct"] = 96.0
+        ffmpeg_bin = resolve_ffmpeg_binary(auto_shim=True) or "ffmpeg"
+        subprocess.check_call(
+            [
+                ffmpeg_bin, "-y", "-i", str(produced),
+                "-c:v", "libx264", "-preset", "veryfast", "-crf", "19", "-pix_fmt", "yuv420p",
+                "-c:a", "aac", "-ar", "48000", "-ac", "2", "-b:a", "192k",
+                "-movflags", "+faststart",
+                str(mp4_out),
+            ],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            timeout=120,
+        )
+        preview_url = None
+        try:
+            subprocess.run(
+                [ffmpeg_bin, "-y", "-ss", "1.5", "-i", str(mp4_out), "-frames:v", "1", "-q:v", "3", str(thumb_out)],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                timeout=30,
+            )
+            if thumb_out.exists():
+                preview_url = _make_preview_data_url(thumb_out.read_bytes())
+        except Exception:
+            pass
+        return mp4_out.read_bytes(), preview_url
+    finally:
+        shutil.rmtree(tmp_dir, ignore_errors=True)
+
+
 @app.post("/render/video")
 def render_video(req: RenderVideoRequest):
     if STATE["paused"]:
@@ -5276,6 +5547,11 @@ def render_video(req: RenderVideoRequest):
                 for p in (kf_path, out_path):
                     if p and os.path.exists(p):
                         os.remove(p)
+        elif ("minimax" in active_vid_model.lower() and "gguf" in active_vid_model.lower()):
+            mp4_bytes, h3_prev = _render_minimax_h3_gguf(req, active_vid_model, img_bytes, label)
+            if h3_prev:
+                output_preview = h3_prev
+                STATE["activeJobPreview"] = h3_prev
         else:
             import torch
             from PIL import Image
