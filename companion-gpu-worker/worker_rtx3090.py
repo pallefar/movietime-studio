@@ -40,7 +40,7 @@ import uvicorn
 
 from companion_ui import PRO_DASHBOARD_HTML
 
-APP_VERSION = "2.10.10"
+APP_VERSION = "2.10.11"
 _AUTO_CLEAN_LOCK = threading.Lock()
 _DIFFUSERS_IMPORT_LOCK = threading.Lock()
 BLOCKED_OVERSIZED_REPOS: dict[str, str] = {
@@ -231,12 +231,12 @@ MODEL_CATALOG = [
         "vramGb": 12,
         "sizeGb": 19.5,
         "tier": "Series Fast",
-        "offload": "vram",
+        "offload": "ram_offload",
         "requiredComponents": ["model_index.json", "transformer", "vae", "text_encoder", "tokenizer", "scheduler"],
         "bestFor": "Fast animated series episodes, rapid camera motion previews & high-throughput Shorts (supports both Image-to-Video & Text-to-Video).",
-        "howToUse": "Fits 100% inside RTX 3090 24GB VRAM! Needs transformer + VAE + T5-XXL text_encoder + tokenizer. Dispatch I2V or T2V jobs from Cloud Studio.",
-        "recommendedSettings": "768×512 · 20 steps · BF16 full VRAM",
-        "speedEstimate": "~15–25s per 5s clip on RTX 3090",
+        "howToUse": "Offloads 9.5GB T5-XXL to RAM after prompt encoding so the 4GB DiT + VAE run 100% inside RTX 3090 GDDR6X with zero WDDM spillover!",
+        "recommendedSettings": "768×512 · 8 steps · BF16 + T5 RAM Offload",
+        "speedEstimate": "~12–25s per 5s clip on RTX 3090",
         "usageTag": "Fast RTX Series Motion",
     },
     {
@@ -2857,6 +2857,20 @@ def apply_tiered_offload(pipe, model_id: str):
     os.makedirs(offload_dir, exist_ok=True)
     os.environ.setdefault("PYTORCH_CUDA_ALLOC_CONF", "expandable_segments:True")
 
+    # Prevent Windows NVIDIA WDDM Shared GPU Memory spillover (25x slowdown!) on <=24GB GPUs:
+    # Pipelines with a 9.5GB+ T5-XXL / UMT5 / LLaVA text encoder must offload the encoder to RAM
+    # after prompt encoding so DiT + 3D activations stay 100% in high-speed GDDR6X VRAM!
+    low_mid = str(model_id or "").lower()
+    if mode == "vram" and any(k in low_mid for k in ("ltx", "cogvideo", "wan2", "hunyuan", "flux")):
+        try:
+            import torch as _t
+            vram_gb = _t.cuda.get_device_properties(0).total_memory / (1024 ** 3) if _t.cuda.is_available() else 24.0
+        except Exception:
+            vram_gb = 24.0
+        if vram_gb <= 26.0:
+            mode = "ram_offload"
+            log(f"[VRAM Guard] Promoting {model_id} to Tier 2 model_cpu_offload on {vram_gb:.0f}GB GPU (prevents WDDM PCIe spillover!)")
+
     if mode == "vram":
         try:
             pipe.to("cuda")
@@ -2881,7 +2895,7 @@ def apply_tiered_offload(pipe, model_id: str):
             pipe.enable_model_cpu_offload()
         log(f"Loaded {model_id} in Tier 3 (RTX 3090 VRAM + System RAM + NVMe SSD Offload)")
 
-    for fn_name in ("enable_vae_tiling", "enable_vae_slicing", "enable_attention_slicing"):
+    for fn_name in ("enable_vae_tiling", "enable_vae_slicing"):
         if hasattr(pipe, fn_name):
             try:
                 getattr(pipe, fn_name)()

@@ -1,0 +1,485 @@
+import { execFile } from "node:child_process";
+import fs from "node:fs";
+import { createRequire } from "node:module";
+import path from "node:path";
+import { promisify } from "node:util";
+
+const execFileAsync = promisify(execFile);
+const require = createRequire("/Users/te451223/Downloads/movie time/package.json");
+const { Pool } = require("pg");
+
+// CLI args:
+//   node scripts/produce_episode_rtx3090.mjs [--episode 5] [--worker http://192.168.1.206:8789]
+//     [--image-model Tongyi-MAI/Z-Image-Turbo] [--video-model Lightricks/LTX-Video-0.9.7-distilled]
+//     [--img-steps 8] [--vid-steps 8] [--width 768] [--height 512] [--fps 24]
+//     [--limit 2] [--shot-number 3] [--force]
+const argv = process.argv.slice(2);
+function getArg(name, fallback) {
+  const idx = argv.indexOf(`--${name}`);
+  if (idx !== -1 && idx + 1 < argv.length) return argv[idx + 1];
+  return fallback;
+}
+const hasFlag = (name) => argv.includes(`--${name}`);
+
+const EPISODE_NUM = Number(getArg("episode", "5"));
+const WORKER_URL = getArg("worker", "http://192.168.1.206:8789").replace(/\/+$/, "");
+const IMAGE_MODEL = getArg("image-model", "Tongyi-MAI/Z-Image-Turbo");
+const VIDEO_MODEL = getArg("video-model", "Lightricks/LTX-Video-0.9.7-distilled");
+const IMG_STEPS = Number(getArg("img-steps", "8"));
+const VID_STEPS = Number(getArg("vid-steps", "8"));
+const VID_WIDTH = Number(getArg("width", "768"));
+const VID_HEIGHT = Number(getArg("height", "512"));
+const VID_FPS = Number(getArg("fps", "24"));
+const LIMIT_SHOTS = Number(getArg("limit", "0")); // 0 = all remaining shots
+const ONLY_SHOT_NUM = Number(getArg("shot-number", "0")); // 0 = all
+const BATCH_SIZE = Math.max(1, Number(getArg("batch-size", "3")));
+const FORCE_RERENDER = hasFlag("force");
+
+const PROJECT_ID = "5c5af5a5-878c-466f-b648-4421502771f7";
+const WORKSPACE = "/Users/te451223/Downloads/movie time";
+const DATA_DIR = path.join(WORKSPACE, "data");
+const KF_DIR = path.join(DATA_DIR, "projects", PROJECT_ID, "keyframes");
+const VID_DIR = path.join(DATA_DIR, "projects", PROJECT_ID, "videos");
+const PROXY_DIR = path.join(DATA_DIR, "projects", PROJECT_ID, "proxies");
+const TMP_SEG_DIR = path.join(VID_DIR, "_rtx3090_segs");
+const AI_CUTOFF_MS = Date.parse("2026-12-09T00:00:00Z");
+
+fs.mkdirSync(KF_DIR, { recursive: true });
+fs.mkdirSync(VID_DIR, { recursive: true });
+fs.mkdirSync(PROXY_DIR, { recursive: true });
+fs.mkdirSync(TMP_SEG_DIR, { recursive: true });
+
+const pool = new Pool({
+  connectionString:
+    process.env.DATABASE_URL ||
+    "postgresql://movietime:movietime@localhost:5432/movietime",
+});
+
+const CAMERA_BEATS = [
+  "Wide establishing mythic vista showing the grand scale of the environment",
+  "Medium tracking shot focused on the central figure and unfolding action",
+  "Intimate close-up framing capturing intense emotion, glowing details, and texture",
+  "Dramatic low-angle heroic perspective with volumetric light shafts and mist",
+  "Sweeping side-angle panorama showing movement across the scene",
+  "Atmospheric wide pull-back revealing the horizon and aftermath",
+];
+
+function cleanPromptText(s) {
+  return String(s || "")
+    .replace(/\b(crane|dolly|gimbal|steadicam|camera|tripod|rig|35mm|65mm|anamorphic)\b/gi, "")
+    .replace(/\s{2,}/g, " ")
+    .trim();
+}
+
+function splitNarrationIntoBeats(text, count) {
+  const clean = String(text || "").replace(/\s+/g, " ").trim();
+  if (!clean || count <= 1) return [clean];
+  const sentences = clean.split(/(?<=[.!?;])\s+/).filter(Boolean);
+  if (sentences.length >= count) {
+    const out = [];
+    const per = sentences.length / count;
+    for (let i = 0; i < count; i++) {
+      const start = Math.floor(i * per);
+      const end = i === count - 1 ? sentences.length : Math.floor((i + 1) * per);
+      out.push(sentences.slice(start, Math.max(start + 1, end)).join(" "));
+    }
+    return out;
+  }
+  const words = clean.split(" ");
+  const out = [];
+  const per = words.length / count;
+  for (let i = 0; i < count; i++) {
+    const start = Math.floor(i * per);
+    const end = i === count - 1 ? words.length : Math.floor((i + 1) * per);
+    out.push(words.slice(start, Math.max(start + 1, end)).join(" "));
+  }
+  return out;
+}
+
+async function curlJson(url, payload, timeoutSec = 60) {
+  const args = ["--noproxy", "*", "-sS", "--max-time", String(timeoutSec)];
+  if (payload !== undefined) {
+    args.push("-X", "POST", "-H", "Content-Type: application/json", "-d", JSON.stringify(payload));
+  }
+  args.push(url);
+  const { stdout } = await execFileAsync("curl", args, { maxBuffer: 50 * 1024 * 1024 });
+  return JSON.parse(stdout);
+}
+
+async function renderRemoteBinary(endpoint, payload, outAbsPath, timeoutSec = 900) {
+  const payloadFile = `${outAbsPath}.req.json`;
+  const hdrFile = `${outAbsPath}.hdr.txt`;
+  fs.writeFileSync(payloadFile, JSON.stringify(payload), "utf-8");
+  try {
+    const { stdout } = await execFileAsync(
+      "curl",
+      [
+        "--noproxy", "*",
+        "-sS",
+        "--max-time", String(timeoutSec),
+        "-D", hdrFile,
+        "-o", outAbsPath,
+        "-w", "%{http_code}",
+        "-X", "POST",
+        "-H", "Content-Type: application/json",
+        "--data-binary", `@${payloadFile}`,
+        `${WORKER_URL}${endpoint}`,
+      ],
+      { maxBuffer: 10 * 1024 * 1024 }
+    );
+    const httpCode = Number(stdout.trim());
+    if (httpCode < 200 || httpCode >= 300) {
+      const errBody = fs.existsSync(outAbsPath) ? fs.readFileSync(outAbsPath, "utf-8").slice(0, 500) : "";
+      if (fs.existsSync(outAbsPath)) fs.unlinkSync(outAbsPath);
+      throw new Error(`HTTP ${httpCode} from ${endpoint}: ${errBody}`);
+    }
+    const hdr = fs.existsSync(hdrFile) ? fs.readFileSync(hdrFile, "utf-8") : "";
+    const m = hdr.match(/x-render-seconds:\s*([0-9.]+)/i);
+    return m ? Number(m[1]) : null;
+  } finally {
+    for (const f of [payloadFile, hdrFile]) {
+      try { if (fs.existsSync(f)) fs.unlinkSync(f); } catch {}
+    }
+  }
+}
+
+async function probeDuration(absPath) {
+  const { stdout } = await execFileAsync("ffprobe", [
+    "-v", "error",
+    "-show_entries", "format=duration",
+    "-of", "default=noprint_wrappers=1:nokey=1",
+    absPath,
+  ]);
+  const d = parseFloat(stdout.trim());
+  return Number.isFinite(d) ? d : 0;
+}
+
+async function stitchAndMuxShot({ segPaths, wavPaths, targetDur, outVideoAbs, outProxyAbs }) {
+  const concatFile = `${outVideoAbs}.concat.txt`;
+  fs.writeFileSync(
+    concatFile,
+    segPaths.map((p) => `file '${p.replace(/'/g, "'\\''")}'`).join("\n"),
+    "utf-8"
+  );
+
+  const validWavs = wavPaths.filter((p) => p && fs.existsSync(p));
+  const ffArgs = ["-y", "-f", "concat", "-safe", "0", "-i", concatFile];
+
+  if (validWavs.length > 0) {
+    const subFilters = [];
+    const voiceLabels = [];
+    validWavs.forEach((w, i) => {
+      const idx = i + 1;
+      ffArgs.push("-i", w);
+      subFilters.push(`[${idx}:a]aresample=48000,aformat=channel_layouts=stereo[v${i}]`);
+      voiceLabels.push(`[v${i}]`);
+    });
+    const concatAudio =
+      voiceLabels.length > 1
+        ? `${voiceLabels.join("")}concat=n=${voiceLabels.length}:v=0:a=1[vall]`
+        : `${voiceLabels[0]}anull[vall]`;
+    const filter = [
+      ...subFilters,
+      concatAudio,
+      `[vall]adelay=250|250,apad[aout]`,
+    ].join(";");
+    ffArgs.push(
+      "-filter_complex", filter,
+      "-map", "0:v:0",
+      "-map", "[aout]",
+      "-t", String(targetDur),
+      "-vf", "scale=1280:720:force_original_aspect_ratio=increase,crop=1280:720,fps=24",
+      "-c:v", "libx264", "-preset", "veryfast", "-crf", "19", "-pix_fmt", "yuv420p",
+      "-c:a", "aac", "-ar", "48000", "-ac", "2", "-b:a", "192k",
+      "-movflags", "+faststart",
+      outVideoAbs
+    );
+  } else {
+    ffArgs.push(
+      "-f", "lavfi", "-i", "anullsrc=channel_layout=stereo:sample_rate=48000",
+      "-map", "0:v:0",
+      "-map", "1:a:0",
+      "-t", String(targetDur),
+      "-vf", "scale=1280:720:force_original_aspect_ratio=increase,crop=1280:720,fps=24",
+      "-c:v", "libx264", "-preset", "veryfast", "-crf", "19", "-pix_fmt", "yuv420p",
+      "-c:a", "aac", "-ar", "48000", "-ac", "2", "-b:a", "192k",
+      "-movflags", "+faststart",
+      outVideoAbs
+    );
+  }
+
+  try {
+    await execFileAsync("ffmpeg", ffArgs, { maxBuffer: 25 * 1024 * 1024 });
+  } finally {
+    try { if (fs.existsSync(concatFile)) fs.unlinkSync(concatFile); } catch {}
+  }
+
+  // Generate NLE proxy matching MovieTime Studio's generateProxyClip()
+  await execFileAsync("ffmpeg", [
+    "-y", "-i", outVideoAbs,
+    "-vf", "scale='min(1280,iw)':-2",
+    "-c:v", "libx264", "-preset", "ultrafast", "-crf", "28", "-g", "12", "-pix_fmt", "yuv420p",
+    "-c:a", "aac", "-b:a", "96k",
+    "-movflags", "+faststart",
+    outProxyAbs,
+  ], { maxBuffer: 25 * 1024 * 1024 });
+}
+
+async function main() {
+  // 1. Preflight check: verify RTX 3090 worker is online with CUDA enabled!
+  const diag = await curlJson(`${WORKER_URL}/diagnostics`, undefined, 10);
+  console.log(`=== RTX 3090 Episode Producer (Part ${EPISODE_NUM}) ===`);
+  console.log(`Worker: ${WORKER_URL} | v${diag.version} | torch=${diag.torchVersion} | cuda=${diag.cudaAvailable} (${diag.cudaVersion})`);
+  console.log(`Models: Image=${IMAGE_MODEL} (${IMG_STEPS} steps) | Video=${VIDEO_MODEL} (${VID_STEPS} steps, ${VID_WIDTH}x${VID_HEIGHT} @ ${VID_FPS}fps)`);
+  if (!diag.cudaAvailable) {
+    throw new Error(`ABORTING: Worker at ${WORKER_URL} has cudaAvailable=false (torch=${diag.torchVersion})! Repair CUDA first.`);
+  }
+
+  const epRes = await pool.query(
+    "SELECT id, episode_number, title FROM episodes WHERE project_id = $1 AND episode_number = $2",
+    [PROJECT_ID, EPISODE_NUM]
+  );
+  if (epRes.rows.length === 0) throw new Error(`Episode ${EPISODE_NUM} not found!`);
+  const ep = epRes.rows[0];
+  console.log(`Episode: ${ep.title} (${ep.id})\n`);
+
+  const [locRes, charRes, scRes] = await Promise.all([
+    pool.query("SELECT id, name, description, lighting_mood FROM locations WHERE project_id = $1", [PROJECT_ID]),
+    pool.query("SELECT id, name, prompt_dna, wardrobe FROM characters WHERE project_id = $1", [PROJECT_ID]),
+    pool.query("SELECT id, scene_number, heading, location_id FROM scenes WHERE episode_id = $1 ORDER BY scene_number", [ep.id]),
+  ]);
+  const locMap = new Map(locRes.rows.map((r) => [r.id, r]));
+  const charMap = new Map(charRes.rows.map((r) => [r.id, r]));
+
+  let processedShots = 0;
+  let totalKfCount = 0;
+  let totalKfSec = 0;
+  let totalVidSegs = 0;
+  let totalVidSec = 0;
+  const runT0 = Date.now();
+
+  for (const sc of scRes.rows) {
+    if (/CHAPTER CUT-OVER/i.test(sc.heading || "")) continue;
+    const shRes = await pool.query("SELECT * FROM shots WHERE scene_id = $1 ORDER BY shot_number", [sc.id]);
+    const loc = locMap.get(sc.location_id);
+
+    // Filter pending shots in this scene
+    const pendingShots = [];
+    for (const sh of shRes.rows) {
+      if (ONLY_SHOT_NUM > 0 && sh.shot_number !== ONLY_SHOT_NUM) continue;
+      const vp = sh.video_path ? path.join(DATA_DIR, sh.video_path) : "";
+      const alreadyUpgraded =
+        !FORCE_RERENDER &&
+        vp &&
+        fs.existsSync(vp) &&
+        fs.statSync(vp).mtimeMs >= AI_CUTOFF_MS &&
+        fs.statSync(vp).size > 50_000;
+      if (alreadyUpgraded) continue;
+      pendingShots.push(sh);
+      if (LIMIT_SHOTS > 0 && processedShots + pendingShots.length >= LIMIT_SHOTS) break;
+    }
+    if (pendingShots.length === 0) continue;
+
+    console.log(`\n=== Scene ${sc.scene_number}: ${sc.heading} (${pendingShots.length} shot(s)) ===`);
+
+    // Prepare per-shot beat prompts & target durations
+    const prepared = [];
+    for (const sh of pendingShots) {
+      const kfs = Array.isArray(sh.keyframes_json) ? sh.keyframes_json : [];
+      const dlg = Array.isArray(sh.dialogue_json) ? sh.dialogue_json : [];
+      const wavPaths = dlg
+        .map((d) => (d.audioPath ? path.join(DATA_DIR, d.audioPath) : ""))
+        .filter((p) => p && fs.existsSync(p));
+
+      let targetDur = Number(sh.duration_sec || 6);
+      if (wavPaths.length > 0) {
+        let sumAudio = 0;
+        for (const w of wavPaths) sumAudio += (await probeDuration(w)) + 0.25;
+        const hasChar = dlg.some((d) => d.characterName && d.characterName !== "Narrator");
+        targetDur = Number((sumAudio + (hasChar ? 1.5 : 0.5)).toFixed(2));
+      }
+      const segCount = targetDur <= 5.2 ? 1 : Math.max(2, Math.ceil(targetDur / 4.7));
+      while (kfs.length < Math.max(1, segCount)) {
+        kfs.push({ id: `kf_${sh.id}_${kfs.length}`, prompt: "", imagePath: "", status: "pending" });
+      }
+
+      const fullText = dlg.map((d) => d.text || "").join(" ");
+      const beats = splitNarrationIntoBeats(fullText || sh.action_prompt || sc.heading, kfs.length);
+      const chIds = Array.isArray(sh.character_ids_json) ? sh.character_ids_json : [];
+      const charContext = chIds
+        .map((id) => charMap.get(id))
+        .filter(Boolean)
+        .slice(0, 2)
+        .map((c) => `${c.name}: ${cleanPromptText(c.prompt_dna)}`)
+        .join("; ");
+      const locContext = loc
+        ? `${loc.name} (${cleanPromptText(loc.description)}, ${cleanPromptText(loc.lighting_mood)})`
+        : "Mythic First Age Middle-earth realm";
+
+      for (let i = 0; i < kfs.length; i++) {
+        const beatText = cleanPromptText(beats[i] || kfs[i].prompt || sh.action_prompt || sc.heading);
+        const angle = CAMERA_BEATS[(i + sh.shot_number) % CAMERA_BEATS.length];
+        kfs[i].prompt = `${angle}. Illustrating: ${beatText.slice(0, 260)}. Setting: ${locContext.slice(0, 220)}. ${
+          charContext ? `Subjects: ${charContext.slice(0, 260)}.` : ""
+        }`;
+      }
+      prepared.push({ sh, kfs, wavPaths, targetDur, segCount });
+    }
+
+    // Process scene shots in mini-batches of BATCH_SIZE so model swaps are amortized AND timeline updates stream live!
+    for (let bStart = 0; bStart < prepared.length; bStart += BATCH_SIZE) {
+      const batch = prepared.slice(bStart, bStart + BATCH_SIZE);
+
+      // PHASE A: Render missing keyframes for this mini-batch on RTX 3090 (ZERO model swaps!)
+      console.log(`  [Phase A] Rendering keyframes for batch ${Math.floor(bStart / BATCH_SIZE) + 1} (${batch.length} shot(s)) on RTX 3090 (${IMAGE_MODEL})...`);
+      for (const item of batch) {
+        const { sh, kfs } = item;
+        let updatedKf = false;
+        for (let i = 0; i < kfs.length; i++) {
+          const kf = kfs[i];
+          const hasPng =
+            !FORCE_RERENDER &&
+            kf.imagePath &&
+            !String(kf.imagePath).endsWith(".svg") &&
+            fs.existsSync(path.join(DATA_DIR, kf.imagePath));
+          if (hasPng) continue;
+
+          const fullPrompt = `Epic live-action mythic fantasy film still, ${kf.prompt} Photorealistic natural lighting, rich cinematic textures, zero text or watermarks.`;
+          const fn = `kf_${sh.id}_${i}_rtx_${Date.now()}.png`;
+          const outAbs = path.join(KF_DIR, fn);
+          const rel = path.join("projects", PROJECT_ID, "keyframes", fn);
+          const t0 = Date.now();
+          const gpuSec = await renderRemoteBinary(
+            "/render/image",
+            {
+              prompt: fullPrompt,
+              width: 1024,
+              height: 576,
+              steps: IMG_STEPS,
+              seed: 42 + sh.shot_number * 100 + i * 13,
+              jobLabel: `P${EPISODE_NUM} Sh${sh.shot_number} KF ${i + 1}/${kfs.length}`,
+              model: IMAGE_MODEL,
+            },
+            outAbs,
+            300
+          );
+          const wallSec = (Date.now() - t0) / 1000;
+          totalKfCount++;
+          totalKfSec += wallSec;
+          kf.imagePath = rel;
+          kf.status = "ready";
+          updatedKf = true;
+          console.log(
+            `    [KF] Sh${sh.shot_number} beat ${i + 1}/${kfs.length} OK -> ${wallSec.toFixed(1)}s wall` +
+              (gpuSec != null ? ` (${gpuSec.toFixed(1)}s RTX)` : "")
+          );
+        }
+        if (updatedKf) {
+          const firstImg = kfs[0]?.imagePath || sh.storyboard_image_path;
+          await pool.query(
+            "UPDATE shots SET keyframes_json = $1::jsonb, storyboard_image_path = $2 WHERE id = $3",
+            [JSON.stringify(kfs), firstImg, sh.id]
+          );
+        }
+      }
+
+      // PHASE B: Render all I2V video beats for this mini-batch on RTX 3090 (ZERO model swaps!)
+      console.log(`  [Phase B] Rendering AI video motion for batch ${Math.floor(bStart / BATCH_SIZE) + 1} on RTX 3090 (${VIDEO_MODEL})...`);
+      for (const item of batch) {
+        const { sh, kfs, wavPaths, targetDur, segCount } = item;
+        // Cap segments to <=5.1s (121 frames @ 24fps) — LTX-Video 0.9.7 native sweet spot with zero VRAM spike!
+        const segDur = Math.min(5.1, Math.max(3.3, targetDur / segCount + 0.30));
+        const segPaths = [];
+        const shotT0 = Date.now();
+
+        try {
+          for (let i = 0; i < segCount; i++) {
+            const kf = kfs[Math.min(i, kfs.length - 1)];
+            const kfAbs = path.join(DATA_DIR, kf.imagePath);
+            const kfB64 = fs.readFileSync(kfAbs).toString("base64");
+            const segOut = path.join(TMP_SEG_DIR, `ep${EPISODE_NUM}_sh${sh.shot_number}_${sh.id}_seg${i}.mp4`);
+            const motionPrompt = `Cinematic fluid camera motion, living atmosphere, drifting mist and natural lighting, smooth realistic movement. ${kf.prompt}`;
+            const t0 = Date.now();
+            const gpuSec = await renderRemoteBinary(
+              "/render/video",
+              {
+                prompt: motionPrompt,
+                keyframeBase64: kfB64,
+                mode: "i2v",
+                durationSec: segDur,
+                width: VID_WIDTH,
+                height: VID_HEIGHT,
+                fps: VID_FPS,
+                steps: VID_STEPS,
+                seed: 42 + sh.shot_number * 100 + i * 17,
+                jobLabel: `P${EPISODE_NUM} Sh${sh.shot_number} Seg ${i + 1}/${segCount}`,
+                model: VIDEO_MODEL,
+              },
+              segOut,
+              600
+            );
+            const wallSec = (Date.now() - t0) / 1000;
+            totalVidSegs++;
+            totalVidSec += wallSec;
+            segPaths.push(segOut);
+            console.log(
+              `    [VID] Sh${sh.shot_number} seg ${i + 1}/${segCount} (${segDur.toFixed(1)}s clip) OK -> ${wallSec.toFixed(1)}s wall` +
+                (gpuSec != null ? ` (${gpuSec.toFixed(1)}s RTX)` : "")
+            );
+          }
+
+          const outVideoRel = path.join("projects", PROJECT_ID, "videos", `shot_${sh.id}.mp4`);
+          const outProxyRel = path.join("projects", PROJECT_ID, "proxies", `proxy_${sh.id}.mp4`);
+          const outVideoAbs = path.join(DATA_DIR, outVideoRel);
+          const outProxyAbs = path.join(DATA_DIR, outProxyRel);
+
+          await stitchAndMuxShot({ segPaths, wavPaths, targetDur, outVideoAbs, outProxyAbs });
+          const finalDur = await probeDuration(outVideoAbs);
+
+          await pool.query(
+            "UPDATE shots SET video_path = $1, proxy_path = $2, duration_sec = $3, status = 'ready', error = NULL WHERE id = $4",
+            [outVideoRel, outProxyRel, Number((finalDur || targetDur).toFixed(2)), sh.id]
+          );
+          processedShots++;
+          const shotWall = (Date.now() - shotT0) / 1000;
+          console.log(
+            `  [SHOT OK] Part ${EPISODE_NUM} Sh${sh.shot_number} (${segCount} segs -> ${finalDur.toFixed(1)}s video) finished in ${shotWall.toFixed(1)}s! (total done=${processedShots})`
+          );
+        } finally {
+          for (const p of segPaths) {
+            try { if (fs.existsSync(p)) fs.unlinkSync(p); } catch {}
+          }
+        }
+      }
+
+      // Update NLE timeline after each mini-batch!
+      try {
+        await curlJson(`http://localhost:3100/api/projects/${PROJECT_ID}/timeline`, {
+          action: "auto_assemble",
+          episodeId: ep.id,
+        }, 120);
+        console.log(`  [Timeline Updated] Scene ${sc.scene_number} batch live on Part ${EPISODE_NUM} NLE!`);
+      } catch (e) {
+        console.warn(`  [Timeline Warn] ${e.message}`);
+      }
+    }
+
+    if (LIMIT_SHOTS > 0 && processedShots >= LIMIT_SHOTS) break;
+  }
+
+  const totalRunSec = (Date.now() - runT0) / 1000;
+  console.log("\n========================================================");
+  console.log(`RTX 3090 BENCHMARK / RUN SUMMARY (Part ${EPISODE_NUM})`);
+  console.log(`  Shots Completed : ${processedShots}`);
+  console.log(`  Keyframes       : ${totalKfCount} (avg ${totalKfCount ? (totalKfSec / totalKfCount).toFixed(1) : 0}s / image)`);
+  console.log(`  Video Segments  : ${totalVidSegs} (avg ${totalVidSegs ? (totalVidSec / totalVidSegs).toFixed(1) : 0}s / ~5s clip)`);
+  console.log(`  Total Wall Time : ${totalRunSec.toFixed(1)}s (${(totalRunSec / 60).toFixed(2)} min)`);
+  console.log("========================================================");
+
+  await pool.end();
+}
+
+main().catch((e) => {
+  console.error("[FATAL]", e);
+  process.exit(1);
+});
