@@ -7,6 +7,11 @@ const execFileAsync = promisify(execFile);
 
 const WORKER_URL = (process.argv[2] || "http://192.168.1.206:8789").replace(/\/+$/, "");
 const WORKSPACE = "/Users/te451223/Downloads/movie time";
+const FFMPEG_BIN = [
+  path.join(WORKSPACE, "node_modules", "ffmpeg-static", "ffmpeg"),
+  path.join(WORKSPACE, "local_engines", "ltx-2-mlx", ".venv", "bin", "ffmpeg"),
+  "ffmpeg",
+].find((p) => p === "ffmpeg" || fs.existsSync(p));
 const OUT_DIR = path.join(WORKSPACE, "exports", "rtx3090_showdown");
 const KF_DIR = path.join(OUT_DIR, "keyframes_flux_dev");
 fs.mkdirSync(KF_DIR, { recursive: true });
@@ -150,7 +155,7 @@ async function generateKokoroNarrationWav(text, outWav) {
 import soundfile as sf
 from kokoro_onnx import Kokoro
 import os
-base = "${path.join(WORKSPACE, "local_engines", "kokoro").replace(/\\/g, "/")}"
+base = "${path.join(WORKSPACE, "local_engines", "kokoro-models").replace(/\\/g, "/")}"
 k = Kokoro(os.path.join(base, "kokoro-v1.0.onnx"), os.path.join(base, "voices-v1.0.bin"))
 samples, sr = k.create(${JSON.stringify(text)}, voice="bm_george", speed=0.95, lang="en-gb")
 sf.write(${JSON.stringify(outWav)}, samples, sr)
@@ -192,7 +197,7 @@ async function normalizeClip(inMp4, outMp4, labelText, durSec, hasAudio, wavPath
     "-movflags", "+faststart",
     outMp4
   );
-  await execFileAsync("ffmpeg", args, { maxBuffer: 25 * 1024 * 1024 });
+  await execFileAsync(FFMPEG_BIN, args, { maxBuffer: 25 * 1024 * 1024 });
 }
 
 async function main() {
@@ -305,7 +310,7 @@ async function main() {
       const listFile = path.join(engDir, "concat.txt");
       fs.writeFileSync(listFile, normClips.map((p) => `file '${p.replace(/'/g, "'\\''")}'`).join("\n"));
       const fullCut = path.join(OUT_DIR, `showdown_${eng.key}.mp4`);
-      await execFileAsync("ffmpeg", [
+      await execFileAsync(FFMPEG_BIN, [
         "-y", "-f", "concat", "-safe", "0", "-i", listFile,
         "-c", "copy", "-movflags", "+faststart",
         fullCut,
@@ -347,7 +352,7 @@ async function main() {
         compOut
       );
     }
-    await execFileAsync("ffmpeg", args, { maxBuffer: 30 * 1024 * 1024 });
+    await execFileAsync(FFMPEG_BIN, args, { maxBuffer: 30 * 1024 * 1024 });
     report.comparisonMp4 = compOut;
     console.log(`\n[3-WAY COMPARISON READY] ${compOut}`);
   }

@@ -427,6 +427,7 @@ export function renderStudioDashboardHtml(adminEmail: string, mustChangePassword
       <button onclick="showTab('storyboard', this)">Storyboard &amp; QA</button>
       <button onclick="showTab('explainers', this)">Explainer Studio</button>
       <button onclick="showTab('lab', this)">Workflow Lab &amp; AI Council</button>
+      <a href="/showdown" target="_blank" style="padding:7px 12px;border-radius:9px;text-decoration:none;font-size:12px;font-weight:700;background:rgba(226,190,120,0.16);color:#E2BE78;border:1px solid rgba(226,190,120,0.4);display:inline-flex;align-items:center;gap:5px">⚔️ Showdown Lab ↗</a>
       <button onclick="showTab('wizard', this)">API Hub &amp; Mix-Match</button>
       <button onclick="showTab('fleet', this)">GPU Fleet &amp; Models</button>
       <button onclick="showTab('queue', this)">Render Queue</button>
@@ -1526,6 +1527,18 @@ async function loadDebugHub(force) {
     }
     window.__debugHubData = d;
     const workers = d.workers || [];
+  let sdBanner = document.getElementById('latestShowdownBanner');
+  if (d.latestShowdown) {
+    if (!sdBanner) {
+      sdBanner = document.createElement('div');
+      sdBanner.id = 'latestShowdownBanner';
+      sdBanner.style.cssText = 'margin:0 0 16px;padding:12px 16px;border-radius:12px;background:linear-gradient(135deg,rgba(226,190,120,0.16),rgba(200,75,49,0.10));border:1px solid rgba(226,190,120,0.45);display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap';
+      const ov = document.getElementById('tab-overview');
+      if (ov) ov.prepend(sdBanner);
+    }
+    const ls = d.latestShowdown;
+    sdBanner.innerHTML = '<div><strong style="color:#E2BE78">⚔️ Workflow Showdown Ready to Compare &amp; Score:</strong> <span style="color:#FFF">' + ls.title + '</span> <span class="meta">(' + ls.imageModel + ' · updated ' + ls.updatedAt + ' UTC' + (ls.winnerEngine ? ' · 🏆 Winner: ' + ls.winnerEngine : '') + ')</span></div><a class="btn accent sm" href="/showdown" target="_blank">Open Side-by-Side Showdown Page ↗</a>';
+  }
     const web = d.website || {};
     const cmds = d.commands || [];
     const studio = d.studio || {};
@@ -1985,6 +1998,18 @@ async function loadAll() {
   syncBrandAndWorkflowSelectors(d.brands, d.activeBrand, d.workflowProfiles);
 
   const workers = d.workers || [];
+  let sdBanner = document.getElementById('latestShowdownBanner');
+  if (d.latestShowdown) {
+    if (!sdBanner) {
+      sdBanner = document.createElement('div');
+      sdBanner.id = 'latestShowdownBanner';
+      sdBanner.style.cssText = 'margin:0 0 16px;padding:12px 16px;border-radius:12px;background:linear-gradient(135deg,rgba(226,190,120,0.16),rgba(200,75,49,0.10));border:1px solid rgba(226,190,120,0.45);display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap';
+      const ov = document.getElementById('tab-overview');
+      if (ov) ov.prepend(sdBanner);
+    }
+    const ls = d.latestShowdown;
+    sdBanner.innerHTML = '<div><strong style="color:#E2BE78">⚔️ Workflow Showdown Ready to Compare &amp; Score:</strong> <span style="color:#FFF">' + ls.title + '</span> <span class="meta">(' + ls.imageModel + ' · updated ' + ls.updatedAt + ' UTC' + (ls.winnerEngine ? ' · 🏆 Winner: ' + ls.winnerEngine : '') + ')</span></div><a class="btn accent sm" href="/showdown" target="_blank">Open Side-by-Side Showdown Page ↗</a>';
+  }
   const activeJobsCount = (d.jobs || []).filter(j => j.status === 'queued' || j.status === 'claimed').length;
   const onlineCount = workers.filter(w => isOnline(w.last_seen_at)).length;
   document.getElementById('st-workers').textContent = onlineCount + ' / ' + workers.length;

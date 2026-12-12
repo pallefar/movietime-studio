@@ -37,6 +37,11 @@ const FORCE_RERENDER = hasFlag("force");
 
 const PROJECT_ID = "5c5af5a5-878c-466f-b648-4421502771f7";
 const WORKSPACE = "/Users/te451223/Downloads/movie time";
+const FFMPEG_BIN = [
+  path.join(WORKSPACE, "node_modules", "ffmpeg-static", "ffmpeg"),
+  path.join(WORKSPACE, "local_engines", "ltx-2-mlx", ".venv", "bin", "ffmpeg"),
+  "ffmpeg",
+].find((p) => p === "ffmpeg" || fs.existsSync(p));
 const DATA_DIR = path.join(WORKSPACE, "data");
 const KF_DIR = path.join(DATA_DIR, "projects", PROJECT_ID, "keyframes");
 const VID_DIR = path.join(DATA_DIR, "projects", PROJECT_ID, "videos");
@@ -149,14 +154,15 @@ async function renderRemoteBinary(endpoint, payload, outAbsPath, timeoutSec = 90
 }
 
 async function probeDuration(absPath) {
-  const { stdout } = await execFileAsync("ffprobe", [
-    "-v", "error",
-    "-show_entries", "format=duration",
-    "-of", "default=noprint_wrappers=1:nokey=1",
-    absPath,
-  ]);
-  const d = parseFloat(stdout.trim());
-  return Number.isFinite(d) ? d : 0;
+  try {
+    await execFileAsync(FFMPEG_BIN, ["-i", absPath], { maxBuffer: 5 * 1024 * 1024 });
+    return 0;
+  } catch (err) {
+    const out = String(err?.stderr || err?.stdout || "");
+    const m = out.match(/Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)/);
+    if (!m) return 0;
+    return Number(m[1]) * 3600 + Number(m[2]) * 60 + parseFloat(m[3]);
+  }
 }
 
 async function stitchAndMuxShot({ segPaths, wavPaths, targetDur, outVideoAbs, outProxyAbs }) {
@@ -214,13 +220,13 @@ async function stitchAndMuxShot({ segPaths, wavPaths, targetDur, outVideoAbs, ou
   }
 
   try {
-    await execFileAsync("ffmpeg", ffArgs, { maxBuffer: 25 * 1024 * 1024 });
+    await execFileAsync(FFMPEG_BIN, ffArgs, { maxBuffer: 25 * 1024 * 1024 });
   } finally {
     try { if (fs.existsSync(concatFile)) fs.unlinkSync(concatFile); } catch {}
   }
 
   // Generate NLE proxy matching MovieTime Studio's generateProxyClip()
-  await execFileAsync("ffmpeg", [
+  await execFileAsync(FFMPEG_BIN, [
     "-y", "-i", outVideoAbs,
     "-vf", "scale='min(1280,iw)':-2",
     "-c:v", "libx264", "-preset", "ultrafast", "-crf", "28", "-g", "12", "-pix_fmt", "yuv420p",

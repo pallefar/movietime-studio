@@ -1952,6 +1952,10 @@ ${itemsXml}
           ssdFreeGb: Number(meta.ssdFreeGb || 0),
         };
       });
+      await ensureShowdownTable(env.DB);
+      const latestShowdown = await env.DB.prepare(
+        "SELECT id, title, image_model, winner_engine, updated_at FROM showdown_runs ORDER BY updated_at DESC LIMIT 1"
+      ).first<{ id: string; title: string; image_model: string; winner_engine: string; updated_at: string }>();
       const parsedBrands = (allBrands.results || []).map((b) => ({
         ...b,
         analytics: (() => { try { return JSON.parse(b.analytics_json || "{}"); } catch { return {}; } })(),
@@ -1964,6 +1968,14 @@ ${itemsXml}
           analytics: (() => { try { return JSON.parse(activeBrand.analytics_json || "{}"); } catch { return {}; } })(),
         },
         workflowProfiles: wfProfs.results || [],
+        latestShowdown: latestShowdown ? {
+          id: latestShowdown.id,
+          title: latestShowdown.title,
+          imageModel: latestShowdown.image_model,
+          winnerEngine: latestShowdown.winner_engine,
+          updatedAt: latestShowdown.updated_at,
+          url: "/showdown",
+        } : null,
         providers: (provRows.results || []).map((p) => ({
           providerId: p.provider_id,
           category: p.category,

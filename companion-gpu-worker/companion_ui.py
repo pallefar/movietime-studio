@@ -593,6 +593,7 @@ PRO_DASHBOARD_HTML = r"""<!doctype html>
       <button onclick="switchView('models', this)"><span>AI Models &amp; Engines</span><span class="cnt" id="cntModels">0</span></button>
       <button onclick="switchView('connection', this)"><span>Studio &amp; Cloud Sync</span></button>
       <button onclick="switchView('debug', this)"><span>Diagnostics &amp; Logs</span></button>
+      <a href="https://studio.chroniclesofarda.com/showdown" target="_blank" id="sideShowdownLink" style="display:flex;align-items:center;justify-content:space-between;padding:9px 12px;border-radius:9px;margin-top:6px;text-decoration:none;font-size:12.5px;font-weight:700;background:rgba(226,190,120,0.14);color:var(--gold);border:1px solid rgba(226,190,120,0.34)"><span>⚔️ Showdown Lab</span><span>↗</span></a>
     </nav>
   </div>
 
@@ -1542,7 +1543,14 @@ async function refresh() {
       } else {
         thumbWrap.style.display = 'none';
       }
-      linksRow.style.display = 'none';
+      const cloudBase = (d.cloudStudioUrl || 'https://studio.chroniclesofarda.com').replace(/\/+$/, '');
+      const isShowdownJob = /showdown/i.test(String(d.activeJob || '') + ' ' + String(d.activeJobSyncTarget || ''));
+      if (isShowdownJob) {
+        linksRow.style.display = 'flex';
+        linksRow.innerHTML = `<a class="btn accent sm" href="${cloudBase}/showdown" target="_blank">⚔️ Open Side-by-Side Showdown Page ↗</a><a class="btn ghost sm" href="${cloudBase}" target="_blank">Open Cloud Studio ↗</a>`;
+      } else {
+        linksRow.style.display = 'none';
+      }
       document.getElementById('activePrompt').textContent = d.activeJobPrompt || '';
     } else if (d.paused) {
       document.getElementById('activity').textContent = 'Paused — not accepting new GPU jobs (Local & Cloud heartbeats live)';
@@ -1553,11 +1561,15 @@ async function refresh() {
       linksRow.style.display = 'none';
       document.getElementById('activePrompt').textContent = '';
     } else if (lastDone) {
+      const cloudBase = (d.cloudStudioUrl || 'https://studio.chroniclesofarda.com').replace(/\/+$/, '');
+      const isShowdownDone = /showdown/i.test(String(lastDone.label || '') + ' ' + String(lastDone.syncTarget || ''));
       document.getElementById('activity').textContent = `Last Rendered: [${lastDone.type}] ${lastDone.label} (${lastDone.durationSec}s · ${lastDone.time})`;
       modelBadge.style.display = 'inline-flex';
       modelBadge.className = 'tag ok';
       modelBadge.textContent = (lastDone.model || '').split('/').pop() || 'COMPLETED';
-      phaseEl.textContent = `Completed & pushed → ${lastDone.syncTarget || 'Local Studio (:3100) & Cloud Studio (R2)'}`;
+      phaseEl.textContent = isShowdownDone
+        ? 'Showdown render ready — open Side-by-Side Showdown Page to compare & score all models!'
+        : `Completed & pushed → ${lastDone.syncTarget || 'Local Studio (:3100) & Cloud Studio (R2)'}`;
       progWrap.style.display = 'none';
       if (lastDone.preview) {
         thumbWrap.style.display = 'block';
@@ -1567,9 +1579,10 @@ async function refresh() {
         thumbWrap.style.display = 'none';
       }
       const lks = [];
-      if (lastDone.localUrl) lks.push(`<a class="btn accent sm" href="${lastDone.localUrl}" target="_blank">Preview Output ↗</a>`);
+      if (isShowdownDone) lks.push(`<a class="btn accent sm" href="${cloudBase}/showdown" target="_blank">⚔️ Compare &amp; Score Showdown ↗</a>`);
+      if (lastDone.localUrl) lks.push(`<a class="btn ${isShowdownDone ? 'ghost' : 'accent'} sm" href="${lastDone.localUrl}" target="_blank">Preview Output ↗</a>`);
       if (d.studioUrl) lks.push(`<a class="btn ghost sm" href="${d.studioUrl}" target="_blank">Open Local Studio ↗</a>`);
-      if (d.cloudStudioUrl) lks.push(`<a class="btn ghost sm" href="${d.cloudStudioUrl}" target="_blank">Open Cloud Studio ↗</a>`);
+      if (d.cloudStudioUrl) lks.push(`<a class="btn ghost sm" href="${cloudBase}" target="_blank">Open Cloud Studio ↗</a>`);
       linksRow.style.display = lks.length ? 'flex' : 'none';
       linksRow.innerHTML = lks.join(' ');
       document.getElementById('activePrompt').textContent = lastDone.detail || 'Standing by for next shot...';
@@ -1595,8 +1608,12 @@ async function refresh() {
     const tb = document.getElementById('jobsTable');
     setCompIfChanged('jobs', JSON.stringify((d.recentJobs || []).map(j => [j.time, j.label, j.status, j.durationSec, j.localUrl, j.cloudUrl])), () => {
       if (d.recentJobs && d.recentJobs.length) {
+        const cloudBaseJobs = (d.cloudStudioUrl || 'https://studio.chroniclesofarda.com').replace(/\/+$/, '');
         tb.innerHTML = d.recentJobs.map(j => {
           const links = [];
+          if (/showdown/i.test(String(j.label || '') + ' ' + String(j.syncTarget || ''))) {
+            links.push(`<a class="btn accent sm" href="${cloudBaseJobs}/showdown" target="_blank">⚔️ Showdown ↗</a>`);
+          }
           if (j.localUrl) links.push(`<a class="btn ghost sm" href="${j.localUrl}" target="_blank">Preview ↗</a>`);
           if (j.cloudUrl) links.push(`<a class="btn accent sm" href="${j.cloudUrl}" target="_blank">Cloud R2 ↗</a>`);
           const thumbHtml = j.preview
