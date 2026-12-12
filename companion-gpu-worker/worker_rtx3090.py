@@ -41,7 +41,7 @@ import uvicorn
 import companion_ui
 from companion_ui import PRO_DASHBOARD_HTML
 
-APP_VERSION = "2.10.20"
+APP_VERSION = "2.10.21"
 _UI_MTIME: float = 0.0
 _UI_HTML_CACHE: str = PRO_DASHBOARD_HTML
 
@@ -3343,7 +3343,12 @@ def get_video_pipeline(is_t2v: bool = False, model_override: Optional[str] = Non
     dtype = torch.bfloat16 if (dev == "cuda" and torch.cuda.is_bf16_supported()) or dev == "mps" else torch.float16
     low = model_id.lower()
     if "ltx" in low:
-        cls = diffusers.LTXPipeline if (is_t2v and hasattr(diffusers, "LTXPipeline")) else getattr(diffusers, "LTXImageToVideoPipeline", diffusers.DiffusionPipeline)
+        if is_t2v and hasattr(diffusers, "LTXPipeline"):
+            cls = diffusers.LTXPipeline
+        elif hasattr(diffusers, "LTXConditionPipeline"):
+            cls = diffusers.LTXConditionPipeline
+        else:
+            cls = getattr(diffusers, "LTXImageToVideoPipeline", diffusers.DiffusionPipeline)
     elif "cogvideo" in low:
         use_t2v = is_t2v or ("i2v" not in low)
         cls = diffusers.CogVideoXPipeline if (use_t2v and hasattr(diffusers, "CogVideoXPipeline")) else getattr(diffusers, "CogVideoXImageToVideoPipeline", diffusers.DiffusionPipeline)
@@ -3359,6 +3364,11 @@ def get_video_pipeline(is_t2v: bool = False, model_override: Optional[str] = Non
     if "minimax" in low:
         kwargs["trust_remote_code"] = True
     pipe = cls.from_pretrained(model_id, **kwargs)
+    if "ltx" in low and hasattr(pipe, "vae") and hasattr(pipe.vae, "enable_tiling"):
+        try:
+            pipe.vae.enable_tiling()
+        except Exception:
+            pass
     if dev == "cuda":
         apply_tiered_offload(pipe, model_id)
     else:
@@ -5848,24 +5858,51 @@ def render_video(req: RenderVideoRequest):
             denoise_t0 = time.time()
             call_kwargs = {
                 "prompt": req.prompt,
-                "negative_prompt": "worst quality, blurry, jittery, distorted faces, watermark, text",
+                "negative_prompt": "worst quality, inconsistent motion, morphing, melting face, disappearing subject, dissolving person, warping anatomy, blurry, jittery, distorted faces, extra limbs, watermark, text",
                 "width": w_adj,
                 "height": h_adj,
                 "num_frames": nf,
                 "num_inference_steps": req.steps,
                 "generator": gen,
             }
-            if req.guidanceScale is not None:
-                call_kwargs["guidance_scale"] = req.guidanceScale
-            elif "ltx" in vid_low and "distilled" in vid_low:
-                call_kwargs["guidance_scale"] = 1.0
-            if init_img is not None:
-                call_kwargs["image"] = init_img
             sig_params = inspect.signature(pipe.__call__).parameters
+            if "ltx" in vid_low:
+                # Official Lightricks / Diffusers anti-morphing & timestep-aware VAE settings
+                call_kwargs["frame_rate"] = int(req.fps)
+                call_kwargs["decode_timestep"] = 0.05
+                call_kwargs["decode_noise_scale"] = 0.025
+                call_kwargs["image_cond_noise_scale"] = 0.0
+                if "distilled" in vid_low:
+                    call_kwargs["guidance_scale"] = req.guidanceScale if req.guidanceScale is not None else 1.0
+                    call_kwargs["guidance_rescale"] = 0.7
+                    if "timesteps" in sig_params and int(req.steps) <= 10:
+                        distilled_ts = [1000, 993, 987, 981, 975, 909, 725, 0.03]
+                        call_kwargs["timesteps"] = distilled_ts
+                        call_kwargs.pop("num_inference_steps", None)
+                        STATE["activeJobTotalSteps"] = len(distilled_ts)
+                elif req.guidanceScale is not None:
+                    call_kwargs["guidance_scale"] = req.guidanceScale
+                else:
+                    call_kwargs["guidance_scale"] = 5.0
+                log(
+                    f"  [LTX Anti-Morph] pipe={type(pipe).__name__} | frames={nf} @ {int(req.fps)}fps | "
+                    f"image_cond_noise_scale=0.0 | decode_timestep=0.05 | timesteps={call_kwargs.get('timesteps', req.steps)}"
+                )
+            elif req.guidanceScale is not None:
+                call_kwargs["guidance_scale"] = req.guidanceScale
+
+            if init_img is not None:
+                if "conditions" in sig_params:
+                    from diffusers.pipelines.ltx.pipeline_ltx_condition import LTXVideoCondition
+                    call_kwargs["conditions"] = [LTXVideoCondition(image=init_img, frame_index=0)]
+                else:
+                    call_kwargs["image"] = init_img
+
+            effective_steps = len(call_kwargs["timesteps"]) if "timesteps" in call_kwargs else max(1, int(req.steps))
             if "callback_on_step_end" in sig_params:
                 def _vid_step_cb(_pipe, step_idx, _ts, cb_kwargs):
                     cur = step_idx + 1
-                    tot = max(1, int(req.steps))
+                    tot = effective_steps
                     sps = (time.time() - denoise_t0) / cur
                     rem = max(0.0, (tot - cur) * sps)
                     STATE["activeJobStep"] = cur

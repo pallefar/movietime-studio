@@ -70,12 +70,12 @@ const pool = new Pool({
 });
 
 const CAMERA_BEATS = [
-  "Wide establishing mythic vista showing the grand scale of the environment",
-  "Medium tracking shot focused on the central figure and unfolding action",
-  "Intimate close-up framing capturing intense emotion, glowing details, and texture",
-  "Dramatic low-angle heroic perspective with volumetric light shafts and mist",
-  "Sweeping side-angle panorama showing movement across the scene",
-  "Atmospheric wide pull-back revealing the horizon and aftermath",
+  "Wide establishing mythic vista with gentle atmospheric drift and stable architecture",
+  "Medium cinematic shot locked on the central characters with subtle natural breathing and wind in cloaks",
+  "Intimate close-up framing capturing steady facial expression, glowing eyes, and rich texture",
+  "Dramatic low-angle heroic framing with slow drifting volumetric light shafts and mist",
+  "Steady side-angle composition showing measured, realistic character posture and glowing ambiance",
+  "Atmospheric wide tableau holding steady on the figures and horizon with drifting embers and mist",
 ];
 
 function cleanPromptText(s) {
@@ -375,8 +375,8 @@ async function main() {
       console.log(`  [Phase B] Rendering AI video motion for batch ${Math.floor(bStart / BATCH_SIZE) + 1} on RTX 3090 (${VIDEO_MODEL})...`);
       for (const item of batch) {
         const { sh, kfs, wavPaths, targetDur, segCount } = item;
-        // Cap segments to <=5.1s (121 frames @ 24fps) — LTX-Video 0.9.7 native sweet spot with zero VRAM spike!
-        const segDur = Math.min(5.1, Math.max(3.3, targetDur / segCount + 0.30));
+        // Cap segments to <=4.0s (97 frames @ 24fps) — LTX-Video 0.9.7 temporal coherence sweet spot (prevents character drift/morphing!)
+        const segDur = Math.min(4.0, Math.max(3.1, targetDur / segCount + 0.25));
         const segPaths = [];
         const shotT0 = Date.now();
 
@@ -386,7 +386,7 @@ async function main() {
             const kfAbs = path.join(DATA_DIR, kf.imagePath);
             const kfB64 = fs.readFileSync(kfAbs).toString("base64");
             const segOut = path.join(TMP_SEG_DIR, `ep${EPISODE_NUM}_sh${sh.shot_number}_${sh.id}_seg${i}.mp4`);
-            const motionPrompt = `Cinematic fluid camera motion, living atmosphere, drifting mist and natural lighting, smooth realistic movement. ${kf.prompt}`;
+            const motionPrompt = `Subtle slow cinematic camera drift, gentle wind in cloaks and hair, soft flickering starlight and drifting mist, characters remain completely stable and consistent with natural micro-expressions. ${kf.prompt}`;
             const t0 = Date.now();
             const gpuSec = await renderRemoteBinary(
               "/render/video",
