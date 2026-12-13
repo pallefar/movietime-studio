@@ -745,6 +745,36 @@ html:has(.catalog-dialog[open]) { overflow: hidden; }
   .podium strong { font-size: 11px; }
 }
 
+/* =====================================================================
+   LIVING ROOM TV THEATER & CAST HUB
+   ===================================================================== */
+.cast-dialog-shell {
+  animation: dialog-enter .35s var(--ease-gilt);
+  scrollbar-color: rgba(200, 161, 90, 0.45) #0d0b08;
+  scrollbar-width: thin;
+}
+.cast-dialog-shell * {
+  scrollbar-color: rgba(200, 161, 90, 0.45) #0d0b08;
+  scrollbar-width: thin;
+}
+.tv-focus:focus-visible {
+  outline: 2px solid #f7d89b;
+  outline-offset: 3px;
+  box-shadow: 0 0 0 5px rgba(200, 161, 90, 0.28);
+}
+@keyframes tvKenBurns {
+  0% {
+    transform: scale(1.0) translate3d(0%, 0%, 0);
+  }
+  100% {
+    transform: scale(1.09) translate3d(-1.5%, -1%, 0);
+  }
+}
+.tv-gallery-kenburns {
+  animation: tvKenBurns 24s ease-in-out alternate infinite;
+  will-change: transform;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after, *::backdrop {
     animation: none !important;
