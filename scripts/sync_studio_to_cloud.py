@@ -57,6 +57,13 @@ def load_worker_token() -> str:
     tok = os.environ.get("WORKER_API_TOKEN", "").strip()
     if tok:
         return tok
+    env_p = ROOT / ".env"
+    if env_p.exists():
+        for ln in env_p.read_text(encoding="utf-8", errors="ignore").splitlines():
+            if ln.strip().startswith("WORKER_API_TOKEN="):
+                v = ln.split("=", 1)[1].strip().strip('"').strip("'")
+                if v:
+                    return v
     sec = ROOT / "companion-gpu-worker/companion_secrets.json"
     if sec.exists():
         try:
@@ -91,11 +98,22 @@ def read_companion_version() -> str:
 
 
 def query_pg_json(sql: str):
-    out = subprocess.check_output(
+    # Try Docker movietime-postgres first, then native local psql / DATABASE_URL fallback
+    cmds = [
         ["docker", "exec", "movietime-postgres", "psql", "-U", "movietime", "-d", "movietime", "-t", "-A", "-c", sql],
-        text=True,
-    ).strip()
-    return json.loads(out) if out else []
+    ]
+    db_url = os.environ.get("DATABASE_URL", "").strip()
+    if db_url:
+        cmds.append(["psql", db_url, "-t", "-A", "-c", sql])
+    cmds.append(["psql", "-U", "movietime", "-d", "movietime", "-t", "-A", "-c", sql])
+    last_err = None
+    for cmd in cmds:
+        try:
+            out = subprocess.check_output(cmd, text=True, stderr=subprocess.DEVNULL).strip()
+            return json.loads(out) if out else []
+        except Exception as e:
+            last_err = e
+    raise RuntimeError(f"PostgreSQL query failed across docker/psql: {last_err}")
 
 
 def api_get(path: str, token: str):
@@ -119,21 +137,64 @@ def api_post(path: str, payload: dict, token: str):
         return json.loads(resp.read().decode("utf-8"))
 
 
-def upload_r2_file(local_path: Path, r2_key: str, content_type: str, title: str, token: str) -> bool:
+def upload_r2_file(local_path: Path, r2_key: str, content_type: str, title: str, token: str, project_id: str = PROJ_ID) -> bool:
     size = local_path.stat().st_size
-    if size == 0 or size > 95 * 1024 * 1024:
-        # Cloudflare Workers single-request upload limit is 100MB on Free/Standard plans
+    if size == 0:
         return False
-    qs = urllib.parse.urlencode({"key": r2_key, "title": title[:160], "projectId": PROJ_ID})
-    req = urllib.request.Request(
-        f"{CLOUD_URL}/api/r2/upload?{qs}",
-        data=local_path.read_bytes(),
-        headers={"Content-Type": content_type, "Authorization": f"Bearer {token}", "User-Agent": UA},
-        method="PUT",
+    if size <= 45 * 1024 * 1024:
+        qs = urllib.parse.urlencode({"key": r2_key, "title": title[:160], "projectId": project_id})
+        req = urllib.request.Request(
+            f"{CLOUD_URL}/api/r2/upload?{qs}",
+            data=local_path.read_bytes(),
+            headers={"Content-Type": content_type, "Authorization": f"Bearer {token}", "User-Agent": UA},
+            method="PUT",
+        )
+        with urllib.request.urlopen(req, timeout=180) as resp:
+            res = json.loads(resp.read().decode("utf-8"))
+            return bool(res.get("ok"))
+
+    # Large files (>45MB, including full 500MB-2GB episode & explainer masters): R2 Native Multipart (40 MiB chunks)
+    created = api_post("/api/r2/multipart/create", {"key": r2_key, "contentType": content_type}, token)
+    upload_id = created.get("uploadId")
+    if not upload_id:
+        return False
+    chunk_bytes = 40 * 1024 * 1024
+    total_parts = (size + chunk_bytes - 1) // chunk_bytes
+    parts = []
+    with local_path.open("rb") as f:
+        for part_num in range(1, total_parts + 1):
+            chunk = f.read(chunk_bytes)
+            if not chunk:
+                break
+            q = urllib.parse.urlencode({"key": r2_key, "uploadId": upload_id, "partNumber": str(part_num)})
+            for attempt in range(3):
+                try:
+                    preq = urllib.request.Request(
+                        f"{CLOUD_URL}/api/r2/multipart/part?{q}",
+                        data=chunk,
+                        headers={"Content-Type": "application/octet-stream", "Authorization": f"Bearer {token}", "User-Agent": UA},
+                        method="PUT",
+                    )
+                    with urllib.request.urlopen(preq, timeout=180) as pr:
+                        pres = json.loads(pr.read().decode("utf-8"))
+                    parts.append({"partNumber": pres["partNumber"], "etag": pres["etag"]})
+                    break
+                except Exception:
+                    if attempt == 2:
+                        raise
+    res = api_post(
+        "/api/r2/multipart/complete",
+        {
+            "key": r2_key,
+            "uploadId": upload_id,
+            "parts": parts,
+            "contentType": content_type,
+            "title": title[:160],
+            "projectId": project_id,
+        },
+        token,
     )
-    with urllib.request.urlopen(req, timeout=180) as resp:
-        res = json.loads(resp.read().decode("utf-8"))
-        return bool(res.get("ok"))
+    return bool(res.get("ok"))
 
 
 def guess_mime(p: Path) -> str:
@@ -160,31 +221,54 @@ def load_state() -> dict:
 
 
 def save_state(st: dict):
+    STATE_FILE.parent.mkdir(parents=True, exist_ok=True)
     STATE_FILE.write_text(json.dumps(st, indent=2), encoding="utf-8")
+
+
+def sync_youtube_oauth_if_present(token: str, ts: str):
+    """Auto-sync local youtube_token.json into Cloud Studio API Hub (youtube_oauth) so every machine can upload."""
+    candidates = [
+        ROOT / "youtube_token.json",
+        ROOT / "companion-gpu-worker/youtube_token.json",
+        Path.home() / "Downloads/movie time/youtube_token.json",
+    ]
+    for c in candidates:
+        if c.exists() and c.is_file() and c.stat().st_size > 100:
+            try:
+                raw = c.read_text(encoding="utf-8").strip()
+                parsed = json.loads(raw)
+                if isinstance(parsed, dict) and (parsed.get("refresh_token") or parsed.get("token")):
+                    api_post(
+                        "/api/providers",
+                        {
+                            "providerId": "youtube_oauth",
+                            "apiKey": raw,
+                            "enabled": True,
+                        },
+                        token,
+                    )
+                    print(f"[{ts}] Synced YouTube OAuth ({c.name}) -> Cloud Studio API Hub (youtube_oauth)!", flush=True)
+                    return
+            except Exception as e:
+                print(f"[{ts}] YouTube OAuth sync note ({c}): {e}", flush=True)
 
 
 def sync_once(token: str, max_uploads_per_pass: int = 35):
     ts = time.strftime("%H:%M:%S")
-    # 1. Sync PostgreSQL Project + all 9 Episodes + Companion Bundle
-    proj_rows = query_pg_json(f"""
+    # 0. Auto-sync YouTube OAuth credentials if present on this install
+    sync_youtube_oauth_if_present(token, ts)
+
+    # 1. Sync ALL PostgreSQL Cinema Projects & their full Series Production Matrix (all Episodes) + Companion Bundle
+    all_projects = query_pg_json("""
         SELECT json_agg(t) FROM (
           SELECT p.id, p.title, p.author, p.logline, p.aspect_ratio AS "aspectRatio", p.stage,
             (SELECT count(*) FROM episodes e WHERE e.project_id = p.id) AS "episodeCount",
             (SELECT count(*) FROM characters c WHERE c.project_id = p.id) AS "castCount",
             (SELECT count(*) FROM shots s WHERE s.project_id = p.id AND s.status = 'ready') AS "readyShots",
             (SELECT count(*) FROM shots s WHERE s.project_id = p.id) AS "totalShots"
-          FROM projects p WHERE p.id = '{PROJ_ID}'
+          FROM projects p ORDER BY p.created_at ASC
         ) t;
-    """)
-    ep_rows = query_pg_json(f"""
-        SELECT json_agg(t) FROM (
-          SELECT e.id, e.project_id AS "projectId", e.episode_number AS "episodeNumber",
-            e.title, e.logline, e.status,
-            (SELECT count(*) FROM shots s JOIN scenes sc ON sc.id = s.scene_id WHERE sc.episode_id = e.id AND s.status = 'ready') AS "readyShots",
-            (SELECT count(*) FROM shots s JOIN scenes sc ON sc.id = s.scene_id WHERE sc.episode_id = e.id) AS "totalShots"
-          FROM episodes e WHERE e.project_id = '{PROJ_ID}' ORDER BY e.episode_number
-        ) t;
-    """)
+    """) or []
 
     comp_dir = ROOT / "companion-gpu-worker"
     comp_ver = read_companion_version()
@@ -195,69 +279,84 @@ def sync_once(token: str, max_uploads_per_pass: int = 35):
     except Exception:
         pass
 
-    sync_payload = {
-        "project": proj_rows[0] if proj_rows else None,
-        "episodes": ep_rows or [],
-    }
-    if parse_semver(comp_ver) >= parse_semver(cloud_comp_ver):
-        files = {f: (comp_dir / f).read_text(encoding="utf-8") for f in BUNDLE_FILES if (comp_dir / f).exists()}
-        sync_payload["companionRelease"] = {"version": comp_ver, "files": files}
-    else:
-        print(f"[{ts}] Skipping companion bundle upload (local v{comp_ver} < cloud v{cloud_comp_ver} — never downgrade!)", flush=True)
+    bundle_attached = False
+    for proj in all_projects:
+        pid = proj["id"]
+        ep_rows = query_pg_json(f"""
+            SELECT json_agg(t) FROM (
+              SELECT e.id, e.project_id AS "projectId", e.episode_number AS "episodeNumber",
+                e.title, e.logline, e.status,
+                (SELECT count(*) FROM shots s JOIN scenes sc ON sc.id = s.scene_id WHERE sc.episode_id = e.id AND s.status = 'ready') AS "readyShots",
+                (SELECT count(*) FROM shots s JOIN scenes sc ON sc.id = s.scene_id WHERE sc.episode_id = e.id) AS "totalShots"
+              FROM episodes e WHERE e.project_id = '{pid}' ORDER BY e.episode_number
+            ) t;
+        """) or []
+        sync_payload = {"project": proj, "episodes": ep_rows}
+        if not bundle_attached and parse_semver(comp_ver) >= parse_semver(cloud_comp_ver):
+            files = {f: (comp_dir / f).read_text(encoding="utf-8") for f in BUNDLE_FILES if (comp_dir / f).exists()}
+            sync_payload["companionRelease"] = {"version": comp_ver, "files": files}
+            bundle_attached = True
+        api_post("/api/sync/project", sync_payload, token)
+        print(
+            f"[{ts}] Synced Project '{proj.get('title')}' ({len(ep_rows)} eps | {proj.get('readyShots', 0)}/{proj.get('totalShots', 0)} ready shots)",
+            flush=True,
+        )
 
-    api_post("/api/sync/project", sync_payload, token)
-    ready_cnt = proj_rows[0]["readyShots"] if proj_rows else 0
-    total_cnt = proj_rows[0]["totalShots"] if proj_rows else 0
-    print(f"[{ts}] Metadata synced -> {ready_cnt}/{total_cnt} ready shots | Companion v{comp_ver}", flush=True)
+    # 2. Collect prioritized local assets across ALL local projects to sync incrementally to Cloudflare R2
+    candidates: list[tuple[Path, str, str, str]] = []
+    projects_root = ROOT / "data/projects"
+    project_dirs = sorted(p for p in projects_root.iterdir() if p.is_dir()) if projects_root.exists() else [PROJ_DIR]
 
-    # 2. Collect prioritized local assets to sync incrementally to Cloudflare R2
-    candidates: list[tuple[Path, str, str]] = []
+    for pdir in project_dirs:
+        pid = pdir.name
+        # A. Explainers & Full Masters (supports >95MB via R2 Multipart!)
+        for rel_sub, r2_sub, label_pfx in (
+            ("youtube_release/explainers", "explainers", "Explainer"),
+            ("youtube_release", "youtube_release", "Release Master"),
+        ):
+            d = pdir / rel_sub
+            if d.exists():
+                for p in sorted(d.glob("*.mp4")):
+                    if not p.name.startswith("_"):
+                        candidates.append((p, f"projects/{pid}/{r2_sub}/{p.name}", f"{label_pfx} — {p.stem.replace('_', ' ')}", pid))
 
-    # A. Wave 2 Explainers & Mainstream Bridges (<95MB MP4s + .srt)
-    exp_dir = PROJ_DIR / "youtube_release/explainers"
-    if exp_dir.exists():
-        for p in sorted(exp_dir.glob("*.mp4")):
-            if not p.name.startswith("_"):
-                candidates.append((p, f"projects/{PROJ_ID}/explainers/{p.name}", f"Explainer — {p.stem.replace('_', ' ')}"))
+        # B. Viral Thumbnails
+        for sub in ("viral_thumbnails_wave2", "viral_thumbnails", "road_to_1k_subs"):
+            d = pdir / "youtube_release" / sub
+            if d.exists():
+                for p in sorted(d.glob("*.jpg")):
+                    candidates.append((p, f"projects/{pid}/thumbnails/{p.name}", f"Thumbnail — {p.stem.replace('_', ' ')}", pid))
 
-    # B. Wave 2 & Wave 1 Viral Thumbnails
-    for sub in ("viral_thumbnails_wave2", "viral_thumbnails", "road_to_1k_subs"):
-        d = PROJ_DIR / "youtube_release" / sub
-        if d.exists():
-            for p in sorted(d.glob("*.jpg")):
-                candidates.append((p, f"projects/{PROJ_ID}/thumbnails/{p.name}", f"Thumbnail — {p.stem.replace('_', ' ')}"))
+        # C. Character Continuity Portraits
+        cont_dir = pdir / "continuity"
+        if cont_dir.exists():
+            for p in sorted(list(cont_dir.glob("char_*.jpg")) + list(cont_dir.glob("char_*.png"))):
+                candidates.append((p, f"projects/{pid}/continuity/{p.name}", f"Cast Portrait — {p.stem[:32]}", pid))
 
-    # C. 13 Pure Oil Plates
+        # D. Global EN/ES/PT Viral Shorts
+        gs_dir = pdir / "youtube_release/global_shorts_kit"
+        if gs_dir.exists():
+            for p in sorted(gs_dir.rglob("*.mp4")):
+                lang = p.parent.name
+                candidates.append((p, f"projects/{pid}/shorts/{lang}/{p.name}", f"Short [{lang.upper()}] — {p.stem.replace('_', ' ')}", pid))
+
+        # E. All Rendered Shot MP4s (most recently modified first, incremental)
+        vid_dir = pdir / "videos"
+        if vid_dir.exists():
+            for p in sorted(vid_dir.glob("shot_*.mp4"), key=lambda x: x.stat().st_mtime, reverse=True):
+                candidates.append((p, f"projects/{pid}/videos/{p.name}", f"Shot Clip — {p.stem[:24]}", pid))
+
+        # F. All Locked Canon Dialogue WAVs
+        aud_dir = pdir / "audio"
+        if aud_dir.exists():
+            for p in sorted(aud_dir.glob("dlg_*.wav"), key=lambda x: x.stat().st_mtime, reverse=True):
+                candidates.append((p, f"projects/{pid}/audio/{p.name}", f"Canon Audio — {p.stem[:32]}", pid))
+
+    # G. 13 Pure Oil Plates
     plates = ROOT / "chronicles-of-arda-web/public/images/plates"
     if plates.exists():
         for p in sorted(plates.glob("*.jpg")):
-            candidates.append((p, f"projects/{PROJ_ID}/plates/{p.name}", f"Oil Plate — {p.stem.replace('_', ' ').title()}"))
-
-    # D. Character Continuity Portraits (jpg/png)
-    cont_dir = PROJ_DIR / "continuity"
-    if cont_dir.exists():
-        for p in sorted(list(cont_dir.glob("char_*.jpg")) + list(cont_dir.glob("char_*.png"))):
-            candidates.append((p, f"projects/{PROJ_ID}/continuity/{p.name}", f"Cast Portrait — {p.stem[:32]}"))
-
-    # E. Global EN/ES/PT Viral Shorts
-    gs_dir = PROJ_DIR / "youtube_release/global_shorts_kit"
-    if gs_dir.exists():
-        for p in sorted(gs_dir.rglob("*.mp4")):
-            lang = p.parent.name
-            candidates.append((p, f"projects/{PROJ_ID}/shorts/{lang}/{p.name}", f"Short [{lang.upper()}] — {p.stem.replace('_', ' ')}"))
-
-    # F. Latest Rendered Shot MP4s (most recently modified first)
-    vid_dir = PROJ_DIR / "videos"
-    if vid_dir.exists():
-        shots = sorted([p for p in vid_dir.glob("shot_*.mp4")], key=lambda x: x.stat().st_mtime, reverse=True)
-        for p in shots[:120]:
-            candidates.append((p, f"projects/{PROJ_ID}/videos/{p.name}", f"Shot Clip — {p.stem[:24]}"))
-
-    # G. Locked Canon Dialogue WAVs (keeps Mac, Windows PC & Cloud VM 100% synced for Parts 1-9!)
-    aud_dir = PROJ_DIR / "audio"
-    if aud_dir.exists():
-        for p in sorted(aud_dir.glob("dlg_*.wav"), key=lambda x: x.stat().st_mtime, reverse=True)[:150]:
-            candidates.append((p, f"projects/{PROJ_ID}/audio/{p.name}", f"Canon Audio — {p.stem[:32]}"))
+            candidates.append((p, f"projects/{PROJ_ID}/plates/{p.name}", f"Oil Plate — {p.stem.replace('_', ' ').title()}", PROJ_ID))
 
     # H. H3 Explainer Beats & Masters (exports/explainers_h3/)
     h3_root = ROOT / "exports/explainers_h3"
@@ -266,12 +365,12 @@ def sync_once(token: str, max_uploads_per_pass: int = 35):
             beats_dir = slug_dir / "beats"
             if beats_dir.exists():
                 for p in sorted(list(beats_dir.glob("b*_flux.png")) + list(beats_dir.glob("b*_narr.wav")) + list(beats_dir.glob("b*_h3_raw.mp4"))):
-                    candidates.append((p, f"projects/{PROJ_ID}/explainers_h3/{slug_dir.name}/beats/{p.name}", f"Explainer {slug_dir.name} — {p.name}"))
+                    candidates.append((p, f"projects/{PROJ_ID}/explainers_h3/{slug_dir.name}/beats/{p.name}", f"Explainer {slug_dir.name} — {p.name}", PROJ_ID))
 
     state = load_state()
     uploaded_map = state.setdefault("uploaded", {})
     sent = 0
-    for local_p, r2_key, title in candidates:
+    for local_p, r2_key, title, pid in candidates:
         if sent >= max_uploads_per_pass:
             break
         try:
@@ -281,10 +380,8 @@ def sync_once(token: str, max_uploads_per_pass: int = 35):
         sig = f"{st.st_size}:{int(st.st_mtime)}"
         if uploaded_map.get(r2_key) == sig:
             continue
-        if st.st_size > 95 * 1024 * 1024:
-            continue
         try:
-            ok = upload_r2_file(local_p, r2_key, guess_mime(local_p), title, token)
+            ok = upload_r2_file(local_p, r2_key, guess_mime(local_p), title, token, project_id=pid)
             if ok:
                 uploaded_map[r2_key] = sig
                 save_state(state)
