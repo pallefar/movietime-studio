@@ -1,5 +1,9 @@
 # MovieTime GPU Companion — Release Notes
 
+## v2.10.26 — Auto-Start Local MovieTime Studio & Continuous Cloud Sync
+- **Auto-Start Local Studio (`:3100` + Embedded `/studio`):** Companion automatically ensures Local MovieTime Studio (`http://127.0.0.1:3100`) is running on every host with the Next.js repo installed (both Windows and macOS), and keeps Embedded Studio (`http://127.0.0.1:8789/studio`) live on lightweight GPU nodes — synced 100% to `https://studio.chroniclesofarda.com`.
+- **Continuous Studio-to-Cloud Sync:** `always_in_sync_loop()` now runs both `scripts/sync_studio_to_cloud.py` (metadata + R2 media) and multi-episode Canon + YouTube OAuth sync (`Part V` + `Part VI`) on boot and every 15 minutes, plus remote `start_local_studio` and `sync_studio_to_cloud` fleet commands.
+
 ## v2.10.25 — Parallel Saga (RTX=Part V, Mac=Part VI), Windows Publishing & Character Evolution
 - **Parallel Saga Episode Coordination (`RTX = Part V`, `Mac = Part VI`):** Added 1-click **Parallel Saga** preset and `episode_runner` role across Cloud Studio, Local Studio (`/fleet`), and Companion (`/studio`). Apple Silicon Mac runs Part VI natively using already-cached MLX (`Z-Image-Turbo` + `dgrauet/ltx-2.3-mlx-q4`) while heavy CUDA weights (`FLUX.1-dev`, `MiniMax-H3`, `LTX-Video-CUDA`) remain strictly blocked from Mac.
 - **Cross-OS Windows RTX 3090 YouTube Uploads & Profile Sync:** Bundled cross-OS `cloud_youtube_publish.py` (with pure-stdlib OAuth2 + resumable upload fallback and Mandatory Pre-Upload QA Gate) and wired automatic `youtube_oauth` credential sync in `always_in_sync_loop()` so Windows RTX 3090 can upload YouTube videos and sync social profiles directly via Antigravity / Cloud Studio.

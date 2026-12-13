@@ -48,7 +48,7 @@ try:
 except Exception:
     _fc_mod = None
 
-APP_VERSION = "2.10.25"
+APP_VERSION = "2.10.26"
 _UI_MTIME: float = 0.0
 _UI_HTML_CACHE: str = PRO_DASHBOARD_HTML
 
@@ -5310,12 +5310,99 @@ def _sync_local_part5_canon_to_cloud_r2(force: bool = False) -> dict:
         _CANON_SYNC_LOCK.release()
 
 
+def _is_local_port_open(port: int) -> bool:
+    try:
+        with socket.create_connection(("127.0.0.1", port), timeout=1.5):
+            return True
+    except Exception:
+        return False
+
+
+def _ensure_local_studio_running() -> dict:
+    """Ensure Local MovieTime Studio (:3100) is running if the Next.js repo is installed on this host;
+    otherwise confirm Embedded Local Studio (/studio) is live and synced to Cloud Studio."""
+    global _LOCAL_STUDIO_PROC
+    if _is_local_port_open(3100):
+        CONFIG["studio_url"] = "http://127.0.0.1:3100"
+        return {"ok": True, "alreadyListening": True, "url": "http://127.0.0.1:3100"}
+    ws = _find_studio_workspace()
+    has_next = bool(ws and (ws / "package.json").exists() and ((ws / "next.config.ts").exists() or (ws / "next.config.mjs").exists()))
+    if not has_next or not (ws / "node_modules").exists():
+        emb_url = f"http://127.0.0.1:{int(CONFIG.get('port', 8789))}/studio"
+        return {"ok": True, "mode": "embedded_studio", "url": emb_url, "detail": "Embedded Local Studio live & synced to Cloud Studio D1/R2"}
+
+    npm_bin = shutil.which("npm.cmd" if IS_WINDOWS else "npm")
+    if not npm_bin and not IS_WINDOWS:
+        for cand in ("/opt/homebrew/bin/npm", "/usr/local/bin/npm", "/usr/bin/npm"):
+            if os.path.isfile(cand) and os.access(cand, os.X_OK):
+                npm_bin = cand
+                break
+    if not npm_bin:
+        return {"ok": False, "error": "npm not found on host PATH"}
+
+    with _LOCAL_STUDIO_PROC_LOCK:
+        if _LOCAL_STUDIO_PROC is not None and _LOCAL_STUDIO_PROC.poll() is None:
+            return {"ok": True, "alreadyRunning": True, "pid": _LOCAL_STUDIO_PROC.pid, "url": "http://127.0.0.1:3100"}
+        log_path = ws / "logs" / "companion_local_studio.log"
+        log_path.parent.mkdir(parents=True, exist_ok=True)
+        lf = open(log_path, "ab")
+        sub_env = os.environ.copy()
+        if not IS_WINDOWS:
+            sub_env["PATH"] = "/opt/homebrew/bin:/usr/local/bin:" + sub_env.get("PATH", "")
+        tok = get_worker_token()
+        if tok:
+            sub_env["WORKER_API_TOKEN"] = tok
+        cloud_u = (CONFIG.get("cloud_studio_url") or "https://studio.chroniclesofarda.com").strip().rstrip("/")
+        sub_env["STUDIO_CLOUD_URL"] = cloud_u
+        popen_kw: dict = {"cwd": str(ws), "env": sub_env, "stdout": lf, "stderr": subprocess.STDOUT}
+        if IS_WINDOWS:
+            popen_kw["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+        _LOCAL_STUDIO_PROC = subprocess.Popen([npm_bin, "run", "dev"], **popen_kw)
+        CONFIG["studio_url"] = "http://127.0.0.1:3100"
+        save_config(CONFIG)
+        log(f"[Auto-Start Local Studio] Launched full Local Studio (:3100) pid={_LOCAL_STUDIO_PROC.pid} synced to {cloud_u}")
+        return {"ok": True, "started": True, "pid": _LOCAL_STUDIO_PROC.pid, "url": "http://127.0.0.1:3100"}
+
+
+def _run_studio_to_cloud_sync(force: bool = False) -> dict:
+    """Sync local Studio metadata, media assets, multi-episode Canon DB (Parts V+VI) & YouTube OAuth to Cloud Studio."""
+    import sys as _sys
+    out: dict = {}
+    ws = _find_studio_workspace()
+    sync_script = (ws / "scripts" / "sync_studio_to_cloud.py") if ws else None
+    token = get_worker_token()
+    studio_url = (CONFIG.get("cloud_studio_url") or "https://studio.chroniclesofarda.com").strip().rstrip("/")
+    if sync_script and sync_script.exists() and token:
+        try:
+            sub_env = os.environ.copy()
+            sub_env["WORKER_API_TOKEN"] = token
+            sub_env["STUDIO_CLOUD_URL"] = studio_url
+            if not IS_WINDOWS:
+                sub_env["PATH"] = "/opt/homebrew/bin:/usr/local/bin:" + sub_env.get("PATH", "")
+            p = subprocess.run([_sys.executable, str(sync_script)], cwd=str(ws), env=sub_env, capture_output=True, text=True, timeout=240)
+            out["studioSync"] = {"ok": p.returncode == 0, "tail": (p.stdout or p.stderr or "")[-220:].strip()}
+        except Exception as e:
+            out["studioSync"] = {"ok": False, "error": str(e)}
+    else:
+        out["studioSync"] = {"ok": True, "skipped": "no_local_sync_script"}
+    out["canonSync"] = _sync_local_part5_canon_to_cloud_r2(force=force)
+    return {"ok": True, **out}
+
+
 def always_in_sync_loop():
-    """Keep local Studio DB (Part V & Part VI) + locked canon dlg_*.wav + YouTube OAuth continuously mirrored to Cloud Studio."""
-    time.sleep(25)
+    """Keep Local MovieTime Studio running and continuously mirrored to Cloud Studio (Parts V+VI Canon, metadata & YouTube OAuth)."""
+    time.sleep(12)
+    if CONFIG.get("auto_start_local_studio", True):
+        try:
+            _ensure_local_studio_running()
+        except Exception as e:
+            log(f"[Auto-Start Local Studio] Note: {e}")
+    time.sleep(13)
     while True:
         try:
-            _sync_local_part5_canon_to_cloud_r2(force=False)
+            if CONFIG.get("auto_start_local_studio", True) and not _is_local_port_open(3100):
+                _ensure_local_studio_running()
+            _run_studio_to_cloud_sync(force=False)
         except Exception:
             pass
         time.sleep(900)
@@ -7128,6 +7215,14 @@ def _execute_remote_debug_command(cmd_obj: dict):
             save_config(CONFIG)
             FLEET_STATE["effectiveRole"] = _resolve_node_effective_role()
             result = {"ok": True, "fleetRole": new_role, "effectiveRole": FLEET_STATE["effectiveRole"]}
+        elif cmd == "start_local_studio":
+            CONFIG["auto_start_local_studio"] = True
+            save_config(CONFIG)
+            res_ls = _ensure_local_studio_running()
+            res_sync = _run_studio_to_cloud_sync(force=bool(params.get("force", False))) if params.get("sync", True) else {}
+            result = {"ok": True, "localStudio": res_ls, "sync": res_sync}
+        elif cmd == "sync_studio_to_cloud":
+            result = _run_studio_to_cloud_sync(force=bool(params.get("force", False)))
         else:
             status = "error"
             result = {"error": f"Unknown debug command: {cmd}"}
@@ -7432,22 +7527,10 @@ def local_studio_server_status():
 
 @app.post("/api/local-studio/server/start")
 def local_studio_server_start():
-    global _LOCAL_STUDIO_PROC
-    ws = _find_studio_workspace()
-    if not ws or not (ws / "package.json").exists():
-        raise HTTPException(status_code=400, detail="Full Next.js Local Studio repo not present on this host — use Embedded Studio (/studio) instead!")
-    npm_bin = shutil.which("npm") or ("/opt/homebrew/bin/npm" if os.path.exists("/opt/homebrew/bin/npm") else None)
-    if not npm_bin:
-        raise HTTPException(status_code=400, detail="npm not found on host PATH")
-    with _LOCAL_STUDIO_PROC_LOCK:
-        if _LOCAL_STUDIO_PROC is not None and _LOCAL_STUDIO_PROC.poll() is None:
-            return {"ok": True, "alreadyRunning": True, "pid": _LOCAL_STUDIO_PROC.pid}
-        log_path = ws / "logs" / "companion_local_studio.log"
-        log_path.parent.mkdir(parents=True, exist_ok=True)
-        lf = open(log_path, "ab")
-        _LOCAL_STUDIO_PROC = subprocess.Popen([npm_bin, "run", "dev"], cwd=str(ws), stdout=lf, stderr=subprocess.STDOUT)
-        log(f"[Embedded Studio] Launched full Local Studio (:3100) pid={_LOCAL_STUDIO_PROC.pid}")
-        return {"ok": True, "started": True, "pid": _LOCAL_STUDIO_PROC.pid, "url": "http://127.0.0.1:3100"}
+    res = _ensure_local_studio_running()
+    if not res.get("ok"):
+        raise HTTPException(status_code=400, detail=res.get("error") or "Could not start Local Studio")
+    return res
 
 
 @app.post("/api/local-studio/server/stop")
