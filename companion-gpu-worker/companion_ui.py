@@ -593,6 +593,7 @@ PRO_DASHBOARD_HTML = r"""<!doctype html>
       <button onclick="switchView('models', this)"><span>AI Models &amp; Engines</span><span class="cnt" id="cntModels">0</span></button>
       <button onclick="switchView('connection', this)"><span>Studio &amp; Cloud Sync</span></button>
       <button onclick="switchView('debug', this)"><span>Diagnostics &amp; Logs</span></button>
+      <a href="/studio" id="sideEmbeddedStudioLink" style="display:flex;align-items:center;justify-content:space-between;padding:9px 12px;border-radius:9px;margin-top:6px;text-decoration:none;font-size:12.5px;font-weight:700;background:rgba(56,189,248,0.14);color:#7DD3FC;border:1px solid rgba(56,189,248,0.34)"><span>🎬 Embedded Studio &amp; Fleet</span><span>→</span></a>
       <a href="https://studio.chroniclesofarda.com/showdown" target="_blank" id="sideShowdownLink" style="display:flex;align-items:center;justify-content:space-between;padding:9px 12px;border-radius:9px;margin-top:6px;text-decoration:none;font-size:12.5px;font-weight:700;background:rgba(226,190,120,0.14);color:var(--gold);border:1px solid rgba(226,190,120,0.34)"><span>⚔️ Showdown Lab</span><span>↗</span></a>
     </nav>
   </div>
@@ -2196,3 +2197,259 @@ setInterval(() => { if (!document.hidden) refresh(); }, 4000);
 </body>
 </html>
 """
+
+EMBEDDED_STUDIO_HTML = """<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>MovieTime Embedded Studio & Fleet Coordinator</title>
+<style>
+  :root {
+    --bg: #08090d; --card: #11131b; --card2: #171a26; --border: rgba(255,255,255,0.09);
+    --gold: #e2be78; --sky: #38bdf8; --green: #4ade80; --amber: #fbbf24; --red: #f87171;
+    --text: #eef0f6; --muted: #9aa2b6;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", sans-serif; }
+  .bar { display:flex; align-items:center; justify-content:space-between; padding:14px 22px; border-bottom:1px solid var(--border); background:#0d0f16; position:sticky; top:0; z-index:20; }
+  .bar h1 { margin:0; font-size:17px; color:var(--gold); letter-spacing:0.01em; }
+  .bar .links { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+  .btn { cursor:pointer; border:1px solid var(--border); background:var(--card2); color:var(--text); border-radius:8px; padding:7px 12px; font-size:12.5px; font-weight:600; text-decoration:none; }
+  .btn:hover { border-color:rgba(226,190,120,0.5); color:#fff; }
+  .btn.gold { background:rgba(226,190,120,0.16); border-color:rgba(226,190,120,0.45); color:var(--gold); }
+  .btn.sky { background:rgba(56,189,248,0.16); border-color:rgba(56,189,248,0.45); color:#7dd3fc; }
+  .wrap { max-width:1360px; margin:0 auto; padding:20px; display:grid; gap:18px; }
+  .grid2 { display:grid; grid-template-columns:repeat(auto-fit, minmax(320px, 1fr)); gap:14px; }
+  .grid3 { display:grid; grid-template-columns:repeat(auto-fit, minmax(240px, 1fr)); gap:12px; }
+  .card { background:var(--card); border:1px solid var(--border); border-radius:12px; padding:16px; }
+  .card h2 { margin:0 0 10px; font-size:14px; text-transform:uppercase; letter-spacing:0.06em; color:var(--gold); display:flex; justify-content:space-between; align-items:center; }
+  .pill { display:inline-flex; align-items:center; gap:6px; padding:3px 9px; border-radius:999px; font-size:11.5px; font-weight:700; border:1px solid var(--border); }
+  .pill.on { color:var(--green); border-color:rgba(74,222,128,0.35); background:rgba(74,222,128,0.1); }
+  .pill.off { color:var(--red); border-color:rgba(248,113,113,0.35); background:rgba(248,113,113,0.1); }
+  .pill.sky { color:#7dd3fc; border-color:rgba(56,189,248,0.35); background:rgba(56,189,248,0.1); }
+  .muted { color:var(--muted); font-size:12.5px; }
+  .row { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+  input, select, textarea { background:#0b0d13; color:var(--text); border:1px solid var(--border); border-radius:8px; padding:8px 10px; font-size:13px; }
+  table { width:100%; border-collapse:collapse; font-size:12.5px; }
+  th, td { text-align:left; padding:8px 10px; border-bottom:1px solid var(--border); }
+  th { color:var(--muted); font-weight:600; font-size:11.5px; text-transform:uppercase; }
+  .strip-grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(260px, 1fr)); gap:12px; }
+  .strip-grid img { width:100%; border-radius:8px; border:1px solid var(--border); }
+  .toast { position:fixed; bottom:18px; right:18px; background:#141a26; border:1px solid var(--gold); color:#fff; padding:10px 14px; border-radius:10px; font-size:13px; display:none; z-index:40; }
+</style>
+</head>
+<body>
+<div class="bar">
+  <h1>🎬 MovieTime Embedded Studio &amp; Multi-Node Fleet Coordinator</h1>
+  <div class="links">
+    <a class="btn" href="/">← GPU Companion</a>
+    <a class="btn sky" href="https://studio.chroniclesofarda.com" target="_blank">Cloud Studio ↗</a>
+    <button class="btn gold" onclick="loadAll()">↻ Refresh</button>
+  </div>
+</div>
+
+<div class="wrap">
+  <div class="card">
+    <h2>
+      <span>Multi-Companion GPU Fleet (Auto-Coordinated)</span>
+      <span class="row">
+        <select id="roleSelect" onchange="setMyRole(this.value)">
+          <option value="auto">Role: Auto (Dual-GPU Split)</option>
+          <option value="video_specialist">Role: Video Specialist (RTX 3090)</option>
+          <option value="image_specialist">Role: Keyframe Specialist (Mac M5 Max)</option>
+          <option value="all">Role: All Jobs</option>
+          <option value="sync_only">Role: Sync Only</option>
+        </select>
+        <button class="btn" onclick="rebalance('reclaim_stale', 'all', 25)">♻️ Reclaim Stale Jobs</button>
+        <button class="btn gold" onclick="rebalance('reprioritize', 'part5', 30)">⚡ Prioritize Part V</button>
+        <button class="btn sky" onclick="rebalance('reprioritize', 'explainers', 30)">🎙 Prioritize Explainers</button>
+      </span>
+    </h2>
+    <div id="fleetMeta" class="muted" style="margin-bottom:10px">Loading fleet telemetry...</div>
+    <div id="fleetCards" class="grid2"></div>
+  </div>
+
+  <div class="grid2">
+    <div class="card">
+      <h2><span>Local Full Studio (:3100) Host Control</span><span id="localSrvBadge" class="pill">Checking...</span></h2>
+      <div id="localSrvInfo" class="muted" style="margin-bottom:12px">Detecting Next.js MovieTime Studio installation...</div>
+      <div class="row">
+        <button class="btn gold" onclick="studioServer('start')">▶ Start Local Studio (:3100)</button>
+        <button class="btn" onclick="studioServer('stop')">■ Stop</button>
+        <a id="openLocalBtn" class="btn sky" href="http://127.0.0.1:3100" target="_blank">Open :3100 ↗</a>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2><span>Quick Dispatch to Cloud Studio 24/7 Queue</span></h2>
+      <div class="row" style="margin-bottom:8px">
+        <select id="qType"><option value="image">Image (Keyframe)</option><option value="video">Video (I2V)</option></select>
+        <select id="qBackend"><option value="any">Any GPU (Auto-Split)</option><option value="nvidia_cuda">Windows RTX 3090</option><option value="apple_mlx_mps">Apple M5 Max</option></select>
+        <input id="qPriority" type="number" value="25" style="width:82px" title="Priority" />
+      </div>
+      <input id="qLabel" placeholder="Job label (e.g. Part 5 · Hero Retake)" style="width:100%;margin-bottom:8px" />
+      <textarea id="qPrompt" rows="2" placeholder="Cinematic prompt..." style="width:100%;margin-bottom:8px"></textarea>
+      <button class="btn gold" onclick="dispatchJob()">🚀 Enqueue 24/7 Job</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2><span>Episodes &amp; 3×22-Min Explainers Status</span></h2>
+    <div id="explainerGrid" class="grid3" style="margin-bottom:14px"></div>
+    <div style="overflow-x:auto">
+      <table>
+        <thead><tr><th>Ep</th><th>Title</th><th>Status</th><th>Ready / Total Shots</th><th>Action</th></tr></thead>
+        <tbody id="episodesBody"><tr><td colspan="5" class="muted">Loading episodes...</td></tr></tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>
+      <span>Part V Storyboard &amp; Live Queue</span>
+      <span class="row">
+        <select id="epSelect" onchange="loadStoryboard(this.value)">
+          <option value="5">Part V — Beren &amp; Lúthien</option>
+          <option value="4">Part IV — Siege of Angband</option>
+          <option value="3">Part III — Kin-Slaying</option>
+          <option value="2">Part II — Silmarils</option>
+          <option value="1">Part I — Ainulindalë</option>
+        </select>
+      </span>
+    </h2>
+    <div id="storyboardSummary" class="muted" style="margin-bottom:10px">Loading storyboard...</div>
+    <div style="overflow-x:auto;max-height:340px;overflow-y:auto">
+      <table>
+        <thead><tr><th>Job / Shot</th><th>Status</th><th>Priority</th><th>Updated</th></tr></thead>
+        <tbody id="recentJobsBody"><tr><td colspan="4" class="muted">Loading recent queue jobs...</td></tr></tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2><span>Anti-Morphing QA Filmstrips &amp; Audit</span></h2>
+    <div id="qaSummary" class="muted" style="margin-bottom:10px">Checking local QA reports...</div>
+    <div id="qaStrips" class="strip-grid"></div>
+  </div>
+</div>
+<div id="toast" class="toast"></div>
+<script>
+const $ = (id) => document.getElementById(id);
+function toast(msg) { const t = $('toast'); t.textContent = msg; t.style.display = 'block'; setTimeout(() => t.style.display = 'none', 3200); }
+function esc(s) { return String(s||'').replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m])); }
+
+async function loadAll() {
+  try {
+    const [fleet, ov, srv, qa] = await Promise.all([
+      fetch('/fleet/status?refresh=true').then(r => r.json()),
+      fetch('/api/local-studio/overview').then(r => r.json()),
+      fetch('/api/local-studio/server/status').then(r => r.json()),
+      fetch('/api/local-studio/qa-filmstrips').then(r => r.json()),
+    ]);
+    $('roleSelect').value = fleet.configuredRole || 'auto';
+    $('fleetMeta').innerHTML = `This node: <b>${esc(fleet.selfWorkerName)}</b> (v${esc(fleet.version)}) · Effective Role: <b>${esc(fleet.effectiveRole)}</b> · Sleep Guard: <b>${fleet.sleepGuardActive ? 'ACTIVE' : 'Standby'}</b> · Last sync: ${esc(fleet.lastSyncAt || 'just now')}`;
+    $('fleetCards').innerHTML = (fleet.peers || []).map(p => `
+      <div class="card" style="background:#151824">
+        <div class="row" style="justify-content:space-between;margin-bottom:6px">
+          <b>${esc(p.workerName || p.workerId)}</b>
+          <span class="pill ${p.online ? 'on' : 'off'}">${p.online ? '● ONLINE' : '○ OFFLINE'} · v${esc(p.version)}</span>
+        </div>
+        <div class="muted">${esc(p.gpuName || p.backend)} · VRAM ${p.vramUsedMb||0}/${p.vramTotalMb||0} MB · Done: <b>${p.jobsCompleted||0}</b></div>
+        <div class="muted" style="margin:6px 0">Active: <span style="color:#fff">${esc(p.activeJob || 'Idle')}</span></div>
+        <div class="row">
+          <button class="btn" onclick="peerCmd('${esc(p.workerId)}','apply_update',{force:false})">⬆ Update</button>
+          <button class="btn" onclick="peerCmd('${esc(p.workerId)}','sync_canon_to_cloud',{force:true})">☁ Sync Canon</button>
+          <button class="btn" onclick="peerCmd('${esc(p.workerId)}','ping',{})">📡 Ping</button>
+        </div>
+      </div>`).join('') || '<div class="muted">No peers registered on Cloud Studio yet.</div>';
+
+    $('localSrvBadge').className = 'pill ' + (srv.connected ? 'on' : (srv.installed ? 'sky' : 'off'));
+    $('localSrvBadge').textContent = srv.connected ? 'CONNECTED :3100' : (srv.installed ? 'INSTALLED (STOPPED)' : 'CLOUD MODE');
+    $('localSrvInfo').textContent = srv.installed ? `Workspace: ${srv.workspacePath}` : 'Lightweight GPU Node — Embedded Studio reads directly from Cloud Studio D1/R2 with zero Postgres split-brain.';
+
+    $('explainerGrid').innerHTML = (ov.explainers || []).map(e => `
+      <div class="card" style="background:#151824">
+        <b>${esc(e.slug)}</b>
+        <div class="muted" style="margin-top:6px">Kokoro WAV: <b>${e.wav}/60</b> · FLUX: <b>${e.flux}/60</b> · MiniMax-H3: <b>${e.h3}/24</b></div>
+      </div>`).join('');
+
+    $('episodesBody').innerHTML = (ov.episodes || []).map(e => `
+      <tr>
+        <td><b>Part ${esc(e.episode_number)}</b></td>
+        <td>${esc(e.title)}</td>
+        <td><span class="pill sky">${esc(e.status || 'production')}</span></td>
+        <td><b>${e.ready_shots || 0}</b> / ${e.total_shots || 0}</td>
+        <td><button class="btn" onclick="$('epSelect').value='${e.episode_number}';loadStoryboard(${e.episode_number})">Inspect</button></td>
+      </tr>`).join('') || '<tr><td colspan="5" class="muted">No episodes synced yet.</td></tr>';
+
+    $('recentJobsBody').innerHTML = (ov.recentJobs || []).map(j => `
+      <tr>
+        <td>${esc(j.label || j.id)}</td>
+        <td><span class="pill ${j.status==='completed'?'on':(j.status==='failed'?'off':'sky')}">${esc(j.status)}</span></td>
+        <td>p=${esc(j.priority)}</td>
+        <td class="muted">${esc(j.updated_at || j.created_at)}</td>
+      </tr>`).join('') || '<tr><td colspan="4" class="muted">Queue is empty.</td></tr>';
+
+    if (qa.report) {
+      $('qaSummary').innerHTML = `Part V Shot QA: <b>${qa.report.validShots}/${qa.report.totalShots}</b> valid · Pass: <b>${qa.report.pass ? 'YES' : 'NO'}</b>`;
+    } else {
+      $('qaSummary').textContent = `${(qa.filmstrips||[]).length} QA filmstrip(s) available locally.`;
+    }
+    $('qaStrips').innerHTML = (qa.filmstrips || []).map(f => `<div><div class="muted" style="margin-bottom:4px">${esc(f.name)}</div><img src="${esc(f.url)}" loading="lazy" /></div>`).join('');
+  } catch (e) { toast('Refresh error: ' + e.message); }
+}
+
+async function loadStoryboard(ep) {
+  try {
+    const d = await fetch('/api/local-studio/storyboard?episode=' + ep).then(r => r.json());
+    $('storyboardSummary').textContent = `Episode ${ep}: ${(d.scenes||[]).length} scenes, ${(d.shots||[]).length} shots synced on Cloud Studio.`;
+  } catch (e) { $('storyboardSummary').textContent = 'Storyboard fetch failed: ' + e.message; }
+}
+
+async function setMyRole(role) {
+  const r = await fetch('/fleet/role', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({role}) }).then(x=>x.json());
+  toast(`Role saved: ${r.configuredRole} (effective: ${r.effectiveRole})`);
+  loadAll();
+}
+
+async function peerCmd(workerId, command, params) {
+  const r = await fetch('/fleet/command', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({workerId, command, params}) }).then(x=>x.json());
+  toast(r.ok ? `Sent ${command} -> ${workerId}` : `Error: ${r.detail || r.error}`);
+}
+
+async function rebalance(action, target, priority) {
+  const r = await fetch('/fleet/rebalance', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({action, target, priority}) }).then(x=>x.json());
+  toast(r.ok ? `Rebalanced (${action} / ${target}): ${JSON.stringify(r).slice(0,90)}` : `Note: ${r.detail || r.error}`);
+  loadAll();
+}
+
+async function studioServer(act) {
+  const r = await fetch('/api/local-studio/server/' + act, { method:'POST' }).then(x=>x.json());
+  toast(r.ok ? `Local Studio ${act}: OK` : `Error: ${r.detail || r.error}`);
+  setTimeout(loadAll, 1500);
+}
+
+async function dispatchJob() {
+  const body = {
+    jobType: $('qType').value,
+    targetBackend: $('qBackend').value,
+    priority: Number($('qPriority').value || 25),
+    label: $('qLabel').value.trim() || 'Manual Companion Job',
+    prompt: $('qPrompt').value.trim(),
+    params: { autoQa: true },
+  };
+  if (!body.prompt) { toast('Enter a prompt first.'); return; }
+  const r = await fetch('/api/local-studio/queue-job', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body) }).then(x=>x.json());
+  toast(r.id ? `Queued job ${r.id.slice(0,8)}!` : `Error: ${r.detail || r.error}`);
+  loadAll();
+}
+
+loadAll();
+loadStoryboard(5);
+setInterval(() => { if (!document.hidden) loadAll(); }, 10000);
+</script>
+</body>
+</html>
+"""
+

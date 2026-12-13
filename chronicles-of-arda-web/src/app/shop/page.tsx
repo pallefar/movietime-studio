@@ -3,11 +3,12 @@ import { MERCH_ITEMS, SITE } from "@/lib/content";
 import { ViralShareBar } from "@/components/ViralShareBar";
 import { LeadMagnetStrip } from "@/components/LeadMagnetStrip";
 import { DiscountBanner } from "@/components/DiscountBanner";
+import { ShopCatalogClient } from "@/components/ShopCatalogClient";
 
 export const metadata: Metadata = {
   title: "Official Starlight Merch, Hoodies, Pendants & Printable Fine Art",
   description:
-    "Shop official Chronicles of Arda illustrated apparel, Starlight Crest engraved pendants, Two Trees panoramic desk mats, 15oz collector's mugs, and 300 DPI printable art posters.",
+    "Shop official Chronicles of Arda illustrated apparel, Starlight Crest engraved pendants, Two Trees panoramic desk mats, 15oz collector's mugs, and 300 DPI printable art posters. Auto-applied 15% off with ARDA15.",
   alternates: { canonical: `${SITE.url}/shop` },
 };
 
@@ -16,12 +17,16 @@ export default function ShopPage() {
     "@context": "https://schema.org",
     "@type": "ItemList",
     name: "Chronicles of Arda Official Collection",
+    numberOfItems: MERCH_ITEMS.length,
     itemListElement: MERCH_ITEMS.map((m, i) => ({
       "@type": "ListItem",
       position: i + 1,
       item: {
         "@type": "Product",
         name: m.title,
+        category: m.category,
+        brand: { "@type": "Brand", name: "Chronicles of Arda" },
+        sku: `ARDA-${String(i + 1).padStart(3, "0")}`,
         image: `${SITE.url}${m.image}`,
         offers: {
           "@type": "Offer",
@@ -29,26 +34,58 @@ export default function ShopPage() {
           priceCurrency: "USD",
           availability: "https://schema.org/InStock",
           url: m.url,
+          hasMerchantReturnPolicy: {
+            "@type": "MerchantReturnPolicy",
+            applicableCountry: ["US", "PL", "DE", "GB", "CA", "AU"],
+            returnPolicyCategory: "https://schema.org/MerchantReturnFiniteReturnWindow",
+            merchantReturnDays: 30,
+          },
         },
       },
     })),
   };
 
+  const faqLd = {
+    "@context": "https://schema.org",
+    "@type": "FAQPage",
+    mainEntity: [
+      {
+        "@type": "Question",
+        name: "How does the ARDA15 15% discount & Monthly Giveaway tickets stack?",
+        acceptedAnswer: {
+          "@type": "Answer",
+          text: "Every Shopify link automatically applies code ARDA15 at checkout for 15% off storewide, and every completed order unlocks +25 to +100 verified entries in our monthly $500+ Tolkien Collector's Vault Giveaway.",
+        },
+      },
+      {
+        "@type": "Question",
+        name: "Where do Chronicles of Arda orders ship from?",
+        acceptedAnswer: {
+          "@type": "Answer",
+          text: "Orders are produced and fulfilled regionally from US, EU (including Poland & Germany), and UK studios for fast 4–8 business day tracked delivery with a 30-day quality replacement guarantee.",
+        },
+      },
+    ],
+  };
+
   return (
     <div className="mx-auto max-w-6xl px-5 py-16">
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(catalogLd) }} />
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(faqLd) }} />
       <DiscountBanner shopifyUrl={SITE.shopifyStore} />
 
-      <div className="flex flex-wrap items-end justify-between gap-4">
+      <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
         <div>
-          <div className="text-xs font-bold tracking-widest text-[#C8A15A]">OFFICIAL SHOPIFY COLLECTION · 13 COLLECTOR PIECES</div>
+          <div className="text-xs font-bold tracking-widest text-[#C8A15A]">
+            OFFICIAL SHOPIFY COLLECTION · {MERCH_ITEMS.length} COLLECTOR PIECES
+          </div>
           <h1 className="font-serif-display mt-2 text-4xl font-bold">Luxury First Age Streetwear, Jewelry &amp; Fine Art</h1>
           <p className="mt-2 max-w-2xl text-sm text-[#9A9080]">
-            Heavyweight 480gsm vintage-washed hoodies, mithril-silver engraved tees, gold-foil Silmaril crewnecks, illuminated Beleriand desk mats, gallery framed prints &amp; Starlight pendants. Use code <strong className="text-[#E7CA88]">ARDA15</strong> for 15% off!
+            Heavyweight 480gsm vintage-washed hoodies, mithril-silver engraved tees, gold-foil Silmaril crewnecks, illuminated Beleriand desk mats, gallery framed prints &amp; Starlight pendants. Code <strong className="text-[#E7CA88]">ARDA15</strong> (15% off) is automatically pre-applied on every link below!
           </p>
         </div>
         <a
-          href={`${SITE.shopifyStore}/discount/ARDA15`}
+          href={`${SITE.shopifyStore}/discount/ARDA15?utm_source=chronicles_web&utm_medium=shop_hero&utm_campaign=arda15_launch`}
           target="_blank"
           rel="noreferrer"
           className="rounded-xl bg-[#C8A15A] px-5 py-3 text-xs font-bold text-[#080706] hover:bg-[#E7CA88]"
@@ -57,43 +94,7 @@ export default function ShopPage() {
         </a>
       </div>
 
-      <div className="mt-10 grid gap-6 sm:grid-cols-2 md:grid-cols-3">
-        {MERCH_ITEMS.map((m) => (
-          <a
-            key={m.title}
-            href={m.url}
-            target="_blank"
-            rel="noreferrer"
-            className="group overflow-hidden rounded-2xl border border-[#2C261D] bg-[#110F0C] transition hover:border-[#C8A15A] hover:shadow-[0_10px_32px_rgba(200,161,90,0.12)]"
-          >
-            <div className="relative aspect-square overflow-hidden bg-[#0E0F14]">
-              <img src={m.image} alt={m.title} className="h-full w-full object-cover transition duration-500 group-hover:scale-105" />
-              {m.badge && (
-                <span className="absolute left-3 top-3 rounded-full border border-[#C8A15A]/70 bg-[#080706]/85 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-[#F3D89B] backdrop-blur-sm">
-                  {m.badge}
-                </span>
-              )}
-              {m.giveawayBonus && (
-                <span className="absolute bottom-3 left-3 rounded-full bg-emerald-950/90 px-2.5 py-1 text-[10px] font-bold text-emerald-300 border border-emerald-500/40 backdrop-blur-sm">
-                  🎁 {m.giveawayBonus}
-                </span>
-              )}
-            </div>
-            <div className="p-5">
-              <div className="text-[11px] font-bold uppercase tracking-wider text-[#C8A15A]">{m.category}</div>
-              <div className="font-serif-display mt-1 text-lg font-bold leading-snug group-hover:text-[#E7CA88]">{m.title}</div>
-              <div className="mt-3 flex items-center justify-between">
-                <div className="flex items-baseline gap-2">
-                  <span className="text-base font-bold text-[#F1E9DA]">{m.price}</span>
-                  {m.compareAt && <span className="text-xs text-[#7E7466] line-through">{m.compareAt}</span>}
-                  <span className="rounded bg-[#C8A15A]/15 px-1.5 py-0.5 text-[10px] font-bold text-[#E7CA88]">-15% ARDA15</span>
-                </div>
-                <span className="text-xs font-semibold text-[#E7CA88]">Shop →</span>
-              </div>
-            </div>
-          </a>
-        ))}
-      </div>
+      <ShopCatalogClient items={MERCH_ITEMS} shopifyStore={SITE.shopifyStore} />
 
       {/* High-Margin Digital Products (Instant Delivery) */}
       <div className="mt-16 border-t border-[#2C261D] pt-14">

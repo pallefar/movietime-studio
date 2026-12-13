@@ -58,9 +58,20 @@ export function DiscountBanner({ shopifyUrl }: { shopifyUrl: string }) {
             {copied ? <Check className="h-4 w-4 text-emerald-400" /> : <Copy className="h-4 w-4 text-[#C8A15A]" />}
           </button>
           <a
-            href={`${shopifyUrl}/discount/${encodeURIComponent(code)}`}
+            href={`${shopifyUrl}/discount/${encodeURIComponent(code)}?utm_source=chronicles_web&utm_medium=discount_banner&utm_campaign=arda15_launch`}
             target="_blank"
             rel="noreferrer"
+            onClick={() => {
+              try {
+                navigator.sendBeacon?.(
+                  "/api/utm-click",
+                  new Blob(
+                    [JSON.stringify({ source: "chronicles_web", medium: "discount_banner", campaign: "arda15_launch", content: code, targetId: "shopify_discount_cta", path: "/shop" })],
+                    { type: "application/json" }
+                  )
+                );
+              } catch {}
+            }}
             className="rounded-xl bg-[#C8A15A] px-5 py-3 text-xs font-bold uppercase tracking-wider text-[#080706] transition hover:bg-[#E7CA88]"
           >
             Apply {pct}% Off in Store →

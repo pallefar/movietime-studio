@@ -41,7 +41,30 @@ export const metadata: Metadata = {
     template: `%s | ${SITE.name}`,
   },
   description:
-    "Walk through the Six Ages of Arda: interactive cartographer's Atlas, Royal Bloodlines, Music of the Ainur, 8-Language Academy (Quenya, Sindarin, Khuzdul), all 26 Tolkien books, 25 Letters & The Silmarillion Illustrated.",
+    "Walk through the Six Ages of Arda: interactive cartographer's Atlas, Royal Bloodlines, Music of the Ainur, 8-Language Academy (Quenya, Sindarin, Khuzdul), all 26 Tolkien books, 25 Letters & The Silmarillion Illustrated (Parts I–IV Live, Part V Beren & Lúthien Next).",
+  keywords: [
+    "The Silmarillion Illustrated",
+    "Chronicles of Arda",
+    "Tolkien Lore",
+    "Beren and Luthien",
+    "Morgoth",
+    "First Age Middle-earth",
+    "Quenya Sindarin Academy",
+    "Interactive Middle-earth Map",
+  ],
+  authors: [{ name: SITE.name, url: SITE.url }],
+  creator: SITE.name,
+  robots: {
+    index: true,
+    follow: true,
+    googleBot: {
+      index: true,
+      follow: true,
+      "max-image-preview": "large",
+      "max-snippet": -1,
+      "max-video-preview": -1,
+    },
+  },
   openGraph: {
     title: `${SITE.name} — An Illuminated Journey Through Tolkien's Universe`,
     description: SITE.tagline,
@@ -66,26 +89,53 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   const orgLd = {
     "@context": "https://schema.org",
-    "@type": "WebSite",
-    name: SITE.name,
-    url: SITE.url,
-    description: SITE.tagline,
-    sameAs: [
-      SITE.youtubeChannel,
-      SITE.shopifyStore,
-      "https://www.instagram.com/chroniclesofardatv/",
-      "https://www.facebook.com/ChroniclesOfArdaTV/",
-      "https://www.tiktok.com/@chroniclesofardatv",
-      "https://x.com/ChroniclesArda",
-      "https://bsky.app/profile/chroniclesofardatv.bsky.social",
-      "https://www.pinterest.com/chroniclesofardatv/",
-      "https://www.reddit.com/r/ChroniclesOfArdaTV/",
+    "@graph": [
+      {
+        "@type": "WebSite",
+        name: SITE.name,
+        url: SITE.url,
+        description: SITE.tagline,
+        potentialAction: {
+          "@type": "SearchAction",
+          target: `${SITE.url}/lore?q={search_term_string}`,
+          "query-input": "required name=search_term_string",
+        },
+      },
+      {
+        "@type": "Organization",
+        name: SITE.name,
+        url: SITE.url,
+        logo: `${SITE.url}/images/hero_banner.jpg`,
+        sameAs: [
+          SITE.youtubeChannel,
+          SITE.shopifyStore,
+          "https://www.instagram.com/chroniclesofardatv/",
+          "https://www.facebook.com/ChroniclesOfArdaTV/",
+          "https://www.tiktok.com/@chroniclesofardatv",
+          "https://x.com/ChroniclesArda",
+          "https://bsky.app/profile/chroniclesofardatv.bsky.social",
+          "https://www.pinterest.com/chroniclesofardatv/",
+          "https://www.reddit.com/r/ChroniclesOfArdaTV/",
+        ],
+      },
     ],
   };
 
   return (
     <html lang="en" className={`${cinzel.variable} ${cormorant.variable} ${jakarta.variable}`}>
+      <head>
+        <meta name="theme-color" content="#080706" />
+        <link rel="preconnect" href="https://www.youtube.com" />
+        <link rel="preconnect" href="https://i.ytimg.com" />
+        <link rel="dns-prefetch" href="https://shop.chroniclesofarda.com" />
+      </head>
       <body className="min-h-screen bg-[#080706] text-[#F1E9DA] antialiased">
+        <a
+          href="#main-content"
+          className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-lg focus:bg-[#C8A15A] focus:px-4 focus:py-2 focus:text-xs focus:font-bold focus:text-[#080706]"
+        >
+          Skip to main content
+        </a>
         <TrafficAttributionTracker />
         <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(orgLd) }} />
 
@@ -122,7 +172,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           <NavLinks mobile />
         </header>
 
-        <main>{children}</main>
+        <main id="main-content">{children}</main>
 
         <footer className="mt-24 border-t border-[#2C261D] bg-[#050504] pb-14 pt-16 text-sm text-[#9A9080]">
           <div className="mx-auto max-w-6xl px-5">

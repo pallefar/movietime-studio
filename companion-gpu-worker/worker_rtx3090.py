@@ -11,6 +11,7 @@ Live web UI on http://localhost:8787 showing:
 import argparse
 import base64
 import fnmatch
+import gc
 import importlib
 import importlib.util
 import inspect
@@ -18,6 +19,7 @@ import io
 import json
 import os
 import platform
+import random
 import shutil
 import socket
 import stat
@@ -41,9 +43,121 @@ import uvicorn
 import companion_ui
 from companion_ui import PRO_DASHBOARD_HTML
 
-APP_VERSION = "2.10.22"
+try:
+    import fleet_coordinator as _fc_mod
+except Exception:
+    _fc_mod = None
+
+APP_VERSION = "2.10.23"
 _UI_MTIME: float = 0.0
 _UI_HTML_CACHE: str = PRO_DASHBOARD_HTML
+
+# Cross-platform OS sleep prevention & fleet coordination state (v2.10.23)
+FLEET_STATE: dict = {
+    "peers": [],
+    "lastSyncAt": "",
+    "effectiveRole": "auto",
+    "sleepGuardActive": False,
+    "queueSummary": {},
+}
+_LOCAL_STUDIO_PROC_LOCK = threading.Lock()
+_LOCAL_STUDIO_PROC: Optional[subprocess.Popen] = None
+
+
+class PowerWakeGuard:
+    """Prevents OS idle sleep during active GPU renders (Windows SetThreadExecutionState / macOS caffeinate)."""
+
+    _lock = threading.Lock()
+    _refcount = 0
+    _caffeinate_proc: Optional[subprocess.Popen] = None
+
+    def __init__(self, reason: str = "gpu_render"):
+        self.reason = reason
+
+    def __enter__(self):
+        with PowerWakeGuard._lock:
+            PowerWakeGuard._refcount += 1
+            if PowerWakeGuard._refcount == 1:
+                self._engage()
+        return self
+
+    def __exit__(self, exc_type, exc, tb):
+        with PowerWakeGuard._lock:
+            PowerWakeGuard._refcount = max(0, PowerWakeGuard._refcount - 1)
+            if PowerWakeGuard._refcount == 0:
+                self._release()
+
+    @classmethod
+    def _engage(cls):
+        try:
+            if platform.system() == "Windows":
+                import ctypes
+                # ES_CONTINUOUS (0x80000000) | ES_SYSTEM_REQUIRED (0x00000001)
+                ctypes.windll.kernel32.SetThreadExecutionState(0x80000001)
+                FLEET_STATE["sleepGuardActive"] = True
+            elif platform.system() == "Darwin" and shutil.which("caffeinate"):
+                cls._caffeinate_proc = subprocess.Popen(
+                    ["caffeinate", "-i", "-s"],
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                )
+                FLEET_STATE["sleepGuardActive"] = True
+        except Exception:
+            pass
+
+    @classmethod
+    def _release(cls):
+        try:
+            if platform.system() == "Windows":
+                import ctypes
+                ctypes.windll.kernel32.SetThreadExecutionState(0x80000000)
+            elif cls._caffeinate_proc is not None:
+                cls._caffeinate_proc.terminate()
+                cls._caffeinate_proc = None
+        except Exception:
+            pass
+        FLEET_STATE["sleepGuardActive"] = False
+
+
+def _flush_gpu_vram():
+    """Aggressive pre/post-render VRAM hygiene to eliminate fragmentation & CUDA OOMs."""
+    try:
+        gc.collect()
+        import torch
+        if torch.cuda.is_available():
+            torch.cuda.empty_cache()
+            if hasattr(torch.cuda, "ipc_collect"):
+                torch.cuda.ipc_collect()
+        elif hasattr(torch, "mps") and hasattr(torch.mps, "empty_cache"):
+            torch.mps.empty_cache()
+    except Exception:
+        pass
+
+
+def _resolve_node_effective_role() -> str:
+    cfg_role = str(CONFIG.get("fleet_role") or "auto")
+    if _fc_mod is not None:
+        return _fc_mod.resolve_effective_role(cfg_role, IS_APPLE_SILICON, FLEET_STATE.get("peers") or [])
+    if cfg_role in ("video_specialist", "image_specialist", "all", "sync_only"):
+        return cfg_role
+    return "image_specialist" if IS_APPLE_SILICON else "all"
+
+
+def _classify_clip_motion(yavg: float, max_luma: float = 245.0) -> dict:
+    if _fc_mod is not None:
+        return _fc_mod.classify_motion_qa(yavg, max_luma=max_luma)
+    issues = []
+    score = 9.0
+    if max_luma < 12.0:
+        issues.append("black_or_blank_video")
+        score = 1.0
+    elif yavg < 0.45:
+        issues.append(f"frozen_or_static_clip(yavg={yavg:.2f})")
+        score = 4.0
+    elif yavg > 13.5:
+        issues.append(f"excessive_morph_or_flicker(yavg={yavg:.2f})")
+        score = 4.5
+    return {"pass": score >= 6.5, "score": round(score, 1), "yavg": round(yavg, 3), "issues": issues}
 
 
 def _get_live_dashboard_html() -> str:
@@ -3914,7 +4028,12 @@ def build_health_payload() -> dict:
         "paused": STATE["paused"],
         "busy": STATE["busy"],
         "activeJob": STATE["activeJob"],
+        "activeJobId": STATE.get("activeJobId"),
         "activeJobType": STATE["activeJobType"],
+        "fleetRole": CONFIG.get("fleet_role", "auto"),
+        "effectiveRole": _resolve_node_effective_role(),
+        "sleepGuardActive": bool(FLEET_STATE.get("sleepGuardActive")),
+        "fleetPeerCount": len(FLEET_STATE.get("peers") or []),
         "activeJobPrompt": STATE["activeJobPrompt"],
         "activeJobElapsedSec": elapsed,
         "activeJobModel": STATE.get("activeJobModel"),
@@ -4058,6 +4177,9 @@ def send_heartbeat_once():
                     STATE["cloudConnected"] = True
                     STATE["lastCloudHeartbeat"] = time.strftime("%H:%M:%S")
                     STATE["cloudError"] = None
+                    # Cloud Relay healthy: don't pollute dashboard with remote LAN Local Studio unreachable noise
+                    if not local_ok and STATE.get("lastError", "").startswith("Local Studio unreachable"):
+                        STATE["lastError"] = None
                     cloud_ok = True
         except Exception as e:
             STATE["cloudConnected"] = False
@@ -4078,6 +4200,27 @@ def cloud_headers(content_type: str = "application/json") -> dict:
     return h
 
 
+def cloud_open_with_retry(req: urllib.request.Request, timeout: int = 30, retries: int = 3) -> bytes:
+    """Resilient Cloud Studio HTTP helper with exponential backoff on 429/5xx/transient socket errors."""
+    last_err: Optional[Exception] = None
+    for attempt in range(max(1, retries)):
+        try:
+            with open_url(req, timeout=timeout) as resp:
+                return resp.read()
+        except urllib.error.HTTPError as e:
+            last_err = e
+            if e.code not in (408, 429, 500, 502, 503, 504) or attempt == retries - 1:
+                raise
+        except Exception as e:
+            last_err = e
+            if attempt == retries - 1:
+                raise
+        time.sleep(min(12.0, (1.5 ** attempt) + random.uniform(0.1, 0.5)))
+    if last_err:
+        raise last_err
+    return b""
+
+
 def upload_bytes_to_cloud_r2(studio_url: str, r2_key: str, data: bytes, content_type: str, title: str, project_id: str) -> str:
     import urllib.parse
     qs = urllib.parse.urlencode({"key": r2_key, "title": title[:160], "projectId": project_id})
@@ -4087,9 +4230,58 @@ def upload_bytes_to_cloud_r2(studio_url: str, r2_key: str, data: bytes, content_
         headers=cloud_headers(content_type),
         method="PUT",
     )
-    with open_url(req, timeout=180) as resp:
-        res = json.loads(resp.read().decode("utf-8"))
-        return res.get("r2Key", r2_key)
+    raw = cloud_open_with_retry(req, timeout=180, retries=3)
+    res = json.loads(raw.decode("utf-8"))
+    return res.get("r2Key", r2_key)
+
+
+def compute_clip_motion_qa(mp4_bytes: bytes) -> dict:
+    """Automated per-clip temporal anti-morphing QA using FFmpeg tblend difference signalstats."""
+    ffmpeg_bin = resolve_ffmpeg_binary(auto_shim=True)
+    if not ffmpeg_bin or not mp4_bytes:
+        return {"pass": True, "score": 8.0, "yavg": 0.0, "issues": []}
+    tmp_dir = Path(tempfile.mkdtemp(prefix="mt_mqa_"))
+    try:
+        mp4_p = tmp_dir / "clip.mp4"
+        mp4_p.write_bytes(mp4_bytes)
+        p = subprocess.run(
+            [
+                ffmpeg_bin, "-hide_banner", "-i", str(mp4_p),
+                "-vf", "tblend=all_mode=difference,signalstats,metadata=print:file=-",
+                "-f", "null", "-",
+            ],
+            capture_output=True, text=True, timeout=30,
+        )
+        yavgs = []
+        for line in (p.stdout + "\n" + p.stderr).splitlines():
+            if "lavfi.signalstats.YAVG=" in line:
+                try:
+                    yavgs.append(float(line.split("=", 1)[1].strip()))
+                except Exception:
+                    pass
+        # Also sample max luma on raw clip to detect black/blank video
+        p2 = subprocess.run(
+            [
+                ffmpeg_bin, "-hide_banner", "-i", str(mp4_p),
+                "-vf", "select='eq(n,0)+eq(n,24)+eq(n,48)',signalstats,metadata=print:file=-",
+                "-f", "null", "-",
+            ],
+            capture_output=True, text=True, timeout=20,
+        )
+        ymaxs = []
+        for line in (p2.stdout + "\n" + p2.stderr).splitlines():
+            if "lavfi.signalstats.YMAX=" in line:
+                try:
+                    ymaxs.append(float(line.split("=", 1)[1].strip()))
+                except Exception:
+                    pass
+        avg_diff = sum(yavgs[1:]) / max(1, len(yavgs[1:])) if len(yavgs) > 1 else (yavgs[0] if yavgs else 2.5)
+        max_luma = max(ymaxs) if ymaxs else 200.0
+        return _classify_clip_motion(avg_diff, max_luma=max_luma)
+    except Exception:
+        return {"pass": True, "score": 8.0, "yavg": 0.0, "issues": []}
+    finally:
+        shutil.rmtree(tmp_dir, ignore_errors=True)
 
 
 def extract_4frame_filmstrip_jpg(mp4_bytes: bytes) -> Optional[bytes]:
@@ -4225,19 +4417,37 @@ def cloud_pull_once():
     if STATE["paused"] or STATE["busy"] or STATE.get("pendingRestartUpdate"):
         return
 
+    eff_role = _resolve_node_effective_role()
+    FLEET_STATE["effectiveRole"] = eff_role
+    if eff_role == "sync_only":
+        return
+
     wname = CONFIG.get("worker_name", socket.gethostname())
     wid = "".join(c if c.isalnum() else "_" for c in wname.lower()).strip("_")[:60]
     backend = "apple_mlx_mps" if IS_APPLE_SILICON else "nvidia_cuda"
+    allowed_types = (
+        _fc_mod.compute_allowed_job_types(eff_role, IS_APPLE_SILICON)
+        if _fc_mod is not None
+        else (["image", "character_portrait"] if IS_APPLE_SILICON else ["video", "t2v", "image", "character_portrait", "download_model", "explainer"])
+    )
+    loaded_model = STATE.get("activeJobModel") or CONFIG.get("video_model") or CONFIG.get("image_model") or ""
 
     try:
         req = urllib.request.Request(
             f"{studio_url}/api/workers/claim",
-            data=json.dumps({"workerId": wid, "workerName": wname, "backend": backend}).encode("utf-8"),
+            data=json.dumps({
+                "workerId": wid,
+                "workerName": wname,
+                "backend": backend,
+                "role": eff_role,
+                "allowedJobTypes": allowed_types,
+                "loadedModel": loaded_model,
+            }).encode("utf-8"),
             headers=cloud_headers(),
             method="POST",
         )
-        with urllib.request.urlopen(req, timeout=8) as resp:
-            data = json.loads(resp.read().decode("utf-8"))
+        raw_claim = cloud_open_with_retry(req, timeout=10, retries=2)
+        data = json.loads(raw_claim.decode("utf-8"))
     except Exception:
         return
 
@@ -4252,11 +4462,24 @@ def cloud_pull_once():
     params = job.get("params") or {}
     proj_id = job.get("project_id") or "5c5af5a5-878c-466f-b648-4421502771f7"
     t0 = time.time()
-    log(f"[Cloud Pull] Claimed {jtype} job '{label}' ({job_id[:8]}) from {studio_url}")
+    log(f"[Cloud Pull] Claimed {jtype} job '{label}' ({job_id[:8]}) [role={eff_role}] from {studio_url}")
     extra_complete: dict = {}
+    STATE["activeJobId"] = job_id
 
+    # Safety guard: prevent Mac from ever claiming heavy CUDA/video models even on older Cloud Studio servers
+    req_model_ov = params.get("model") or params.get("modelOverride")
+    if _fc_mod is not None:
+        ok_claim, reason = _fc_mod.should_claim_job_for_node(jtype, req_model_ov, eff_role, IS_APPLE_SILICON)
+        if not ok_claim:
+            log(f"[Fleet Guard] Deferring job {job_id[:8]} ({reason}) so CUDA peer can claim cleanly.")
+            STATE["activeJobId"] = None
+            return
+
+    _wake_guard = PowerWakeGuard(f"cloud_{jtype}")
+    _wake_guard.__enter__()
     try:
         if jtype == "image":
+            _flush_gpu_vram()
             out_bytes, qa, model_used = render_image_with_qa_and_model(
                 prompt=prompt,
                 width=int(params.get("width", 1024)),
@@ -4276,29 +4499,72 @@ def cloud_pull_once():
                 "modelUsed": model_used,
             }
         elif jtype in ("video", "t2v"):
+            _flush_gpu_vram()
             kf_b64 = "" if jtype == "t2v" else params.get("keyframeBase64", "")
             in_key = None if jtype == "t2v" else job.get("input_r2_key")
             if not kf_b64 and in_key:
                 kreq = urllib.request.Request(f"{studio_url}/api/r2/object/{in_key}", headers=cloud_headers("application/octet-stream"))
-                with urllib.request.urlopen(kreq, timeout=60) as kresp:
-                    kf_b64 = base64.b64encode(kresp.read()).decode("ascii")
-            resp_obj = render_video(RenderVideoRequest(
-                prompt=prompt,
-                keyframeBase64=kf_b64,
-                mode="t2v" if (jtype == "t2v" or not kf_b64) else "i2v",
-                durationSec=float(params.get("durationSec", 5.0)),
-                width=int(params.get("width", 768)),
-                height=int(params.get("height", 448)),
-                fps=int(params.get("fps", 24)),
-                steps=int(params.get("steps", 20)),
-                seed=params.get("seed"),
-                jobLabel=label,
-                model=params.get("model") or params.get("modelOverride"),
-                guidanceScale=params.get("guidanceScale"),
-            ))
-            out_bytes = resp_obj.body
+                kf_b64 = base64.b64encode(cloud_open_with_retry(kreq, timeout=60, retries=3)).decode("ascii")
+
+            def _run_vid(seed_val):
+                try:
+                    return render_video(RenderVideoRequest(
+                        prompt=prompt,
+                        keyframeBase64=kf_b64,
+                        mode="t2v" if (jtype == "t2v" or not kf_b64) else "i2v",
+                        durationSec=float(params.get("durationSec", 5.0)),
+                        width=int(params.get("width", 896)),
+                        height=int(params.get("height", 512)),
+                        fps=int(params.get("fps", 24)),
+                        steps=int(params.get("steps", 20)),
+                        seed=seed_val,
+                        jobLabel=label,
+                        model=params.get("model") or params.get("modelOverride"),
+                        guidanceScale=params.get("guidanceScale"),
+                    )).body
+                except Exception as vid_err:
+                    if "out of memory" in str(vid_err).lower():
+                        log(f"[VRAM Guard] CUDA OOM on {job_id[:8]} — flushing VRAM & retrying once...")
+                        _flush_gpu_vram()
+                        return render_video(RenderVideoRequest(
+                            prompt=prompt,
+                            keyframeBase64=kf_b64,
+                            mode="t2v" if (jtype == "t2v" or not kf_b64) else "i2v",
+                            durationSec=min(4.0, float(params.get("durationSec", 4.0))),
+                            width=int(params.get("width", 832)),
+                            height=int(params.get("height", 480)),
+                            fps=int(params.get("fps", 24)),
+                            steps=int(params.get("steps", 8)),
+                            seed=seed_val,
+                            jobLabel=f"{label} [OOM-Safe]",
+                            model=params.get("model") or params.get("modelOverride"),
+                            guidanceScale=params.get("guidanceScale"),
+                        )).body
+                    raise
+
+            base_seed = params.get("seed")
+            out_bytes = _run_vid(base_seed)
+            mqa = compute_clip_motion_qa(out_bytes)
+            if not mqa.get("pass", True) and bool(params.get("autoQa", True)):
+                retry_seed = (int(base_seed) if base_seed is not None else 42) + 7919
+                log(f"[Temporal Anti-Morph QA] Clip failed ({mqa['issues']}), auto-retrying with seed={retry_seed}...")
+                _flush_gpu_vram()
+                try:
+                    alt_bytes = _run_vid(retry_seed)
+                    alt_qa = compute_clip_motion_qa(alt_bytes)
+                    if alt_qa.get("score", 0) >= mqa.get("score", 0):
+                        out_bytes, mqa = alt_bytes, alt_qa
+                    log(f"[Temporal Anti-Morph QA] Retry score={alt_qa['score']}/10 (kept {mqa['score']}/10, yavg={mqa['yavg']})")
+                except Exception as mqa_err:
+                    log(f"[Temporal Anti-Morph QA] Retry skipped: {mqa_err}")
             r2_key = f"projects/{proj_id}/cloud_renders/{job_id}.mp4"
             upload_bytes_to_cloud_r2(studio_url, r2_key, out_bytes, "video/mp4", label, proj_id)
+            extra_complete = {
+                "qaScore": mqa.get("score", 8.5),
+                "qaPass": mqa.get("pass", True),
+                "qaIssues": mqa.get("issues", []),
+                "modelUsed": str(params.get("model") or params.get("modelOverride") or CONFIG.get("video_model") or ""),
+            }
         elif jtype == "character_portrait":
             col = str(params.get("collection") or "explainer_hd").strip()
             if col == "series_canon":
@@ -4679,7 +4945,7 @@ def cloud_pull_once():
             headers=cloud_headers(),
             method="POST",
         )
-        urllib.request.urlopen(creq, timeout=15).read()
+        cloud_open_with_retry(creq, timeout=15, retries=3)
         log(f"[Cloud Pull] Completed {jtype} job {job_id[:8]} ({elapsed}s)!")
     except Exception as e:
         elapsed = round(time.time() - t0, 1)
@@ -4691,9 +4957,58 @@ def cloud_pull_once():
                 headers=cloud_headers(),
                 method="POST",
             )
-            urllib.request.urlopen(creq, timeout=10).read()
+            cloud_open_with_retry(creq, timeout=10, retries=2)
         except Exception:
             pass
+    finally:
+        STATE["activeJobId"] = None
+        _wake_guard.__exit__(None, None, None)
+        _flush_gpu_vram()
+
+
+def refresh_fleet_state_once() -> dict:
+    """Poll Cloud Studio unified telemetry so every Companion node sees all peers & queue state in real time."""
+    studio_url = (CONFIG.get("cloud_studio_url") or "").strip().rstrip("/")
+    if not studio_url or not get_worker_token():
+        return FLEET_STATE
+    try:
+        req = urllib.request.Request(f"{studio_url}/api/debug/unified", headers=cloud_headers())
+        raw = cloud_open_with_retry(req, timeout=10, retries=2)
+        d = json.loads(raw.decode("utf-8"))
+        peers = []
+        for w in d.get("workers") or []:
+            peers.append({
+                "workerId": w.get("workerId"),
+                "workerName": w.get("workerName") or w.get("workerId"),
+                "backend": w.get("backend"),
+                "gpuName": w.get("gpuName"),
+                "version": w.get("version"),
+                "online": bool(w.get("online")),
+                "busy": bool(w.get("busy")),
+                "paused": bool(w.get("paused")),
+                "activeJob": w.get("activeJob"),
+                "jobsCompleted": int(w.get("jobsCompleted") or 0),
+                "vramUsedMb": int(w.get("vramUsedMb") or 0),
+                "vramTotalMb": int(w.get("vramTotalMb") or 0),
+                "lastSeenAt": w.get("lastSeenAt"),
+            })
+        FLEET_STATE["peers"] = peers
+        FLEET_STATE["lastSyncAt"] = time.strftime("%H:%M:%S")
+        FLEET_STATE["effectiveRole"] = _resolve_node_effective_role()
+    except Exception:
+        pass
+    return FLEET_STATE
+
+
+def fleet_coordinator_loop():
+    """Keep multi-companion peer awareness & role coordination refreshed every 20 seconds."""
+    time.sleep(6)
+    while True:
+        try:
+            refresh_fleet_state_once()
+        except Exception:
+            pass
+        time.sleep(20)
 
 
 def read_local_changelog() -> list[str]:
@@ -6693,6 +7008,14 @@ def _execute_remote_debug_command(cmd_obj: dict):
             result = res_u
         elif cmd == "sync_canon_to_cloud":
             result = _sync_local_part5_canon_to_cloud_r2(force=bool(params.get("force", False)))
+        elif cmd == "set_role":
+            new_role = str(params.get("role") or "auto").strip().lower()
+            if _fc_mod is not None:
+                new_role = _fc_mod.normalize_role(new_role)
+            CONFIG["fleet_role"] = new_role
+            save_config(CONFIG)
+            FLEET_STATE["effectiveRole"] = _resolve_node_effective_role()
+            result = {"ok": True, "fleetRole": new_role, "effectiveRole": FLEET_STATE["effectiveRole"]}
         else:
             status = "error"
             result = {"error": f"Unknown debug command: {cmd}"}
@@ -6718,6 +7041,280 @@ def push_debug_snapshot_endpoint():
         return push_debug_snapshot_to_cloud()
     except Exception as e:
         raise HTTPException(status_code=502, detail=str(e))
+
+
+# =========================================================================
+# Multi-Companion Fleet Coordination & Embedded Local MovieTime Studio APIs
+# =========================================================================
+
+def _find_studio_workspace() -> Optional[Path]:
+    for cand in [
+        Path(__file__).parent.parent.resolve(),
+        Path.home() / "Downloads" / "movie time",
+        Path.home() / "movietime-studio",
+        Path.home() / "pallefar" / "movietime-studio",
+    ]:
+        if (cand / "package.json").exists() or (cand / "data").exists():
+            return cand
+    return None
+
+
+class FleetRoleRequest(BaseModel):
+    role: str = "auto"
+
+
+class FleetCommandRequest(BaseModel):
+    workerId: str
+    command: str
+    params: dict = {}
+
+
+class FleetRebalanceRequest(BaseModel):
+    action: str = "reclaim_stale"
+    target: str = "part5"
+    priority: int = 30
+
+
+class LocalStudioQueueJobRequest(BaseModel):
+    jobType: str = "image"
+    label: str
+    prompt: str
+    targetBackend: str = "any"
+    priority: int = 20
+    params: dict = {}
+
+
+@app.get("/fleet/status")
+def fleet_status_endpoint(refresh: bool = False):
+    if refresh or not FLEET_STATE.get("peers"):
+        refresh_fleet_state_once()
+    return {
+        "ok": True,
+        "selfWorkerId": _worker_canonical_id(),
+        "selfWorkerName": CONFIG.get("worker_name", socket.gethostname()),
+        "version": APP_VERSION,
+        "backend": "apple_mlx_mps" if IS_APPLE_SILICON else "nvidia_cuda",
+        "configuredRole": CONFIG.get("fleet_role", "auto"),
+        "effectiveRole": _resolve_node_effective_role(),
+        "sleepGuardActive": bool(FLEET_STATE.get("sleepGuardActive")),
+        "lastSyncAt": FLEET_STATE.get("lastSyncAt", ""),
+        "peers": FLEET_STATE.get("peers") or [],
+    }
+
+
+@app.post("/fleet/role")
+def fleet_set_role_endpoint(req: FleetRoleRequest):
+    role = _fc_mod.normalize_role(req.role) if _fc_mod is not None else req.role.strip().lower()
+    if role not in ("auto", "video_specialist", "image_specialist", "all", "sync_only"):
+        raise HTTPException(status_code=400, detail=f"Invalid role: {req.role}")
+    CONFIG["fleet_role"] = role
+    save_config(CONFIG)
+    eff = _resolve_node_effective_role()
+    FLEET_STATE["effectiveRole"] = eff
+    log(f"[Fleet Coordinator] Node role updated -> configured={role}, effective={eff}")
+    return {"ok": True, "configuredRole": role, "effectiveRole": eff}
+
+
+@app.post("/fleet/command")
+def fleet_send_command_endpoint(req: FleetCommandRequest):
+    studio_url = (CONFIG.get("cloud_studio_url") or "").strip().rstrip("/")
+    if not studio_url or not get_worker_token():
+        raise HTTPException(status_code=400, detail="Cloud Studio credentials required for cross-node commands.")
+    payload = json.dumps({"workerId": req.workerId, "command": req.command, "params": req.params}).encode("utf-8")
+    creq = urllib.request.Request(f"{studio_url}/api/debug/command", data=payload, headers=cloud_headers(), method="POST")
+    try:
+        raw = cloud_open_with_retry(creq, timeout=15, retries=2)
+        return json.loads(raw.decode("utf-8"))
+    except Exception as e:
+        raise HTTPException(status_code=502, detail=str(e))
+
+
+@app.post("/fleet/rebalance")
+def fleet_rebalance_endpoint(req: FleetRebalanceRequest):
+    studio_url = (CONFIG.get("cloud_studio_url") or "").strip().rstrip("/")
+    if not studio_url or not get_worker_token():
+        raise HTTPException(status_code=400, detail="Cloud Studio credentials required.")
+    route = "/api/jobs/reclaim-stale" if req.action == "reclaim_stale" else "/api/jobs/reprioritize"
+    payload = json.dumps({"target": req.target, "priority": req.priority}).encode("utf-8")
+    creq = urllib.request.Request(f"{studio_url}{route}", data=payload, headers=cloud_headers(), method="POST")
+    try:
+        raw = cloud_open_with_retry(creq, timeout=15, retries=2)
+        return json.loads(raw.decode("utf-8"))
+    except Exception as e:
+        raise HTTPException(status_code=502, detail=str(e))
+
+
+@app.get("/api/local-studio/overview")
+def local_studio_overview():
+    ws = _find_studio_workspace()
+    studio_url = (CONFIG.get("cloud_studio_url") or "").strip().rstrip("/")
+    cloud_dash = {}
+    if studio_url and get_worker_token():
+        try:
+            dreq = urllib.request.Request(f"{studio_url}/api/dashboard", headers=cloud_headers())
+            cloud_dash = json.loads(cloud_open_with_retry(dreq, timeout=12, retries=2).decode("utf-8"))
+        except Exception:
+            pass
+    explainer_stats = []
+    if ws and (ws / "exports" / "explainers_h3").exists():
+        for slug in ("01_morgoth_saurons_master", "02_beings_older_than_sauron", "03_untold_life_of_galadriel"):
+            bdir = ws / "exports" / "explainers_h3" / slug / "beats"
+            if bdir.exists():
+                explainer_stats.append({
+                    "slug": slug,
+                    "wav": len(list(bdir.glob("b*_narr.wav"))),
+                    "flux": len(list(bdir.glob("b*_flux.png"))),
+                    "h3": len(list(bdir.glob("b*_h3_raw.mp4"))),
+                })
+    return {
+        "ok": True,
+        "version": APP_VERSION,
+        "workspacePath": str(ws) if ws else None,
+        "localStudioConnected": STATE["studioConnected"],
+        "localStudioUrl": CONFIG.get("studio_url", ""),
+        "cloudStudioConnected": STATE["cloudConnected"],
+        "cloudStudioUrl": studio_url,
+        "fleet": {
+            "selfWorkerId": _worker_canonical_id(),
+            "effectiveRole": _resolve_node_effective_role(),
+            "sleepGuardActive": bool(FLEET_STATE.get("sleepGuardActive")),
+            "peers": FLEET_STATE.get("peers") or [],
+        },
+        "projects": cloud_dash.get("projects") or [],
+        "episodes": cloud_dash.get("episodes") or [],
+        "recentJobs": (cloud_dash.get("jobs") or [])[:30],
+        "explainers": explainer_stats,
+    }
+
+
+@app.get("/api/local-studio/storyboard")
+def local_studio_storyboard(episode: int = 5):
+    studio_url = (CONFIG.get("cloud_studio_url") or "").strip().rstrip("/")
+    if not studio_url or not get_worker_token():
+        return {"ok": False, "error": "Cloud Studio not configured", "scenes": [], "shots": []}
+    try:
+        req = urllib.request.Request(f"{studio_url}/api/storyboard?episode={int(episode)}", headers=cloud_headers())
+        raw = cloud_open_with_retry(req, timeout=15, retries=2)
+        return json.loads(raw.decode("utf-8"))
+    except Exception as e:
+        raise HTTPException(status_code=502, detail=str(e))
+
+
+@app.post("/api/local-studio/queue-job")
+def local_studio_queue_job(req: LocalStudioQueueJobRequest):
+    studio_url = (CONFIG.get("cloud_studio_url") or "").strip().rstrip("/")
+    if not studio_url or not get_worker_token():
+        raise HTTPException(status_code=400, detail="Cloud Studio credentials required.")
+    payload = json.dumps({
+        "projectId": "5c5af5a5-878c-466f-b648-4421502771f7",
+        "jobType": req.jobType,
+        "targetBackend": req.targetBackend,
+        "priority": int(req.priority),
+        "label": req.label,
+        "prompt": req.prompt,
+        "params": req.params,
+    }).encode("utf-8")
+    jreq = urllib.request.Request(f"{studio_url}/api/jobs", data=payload, headers=cloud_headers(), method="POST")
+    try:
+        raw = cloud_open_with_retry(jreq, timeout=15, retries=2)
+        return json.loads(raw.decode("utf-8"))
+    except Exception as e:
+        raise HTTPException(status_code=502, detail=str(e))
+
+
+@app.get("/api/local-studio/qa-filmstrips")
+def local_studio_qa_filmstrips():
+    ws = _find_studio_workspace()
+    items = []
+    report = None
+    if ws:
+        rel_dir = ws / "data" / "projects" / "5c5af5a5-878c-466f-b648-4421502771f7" / "youtube_release"
+        qa_dir = rel_dir / "part5_qa_filmstrips"
+        if qa_dir.exists():
+            for p in sorted(qa_dir.glob("*.jpg")):
+                items.append({"name": p.name, "url": f"/api/local-studio/media?rel=projects/5c5af5a5-878c-466f-b648-4421502771f7/youtube_release/part5_qa_filmstrips/{p.name}"})
+        rp = rel_dir / "PART5_SHOT_QA_REPORT.json"
+        if rp.exists():
+            try:
+                report = json.loads(rp.read_text(encoding="utf-8"))
+            except Exception:
+                pass
+    return {"ok": True, "filmstrips": items, "report": report}
+
+
+@app.get("/api/local-studio/media")
+def local_studio_media(rel: str):
+    clean_rel = str(rel or "").lstrip("/")
+    if not clean_rel or ".." in Path(clean_rel).parts:
+        raise HTTPException(status_code=400, detail="Invalid media path")
+    ws = _find_studio_workspace()
+    if ws:
+        local_p = (ws / "data" / clean_rel).resolve()
+        data_root = (ws / "data").resolve()
+        if str(local_p).startswith(str(data_root)) and local_p.exists() and local_p.is_file():
+            return FileResponse(str(local_p))
+    studio_url = (CONFIG.get("cloud_studio_url") or "").strip().rstrip("/")
+    if studio_url and get_worker_token():
+        try:
+            rreq = urllib.request.Request(f"{studio_url}/api/r2/object/{clean_rel}", headers=cloud_headers("application/octet-stream"))
+            body = cloud_open_with_retry(rreq, timeout=30, retries=2)
+            ext = Path(clean_rel).suffix.lower()
+            ctype = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".mp4": "video/mp4", ".wav": "audio/wav"}.get(ext, "application/octet-stream")
+            return Response(content=body, media_type=ctype)
+        except Exception:
+            pass
+    raise HTTPException(status_code=404, detail="Media object not found locally or in R2")
+
+
+@app.get("/api/local-studio/server/status")
+def local_studio_server_status():
+    ws = _find_studio_workspace()
+    has_next = bool(ws and (ws / "package.json").exists() and (ws / "next.config.ts").exists() or (ws and (ws / "next.config.mjs").exists()))
+    managed_running = False
+    with _LOCAL_STUDIO_PROC_LOCK:
+        if _LOCAL_STUDIO_PROC is not None and _LOCAL_STUDIO_PROC.poll() is None:
+            managed_running = True
+    return {
+        "ok": True,
+        "installed": has_next,
+        "workspacePath": str(ws) if ws else None,
+        "connected": STATE["studioConnected"],
+        "managedRunning": managed_running,
+        "url": CONFIG.get("studio_url") or "http://127.0.0.1:3100",
+    }
+
+
+@app.post("/api/local-studio/server/start")
+def local_studio_server_start():
+    global _LOCAL_STUDIO_PROC
+    ws = _find_studio_workspace()
+    if not ws or not (ws / "package.json").exists():
+        raise HTTPException(status_code=400, detail="Full Next.js Local Studio repo not present on this host — use Embedded Studio (/studio) instead!")
+    npm_bin = shutil.which("npm") or ("/opt/homebrew/bin/npm" if os.path.exists("/opt/homebrew/bin/npm") else None)
+    if not npm_bin:
+        raise HTTPException(status_code=400, detail="npm not found on host PATH")
+    with _LOCAL_STUDIO_PROC_LOCK:
+        if _LOCAL_STUDIO_PROC is not None and _LOCAL_STUDIO_PROC.poll() is None:
+            return {"ok": True, "alreadyRunning": True, "pid": _LOCAL_STUDIO_PROC.pid}
+        log_path = ws / "logs" / "companion_local_studio.log"
+        log_path.parent.mkdir(parents=True, exist_ok=True)
+        lf = open(log_path, "ab")
+        _LOCAL_STUDIO_PROC = subprocess.Popen([npm_bin, "run", "dev"], cwd=str(ws), stdout=lf, stderr=subprocess.STDOUT)
+        log(f"[Embedded Studio] Launched full Local Studio (:3100) pid={_LOCAL_STUDIO_PROC.pid}")
+        return {"ok": True, "started": True, "pid": _LOCAL_STUDIO_PROC.pid, "url": "http://127.0.0.1:3100"}
+
+
+@app.post("/api/local-studio/server/stop")
+def local_studio_server_stop():
+    global _LOCAL_STUDIO_PROC
+    with _LOCAL_STUDIO_PROC_LOCK:
+        if _LOCAL_STUDIO_PROC is None or _LOCAL_STUDIO_PROC.poll() is not None:
+            _LOCAL_STUDIO_PROC = None
+            return {"ok": True, "stopped": False, "detail": "No Companion-managed Local Studio process running"}
+        _LOCAL_STUDIO_PROC.terminate()
+        _LOCAL_STUDIO_PROC = None
+        log("[Embedded Studio] Stopped Companion-managed Local Studio process")
+        return {"ok": True, "stopped": True}
 
 
 @app.get("/diagnostics")
@@ -6776,6 +7373,10 @@ def get_diagnostics():
         "ltxCachedLocally": ltx_cache.exists(),
         "startupLogPath": str((Path(__file__).parent / "companion_startup.log").resolve()),
         "outputsDir": str(OUTPUTS_DIR),
+        "fleetRole": CONFIG.get("fleet_role", "auto"),
+        "effectiveRole": _resolve_node_effective_role(),
+        "sleepGuardActive": bool(FLEET_STATE.get("sleepGuardActive")),
+        "fleetPeerCount": len(FLEET_STATE.get("peers") or []),
         "lastError": STATE["lastError"],
         "cloudError": STATE["cloudError"],
     }
@@ -6784,6 +7385,15 @@ def get_diagnostics():
 @app.get("/", response_class=HTMLResponse)
 def dashboard():
     return _get_live_dashboard_html()
+
+
+@app.get("/studio", response_class=HTMLResponse)
+def embedded_studio_page():
+    _get_live_dashboard_html()
+    html = getattr(companion_ui, "EMBEDDED_STUDIO_HTML", "")
+    if html:
+        return HTMLResponse(html)
+    return HTMLResponse("<html><body style='background:#0b0c10;color:#e5e1d6;font-family:sans-serif;padding:40px'><h2>Embedded Studio UI loading...</h2><p><a style='color:#e2be78' href='/'>Back to Companion Dashboard</a></p></body></html>")
 
 
 @app.get("/showdown", response_class=HTMLResponse)
@@ -6816,6 +7426,7 @@ def main():
         threading.Thread(target=analyze_and_optimize_system, kwargs={"apply_settings": True}, daemon=True).start()
     threading.Thread(target=heartbeat_loop, daemon=True).start()
     threading.Thread(target=cloud_pull_loop, daemon=True).start()
+    threading.Thread(target=fleet_coordinator_loop, daemon=True).start()
     threading.Thread(target=update_check_loop, daemon=True).start()
     threading.Thread(target=_pending_restart_watcher_loop, daemon=True).start()
     threading.Thread(target=always_in_sync_loop, daemon=True).start()

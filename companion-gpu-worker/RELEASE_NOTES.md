@@ -1,6 +1,14 @@
-# MovieTime GPU Companion v2.10.22 — Release Notes
+# MovieTime GPU Companion — Release Notes
 
-- **Always-In-Sync Auto-Sync Engine (`always_in_sync_loop`)**:
-  - Companion now automatically detects local Studio PostgreSQL + locked canon `dlg_*.wav` audio on boot (and every 15 minutes) and uploads chunked Part V canon bundles (`migrations/part5_canon/manifest.json` + 45 MB chunks) directly to Cloud Studio R2 with zero manual terminal commands.
-  - Added remote `sync_canon_to_cloud` command support over the Cloud Debug Bridge so Mac, Windows RTX 3090, and Cloud VM stay permanently synchronized whenever any machine wakes up.
-- **Includes all v2.10.21 Anti-Morphing Fixes**: `LTXConditionPipeline` + `LTXVideoCondition`, official distilled timesteps `[1000, 993, 987, 981, 975, 909, 725, 0.03]`, `image_cond_noise_scale=0.0`, `decode_timestep=0.05`, `decode_noise_scale=0.025`, `guidance_rescale=0.7`, VAE tiling, and Cloud Relay video `modelOverride`.
+## v2.10.23 — Fleet Coordinator, Embedded Local Studio & Anti-Sleep Engine
+- **OS Sleep Guard (`PowerWakeGuard`):** Prevents Windows (`SetThreadExecutionState`) and macOS (`caffeinate -i -s`) idle sleep while GPU jobs are active so overnight queues never stall. Includes `install_windows_always_on.bat` for Windows Task Scheduler + AC sleep disable + crash-recovery watchdog.
+- **Multi-Companion Fleet Coordination (`fleet_coordinator.py` + `/fleet/*`):** Live peer discovery across Mac M5 Max & Windows RTX 3090 with automatic Dual-GPU role split (`image_specialist` on Mac for `Z-Image-Turbo` keyframes, `video_specialist` on RTX 3090 for `MiniMax-H3` & `LTX-Video`), hard Mac heavy-model safety guard, and 1-click cross-node remote commands (`apply_update`, `sync_canon_to_cloud`, `set_role`, `reclaim_stale`, `reprioritize`).
+- **Embedded Local MovieTime Studio Console (`/studio`):** Built-in zero-split-brain Studio & Fleet Command Center inside every Companion app (reads local Postgres/files when present with instant Cloud Studio D1/R2 fallback, 1-click job dispatch, QA filmstrip viewer, and Local `:3100` Start/Stop host control).
+- **Temporal Anti-Morphing Video QA Gate:** Automatically measures inter-frame motion energy (`YAVG` delta) & black-frame luma after every video render and performs 1 automatic retry with shifted seed if a clip is frozen or morphing.
+- **Resilient Cloud HTTP + VRAM Hygiene:** Exponential backoff retries on Cloud Studio R2 uploads/downloads & completions, pre/post-render VRAM cleanup + CUDA OOM auto-recovery retry, and suppression of false remote LAN Local Studio error banners when Cloud Relay is healthy.
+
+## v2.10.22 — Always-In-Sync Auto-Uploader
+- Added `always_in_sync_loop()` to automatically mirror local Part V PostgreSQL rows + locked canon `dlg_*.wav` audio to Cloud Studio R2 on boot and every 15 minutes.
+
+## v2.10.21 — LTX-Video Anti-Morphing Fix
+- Switched LTX-Video I2V to `LTXConditionPipeline` + `LTXVideoCondition(frame_index=0)`, official distilled timesteps, `image_cond_noise_scale=0.0`, and `4.0s` segment coherence cap.

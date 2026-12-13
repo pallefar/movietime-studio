@@ -152,32 +152,39 @@ async function main() {
     }
   }
 
-  // 1b. Also check ALL manifest jobs via deterministic R2 path (works beyond the 60-job dashboard window!)
-  for (const [jobId, info] of Object.entries(manifest.jobs)) {
-    if (failedIds.has(jobId)) {
-      delete manifest.jobs[jobId];
-      continue;
-    }
-    const minSize = info.kind === "flux" ? 20_000 : 30_000;
-    if (fs.existsSync(info.outPath) && fs.statSync(info.outPath).size > minSize) {
-      info.downloaded = true;
-      continue;
-    }
-    const ext = info.kind === "flux" ? "png" : "mp4";
-    const detKey = `projects/${PROJECT_ID}/cloud_renders/${jobId}.${ext}`;
-    try {
-      const ok = await tryDownloadR2(detKey, info.outPath);
-      if (ok) {
-        info.downloaded = true;
-        collected++;
-        console.log(`  [COLLECTED-R2] ${info.kind.toUpperCase()} ${info.slug} Beat ${info.beatIndex} -> ${path.basename(info.outPath)}`);
-      } else {
-        activeKeys.add(`${info.kind}:${info.slug}:${info.beatIndex}`);
+  // 1b. Check ALL manifest jobs via deterministic R2 path using 20-way concurrent pool (20x faster!)
+  const manifestEntries = Object.entries(manifest.jobs);
+  let mIdx = 0;
+  await Promise.all(
+    Array.from({ length: Math.min(20, Math.max(1, manifestEntries.length)) }, async () => {
+      while (mIdx < manifestEntries.length) {
+        const [jobId, info] = manifestEntries[mIdx++];
+        if (failedIds.has(jobId)) {
+          delete manifest.jobs[jobId];
+          continue;
+        }
+        const minSize = info.kind === "flux" ? 20_000 : 30_000;
+        if (fs.existsSync(info.outPath) && fs.statSync(info.outPath).size > minSize) {
+          info.downloaded = true;
+          continue;
+        }
+        const ext = info.kind === "flux" ? "png" : "mp4";
+        const detKey = `projects/${PROJECT_ID}/cloud_renders/${jobId}.${ext}`;
+        try {
+          const ok = await tryDownloadR2(detKey, info.outPath);
+          if (ok) {
+            info.downloaded = true;
+            collected++;
+            console.log(`  [COLLECTED-R2] ${info.kind.toUpperCase()} ${info.slug} Beat ${info.beatIndex} -> ${path.basename(info.outPath)}`);
+          } else {
+            activeKeys.add(`${info.kind}:${info.slug}:${info.beatIndex}`);
+          }
+        } catch {
+          activeKeys.add(`${info.kind}:${info.slug}:${info.beatIndex}`);
+        }
       }
-    } catch {
-      activeKeys.add(`${info.kind}:${info.slug}:${info.beatIndex}`);
-    }
-  }
+    })
+  );
 
   // 2. Scan current local completion across all 3 explainers
   const specs = EXPLAINERS.map((slug) =>
@@ -272,10 +279,11 @@ async function main() {
             width: 832,
             height: 480,
             fps: 24,
-            steps: 8,
+            steps: 20,
             seed: 5000 + beat.beatIndex * 19,
             model: H3_MODEL,
             modelOverride: H3_MODEL,
+            autoQa: true,
           },
         },
       });

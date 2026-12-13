@@ -36,7 +36,7 @@ const IMAGE_MODEL = getArg("image-model", "Tongyi-MAI/Z-Image-Turbo");
 const VIDEO_MODEL = getArg("video-model", "Lightricks/LTX-Video-0.9.7-distilled");
 const IMG_STEPS = Number(getArg("img-steps", "8"));
 const VID_STEPS = Number(getArg("vid-steps", "8"));
-const VID_WIDTH = Number(getArg("width", "768"));
+const VID_WIDTH = Number(getArg("width", "896"));
 const VID_HEIGHT = Number(getArg("height", "512"));
 const VID_FPS = Number(getArg("fps", "24"));
 const LIMIT_SHOTS = Number(getArg("limit", "0")); // 0 = all remaining shots

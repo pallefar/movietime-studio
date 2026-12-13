@@ -180,11 +180,26 @@ async function probeDuration(absPath) {
   }
 }
 
+const HERO_KEYWORDS = /\b(silmaril|iron crown|morgoth|sauron|finrod|carcharoth|huan|nirnaeth|tears unnumbered|luthien|lúthien|beren|angband|tol-in-gaurhoth)\b/i;
+
+async function runPool(items, concurrency, workerFn) {
+  let idx = 0;
+  const workers = Array.from({ length: Math.min(concurrency, Math.max(1, items.length)) }, async () => {
+    while (idx < items.length) {
+      const cur = items[idx++];
+      await workerFn(cur);
+    }
+  });
+  await Promise.all(workers);
+}
+
 async function stitchAndMuxShot({ segPaths, wavPaths, targetDur, outVideoAbs, outProxyAbs }) {
   const concatFile = `${outVideoAbs}.concat.txt`;
   fs.writeFileSync(concatFile, segPaths.map((p) => `file '${p.replace(/'/g, "'\\''")}'`).join("\n"), "utf-8");
   const validWavs = wavPaths.filter((p) => p && fs.existsSync(p));
   const ffArgs = ["-y", "-f", "concat", "-safe", "0", "-i", concatFile];
+  // Cinema 1080p Lanczos upscale + subtle adaptive sharpening (cas=0.30) preserving native 16:9 framing
+  const masterVf = "scale=1920:1080:flags=lanczos:force_original_aspect_ratio=increase,crop=1920:1080,cas=0.30,fps=24";
 
   if (validWavs.length > 0) {
     const subFilters = [];
@@ -201,8 +216,8 @@ async function stitchAndMuxShot({ segPaths, wavPaths, targetDur, outVideoAbs, ou
     ffArgs.push(
       "-filter_complex", [...subFilters, concatAudio, "[vall]adelay=250|250,apad[aout]"].join(";"),
       "-map", "0:v:0", "-map", "[aout]", "-t", String(targetDur),
-      "-vf", "scale=1280:720:force_original_aspect_ratio=increase,crop=1280:720,fps=24",
-      "-c:v", "libx264", "-preset", "veryfast", "-crf", "19", "-pix_fmt", "yuv420p",
+      "-vf", masterVf,
+      "-c:v", "libx264", "-preset", "veryfast", "-crf", "18", "-pix_fmt", "yuv420p",
       "-c:a", "aac", "-ar", "48000", "-ac", "2", "-b:a", "192k",
       "-movflags", "+faststart", outVideoAbs
     );
@@ -210,8 +225,8 @@ async function stitchAndMuxShot({ segPaths, wavPaths, targetDur, outVideoAbs, ou
     ffArgs.push(
       "-f", "lavfi", "-i", "anullsrc=channel_layout=stereo:sample_rate=48000",
       "-map", "0:v:0", "-map", "1:a:0", "-t", String(targetDur),
-      "-vf", "scale=1280:720:force_original_aspect_ratio=increase,crop=1280:720,fps=24",
-      "-c:v", "libx264", "-preset", "veryfast", "-crf", "19", "-pix_fmt", "yuv420p",
+      "-vf", masterVf,
+      "-c:v", "libx264", "-preset", "veryfast", "-crf", "18", "-pix_fmt", "yuv420p",
       "-c:a", "aac", "-ar", "48000", "-ac", "2", "-b:a", "192k",
       "-movflags", "+faststart", outVideoAbs
     );
@@ -229,6 +244,7 @@ async function stitchAndMuxShot({ segPaths, wavPaths, targetDur, outVideoAbs, ou
 }
 
 async function main() {
+  const tStart = Date.now();
   const manifest = loadManifest();
   const [locRes, charRes, scRes] = await Promise.all([
     pool.query("SELECT id, name, description, lighting_mood FROM locations WHERE project_id = $1", [PROJECT_ID]),
@@ -238,13 +254,13 @@ async function main() {
   const locMap = new Map(locRes.rows.map((r) => [r.id, r]));
   const charMap = new Map(charRes.rows.map((r) => [r.id, r]));
 
-  // 1. Collect newly finished keyframes & video segments from deterministic R2 keys
+  // 1. Collect newly finished keyframes & video segments from deterministic R2 keys (20-way concurrent!)
   let collectedKf = 0, collectedVid = 0;
-  for (const [kKey, entry] of Object.entries(manifest.kfJobs)) {
-    if (entry.done) continue;
+  const pendingKfEntries = Object.entries(manifest.kfJobs).filter(([, e]) => !e.done);
+  await runPool(pendingKfEntries, 20, async ([, entry]) => {
     if (fs.existsSync(entry.outAbs) && fs.statSync(entry.outAbs).size > 15_000) {
       entry.done = true;
-      continue;
+      return;
     }
     const r2Key = `projects/${PROJECT_ID}/cloud_renders/${entry.jobId}.png`;
     try {
@@ -253,12 +269,12 @@ async function main() {
         collectedKf++;
       }
     } catch {}
-  }
-  for (const [vKey, entry] of Object.entries(manifest.vidJobs)) {
-    if (entry.done) continue;
+  });
+  const pendingVidEntries = Object.entries(manifest.vidJobs).filter(([, e]) => !e.done);
+  await runPool(pendingVidEntries, 20, async ([, entry]) => {
     if (fs.existsSync(entry.outAbs) && fs.statSync(entry.outAbs).size > 25_000) {
       entry.done = true;
-      continue;
+      return;
     }
     const r2Key = `projects/${PROJECT_ID}/cloud_renders/${entry.jobId}.mp4`;
     try {
@@ -267,9 +283,9 @@ async function main() {
         collectedVid++;
       }
     } catch {}
-  }
+  });
 
-  // 2. Scan all 183 Part V shots, update Postgres for collected KFs, mux ready shots, and list pending jobs
+  // 2. Scan all 181 active Part V shots, update Postgres for collected KFs, mux ready shots, and list pending jobs
   const missingKfs = [];
   const missingVids = [];
   let totalShots = 0, shotsDone = 0, muxedNow = 0, kfReadyCount = 0, kfTotalCount = 0, vidReadyCount = 0, vidTotalCount = 0;
@@ -337,8 +353,9 @@ async function main() {
           kfReadyCount++;
         } else if (!manifestEntry) {
           const fn = `kf_${sh.id}_${i}_rtx.png`;
+          const isHeroBeat = i === 0 && HERO_KEYWORDS.test(`${sc.heading} ${beatText}`);
           missingKfs.push({
-            kKey, sh, sc, beatIdx: i, segCount,
+            kKey, sh, sc, beatIdx: i, segCount, isHeroBeat,
             prompt: kfs[i].prompt,
             outAbs: path.join(KF_DIR, fn),
             relPath: path.join("projects", PROJECT_ID, "keyframes", fn),
@@ -366,7 +383,7 @@ async function main() {
         continue;
       }
 
-      // Check per-segment LTX videos
+      // Check per-segment video clips
       const readySegPaths = [];
       for (let i = 0; i < segCount; i++) {
         vidTotalCount++;
@@ -379,8 +396,9 @@ async function main() {
           const kfRel = kfs[i]?.imagePath ? String(kfs[i].imagePath).replace(/^\/+/, "") : "";
           const kfAbs = kfRel ? path.join(DATA_DIR, kfRel) : "";
           if (kfAbs && !kfRel.endsWith(".svg") && fs.existsSync(kfAbs) && !manifest.vidJobs[vKey]) {
+            const isHeroBeat = i === 0 && HERO_KEYWORDS.test(`${sc.heading} ${kfs[i].prompt}`);
             missingVids.push({
-              vKey, sh, sc, segIdx: i, segCount, segDur,
+              vKey, sh, sc, segIdx: i, segCount, segDur, isHeroBeat,
               kfAbs,
               prompt: `Subtle slow cinematic camera drift, gentle wind in cloaks and hair, soft flickering starlight and drifting mist, characters remain completely stable and consistent with natural micro-expressions. ${kfs[i].prompt}`,
               outAbs: segOut,
@@ -389,7 +407,7 @@ async function main() {
         }
       }
 
-      // If all segments for this shot are collected, mux with locked canon dlg_*.wav untouched!
+      // If all segments for this shot are collected, mux at 1080p Lanczos with locked canon dlg_*.wav untouched!
       if (readySegPaths.length === segCount) {
         const outVideoRel = path.join("projects", PROJECT_ID, "videos", `shot_${sh.id}.mp4`);
         const outProxyRel = path.join("projects", PROJECT_ID, "proxies", `proxy_${sh.id}.mp4`);
@@ -403,31 +421,37 @@ async function main() {
         );
         shotsDone++;
         muxedNow++;
-        console.log(`  [MUXED] Part 5 Sc${sc.scene_number} Sh${sh.shot_number} (${segCount} segs -> ${finalDur.toFixed(1)}s w/ locked canon audio)`);
+        console.log(`  [MUXED-1080P] Part 5 Sc${sc.scene_number} Sh${sh.shot_number} (${segCount} segs -> ${finalDur.toFixed(1)}s w/ locked canon audio)`);
       }
     }
   }
 
-  // 3. Enqueue Part V Keyframes (priority 20 — runs right after Explainers priority 25 in one contiguous Z-Image-Turbo sweep!)
+  // 3. Enqueue Part V Keyframes: Dual-GPU Split!
+  //    Standard Z-Image-Turbo -> targetBackend:'any' (Mac M5 Max + RTX 3090 share in parallel!)
+  //    Hero beats (when --hero-flux enabled) -> FLUX.1-dev on nvidia_cuda
+  const useHeroFlux = argv.includes("--hero-flux");
+  const useHeroH3 = argv.includes("--hero-h3");
   let enqueuedKf = 0;
   for (const item of missingKfs.slice(0, MAX_KF_ENQUEUE)) {
     const fullPrompt = `Epic live-action mythic fantasy film still, ${item.prompt} Photorealistic natural lighting, rich cinematic textures, completely wordless pure photography with no text, no letters, no titles, no captions, and no watermarks.`;
-    const label = `Part 5 · Sc${item.sc.scene_number} Sh${item.sh.shot_number} · KF ${item.beatIdx + 1}/${item.segCount}`;
+    const promoteFlux = useHeroFlux && item.isHeroBeat;
+    const modelId = promoteFlux ? "black-forest-labs/FLUX.1-dev" : IMAGE_MODEL;
+    const label = `Part 5 · Sc${item.sc.scene_number} Sh${item.sh.shot_number} · KF ${item.beatIdx + 1}/${item.segCount}${promoteFlux ? " [HERO-FLUX]" : ""}`;
     const res = await apiJson("/api/jobs", {
       method: "POST",
       body: {
         projectId: PROJECT_ID,
         jobType: "image",
-        targetBackend: "nvidia_cuda",
+        targetBackend: promoteFlux ? "nvidia_cuda" : "any",
         priority: 20,
         label,
         prompt: fullPrompt,
         params: {
-          width: 1024,
-          height: 576,
-          steps: 8,
+          width: promoteFlux ? 1280 : 1024,
+          height: promoteFlux ? 720 : 576,
+          steps: promoteFlux ? 20 : 8,
           seed: 42 + item.sh.shot_number * 100 + item.beatIdx * 13,
-          modelOverride: IMAGE_MODEL,
+          modelOverride: modelId,
           autoQa: true,
         },
       },
@@ -436,12 +460,14 @@ async function main() {
     enqueuedKf++;
   }
 
-  // 4. Enqueue Part V LTX-Video v2.10.22 Anti-Morphing I2V Clips (priority 15 — runs in one contiguous LTX sweep after all KFs!)
+  // 4. Enqueue Part V Native 16:9 (896x512) Anti-Morphing Video Clips (priority 15 on RTX 3090)
   let enqueuedVid = 0;
   for (const item of missingVids.slice(0, MAX_VID_ENQUEUE)) {
     const r2InKey = `projects/${PROJECT_ID}/cloud_inputs/p5_sh${item.sh.shot_number}_seg${item.segIdx}_${crypto.randomUUID().slice(0, 8)}.png`;
     await uploadR2(r2InKey, item.kfAbs, "image/png", `Part5 Sh${item.sh.shot_number} seg${item.segIdx}`);
-    const label = `Part 5 · Sc${item.sc.scene_number} Sh${item.sh.shot_number} · LTX ${item.segIdx + 1}/${item.segCount}`;
+    const promoteH3 = useHeroH3 && item.isHeroBeat;
+    const vModel = promoteH3 ? "unsloth/MiniMax-H3-GGUF" : VIDEO_MODEL;
+    const label = `Part 5 · Sc${item.sc.scene_number} Sh${item.sh.shot_number} · ${promoteH3 ? "H3-HERO" : "LTX"} ${item.segIdx + 1}/${item.segCount}`;
     const res = await apiJson("/api/jobs", {
       method: "POST",
       body: {
@@ -454,13 +480,14 @@ async function main() {
         inputR2Key: r2InKey,
         params: {
           durationSec: item.segDur,
-          width: 768,
-          height: 512,
+          width: promoteH3 ? 832 : 896,
+          height: promoteH3 ? 480 : 512,
           fps: 24,
           steps: 8,
           seed: 42 + item.sh.shot_number * 100 + item.segIdx * 17,
-          model: VIDEO_MODEL,
-          modelOverride: VIDEO_MODEL,
+          model: vModel,
+          modelOverride: vModel,
+          autoQa: true,
         },
       },
     });
@@ -470,10 +497,11 @@ async function main() {
 
   saveManifest(manifest);
 
-  console.log("\n=== PART V 24/7 CLOUD STUDIO STATUS ===");
-  console.log(`  Shots Muxed (v2.10.22) : ${shotsDone}/${totalShots} (muxedThisPass=${muxedNow})`);
-  console.log(`  Beat Keyframes (Z-Img) : ${kfReadyCount}/${kfTotalCount} ready | collected=${collectedKf} | enqueuedNow=${enqueuedKf} | queuedTotal=${Object.values(manifest.kfJobs).filter(x => !x.done).length}`);
-  console.log(`  LTX Anti-Morph Clips   : ${vidReadyCount}/${vidTotalCount} ready | collected=${collectedVid} | enqueuedNow=${enqueuedVid} | queuedTotal=${Object.values(manifest.vidJobs).filter(x => !x.done).length}`);
+  const wallSec = ((Date.now() - tStart) / 1000).toFixed(1);
+  console.log(`\n=== PART V 24/7 CLOUD STUDIO STATUS (${wallSec}s parallel scan) ===`);
+  console.log(`  Shots Muxed (1080p v2.10.23) : ${shotsDone}/${totalShots} (muxedThisPass=${muxedNow})`);
+  console.log(`  Beat Keyframes (Dual-GPU)    : ${kfReadyCount}/${kfTotalCount} ready | collected=${collectedKf} | enqueuedNow=${enqueuedKf} | queuedTotal=${Object.values(manifest.kfJobs).filter(x => !x.done).length}`);
+  console.log(`  Anti-Morph Video (896x512)   : ${vidReadyCount}/${vidTotalCount} ready | collected=${collectedVid} | enqueuedNow=${enqueuedVid} | queuedTotal=${Object.values(manifest.vidJobs).filter(x => !x.done).length}`);
   await pool.end();
 }
 

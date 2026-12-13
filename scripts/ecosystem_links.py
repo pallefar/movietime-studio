@@ -30,48 +30,70 @@ SERIES_LINKS = f"""🎬 WATCH THE COMPLETE ILLUSTRATED SERIES:
 
 MARKER = "━━━ EXPLORE CHRONICLES OF ARDA ━━━"
 
+SHOP_DISCOUNT_URL = f"{SHOP_URL}/discount/ARDA15"
+
+
+def build_utm_link(base_url: str, source: str, medium: str, campaign: str = "part5_launch", content: str = "") -> str:
+    sep = "&" if "?" in base_url else "?"
+    parts = [f"utm_source={source}", f"utm_medium={medium}", f"utm_campaign={campaign}"]
+    if content:
+        parts.append(f"utm_content={content}")
+    return f"{base_url}{sep}{'&'.join(parts)}"
+
+
 LONG_FORM_FOOTER = f"""
 
 {MARKER}
-🎁 1,000-SUBSCRIBER MERCH GIVEAWAY (Free Worldwide Entry — Win Hoodies & Starlight Jewelry!):
-{GIVEAWAY_URL}
+🎁 MONTHLY $500+ COLLECTOR GIVEAWAY (Free Worldwide Entry — Win Hoodies & Starlight Jewelry!):
+{build_utm_link(GIVEAWAY_URL, 'youtube', 'video_desc', 'evergreen_funnel')}
 
 📖 FREE 17-Page Illustrated First Age Art Book + 10 HD Wallpapers:
-{FREE_GUIDE_URL}
+{build_utm_link(FREE_GUIDE_URL, 'youtube', 'video_desc', 'evergreen_funnel')}
 
 🗺️ Interactive Tolkien Universe (Atlas of Arda, Bloodlines & Music of the Ainur):
-{UNIVERSE_URL}
+{build_utm_link(UNIVERSE_URL, 'youtube', 'video_desc', 'evergreen_funnel')}
 
 🗣️ Learn Elvish & All 8 Tolkien Languages Free (Duolingo-Style Academy):
-{LANGUAGES_URL}
+{build_utm_link(LANGUAGES_URL, 'youtube', 'video_desc', 'evergreen_funnel')}
 
 🎮 Play Daily Arda-dle, Great House Quiz & Loremaster Trial:
-{GAMES_URL}
+{build_utm_link(GAMES_URL, 'youtube', 'video_desc', 'evergreen_funnel')}
 
 📚 Complete 26-Book Tolkien Reading Order & 25 Letters Archive:
-{CANON_URL}
+{build_utm_link(CANON_URL, 'youtube', 'video_desc', 'evergreen_funnel')}
 
-🛍️ Official Chronicles of Arda Apparel & Starlight Jewelry:
-{SHOP_URL}
+🛍️ Official Chronicles of Arda Apparel & Starlight Jewelry (Auto-Applied 15% OFF — Code ARDA15):
+{build_utm_link(SHOP_DISCOUNT_URL, 'youtube', 'video_desc', 'arda15_launch')}
 
-🔔 Subscribe in 1 Click (Help us hit 1,000 subs!):
+🔔 Subscribe in 1 Click (Help us reach 10,000 Fellowship members!):
 {SUB_URL}
 """
 
 SHORTS_FOOTER = f"""
 
 {MARKER}
-🎁 Enter the 1K Merch Giveaway + Instant FREE 17-Page Art Book: {GIVEAWAY_URL}
-🗺️ Interactive Tolkien Atlas, 8 Languages & Daily Arda-dle: {SITE_URL}
-🛍️ Official Merch & Starlight Jewelry: {SHOP_URL}
+🎬 Full Illustrated Silmarillion Series Playlist: {PLAYLIST_URL}
+🎁 Enter the Monthly Merch Giveaway + Instant FREE 17-Page Art Book: {build_utm_link(GIVEAWAY_URL, 'youtube_shorts', 'shorts_desc', 'shorts_funnel')}
+🛍️ Official Merch (Auto 15% OFF ARDA15): {build_utm_link(SHOP_DISCOUNT_URL, 'youtube_shorts', 'shorts_desc', 'arda15_launch')}
 🔔 Subscribe in 1 Click: {SUB_URL}
 """
 
-PINNED_COMMENT_TEMPLATE = f"""🎁 1,000-SUBSCRIBER GIVEAWAY IS LIVE! Win an official First Age Heavyweight Hoodie or Engraved Starlight Crest Necklace (free worldwide shipping) + EVERY entrant gets our 17-Page Illustrated First Age Art Book PDF instantly:
-👉 {GIVEAWAY_URL}
+PINNED_COMMENT_TEMPLATE = f"""🎁 MONTHLY COLLECTOR GIVEAWAY IS LIVE! Win an official First Age Heavyweight Hoodie or Engraved Starlight Crest Necklace (free worldwide shipping) + EVERY entrant gets our 17-Page Illustrated First Age Art Book PDF instantly:
+👉 {build_utm_link(GIVEAWAY_URL, 'youtube', 'pinned_comment', 'evergreen_funnel')}
 
-🗣️ Also try our brand-new FREE Duolingo-style Tolkien Language Academy (Quenya, Sindarin, Khuzdul & Black Speech): {LANGUAGES_URL}
-🛍️ Official Merch Store: {SHOP_URL}"""
+🛍️ Official Merch Store (15% OFF auto-applied with ARDA15): {build_utm_link(SHOP_DISCOUNT_URL, 'youtube', 'pinned_comment', 'arda15_launch')}
+🗣️ Free 8-Language Elvish Academy: {build_utm_link(LANGUAGES_URL, 'youtube', 'pinned_comment', 'evergreen_funnel')}"""
+
+
+def build_pinned_comment(debate_question: str, episode_slug: str = "part5", next_watch_url: str = PLAYLIST_URL) -> str:
+    """Build a high-velocity Hour-1 pinned comment combining a Tolkien lore debate question + binge link + funnel CTA."""
+    return (
+        f"⚔️ LOREMASTER DEBATE: {debate_question}\n"
+        f"Drop your verdict below — we pin the sharpest lore breakdown!\n\n"
+        f"▶️ Next in the Chronicle: {next_watch_url}\n"
+        f"🎁 Free 17-Page Art Book + $500+ Merch Giveaway: {build_utm_link(GIVEAWAY_URL, 'youtube', 'pinned_comment', episode_slug)}\n"
+        f"🛍️ 15% OFF Official First Age Merch (ARDA15): {build_utm_link(SHOP_DISCOUNT_URL, 'youtube', 'pinned_comment', episode_slug)}"
+    )
 
 
 def attach_ecosystem_footer(description: str, is_short: bool = False) -> str:

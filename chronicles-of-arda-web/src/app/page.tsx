@@ -47,12 +47,34 @@ const GREAT_TOMES = [
 ];
 
 export default function HomePage() {
+  const liveEps = EPISODES.filter((e) => Boolean(e.youtubeId));
+  const videoListLd = {
+    "@context": "https://schema.org",
+    "@type": "ItemList",
+    name: "The Silmarillion Illustrated — Live Episodes (Parts I–IV)",
+    numberOfItems: liveEps.length,
+    itemListElement: liveEps.map((ep, idx) => ({
+      "@type": "ListItem",
+      position: idx + 1,
+      item: {
+        "@type": "VideoObject",
+        name: `${ep.part}: ${ep.title}`,
+        description: ep.summary,
+        thumbnailUrl: ep.thumb ? `${SITE.url}${ep.thumb}` : `https://i.ytimg.com/vi/${ep.youtubeId}/hqdefault.jpg`,
+        contentUrl: `https://youtu.be/${ep.youtubeId}`,
+        embedUrl: `https://www.youtube.com/embed/${ep.youtubeId}`,
+        uploadDate: "2026-11-01T00:00:00Z",
+      },
+    })),
+  };
+
   return (
     <div className="bg-[#080706] text-[#F1E9DA]">
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(videoListLd) }} />
       {/* SUBTLE GILDED INVITATION RIBBON */}
       <div className="border-b border-[#2A241B] bg-[#0E0C09] px-4 py-2 text-center font-book text-sm text-[#D8CEBC]">
         <span className="font-serif-display text-[10px] font-semibold uppercase tracking-[0.22em] text-[#E7CA88]">
-          1,000-Subscriber Milestone
+          Part IV Live · Part V Beren &amp; Lúthien Next
         </span>
         <span className="mx-2 text-[#5C4E37]">·</span>
         Win an Official First Age Hoodie or Starlight Crest Necklace + Instant 17-Page Art Book{" "}
@@ -111,12 +133,12 @@ export default function HomePage() {
               href="#screening-room"
               className="inline-flex items-center gap-2.5 border border-[#C8A15A]/55 bg-[#100E0B]/80 px-7 py-3.5 font-serif-display text-xs font-semibold uppercase tracking-[0.18em] text-[#E7CA88] backdrop-blur-sm transition hover:border-[#E7CA88] hover:bg-[#191510]"
             >
-              <Play className="h-3.5 w-3.5 fill-current" /> Watch Parts I–III Free
+              <Play className="h-3.5 w-3.5 fill-current" /> Watch Parts I–IV Free ({liveEps.length} Films)
             </a>
           </div>
 
           <div className="mt-14 font-book text-sm italic tracking-wider text-[#9A9080]">
-            Seven illustrated films · Twenty-six canonical volumes · Eight invented languages · One living atlas
+            {liveEps.length} illustrated films live (Parts I–IV) · Twenty-six canonical volumes · Eight invented languages · One living atlas
           </div>
         </div>
       </section>
@@ -542,7 +564,7 @@ export default function HomePage() {
               {MERCH_ITEMS.slice(0, 4).map((item) => (
                 <a
                   key={item.title}
-                  href={item.url}
+                  href={`${SITE.shopifyStore}/discount/ARDA15?utm_source=chronicles_web&utm_medium=homepage_treasury&utm_campaign=arda15_launch`}
                   target="_blank"
                   rel="noreferrer"
                   className="group border border-[#2A241B] bg-[#100E0B] transition hover:border-[#C8A15A]"
@@ -551,6 +573,8 @@ export default function HomePage() {
                     <img
                       src={item.image}
                       alt={item.title}
+                      loading="lazy"
+                      decoding="async"
                       className="h-full w-full object-cover transition duration-700 group-hover:scale-105"
                     />
                   </div>
@@ -562,7 +586,7 @@ export default function HomePage() {
                       {item.title}
                     </div>
                     <div className="mt-2.5 flex items-center justify-between font-book text-sm">
-                      <span className="font-semibold text-[#E7CA88]">{item.price}</span>
+                      <span className="font-semibold text-[#E7CA88]">{item.price} <span className="text-[10px] text-emerald-400">(-15%)</span></span>
                       <span className="italic text-[#9A9080] group-hover:text-[#F1E9DA]">Inspect Relic →</span>
                     </div>
                   </div>

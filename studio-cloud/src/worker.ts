@@ -990,12 +990,28 @@ ${itemsXml}
               activeDownloads: Array.isArray(w.activeDownloads) ? w.activeDownloads : [],
               downloadHistory: Array.isArray(w.downloadHistory) ? w.downloadHistory : [],
               activeRender: w.activeRender || null,
+              fleetRole: w.fleetRole ? String(w.fleetRole) : "auto",
+              effectiveRole: w.effectiveRole ? String(w.effectiveRole) : "auto",
+              sleepGuardActive: Boolean(w.sleepGuardActive),
+              activeJobId: w.activeJobId ? String(w.activeJobId) : null,
               logs: Array.isArray(w.logs) ? w.logs.slice(-50) : [],
               diagnostics: w.diagnostics || null,
             })
           )
         )
         .run();
+
+      // C1: Active-job Lease Keepalive — renew lease while worker is alive & busy so long H3/LTX renders never expire mid-flight
+      if (w.busy) {
+        await env.DB.prepare(
+          `UPDATE render_jobs
+           SET lease_expires_at = datetime('now', '+15 minutes')
+           WHERE status = 'claimed' AND claimed_by = ?`
+        )
+          .bind(workerId)
+          .run()
+          .catch(() => null);
+      }
 
       // Deliver any queued remote debug / self-heal commands to this worker right in the heartbeat response!
       let pendingCommands: Array<{ id: string; command: string; params: Record<string, unknown> }> = [];
@@ -1084,16 +1100,23 @@ ${itemsXml}
       return json({ ok: true, workerId, paused: Boolean(body.paused) });
     }
 
-    // 7. Outbound Pull-Queue: Claim Next Job (Lease-Protected!)
+    // 7. Outbound Pull-Queue: Claim Next Job (Lease-Protected + Role & Model-Affinity Aware!)
     if (pathname === "/api/workers/claim" && request.method === "POST") {
       const body = (await request.json().catch(() => ({}))) as {
         workerId?: string;
         workerName?: string;
         backend?: string;
+        role?: string;
+        allowedJobTypes?: string[];
+        loadedModel?: string;
         capabilities?: string[];
       };
       const workerId = String(body.workerId || body.workerName || "gpu_worker").slice(0, 80);
       const backend = String(body.backend || "nvidia_cuda");
+      const allowedTypes = Array.isArray(body.allowedJobTypes)
+        ? body.allowedJobTypes.map((x) => String(x).trim()).filter(Boolean).slice(0, 12)
+        : [];
+      const loadedModel = String(body.loadedModel || "").trim().toLowerCase();
 
       // Check if admin remotely paused this node
       const wRow = await env.DB.prepare("SELECT paused FROM gpu_workers WHERE worker_id = ?")
@@ -1103,24 +1126,48 @@ ${itemsXml}
         return json({ ok: true, job: null, paused: true });
       }
 
-      // Reclaim any abandoned jobs whose 15-min lease expired (e.g. laptop closed lid!)
+      // Reclaim any abandoned jobs whose 15-min lease expired (e.g. laptop closed lid or Windows sleep!)
       await env.DB.prepare(
         `UPDATE render_jobs
          SET status = 'queued', claimed_by = NULL, claimed_at = NULL, lease_expires_at = NULL
          WHERE status = 'claimed' AND lease_expires_at < datetime('now')`
       ).run();
 
-      const candidate = await env.DB.prepare(
-        `SELECT * FROM render_jobs
-         WHERE status = 'queued' AND (target_backend = 'any' OR target_backend = ?)
-         ORDER BY priority DESC, created_at ASC
-         LIMIT 1`
-      )
-        .bind(backend)
-        .first<Record<string, unknown>>();
+      const candRows = (
+        await env.DB.prepare(
+          `SELECT * FROM render_jobs
+           WHERE status = 'queued' AND (target_backend = 'any' OR target_backend = ?)
+           ORDER BY priority DESC, created_at ASC
+           LIMIT 25`
+        )
+          .bind(backend)
+          .all<Record<string, unknown>>()
+      ).results || [];
 
-      if (!candidate) {
+      const filtered = candRows.filter((row) => {
+        const jt = String(row.job_type || "image");
+        if (allowedTypes.length > 0 && !allowedTypes.includes(jt)) return false;
+        // Hard safety guard on Apple Silicon: never hand heavy CUDA/FLUX/MiniMax-H3 jobs marked 'any' to Mac
+        if (backend === "apple_mlx_mps") {
+          const pStr = String(row.params_json || "").toLowerCase();
+          if (jt === "video" || jt === "t2v" || pStr.includes("flux.1") || pStr.includes("minimax-h3") || pStr.includes("ltx-video")) {
+            return false;
+          }
+        }
+        return true;
+      });
+
+      if (!filtered.length) {
         return json({ ok: true, job: null });
+      }
+
+      // C5: Model-Affinity Selection within top priority tier (eliminates VRAM model thrashing!)
+      const topPriority = Number(filtered[0].priority || 0);
+      const topTier = filtered.filter((r) => Number(r.priority || 0) === topPriority);
+      let candidate = topTier[0];
+      if (loadedModel) {
+        const affine = topTier.find((r) => String(r.params_json || "").toLowerCase().includes(loadedModel));
+        if (affine) candidate = affine;
       }
 
       const upd = await env.DB.prepare(
@@ -1143,6 +1190,82 @@ ${itemsXml}
           params: JSON.parse(String(candidate.params_json || "{}")),
         },
       });
+    }
+
+    // 7b. Fleet Queue Self-Healing & Orchestration Endpoints (C3, C7, C8, C9, C18)
+    if (pathname === "/api/jobs/reclaim-stale" && request.method === "POST") {
+      const r1 = await env.DB.prepare(
+        `UPDATE render_jobs
+         SET status = 'queued', claimed_by = NULL, claimed_at = NULL, lease_expires_at = NULL
+         WHERE status = 'claimed' AND (
+           lease_expires_at < datetime('now')
+           OR claimed_by IN (SELECT worker_id FROM gpu_workers WHERE last_seen_at < datetime('now', '-5 minutes'))
+         )`
+      ).run();
+      return json({ ok: true, reclaimed: r1.meta.changes || 0 });
+    }
+
+    if (pathname === "/api/jobs/reprioritize" && request.method === "POST") {
+      const b = (await request.json().catch(() => ({}))) as { target?: string; priority?: number };
+      const target = String(b.target || "part5").toLowerCase();
+      const prio = Math.max(1, Math.min(100, Number(b.priority || 30)));
+      let sql = "UPDATE render_jobs SET priority = ? WHERE status = 'queued' AND label LIKE 'Part 5%'";
+      if (target === "explainers") {
+        sql = "UPDATE render_jobs SET priority = ? WHERE status = 'queued' AND (label LIKE '%FLUX%' OR label LIKE '%MiniMax-H3%')";
+      } else if (target === "images") {
+        sql = "UPDATE render_jobs SET priority = ? WHERE status = 'queued' AND job_type = 'image'";
+      } else if (target === "videos") {
+        sql = "UPDATE render_jobs SET priority = ? WHERE status = 'queued' AND job_type IN ('video', 't2v')";
+      }
+      const res = await env.DB.prepare(sql).bind(prio).run();
+      return json({ ok: true, target, priority: prio, updated: res.meta.changes || 0 });
+    }
+
+    if (pathname === "/api/jobs/retry-failed" && request.method === "POST") {
+      const b = (await request.json().catch(() => ({}))) as { labelContains?: string };
+      const filter = String(b.labelContains || "").trim();
+      const res = filter
+        ? await env.DB.prepare(
+            "UPDATE render_jobs SET status = 'queued', error = NULL, claimed_by = NULL, lease_expires_at = NULL WHERE status = 'failed' AND label LIKE ?"
+          ).bind(`%${filter}%`).run()
+        : await env.DB.prepare(
+            "UPDATE render_jobs SET status = 'queued', error = NULL, claimed_by = NULL, lease_expires_at = NULL WHERE status = 'failed'"
+          ).run();
+      return json({ ok: true, retried: res.meta.changes || 0 });
+    }
+
+    if (pathname === "/api/jobs/batch-status" && request.method === "POST") {
+      const b = (await request.json().catch(() => ({}))) as { jobIds?: string[] };
+      const ids = Array.isArray(b.jobIds) ? b.jobIds.map((x) => String(x)).filter(Boolean).slice(0, 500) : [];
+      if (!ids.length) return json({ ok: true, statuses: {} });
+      const statuses: Record<string, { status: string; outputR2Key: string | null; error: string | null }> = {};
+      // Chunk into batches of 80 for D1 SQLite parameter limits
+      for (let i = 0; i < ids.length; i += 80) {
+        const slice = ids.slice(i, i + 80);
+        const ph = slice.map(() => "?").join(",");
+        const rows = (
+          await env.DB.prepare(`SELECT id, status, output_r2_key, error FROM render_jobs WHERE id IN (${ph})`)
+            .bind(...slice)
+            .all<{ id: string; status: string; output_r2_key: string | null; error: string | null }>()
+        ).results || [];
+        for (const r of rows) {
+          statuses[r.id] = { status: r.status, outputR2Key: r.output_r2_key, error: r.error };
+        }
+      }
+      return json({ ok: true, count: Object.keys(statuses).length, statuses });
+    }
+
+    if (pathname === "/api/fleet/summary" && request.method === "GET") {
+      const [qRows, wRows] = await Promise.all([
+        env.DB.prepare("SELECT status, job_type, priority, COUNT(*) AS cnt FROM render_jobs GROUP BY status, job_type, priority").all<Record<string, unknown>>(),
+        env.DB.prepare("SELECT worker_id, worker_name, backend, gpu_name, version, busy, paused, active_job, jobs_completed, last_seen_at FROM gpu_workers ORDER BY last_seen_at DESC").all<Record<string, unknown>>(),
+      ]);
+      const totals: Record<string, number> = { queued: 0, claimed: 0, completed: 0, failed: 0 };
+      for (const r of qRows.results || []) {
+        const s = String(r.status || "");
+        totals[s] = (totals[s] || 0) + Number(r.cnt || 0);
+      }
+      return json({ ok: true, totals, breakdown: qRows.results || [], workers: wRows.results || [] });
     }
 
     // 8. Outbound Pull-Queue: Complete / Fail Job
@@ -1468,10 +1591,13 @@ ${itemsXml}
       const object = await env.MEDIA.get(key, rangeHeader ? { range: request.headers } : undefined);
       if (!object) return json({ ok: false, error: "Not found in R2" }, 404);
 
+      const isImmutableRender = key.includes("/cloud_renders/") || key.includes("/migrations/");
+      const cacheCtrl = isImmutableRender ? "private, max-age=31536000, immutable" : "private, max-age=86400";
+
       if (ifNoneMatch && !rangeHeader && ifNoneMatch === object.httpEtag) {
         return new Response(null, {
           status: 304,
-          headers: { ETag: object.httpEtag, "Cache-Control": "private, max-age=86400" },
+          headers: { ETag: object.httpEtag, "Cache-Control": cacheCtrl, "X-Content-Type-Options": "nosniff" },
         });
       }
 
@@ -1479,7 +1605,8 @@ ${itemsXml}
       object.writeHttpMetadata(headers);
       headers.set("ETag", object.httpEtag);
       headers.set("Accept-Ranges", "bytes");
-      headers.set("Cache-Control", "private, max-age=86400");
+      headers.set("Cache-Control", cacheCtrl);
+      headers.set("X-Content-Type-Options", "nosniff");
 
       if (rangeHeader && object.range && "offset" in object.range) {
         const start = object.range.offset ?? 0;
@@ -1962,8 +2089,20 @@ ${itemsXml}
         ...b,
         analytics: (() => { try { return JSON.parse(b.analytics_json || "{}"); } catch { return {}; } })(),
       }));
+      const qStatRows = (
+        await env.DB.prepare("SELECT status, COUNT(*) AS cnt FROM render_jobs GROUP BY status")
+          .all<{ status: string; cnt: number }>()
+          .catch(() => ({ results: [] }))
+      ).results || [];
+      const queueStats: Record<string, number> = { queued: 0, claimed: 0, completed: 0, failed: 0, total: 0 };
+      for (const qr of qStatRows) {
+        const c = Number(qr.cnt || 0);
+        queueStats[String(qr.status || "other")] = c;
+        queueStats.total += c;
+      }
       return json({
         ok: true,
+        queueStats,
         brands: parsedBrands,
         activeBrand: {
           ...activeBrand,
@@ -2446,6 +2585,7 @@ ${itemsXml}
         "repair_cuda_torch",
         "apply_update",
         "sync_canon_to_cloud",
+        "set_role",
         "ping",
       ]);
       if (!workerId || !ALLOWED.has(command)) {
@@ -2488,11 +2628,21 @@ ${itemsXml}
       const key = String(env.SITE_ADMIN_KEY || "").trim();
       if (!key) return json({ ok: false, error: "SITE_ADMIN_KEY not configured on studio-cloud worker" }, 500);
       try {
+        const t0 = Date.now();
         const r = await fetch("https://chroniclesofarda.com/api/admin/overview", {
-          headers: { "X-Admin-Key": key, "User-Agent": "MovieTimeStudio-Cloud/2.10" },
+          headers: { "X-Admin-Key": key, "User-Agent": "MovieTimeStudio-Cloud/2.10.23" },
         });
         const data = (await r.json()) as Record<string, unknown>;
-        return json(data, r.status);
+        const shop = (data.shopify || data.store || {}) as Record<string, unknown>;
+        const orders = Number(shop.totalOrders || shop.ordersCount || 0);
+        const rev = Number(shop.totalRevenue || shop.revenueUsd || 0);
+        const leads = Number((data.leads as Record<string, unknown>)?.total || data.leadCount || 0);
+        data.commerceMetrics = {
+          avgOrderValueUsd: orders > 0 ? Number((rev / orders).toFixed(2)) : 0,
+          leadToOrderRatePct: leads > 0 ? Number(((orders / leads) * 100).toFixed(2)) : 0,
+          proxyLatencyMs: Date.now() - t0,
+        };
+        return json(data, r.status, { "Server-Timing": `site-admin;dur=${Date.now() - t0}` });
       } catch (err) {
         return json({ ok: false, error: err instanceof Error ? err.message : "Failed to reach site admin API" }, 502);
       }

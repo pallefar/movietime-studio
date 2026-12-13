@@ -33,6 +33,7 @@ UPDATABLE_FILES = {
     "worker_rtx3090.py",
     "companion_ui.py",
     "companion_launcher.py",
+    "fleet_coordinator.py",
     "cloud_video_api_bridge.py",
     "social_auto_poster.py",
     "social_profile_sync.py",
