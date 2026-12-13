@@ -145,12 +145,12 @@ def run_pass(token: str, collect: bool = True) -> str:
             c += int(r.get("cnt") or 0)
         return c
 
-    h3_done = count_b("completed", "video", "nvidia_cuda", 25)
-    h3_q = count_b("queued", "video", "nvidia_cuda", 25)
-    p5_kf_done = count_b("completed", "image", "nvidia_cuda", 26)
-    p5_kf_q = count_b("queued", "image", "nvidia_cuda", 26)
-    p5_vid_done = count_b("completed", "video", "nvidia_cuda", 22)
-    p5_vid_q = count_b("queued", "video", "nvidia_cuda", 22)
+    h3_done = count_b("completed", "video", "nvidia_cuda", 25) + count_b("completed", "video", "nvidia_cuda", 28)
+    h3_q = count_b("queued", "video", "nvidia_cuda", 25) + count_b("queued", "video", "nvidia_cuda", 28)
+    p5_kf_done = count_b("completed", "image", "nvidia_cuda", 26) + count_b("completed", "image", "nvidia_cuda", 20)
+    p5_kf_q = count_b("queued", "image", "nvidia_cuda", 26) + count_b("queued", "image", "nvidia_cuda", 20)
+    p5_vid_done = count_b("completed", "video", "nvidia_cuda", 22) + count_b("completed", "video", "nvidia_cuda", 15)
+    p5_vid_q = count_b("queued", "video", "nvidia_cuda", 22) + count_b("queued", "video", "nvidia_cuda", 15)
     p5_char_done = count_b("completed", "character_portrait", "nvidia_cuda")
     p6_char_done = count_b("completed", "character_portrait", "apple_mlx_mps")
     p6_char_q = count_b("queued", "character_portrait", "apple_mlx_mps")
@@ -168,18 +168,18 @@ def run_pass(token: str, collect: bool = True) -> str:
         shorts_notes.append("All 3 Explainers MiniMax-H3 clips COMPLETE -> ready for final 22-min assembly + 9:16 Explainer Shorts extraction!")
         if rep_script.exists():
             try:
-                subprocess.run(["python3", str(rep_script), "--limit", "12"], cwd=str(WORKSPACE), env=env, timeout=300)
+                subprocess.run(["python3", str(rep_script), "--limit", "12"], cwd=str(WORKSPACE), env=env, timeout=300, check=True)
                 st["explainerShortsDone"] = True
                 save_state(st)
                 shorts_notes.append("Triggered social_repurpose_engine.py for Explainer 9:16 Shorts (QA-gated, unlisted/local only).")
             except Exception as e:
                 shorts_notes.append(f"Explainer Shorts trigger note: {e}")
 
-    if p5_kf_q == 0 and p5_vid_q == 0 and p5_vid_done >= 120 and not st.get("part5ShortsDone"):
+    if p5_kf_q == 0 and p5_vid_q == 0 and p5_vid_done >= 1200 and not st.get("part5ShortsDone"):
         shorts_notes.append("Part V batch COMPLETE -> triggering Part V 9:16 Shorts generation (QA-gated)!")
         if rep_script.exists():
             try:
-                subprocess.run(["python3", str(rep_script), "--limit", "18"], cwd=str(WORKSPACE), env=env, timeout=300)
+                subprocess.run(["python3", str(rep_script), "--limit", "18"], cwd=str(WORKSPACE), env=env, timeout=300, check=True)
                 st["part5ShortsDone"] = True
                 save_state(st)
             except Exception as e:
@@ -189,7 +189,7 @@ def run_pass(token: str, collect: bool = True) -> str:
         shorts_notes.append("Part VI batch COMPLETE -> triggering Part VI 9:16 Shorts generation (QA-gated)!")
         if rep_script.exists():
             try:
-                subprocess.run(["python3", str(rep_script), "--limit", "18"], cwd=str(WORKSPACE), env=env, timeout=300)
+                subprocess.run(["python3", str(rep_script), "--limit", "18"], cwd=str(WORKSPACE), env=env, timeout=300, check=True)
                 st["part6ShortsDone"] = True
                 save_state(st)
             except Exception as e:
