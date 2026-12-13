@@ -2837,6 +2837,8 @@ ${itemsXml}
         "repair_cuda_torch",
         "apply_update",
         "sync_canon_to_cloud",
+        "start_local_studio",
+        "sync_studio_to_cloud",
         "set_role",
         "ping",
       ]);
