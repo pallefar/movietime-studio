@@ -1,8 +1,8 @@
 {
   "mcpServers": {
     "codex": {
-      "command": "npx",
-      "args": ["-y", "@openai/codex", "mcp-server"]
+      "command": "node",
+      "args": ["scripts/codex_mcp_bridge.mjs"]
     }
   }
 }
