@@ -48,7 +48,7 @@ try:
 except Exception:
     _fc_mod = None
 
-APP_VERSION = "2.10.23"
+APP_VERSION = "2.10.24"
 _UI_MTIME: float = 0.0
 _UI_HTML_CACHE: str = PRO_DASHBOARD_HTML
 
@@ -7137,6 +7137,40 @@ def fleet_rebalance_endpoint(req: FleetRebalanceRequest):
     route = "/api/jobs/reclaim-stale" if req.action == "reclaim_stale" else "/api/jobs/reprioritize"
     payload = json.dumps({"target": req.target, "priority": req.priority}).encode("utf-8")
     creq = urllib.request.Request(f"{studio_url}{route}", data=payload, headers=cloud_headers(), method="POST")
+    try:
+        raw = cloud_open_with_retry(creq, timeout=15, retries=2)
+        return json.loads(raw.decode("utf-8"))
+    except Exception as e:
+        raise HTTPException(status_code=502, detail=str(e))
+
+
+class FleetRoutingPayload(BaseModel):
+    preset: str = "dual_gpu_turbo"
+    priorityMode: str = "explainers_first"
+    workloads: dict = {}
+    workerRoles: dict = {}
+
+
+@app.get("/fleet/routing")
+def fleet_get_routing_endpoint():
+    studio_url = (CONFIG.get("cloud_studio_url") or "").strip().rstrip("/")
+    if not studio_url or not get_worker_token():
+        raise HTTPException(status_code=400, detail="Cloud Studio credentials required.")
+    req = urllib.request.Request(f"{studio_url}/api/fleet/routing", headers=cloud_headers())
+    try:
+        raw = cloud_open_with_retry(req, timeout=15, retries=2)
+        return json.loads(raw.decode("utf-8"))
+    except Exception as e:
+        raise HTTPException(status_code=502, detail=str(e))
+
+
+@app.post("/fleet/routing")
+def fleet_save_routing_endpoint(req: FleetRoutingPayload):
+    studio_url = (CONFIG.get("cloud_studio_url") or "").strip().rstrip("/")
+    if not studio_url or not get_worker_token():
+        raise HTTPException(status_code=400, detail="Cloud Studio credentials required.")
+    payload = json.dumps(req.model_dump()).encode("utf-8")
+    creq = urllib.request.Request(f"{studio_url}/api/fleet/routing", data=payload, headers=cloud_headers(), method="POST")
     try:
         raw = cloud_open_with_retry(creq, timeout=15, retries=2)
         return json.loads(raw.decode("utf-8"))

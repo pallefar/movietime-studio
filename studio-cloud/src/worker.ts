@@ -1258,7 +1258,7 @@ ${itemsXml}
     if (pathname === "/api/fleet/summary" && request.method === "GET") {
       const [qRows, wRows] = await Promise.all([
         env.DB.prepare("SELECT status, job_type, priority, COUNT(*) AS cnt FROM render_jobs GROUP BY status, job_type, priority").all<Record<string, unknown>>(),
-        env.DB.prepare("SELECT worker_id, worker_name, backend, gpu_name, version, busy, paused, active_job, jobs_completed, last_seen_at FROM gpu_workers ORDER BY last_seen_at DESC").all<Record<string, unknown>>(),
+        env.DB.prepare("SELECT worker_id, worker_name, backend, gpu_name, version, busy, paused, active_job, jobs_completed, last_seen_at, vram_total_mb, vram_used_mb, metadata_json FROM gpu_workers ORDER BY last_seen_at DESC").all<Record<string, unknown>>(),
       ]);
       const totals: Record<string, number> = { queued: 0, claimed: 0, completed: 0, failed: 0 };
       for (const r of qRows.results || []) {
@@ -1266,6 +1266,163 @@ ${itemsXml}
         totals[s] = (totals[s] || 0) + Number(r.cnt || 0);
       }
       return json({ ok: true, totals, breakdown: qRows.results || [], workers: wRows.results || [] });
+    }
+
+    // 7c. Visual Fleet Assignment Wizard Persistence & Live Rebalance (/api/fleet/routing)
+    if (pathname === "/api/fleet/routing" && (request.method === "GET" || request.method === "POST")) {
+      await env.DB.prepare(
+        `CREATE TABLE IF NOT EXISTS fleet_routing_config (
+          id TEXT PRIMARY KEY,
+          config_json TEXT NOT NULL,
+          updated_at TEXT DEFAULT (datetime('now'))
+        )`
+      ).run();
+
+      const DEFAULT_ROUTING = {
+        preset: "dual_gpu_turbo",
+        priorityMode: "explainers_first",
+        workloads: {
+          explainerFlux: "nvidia_cuda",
+          explainerH3: "nvidia_cuda",
+          part5Keyframes: "any",
+          part5Video: "nvidia_cuda",
+          characterPortraits: "any",
+          voiceTts: "apple_mlx_mps",
+          canonSync: "apple_mlx_mps",
+        },
+        workerRoles: {
+          windows_desktop_rtx_3090_: "video_specialist",
+          mcxv2j4fnpq_apple_silicon_mac_: "image_specialist",
+        } as Record<string, string>,
+      };
+
+      const resolveBackendForTarget = (targetVal: string): "nvidia_cuda" | "apple_mlx_mps" | "any" => {
+        const v = String(targetVal || "any").toLowerCase();
+        if (v === "nvidia_cuda" || v.includes("windows") || v.includes("3090") || v.includes("cuda")) return "nvidia_cuda";
+        if (v === "apple_mlx_mps" || v.includes("mac") || v.includes("apple") || v.includes("mlx")) return "apple_mlx_mps";
+        return "any";
+      };
+
+      if (request.method === "GET") {
+        const [cfgRow, wRows, qRows] = await Promise.all([
+          env.DB.prepare("SELECT config_json, updated_at FROM fleet_routing_config WHERE id = 'default'").first<{ config_json: string; updated_at: string }>(),
+          env.DB.prepare("SELECT worker_id, worker_name, platform, backend, gpu_name, vram_total_mb, vram_used_mb, version, paused, busy, active_job, jobs_completed, last_seen_at, metadata_json FROM gpu_workers ORDER BY last_seen_at DESC").all<Record<string, unknown>>(),
+          env.DB.prepare("SELECT status, job_type, target_backend, priority, COUNT(*) AS cnt FROM render_jobs GROUP BY status, job_type, target_backend, priority").all<Record<string, unknown>>(),
+        ]);
+        let config = DEFAULT_ROUTING;
+        if (cfgRow?.config_json) {
+          try {
+            config = { ...DEFAULT_ROUTING, ...JSON.parse(cfgRow.config_json) };
+          } catch {}
+        }
+        const workers = (wRows.results || []).map((w) => {
+          let meta: Record<string, unknown> = {};
+          try { meta = JSON.parse(String(w.metadata_json || "{}")); } catch {}
+          const lastMs = w.last_seen_at ? Date.parse(String(w.last_seen_at).replace(" ", "T") + "Z") : 0;
+          const online = Boolean(lastMs && Date.now() - lastMs < 90_000);
+          return {
+            workerId: String(w.worker_id || ""),
+            workerName: String(w.worker_name || w.worker_id || ""),
+            platform: String(w.platform || ""),
+            backend: String(w.backend || ""),
+            gpuName: String(w.gpu_name || ""),
+            vramTotalMb: Number(w.vram_total_mb || 0),
+            vramUsedMb: Number(w.vram_used_mb || 0),
+            version: String(w.version || ""),
+            paused: Boolean(w.paused),
+            busy: Boolean(w.busy),
+            online,
+            activeJob: w.active_job ? String(w.active_job) : null,
+            jobsCompleted: Number(w.jobs_completed || 0),
+            lastSeenAt: String(w.last_seen_at || ""),
+            fleetRole: String(meta.fleetRole || (config.workerRoles || {})[String(w.worker_id || "")] || "auto"),
+            effectiveRole: String(meta.effectiveRole || "auto"),
+            sleepGuardActive: Boolean(meta.sleepGuardActive),
+          };
+        });
+        return json({
+          ok: true,
+          config,
+          updatedAt: cfgRow?.updated_at || null,
+          workers,
+          queueBreakdown: qRows.results || [],
+        });
+      }
+
+      // POST: Save routing, push set_role commands to workers, and rebalance live queued jobs in D1!
+      const b = (await request.json().catch(() => ({}))) as Record<string, unknown>;
+      const nextConfig = {
+        preset: String(b.preset || "custom"),
+        priorityMode: String(b.priorityMode || "explainers_first"),
+        workloads: {
+          ...DEFAULT_ROUTING.workloads,
+          ...((b.workloads && typeof b.workloads === "object" ? b.workloads : {}) as Record<string, string>),
+        },
+        workerRoles: {
+          ...DEFAULT_ROUTING.workerRoles,
+          ...((b.workerRoles && typeof b.workerRoles === "object" ? b.workerRoles : {}) as Record<string, string>),
+        },
+      };
+
+      await env.DB.prepare(
+        `INSERT INTO fleet_routing_config (id, config_json, updated_at)
+         VALUES ('default', ?, datetime('now'))
+         ON CONFLICT(id) DO UPDATE SET config_json = excluded.config_json, updated_at = datetime('now')`
+      )
+        .bind(JSON.stringify(nextConfig))
+        .run();
+
+      // 1. Re-route existing queued jobs in D1 immediately!
+      const kfBackend = resolveBackendForTarget(nextConfig.workloads.part5Keyframes);
+      // Safety guard: never route heavy CUDA video/FLUX to Apple Silicon
+      const vidBackend = resolveBackendForTarget(nextConfig.workloads.part5Video) === "apple_mlx_mps" ? "nvidia_cuda" : resolveBackendForTarget(nextConfig.workloads.part5Video);
+      const fluxBackend = resolveBackendForTarget(nextConfig.workloads.explainerFlux) === "apple_mlx_mps" ? "nvidia_cuda" : resolveBackendForTarget(nextConfig.workloads.explainerFlux);
+      const h3Backend = resolveBackendForTarget(nextConfig.workloads.explainerH3) === "apple_mlx_mps" ? "nvidia_cuda" : resolveBackendForTarget(nextConfig.workloads.explainerH3);
+
+      const prioMap =
+        nextConfig.priorityMode === "part5_first"
+          ? { exp: 18, p5Kf: 32, p5Vid: 28 }
+          : nextConfig.priorityMode === "balanced_dual_gpu"
+            ? { exp: 25, p5Kf: 26, p5Vid: 22 }
+            : { exp: 28, p5Kf: 22, p5Vid: 16 };
+
+      const [rP5Kf, rP5Vid, rExpFlux, rExpH3] = await Promise.all([
+        env.DB.prepare("UPDATE render_jobs SET target_backend = ?, priority = ? WHERE status = 'queued' AND job_type = 'image' AND label LIKE 'Part 5%'")
+          .bind(kfBackend, prioMap.p5Kf).run(),
+        env.DB.prepare("UPDATE render_jobs SET target_backend = ?, priority = ? WHERE status = 'queued' AND job_type IN ('video', 't2v') AND label LIKE 'Part 5%'")
+          .bind(vidBackend, prioMap.p5Vid).run(),
+        env.DB.prepare("UPDATE render_jobs SET target_backend = ?, priority = ? WHERE status = 'queued' AND job_type = 'image' AND label LIKE '%FLUX%'")
+          .bind(fluxBackend, prioMap.exp).run(),
+        env.DB.prepare("UPDATE render_jobs SET target_backend = ?, priority = ? WHERE status = 'queued' AND job_type IN ('video', 't2v') AND label LIKE '%MiniMax-H3%'")
+          .bind(h3Backend, prioMap.exp).run(),
+      ]);
+
+      // 2. Push set_role commands to every configured worker node
+      let roleCommandsSent = 0;
+      try {
+        await ensureDebugTables(env.DB);
+        for (const [wid, roleVal] of Object.entries(nextConfig.workerRoles)) {
+          if (!wid || !roleVal) continue;
+          await env.DB.prepare(
+            "INSERT INTO worker_debug_commands (id, worker_id, command, params_json, status) VALUES (?, ?, 'set_role', ?, 'pending')"
+          )
+            .bind(crypto.randomUUID(), wid, JSON.stringify({ role: roleVal }))
+            .run();
+          roleCommandsSent++;
+        }
+      } catch {}
+
+      return json({
+        ok: true,
+        config: nextConfig,
+        applied: {
+          part5KeyframesUpdated: rP5Kf.meta.changes || 0,
+          part5VideosUpdated: rP5Vid.meta.changes || 0,
+          explainerFluxUpdated: rExpFlux.meta.changes || 0,
+          explainerH3Updated: rExpH3.meta.changes || 0,
+          roleCommandsSent,
+        },
+      });
     }
 
     // 8. Outbound Pull-Queue: Complete / Fail Job

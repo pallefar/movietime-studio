@@ -1,5 +1,8 @@
 # MovieTime GPU Companion — Release Notes
 
+## v2.10.24 — Visual Multi-Computer Fleet Assignment Wizard
+- **Synced Visual Workload Assignment Wizard (`/studio` + `/fleet/routing`):** Visually assign which computer (Windows RTX 3090 vs. Apple M5 Max vs. Auto Dual-GPU) runs each workload (Explainers, Part V Keyframes, Part V LTX Video, Character Portraits, Canon Sync) with 1-click presets (*Dual-GPU Turbo Split*, *Explainers Sprint*, *Part V Blitz*, *RTX 3090 Solo*), synced in real time with Cloud Studio D1 and Local MovieTime Studio (`/fleet`).
+
 ## v2.10.23 — Fleet Coordinator, Embedded Local Studio & Anti-Sleep Engine
 - **OS Sleep Guard (`PowerWakeGuard`):** Prevents Windows (`SetThreadExecutionState`) and macOS (`caffeinate -i -s`) idle sleep while GPU jobs are active so overnight queues never stall. Includes `install_windows_always_on.bat` for Windows Task Scheduler + AC sleep disable + crash-recovery watchdog.
 - **Multi-Companion Fleet Coordination (`fleet_coordinator.py` + `/fleet/*`):** Live peer discovery across Mac M5 Max & Windows RTX 3090 with automatic Dual-GPU role split (`image_specialist` on Mac for `Z-Image-Turbo` keyframes, `video_specialist` on RTX 3090 for `MiniMax-H3` & `LTX-Video`), hard Mac heavy-model safety guard, and 1-click cross-node remote commands (`apply_update`, `sync_canon_to_cloud`, `set_role`, `reclaim_stale`, `reprioritize`).

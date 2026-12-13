@@ -261,6 +261,12 @@ export default function DashboardPage() {
           </div>
 
           <div className="flex items-center gap-2">
+            <a
+              href="/fleet"
+              className="flex items-center gap-1.5 rounded-md border border-[#C8A15A] bg-[#161614] px-3 py-1.5 text-xs font-semibold text-[#F3D598] transition hover:bg-[#26231D]"
+            >
+              ⚡ GPU Fleet Wizard
+            </a>
             <button
               onClick={() => setShowManual((v) => !v)}
               className="rounded-md border border-[#E5E2DA] bg-white px-3 py-1.5 text-xs font-medium text-[#161614] transition hover:border-[#CBC7BC]"

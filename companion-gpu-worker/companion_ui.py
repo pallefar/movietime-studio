@@ -2267,7 +2267,25 @@ EMBEDDED_STUDIO_HTML = """<!doctype html>
       </span>
     </h2>
     <div id="fleetMeta" class="muted" style="margin-bottom:10px">Loading fleet telemetry...</div>
-    <div id="fleetCards" class="grid2"></div>
+    <div id="fleetCards" class="grid2" style="margin-bottom:14px"></div>
+    <div class="card" style="background:#0d1018;border-color:rgba(226,190,120,0.38)">
+      <h2>
+        <span>🧭 Visual Workload Assignment Wizard (Synced with Cloud &amp; Local Studio)</span>
+        <button class="btn gold" onclick="applyCompWizard()">⚡ Apply Routing Live</button>
+      </h2>
+      <div class="row" style="margin-bottom:10px">
+        <button class="btn" onclick="pickCompPreset('dual_gpu_turbo')">⚡ Dual-GPU Turbo Split</button>
+        <button class="btn" onclick="pickCompPreset('explainers_sprint')">🎙 Explainers First</button>
+        <button class="btn" onclick="pickCompPreset('part5_blitz')">🎯 Part V Blitz</button>
+        <button class="btn" onclick="pickCompPreset('rtx_solo')">🎬 RTX 3090 Solo</button>
+        <select id="compPrio">
+          <option value="explainers_first">Priority: Explainers First → Part V</option>
+          <option value="part5_first">Priority: Part V First → Explainers</option>
+          <option value="balanced_dual_gpu">Priority: Balanced Dual-GPU</option>
+        </select>
+      </div>
+      <div id="compWorkloadGrid" class="grid2"></div>
+    </div>
   </div>
 
   <div class="grid2">
@@ -2445,7 +2463,52 @@ async function dispatchJob() {
   loadAll();
 }
 
+let COMP_ROUTING = { preset:'dual_gpu_turbo', priorityMode:'explainers_first', workloads:{ explainerH3:'nvidia_cuda', explainerFlux:'nvidia_cuda', part5Video:'nvidia_cuda', part5Keyframes:'any', characterPortraits:'any', voiceTts:'apple_mlx_mps', canonSync:'apple_mlx_mps' }, workerRoles:{ windows_desktop_rtx_3090_:'video_specialist', mcxv2j4fnpq_apple_silicon_mac_:'image_specialist' } };
+const COMP_WL_LIST = [
+  ['explainerH3', 'Explainer Hero Video (MiniMax-H3)', true],
+  ['explainerFlux', 'Explainer Plates (FLUX.1-dev)', true],
+  ['part5Video', 'Part V Anti-Morphing Video (LTX)', true],
+  ['part5Keyframes', 'Part V Keyframes (Z-Image-Turbo)', false],
+  ['characterPortraits', 'Cast & Character Portraits', false],
+  ['canonSync', 'Canon DB & dlg_*.wav Auto-Sync', false],
+];
+function renderCompWizard() {
+  if ($('compPrio')) $('compPrio').value = COMP_ROUTING.priorityMode || 'explainers_first';
+  const g = $('compWorkloadGrid');
+  if (!g) return;
+  g.innerHTML = COMP_WL_LIST.map(([k, lbl, heavy]) => {
+    const v = (COMP_ROUTING.workloads || {})[k] || 'any';
+    const opts = heavy
+      ? `<option value="nvidia_cuda" selected>Windows RTX 3090 (CUDA 24GB)</option>`
+      : `<option value="any" ${v==='any'?'selected':''}>Auto Dual-GPU (Mac + 3090)</option><option value="apple_mlx_mps" ${v==='apple_mlx_mps'?'selected':''}>Apple M5 Max</option><option value="nvidia_cuda" ${v==='nvidia_cuda'?'selected':''}>Windows RTX 3090</option>`;
+    return `<div class="row" style="justify-content:space-between;padding:8px 10px;border:1px solid var(--border);border-radius:8px;background:#121520"><span style="font-size:12px;font-weight:600">${esc(lbl)}</span><select onchange="COMP_ROUTING.preset='custom';COMP_ROUTING.workloads['${k}']=this.value">${opts}</select></div>`;
+  }).join('');
+}
+function pickCompPreset(p) {
+  COMP_ROUTING.preset = p;
+  if (p === 'part5_blitz') { COMP_ROUTING.priorityMode = 'part5_first'; COMP_ROUTING.workloads.part5Keyframes = 'any'; COMP_ROUTING.workerRoles = { windows_desktop_rtx_3090_:'video_specialist', mcxv2j4fnpq_apple_silicon_mac_:'image_specialist' }; }
+  else if (p === 'rtx_solo') { COMP_ROUTING.priorityMode = 'explainers_first'; COMP_ROUTING.workloads.part5Keyframes = 'nvidia_cuda'; COMP_ROUTING.workerRoles = { windows_desktop_rtx_3090_:'all', mcxv2j4fnpq_apple_silicon_mac_:'sync_only' }; }
+  else if (p === 'explainers_sprint') { COMP_ROUTING.priorityMode = 'explainers_first'; COMP_ROUTING.workloads.part5Keyframes = 'any'; COMP_ROUTING.workerRoles = { windows_desktop_rtx_3090_:'video_specialist', mcxv2j4fnpq_apple_silicon_mac_:'image_specialist' }; }
+  else { COMP_ROUTING.priorityMode = 'balanced_dual_gpu'; COMP_ROUTING.workloads.part5Keyframes = 'any'; COMP_ROUTING.workerRoles = { windows_desktop_rtx_3090_:'video_specialist', mcxv2j4fnpq_apple_silicon_mac_:'image_specialist' }; }
+  renderCompWizard();
+  toast('Preset staged — click Apply Routing Live!');
+}
+async function loadCompWizard() {
+  try {
+    const r = await fetch('/fleet/routing').then(x=>x.json());
+    if (r && r.ok && r.config) COMP_ROUTING = r.config;
+  } catch {}
+  renderCompWizard();
+}
+async function applyCompWizard() {
+  if ($('compPrio')) COMP_ROUTING.priorityMode = $('compPrio').value;
+  const r = await fetch('/fleet/routing', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(COMP_ROUTING) }).then(x=>x.json());
+  toast(r.ok ? 'Fleet Routing Applied Live across Cloud Studio & Companions!' : ('Error: ' + (r.detail || r.error)));
+  loadAll();
+}
+
 loadAll();
+loadCompWizard();
 loadStoryboard(5);
 setInterval(() => { if (!document.hidden) loadAll(); }, 10000);
 </script>

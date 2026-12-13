@@ -1190,11 +1190,67 @@ export function renderStudioDashboardHtml(adminEmail: string, mustChangePassword
     </div>
   </section>
 
-  <!-- TAB 2: GPU FLEET -->
+  <!-- TAB 2: GPU FLEET & VISUAL ASSIGNMENT WIZARD -->
   <section id="tab-fleet" class="tab">
+    <div class="card" style="border-color:rgba(226,190,120,0.42);background:linear-gradient(145deg,rgba(24,20,14,0.92),rgba(13,15,22,0.96))">
+      <div class="row" style="justify-content:space-between;align-items:flex-start;margin-bottom:12px">
+        <div>
+          <span class="tag gold">STEP-BY-STEP VISUAL ORCHESTRATOR</span>
+          <h2 style="margin:6px 0 4px">🧭 Multi-Computer Fleet Assignment Wizard</h2>
+          <p class="meta" style="margin:0">Visually choose which computer runs each workload (Keyframes, Video, Explainers, Canon Sync) — changes save to Cloud Studio D1, rebalance the live queue, and sync to Local Studio &amp; every Companion automatically.</p>
+        </div>
+        <div class="row" style="gap:8px">
+          <button class="btn ghost sm" onclick="loadFleetWizard(true)">↻ Refresh Routing</button>
+          <button class="btn accent" id="btnApplyFleetWizard" onclick="applyFleetWizard()">⚡ Apply Routing Live</button>
+        </div>
+      </div>
+
+      <!-- STEP 1: 1-Click Hardware Strategy Presets -->
+      <div style="margin:12px 0 6px;font-size:11.5px;font-weight:700;text-transform:uppercase;letter-spacing:0.08em;color:#E2BE78">Step 1 · Choose a Fleet Strategy Preset (or customize below)</div>
+      <div id="fwPresets" class="grid4" style="margin-bottom:16px">
+        <button type="button" class="sub-box fw-preset" data-preset="dual_gpu_turbo" onclick="selectFleetPreset('dual_gpu_turbo')" style="text-align:left;cursor:pointer">
+          <div style="font-weight:700;color:#E2BE78">⚡ Dual-GPU Turbo Split</div>
+          <div class="meta" style="margin-top:4px">Mac M5 Max renders Part V Z-Image Keyframes + Canon Sync while RTX 3090 runs MiniMax-H3 &amp; LTX Video 24/7.</div>
+        </button>
+        <button type="button" class="sub-box fw-preset" data-preset="explainers_sprint" onclick="selectFleetPreset('explainers_sprint')" style="text-align:left;cursor:pointer">
+          <div style="font-weight:700;color:#7DD3FC">🎙 Explainers Sprint First</div>
+          <div class="meta" style="margin-top:4px">Prioritize all remaining 3×22-Min Explainer MiniMax-H3 clips on RTX 3090, then roll directly into Part V.</div>
+        </button>
+        <button type="button" class="sub-box fw-preset" data-preset="part5_blitz" onclick="selectFleetPreset('part5_blitz')" style="text-align:left;cursor:pointer">
+          <div style="font-weight:700;color:#4ADE80">🎯 Part V Priority Blitz</div>
+          <div class="meta" style="margin-top:4px">Bump Part V (181 shots) to the front of the queue on both GPUs — Mac keyframes + RTX 3090 LTX video.</div>
+        </button>
+        <button type="button" class="sub-box fw-preset" data-preset="rtx_solo" onclick="selectFleetPreset('rtx_solo')" style="text-align:left;cursor:pointer">
+          <div style="font-weight:700;color:#FBBF24">🎬 RTX 3090 Solo Powerhouse</div>
+          <div class="meta" style="margin-top:4px">Route all image &amp; video rendering to Windows RTX 3090; keep MacBook silent in Sync-Only mode.</div>
+        </button>
+      </div>
+
+      <!-- STEP 2: Visual Computer-to-Workload Assignment Matrix -->
+      <div class="grid2" style="gap:14px">
+        <div class="sub-box">
+          <div style="font-size:11.5px;font-weight:700;text-transform:uppercase;letter-spacing:0.08em;color:#E2BE78;margin-bottom:10px">Step 2 · Assign Which Computer Runs Each Workload</div>
+          <div id="fwWorkloadMatrix" style="display:grid;gap:8px"></div>
+        </div>
+        <div class="sub-box">
+          <div style="font-size:11.5px;font-weight:700;text-transform:uppercase;letter-spacing:0.08em;color:#E2BE78;margin-bottom:10px">Step 3 · Per-Computer Role &amp; Queue Priority</div>
+          <div style="margin-bottom:10px">
+            <label class="fld">Queue Priority Order</label>
+            <select id="fwPriorityMode">
+              <option value="explainers_first">Explainers First (p=28) → Part V Keyframes (p=22) → Part V Video (p=16)</option>
+              <option value="part5_first">Part V First (Keyframes p=32, Video p=28) → Explainers (p=18)</option>
+              <option value="balanced_dual_gpu">Balanced Dual-GPU (Part V Keyframes p=26 on Mac + Explainers p=25 on 3090)</option>
+            </select>
+          </div>
+          <div id="fwWorkerRoles" style="display:grid;gap:8px"></div>
+          <div id="fwStatusNote" class="meta" style="margin-top:10px">Loading saved routing from Cloudflare D1...</div>
+        </div>
+      </div>
+    </div>
+
     <div class="card">
       <h2>Connected GPU Nodes &amp; Full Model Inventories</h2>
-      <p class="meta" style="margin:0 0 16px">Both your MacBook Pro and Windows RTX 3090 connect outbound over HTTPS — sign in inside Companion v2.0.0 with your email &amp; password (zero port-forwarding, zero manual tokens).</p>
+      <p class="meta" style="margin:0 0 16px">Both your MacBook Pro and Windows RTX 3090 connect outbound over HTTPS — Companion v2.10.23+ auto-syncs roles, sleep protection, and Canon DB changes in real time.</p>
       <div id="fleetGrid" class="grid2"></div>
     </div>
   </section>
@@ -3934,7 +3990,154 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') { closeCloudCmd(); closeCloudDlModal(); closeCloudModelModal(); closeBrandModal(); closeYtPubModal(); }
 });
 
+const FW_WORKLOADS = [
+  { key: 'explainerH3', label: 'Explainer Hero Video (MiniMax-H3 Q4_K)', badge: 'CUDA 24GB', heavyCuda: true },
+  { key: 'explainerFlux', label: 'Explainer Plates (FLUX.1-dev 1280×720)', badge: 'CUDA 24GB', heavyCuda: true },
+  { key: 'part5Video', label: 'Part V Anti-Morphing Video (LTX 896×512)', badge: 'CUDA 24GB', heavyCuda: true },
+  { key: 'part5Keyframes', label: 'Part V Beat Keyframes (Z-Image-Turbo)', badge: 'Dual-GPU Ready', heavyCuda: false },
+  { key: 'characterPortraits', label: 'Cast & Character Portraits', badge: 'Dual-GPU Ready', heavyCuda: false },
+  { key: 'voiceTts', label: 'Kokoro Narration TTS & Audio Assembly', badge: 'CPU / Apple', heavyCuda: false },
+  { key: 'canonSync', label: 'Locked Canon DB & dlg_*.wav Auto-Sync', badge: 'Studio Host', heavyCuda: false },
+];
+
+const FW_PRESETS = {
+  dual_gpu_turbo: {
+    priorityMode: 'balanced_dual_gpu',
+    workloads: { explainerH3: 'nvidia_cuda', explainerFlux: 'nvidia_cuda', part5Video: 'nvidia_cuda', part5Keyframes: 'any', characterPortraits: 'any', voiceTts: 'apple_mlx_mps', canonSync: 'apple_mlx_mps' },
+    workerRoles: { windows_desktop_rtx_3090_: 'video_specialist', mcxv2j4fnpq_apple_silicon_mac_: 'image_specialist' }
+  },
+  explainers_sprint: {
+    priorityMode: 'explainers_first',
+    workloads: { explainerH3: 'nvidia_cuda', explainerFlux: 'nvidia_cuda', part5Video: 'nvidia_cuda', part5Keyframes: 'any', characterPortraits: 'any', voiceTts: 'apple_mlx_mps', canonSync: 'apple_mlx_mps' },
+    workerRoles: { windows_desktop_rtx_3090_: 'video_specialist', mcxv2j4fnpq_apple_silicon_mac_: 'image_specialist' }
+  },
+  part5_blitz: {
+    priorityMode: 'part5_first',
+    workloads: { explainerH3: 'nvidia_cuda', explainerFlux: 'nvidia_cuda', part5Video: 'nvidia_cuda', part5Keyframes: 'any', characterPortraits: 'any', voiceTts: 'apple_mlx_mps', canonSync: 'apple_mlx_mps' },
+    workerRoles: { windows_desktop_rtx_3090_: 'video_specialist', mcxv2j4fnpq_apple_silicon_mac_: 'image_specialist' }
+  },
+  rtx_solo: {
+    priorityMode: 'explainers_first',
+    workloads: { explainerH3: 'nvidia_cuda', explainerFlux: 'nvidia_cuda', part5Video: 'nvidia_cuda', part5Keyframes: 'nvidia_cuda', characterPortraits: 'nvidia_cuda', voiceTts: 'apple_mlx_mps', canonSync: 'apple_mlx_mps' },
+    workerRoles: { windows_desktop_rtx_3090_: 'all', mcxv2j4fnpq_apple_silicon_mac_: 'sync_only' }
+  }
+};
+
+window.__fwState = { preset: 'dual_gpu_turbo', priorityMode: 'explainers_first', workloads: Object.assign({}, FW_PRESETS.dual_gpu_turbo.workloads), workerRoles: Object.assign({}, FW_PRESETS.dual_gpu_turbo.workerRoles), workers: [] };
+
+function renderFleetWizard() {
+  const st = window.__fwState;
+  document.querySelectorAll('.fw-preset').forEach(btn => {
+    const active = btn.getAttribute('data-preset') === st.preset;
+    btn.style.borderColor = active ? '#E2BE78' : '';
+    btn.style.boxShadow = active ? '0 0 0 1px rgba(226,190,120,0.55), 0 8px 24px rgba(226,190,120,0.14)' : '';
+  });
+  const pm = document.getElementById('fwPriorityMode');
+  if (pm) pm.value = st.priorityMode || 'explainers_first';
+
+  const mat = document.getElementById('fwWorkloadMatrix');
+  if (mat) {
+    mat.innerHTML = FW_WORKLOADS.map(w => {
+      const cur = (st.workloads && st.workloads[w.key]) || 'any';
+      const opts = w.heavyCuda
+        ? '<option value="nvidia_cuda"' + (cur === 'nvidia_cuda' ? ' selected' : '') + '>Windows RTX 3090 (CUDA 24GB)</option>'
+        : '<option value="any"' + (cur === 'any' ? ' selected' : '') + '>Auto Dual-GPU (Both Mac + 3090)</option>' +
+          '<option value="apple_mlx_mps"' + (cur === 'apple_mlx_mps' ? ' selected' : '') + '>Apple Silicon Mac (M5 Max MLX)</option>' +
+          '<option value="nvidia_cuda"' + (cur === 'nvidia_cuda' ? ' selected' : '') + '>Windows RTX 3090 (CUDA 24GB)</option>';
+      return '<div class="row" style="justify-content:space-between;padding:8px 10px;border:1px solid rgba(255,255,255,0.08);border-radius:10px;background:rgba(8,10,16,0.55)">' +
+        '<div><div style="font-size:12.5px;font-weight:600;color:#F3F4F6">' + esc(w.label) + '</div><span class="tag ' + (w.heavyCuda ? 'gold' : 'ok') + '" style="margin-top:3px">' + esc(w.badge) + '</span></div>' +
+        '<select style="width:auto;min-width:210px;font-size:12px" onchange="window.__fwState.preset=\\'custom\\';window.__fwState.workloads[\\'' + w.key + '\\']=this.value;renderFleetWizard()">' + opts + '</select>' +
+      '</div>';
+    }).join('');
+  }
+
+  const wr = document.getElementById('fwWorkerRoles');
+  if (wr) {
+    const nodes = (st.workers && st.workers.length) ? st.workers : (window.__workers || []).map(w => ({ workerId: w.worker_id, workerName: w.worker_name, gpuName: w.gpu_name, online: isOnline(w.last_seen_at), version: w.version }));
+    wr.innerHTML = nodes.map(n => {
+      const wid = n.workerId;
+      const curRole = (st.workerRoles && st.workerRoles[wid]) || n.fleetRole || 'auto';
+      return '<div class="row" style="justify-content:space-between;padding:8px 10px;border:1px solid rgba(255,255,255,0.08);border-radius:10px;background:rgba(8,10,16,0.55)">' +
+        '<div><span class="tag ' + (n.online ? 'ok' : 'err') + '">' + (n.online ? 'ONLINE' : 'OFFLINE') + '</span> <strong style="font-size:12.5px;margin-left:4px">' + esc(n.workerName || wid) + '</strong><div class="meta">' + esc(n.gpuName || '') + ' · v' + esc(n.version || '') + '</div></div>' +
+        '<select style="width:auto;min-width:170px;font-size:12px" onchange="window.__fwState.preset=\\'custom\\';window.__fwState.workerRoles[\\'' + esc(wid) + '\\']=this.value;renderFleetWizard()">' +
+          '<option value="auto"' + (curRole === 'auto' ? ' selected' : '') + '>Auto (Smart Split)</option>' +
+          '<option value="video_specialist"' + (curRole === 'video_specialist' ? ' selected' : '') + '>Video Specialist</option>' +
+          '<option value="image_specialist"' + (curRole === 'image_specialist' ? ' selected' : '') + '>Keyframe Specialist</option>' +
+          '<option value="all"' + (curRole === 'all' ? ' selected' : '') + '>All Jobs</option>' +
+          '<option value="sync_only"' + (curRole === 'sync_only' ? ' selected' : '') + '>Sync Only (Silent)</option>' +
+        '</select>' +
+      '</div>';
+    }).join('') || '<div class="meta">Waiting for GPU Companion nodes to check in...</div>';
+  }
+}
+
+function selectFleetPreset(key) {
+  const p = FW_PRESETS[key];
+  if (!p) return;
+  window.__fwState.preset = key;
+  window.__fwState.priorityMode = p.priorityMode;
+  window.__fwState.workloads = Object.assign({}, p.workloads);
+  window.__fwState.workerRoles = Object.assign({}, window.__fwState.workerRoles, p.workerRoles);
+  renderFleetWizard();
+  const note = document.getElementById('fwStatusNote');
+  if (note) note.innerHTML = 'Preset <strong style="color:#E2BE78">' + esc(key) + '</strong> selected — click <strong>Apply Routing Live</strong> to rebalance D1 &amp; push roles to every Companion.';
+}
+
+async function loadFleetWizard(showToast) {
+  try {
+    const r = await fetch('/api/fleet/routing').then(x => x.json());
+    if (r && r.ok && r.config) {
+      window.__fwState = {
+        preset: r.config.preset || 'dual_gpu_turbo',
+        priorityMode: r.config.priorityMode || 'explainers_first',
+        workloads: r.config.workloads || FW_PRESETS.dual_gpu_turbo.workloads,
+        workerRoles: r.config.workerRoles || FW_PRESETS.dual_gpu_turbo.workerRoles,
+        workers: r.workers || [],
+      };
+      renderFleetWizard();
+      const note = document.getElementById('fwStatusNote');
+      if (note) note.textContent = r.updatedAt ? ('Synced with Cloud Studio D1 (last updated ' + r.updatedAt + ' UTC)') : 'Ready — choose a preset or customize per-computer workloads.';
+      if (showToast) alert('Fleet Routing synced from Cloud Studio D1.');
+    }
+  } catch (e) {
+    renderFleetWizard();
+  }
+}
+
+async function applyFleetWizard() {
+  const btn = document.getElementById('btnApplyFleetWizard');
+  const note = document.getElementById('fwStatusNote');
+  const pm = document.getElementById('fwPriorityMode');
+  if (pm) window.__fwState.priorityMode = pm.value;
+  if (btn) { btn.disabled = true; btn.textContent = 'Applying...'; }
+  try {
+    const res = await fetch('/api/fleet/routing', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        preset: window.__fwState.preset,
+        priorityMode: window.__fwState.priorityMode,
+        workloads: window.__fwState.workloads,
+        workerRoles: window.__fwState.workerRoles,
+      })
+    }).then(r => r.json());
+    if (res && res.ok) {
+      const a = res.applied || {};
+      const msg = 'LIVE APPLIED! Rebalanced ' + ((a.part5KeyframesUpdated||0)+(a.part5VideosUpdated||0)+(a.explainerFluxUpdated||0)+(a.explainerH3Updated||0)) + ' queued jobs & pushed roles to ' + (a.roleCommandsSent||0) + ' computer(s).';
+      if (note) note.innerHTML = '<strong style="color:#4ADE80">' + msg + '</strong>';
+      loadAll();
+    } else {
+      if (note) note.innerHTML = '<strong style="color:#F87171">Apply failed: ' + esc(res?.error || 'Unknown error') + '</strong>';
+    }
+  } catch (e) {
+    if (note) note.innerHTML = '<strong style="color:#F87171">Error: ' + esc(e.message) + '</strong>';
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = '⚡ Apply Routing Live'; }
+  }
+}
+
 loadAll();
+loadFleetWizard(false);
 </script>
 </body>
 </html>`;
