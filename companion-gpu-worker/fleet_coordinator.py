@@ -15,10 +15,24 @@ HEAVY_CUDA_MODELS = (
     "tencent/hunyuanvideo",
 )
 
+MLX_SAFE_VIDEO_MODELS = (
+    "dgrauet/ltx-2.3-mlx",
+    "ltx-2.3-mlx",
+    "mlx",
+)
+
+PUBLISHING_JOB_TYPES = (
+    "youtube_publish",
+    "social_publish",
+    "social_sync_profile",
+    "repurpose_social",
+    "character_evolution",
+)
+
 
 def normalize_role(role: Optional[str]) -> str:
     r = str(role or "auto").strip().lower()
-    if r in ("auto", "video_specialist", "image_specialist", "all", "sync_only"):
+    if r in ("auto", "video_specialist", "image_specialist", "episode_runner", "all", "sync_only"):
         return r
     return "auto"
 
@@ -43,10 +57,10 @@ def resolve_effective_role(
     )
 
     if is_apple_silicon:
-        # Apple M5 Max acts as fast Z-Image-Turbo keyframe specialist (never downloads heavy CUDA video weights!)
+        # Apple M5 Max acts as fast Z-Image-Turbo + MLX Part 6 episode runner (never downloads heavy CUDA weights!)
         return "image_specialist"
     if cuda_online and mac_online:
-        # When both RTX 3090 and M5 Max are online, RTX 3090 prioritizes heavy video & FLUX while Mac handles Z-Image-Turbo!
+        # When both RTX 3090 and M5 Max are online, RTX 3090 prioritizes heavy video & FLUX while Mac handles Z-Image-Turbo / Part 6 MLX!
         return "video_specialist"
     return "all"
 
@@ -57,20 +71,28 @@ def should_claim_job_for_node(
     effective_role: str,
     is_apple_silicon: bool,
     cached_models: Optional[set[str]] = None,
+    target_backend: str = "any",
 ) -> tuple[bool, str]:
     """Safety & specialization gate preventing model thrashing or unwanted heavy downloads on Mac."""
     jtype = str(job_type or "image").strip().lower()
     model_l = str(model_override or "").strip().lower()
+    tb_l = str(target_backend or "any").strip().lower()
 
     if effective_role == "sync_only":
         return False, "role_sync_only"
+
+    # Cross-OS publishing, profile sync, and character evolution checks are lightweight and safe on both Windows & Mac!
+    if jtype in PUBLISHING_JOB_TYPES:
+        return True, "ok"
 
     if is_apple_silicon:
         # Hard guard: NEVER pull heavy CUDA/FLUX/MiniMax-H3/LTX-CUDA weights onto the Mac!
         if any(h in model_l for h in HEAVY_CUDA_MODELS):
             return False, f"mac_heavy_model_blocked:{model_l}"
         if jtype in ("video", "t2v"):
-            return False, "mac_video_deferred_to_rtx3090"
+            is_mlx_explicit = (tb_l == "apple_mlx_mps") or any(m in model_l for m in MLX_SAFE_VIDEO_MODELS)
+            if not is_mlx_explicit or effective_role == "image_specialist":
+                return False, "mac_video_deferred_to_rtx3090"
         if cached_models is not None and model_l:
             if not any(model_l in c.lower() for c in cached_models):
                 return False, f"mac_model_not_cached:{model_l}"
@@ -84,12 +106,16 @@ def should_claim_job_for_node(
 def compute_allowed_job_types(effective_role: str, is_apple_silicon: bool) -> list[str]:
     if effective_role == "sync_only":
         return []
-    if is_apple_silicon or effective_role == "image_specialist":
-        return ["image", "character_portrait"]
-    if effective_role == "video_specialist":
-        # Prefer video + FLUX image jobs; still allows fallback if queue has only images
-        return ["video", "t2v", "image", "character_portrait", "download_model", "explainer"]
-    return ["video", "t2v", "image", "character_portrait", "download_model", "explainer"]
+    pub = list(PUBLISHING_JOB_TYPES)
+    if is_apple_silicon:
+        if effective_role in ("episode_runner", "all", "video_specialist"):
+            # Safe on Mac: Cloud Studio + should_claim_job_for_node still block all CUDA models and allow ONLY apple_mlx_mps / MLX video!
+            return ["video", "t2v", "image", "character_portrait", *pub]
+        return ["image", "character_portrait", *pub]
+    if effective_role == "image_specialist":
+        return ["image", "character_portrait", *pub]
+    # Windows RTX 3090 (video_specialist, episode_runner, all): full render + character + YouTube/profile publishing!
+    return ["video", "t2v", "image", "character_portrait", "download_model", "explainer", *pub]
 
 
 def classify_motion_qa(yavg: float, min_luma: float = 12.0, max_luma: float = 245.0) -> dict[str, Any]:

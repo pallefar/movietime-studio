@@ -246,6 +246,31 @@ async function stitchAndMuxShot({ segPaths, wavPaths, targetDur, outVideoAbs, ou
 async function main() {
   const tStart = Date.now();
   const manifest = loadManifest();
+
+  // 0. Ensure Part V new & evolved character portraits exist (never overwrites locked series_canon!)
+  if (!argv.includes("--skip-characters") && (!manifest.characterEvolutionChecked || argv.includes("--check-characters"))) {
+    const evoScript = path.join(WORKSPACE, "scripts", "ensure_episode_characters.py");
+    if (fs.existsSync(evoScript)) {
+      try {
+        const py = process.platform === "win32" ? "python" : "python3";
+        const { stdout } = await execFileAsync(py, [evoScript, "--episode", "5", "--backend", "nvidia_cuda"], {
+          cwd: WORKSPACE,
+          env: { ...process.env, WORKER_API_TOKEN: TOKEN, STUDIO_CLOUD_URL: CLOUD_URL },
+          timeout: 120_000,
+        });
+        const ln = stdout.split(/\r?\n/).reverse().find((l) => l.startsWith("CHARACTER_EVOLUTION_RESULT:"));
+        if (ln) {
+          const evo = JSON.parse(ln.slice("CHARACTER_EVOLUTION_RESULT:".length));
+          console.log(`[Part V · Character Evolution] Ready=${evo.alreadyReadyCount}/${evo.totalPlanned}, Enqueued=${evo.enqueuedCount} -> ${evo.targetBackend}`);
+          manifest.characterEvolutionChecked = new Date().toISOString();
+          saveManifest(manifest);
+        }
+      } catch (e) {
+        console.warn(`[Part V · Character Evolution] Warning: ${e.message}`);
+      }
+    }
+  }
+
   const [locRes, charRes, scRes] = await Promise.all([
     pool.query("SELECT id, name, description, lighting_mood FROM locations WHERE project_id = $1", [PROJECT_ID]),
     pool.query("SELECT id, name, prompt_dna, wardrobe FROM characters WHERE project_id = $1", [PROJECT_ID]),

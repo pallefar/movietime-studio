@@ -48,7 +48,7 @@ try:
 except Exception:
     _fc_mod = None
 
-APP_VERSION = "2.10.24"
+APP_VERSION = "2.10.25"
 _UI_MTIME: float = 0.0
 _UI_HTML_CACHE: str = PRO_DASHBOARD_HTML
 
@@ -4428,7 +4428,11 @@ def cloud_pull_once():
     allowed_types = (
         _fc_mod.compute_allowed_job_types(eff_role, IS_APPLE_SILICON)
         if _fc_mod is not None
-        else (["image", "character_portrait"] if IS_APPLE_SILICON else ["video", "t2v", "image", "character_portrait", "download_model", "explainer"])
+        else (
+            ["image", "character_portrait", "youtube_publish", "social_publish", "social_sync_profile", "character_evolution"]
+            if IS_APPLE_SILICON
+            else ["video", "t2v", "image", "character_portrait", "download_model", "explainer", "youtube_publish", "social_publish", "social_sync_profile", "repurpose_social", "character_evolution"]
+        )
     )
     loaded_model = STATE.get("activeJobModel") or CONFIG.get("video_model") or CONFIG.get("image_model") or ""
 
@@ -4469,9 +4473,15 @@ def cloud_pull_once():
     # Safety guard: prevent Mac from ever claiming heavy CUDA/video models even on older Cloud Studio servers
     req_model_ov = params.get("model") or params.get("modelOverride")
     if _fc_mod is not None:
-        ok_claim, reason = _fc_mod.should_claim_job_for_node(jtype, req_model_ov, eff_role, IS_APPLE_SILICON)
+        ok_claim, reason = _fc_mod.should_claim_job_for_node(
+            jtype,
+            req_model_ov,
+            eff_role,
+            IS_APPLE_SILICON,
+            target_backend=str(job.get("target_backend") or "any"),
+        )
         if not ok_claim:
-            log(f"[Fleet Guard] Deferring job {job_id[:8]} ({reason}) so CUDA peer can claim cleanly.")
+            log(f"[Fleet Guard] Deferring job {job_id[:8]} ({reason}) so peer GPU can claim cleanly.")
             STATE["activeJobId"] = None
             return
 
@@ -4630,11 +4640,15 @@ def cloud_pull_once():
                 if spec_p.exists():
                     spec_p.unlink()
         elif jtype == "youtube_publish":
-            ws = Path(__file__).parent.parent.resolve()
-            pub_script = ws / "scripts/cloud_youtube_publish.py"
-            py_bin = ws / "local_engines/kokoro-venv/bin/python3"
-            if not pub_script.exists() or not py_bin.exists():
-                raise RuntimeError("1-Click YouTube Publisher runs on the Studio workstation host with YouTube OAuth.")
+            import sys as _sys
+            here = Path(__file__).parent.resolve()
+            ws = here.parent.resolve()
+            local_pub = here / "cloud_youtube_publish.py"
+            pub_script = local_pub if local_pub.exists() else (ws / "scripts/cloud_youtube_publish.py")
+            if not pub_script.exists():
+                raise RuntimeError("cloud_youtube_publish.py not found in Companion bundle or workspace scripts/.")
+            venv_py = ws / "local_engines/kokoro-venv/bin/python3"
+            py_exec = str(venv_py) if (not IS_WINDOWS and venv_py.exists()) else _sys.executable
             spec_p = Path(tempfile.gettempdir()) / f"yt_pub_{job_id[:8]}.json"
             spec_p.write_text(json.dumps({
                 "cloudUrl": studio_url,
@@ -4642,6 +4656,7 @@ def cloud_pull_once():
                 "title": str(params.get("title") or label),
                 "description": str(params.get("description") or prompt),
                 "privacy": str(params.get("privacy") or "unlisted"),
+                "approved": bool(params.get("approved", False)),
                 "debateQuestion": str(params.get("debateQuestion") or ""),
                 "thumbnailR2Key": str(params.get("thumbnailR2Key") or ""),
                 "isShort": bool(params.get("isShort", False)),
@@ -4653,8 +4668,12 @@ def cloud_pull_once():
             try:
                 env = dict(os.environ)
                 env["MOVIETIME_WORKER_TOKEN"] = token
+                # Cross-OS OAuth sync: fetch YouTube OAuth JSON from Cloud Studio API Hub if synced (enables Windows RTX 3090 uploads!)
+                yt_creds = fetch_cloud_provider_creds(studio_url, "youtube_oauth")
+                if yt_creds and yt_creds.get("apiKey"):
+                    env["YOUTUBE_OAUTH_TOKEN_JSON"] = str(yt_creds["apiKey"])
                 out = subprocess.check_output(
-                    [str(py_bin), str(pub_script), "--spec", str(spec_p)],
+                    [py_exec, str(pub_script), "--spec", str(spec_p)],
                     env=env,
                     text=True,
                     timeout=900,
@@ -4928,6 +4947,40 @@ def cloud_pull_once():
                     break
             r2_key = "branding/social/social_avatar_1080x1080.jpg"
             extra_complete = {"syncResult": sync_res}
+        elif jtype == "character_evolution":
+            import sys as _sys
+            ep_num = int(params.get("episodeNumber") or 5)
+            ws = Path(__file__).parent.parent.resolve()
+            evo_script = ws / "scripts/ensure_episode_characters.py"
+            if not evo_script.exists():
+                raise RuntimeError("scripts/ensure_episode_characters.py not found on this host.")
+            c_env = dict(os.environ)
+            c_env["WORKER_API_TOKEN"] = token
+            c_env["STUDIO_CLOUD_URL"] = studio_url
+            cmd = [_sys.executable, str(evo_script), "--episode", str(ep_num)]
+            if params.get("targetBackend"):
+                cmd.extend(["--backend", str(params["targetBackend"])])
+            if params.get("dryRun"):
+                cmd.append("--dry-run")
+            out = subprocess.check_output(cmd, env=c_env, text=True, timeout=300)
+            evo_res = {}
+            for ln in reversed(out.splitlines()):
+                if ln.startswith("CHARACTER_EVOLUTION_RESULT:"):
+                    try:
+                        evo_res = json.loads(ln[len("CHARACTER_EVOLUTION_RESULT:"):])
+                    except Exception:
+                        pass
+                    break
+            r2_key = f"projects/{proj_id}/characters/part{ep_num}_evolution/audit.json"
+            upload_bytes_to_cloud_r2(
+                studio_url,
+                r2_key,
+                json.dumps(evo_res or {"episode": ep_num, "ok": True}, indent=2).encode("utf-8"),
+                "application/json",
+                f"Part {ep_num} Character Evolution Audit",
+                proj_id,
+            )
+            extra_complete = {"characterEvolution": evo_res}
         else:
             raise RuntimeError(f"Unsupported cloud job type: {jtype}")
 
@@ -5043,10 +5096,147 @@ def cloud_pull_loop():
 _CANON_SYNC_LOCK = threading.Lock()
 
 
-def _sync_local_part5_canon_to_cloud_r2(force: bool = False) -> dict:
-    """Self-contained Always-In-Sync uploader: exports local Part V Postgres rows + locked canon dlg_*.wav
-    into chunked <=45MB tar.gz objects in Cloud Studio R2 whenever this host holds the Studio DB & data/ folder."""
+def _sync_local_youtube_oauth_to_cloud(ws: Path, studio_url: str, token: str) -> dict:
+    """Securely mirror local youtube_token.json into Cloud Studio API Hub (provider='youtube_oauth')
+    so Windows RTX 3090 and Mac Companions can both upload YouTube videos via Antigravity/Cloud Studio."""
+    try:
+        candidates = [
+            ws / "youtube_token.json",
+            Path(__file__).parent.resolve() / "youtube_token.json",
+            Path.home() / "Downloads" / "movie time" / "youtube_token.json",
+        ]
+        tok_path = next((p for p in candidates if p.exists() and p.is_file()), None)
+        if not tok_path:
+            return {"ok": True, "skipped": "no_local_youtube_token"}
+        raw = tok_path.read_text(encoding="utf-8").strip()
+        parsed = json.loads(raw)
+        if not isinstance(parsed, dict) or not (parsed.get("refresh_token") and parsed.get("client_id")):
+            return {"ok": True, "skipped": "invalid_youtube_token"}
+        req = urllib.request.Request(
+            f"{studio_url}/api/workers/provider-creds",
+            data=json.dumps({
+                "providerId": "youtube_oauth",
+                "displayName": "YouTube Data API v3 (Synced OAuth)",
+                "category": "publishing",
+                "apiKey": raw,
+            }).encode("utf-8"),
+            headers=cloud_headers(),
+            method="POST",
+        )
+        cloud_open_with_retry(req, timeout=20, retries=2)
+        return {"ok": True, "synced": True}
+    except Exception as e:
+        return {"ok": False, "error": str(e)}
+
+
+def _sync_single_episode_canon_to_cloud_r2(
+    ws: Path,
+    node_bin: str,
+    sub_env: dict,
+    studio_url: str,
+    proj_id: str,
+    ep_num: int,
+    ep_id: str,
+    force: bool = False,
+) -> dict:
     import tarfile
+    data_dir = ws / "data"
+    js = (
+        "const { Pool } = require('pg');"
+        "const pool = new Pool({ connectionString: process.env.DATABASE_URL || 'postgresql://movietime:movietime@localhost:5432/movietime' });"
+        "(async () => {"
+        "  const [proj, eps, locs, chars, scenes, shots] = await Promise.all(["
+        "    pool.query('SELECT * FROM projects WHERE id = $1', [process.argv[1]]),"
+        "    pool.query('SELECT * FROM episodes WHERE id = $1', [process.argv[2]]),"
+        "    pool.query('SELECT * FROM locations WHERE project_id = $1', [process.argv[1]]),"
+        "    pool.query('SELECT * FROM characters WHERE project_id = $1', [process.argv[1]]),"
+        "    pool.query('SELECT * FROM scenes WHERE episode_id = $1 ORDER BY scene_number', [process.argv[2]]),"
+        "    pool.query('SELECT * FROM shots WHERE episode_id = $1 ORDER BY shot_number', [process.argv[2]]),"
+        "  ]);"
+        "  process.stdout.write(JSON.stringify({project:proj.rows[0]||null,episode:eps.rows[0]||null,locations:locs.rows,characters:chars.rows,scenes:scenes.rows,shots:shots.rows}));"
+        "  await pool.end();"
+        "})().catch(e => { console.error(e); process.exit(1); });"
+    )
+    p = subprocess.run([node_bin, "-e", js, proj_id, ep_id], cwd=str(ws), env=sub_env, capture_output=True, text=True, timeout=30)
+    if p.returncode != 0 or not p.stdout.strip():
+        return {"ok": True, "episode": ep_num, "skipped": f"no_local_postgres_part{ep_num}"}
+    bundle = json.loads(p.stdout)
+    shots = bundle.get("shots") or []
+    if len(shots) < 1:
+        return {"ok": True, "episode": ep_num, "skipped": f"no_local_shots_part{ep_num}"}
+
+    rel_files = set()
+    for sh in shots:
+        dlg = sh.get("dialogue_json") or []
+        if isinstance(dlg, str):
+            try:
+                dlg = json.loads(dlg)
+            except Exception:
+                dlg = []
+        for d in dlg:
+            ap = str(d.get("audioPath") or d.get("audio_path") or "").lstrip("/")
+            if ap and (data_dir / ap).exists():
+                rel_files.add(ap)
+        kfs = sh.get("keyframes_json") or []
+        if isinstance(kfs, str):
+            try:
+                kfs = json.loads(kfs)
+            except Exception:
+                kfs = []
+        for kf in kfs:
+            ip = str(kf.get("imagePath") or "").lstrip("/")
+            if ip and (data_dir / ip).exists():
+                rel_files.add(ip)
+
+    r2_prefix = f"projects/{proj_id}/migrations/part{ep_num}_canon"
+    manifest_key = f"{r2_prefix}/manifest.json"
+    if not force:
+        try:
+            mreq = urllib.request.Request(f"{studio_url}/api/r2/object/{manifest_key}", headers=cloud_headers("application/json"))
+            with open_url(mreq, timeout=15) as mresp:
+                existing = json.loads(mresp.read().decode("utf-8"))
+                if existing.get("shotCount") == len(shots) and existing.get("fileCount") == len(rel_files):
+                    return {"ok": True, "episode": ep_num, "upToDate": True, "shotCount": len(shots), "fileCount": len(rel_files)}
+        except Exception:
+            pass
+
+    log(f"[Always-In-Sync] Packing Part {ep_num} canon bundle ({len(shots)} shots, {len(rel_files)} audio/keyframe files) -> Cloud Studio R2...")
+    buf = io.BytesIO()
+    with tarfile.open(fileobj=buf, mode="w:gz", compresslevel=6) as tf:
+        db_bytes = json.dumps(bundle).encode("utf-8")
+        ti = tarfile.TarInfo(f"part{ep_num}_db.json")
+        ti.size = len(db_bytes)
+        tf.addfile(ti, io.BytesIO(db_bytes))
+        for rel in sorted(rel_files):
+            tf.add(str(data_dir / rel), arcname=f"data/{rel}")
+
+    raw = buf.getvalue()
+    chunk_bytes = 45 * 1024 * 1024
+    chunks = []
+    for idx in range(0, len(raw), chunk_bytes):
+        part = raw[idx : idx + chunk_bytes]
+        ckey = f"{r2_prefix}/chunk_{len(chunks):03d}.bin"
+        upload_bytes_to_cloud_r2(studio_url, ckey, part, "application/octet-stream", f"part{ep_num}_chunk_{len(chunks):03d}", proj_id)
+        chunks.append({"key": ckey, "size": len(part)})
+
+    manifest = {
+        "episodeNumber": ep_num,
+        "episodeId": ep_id,
+        "shotCount": len(shots),
+        "fileCount": len(rel_files),
+        "totalBytes": len(raw),
+        "chunks": chunks,
+        "syncedBy": CONFIG.get("worker_name", socket.gethostname()),
+        "syncedAt": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+    }
+    upload_bytes_to_cloud_r2(studio_url, manifest_key, json.dumps(manifest, indent=2).encode("utf-8"), "application/json", f"part{ep_num}_canon_manifest", proj_id)
+    log(f"[Always-In-Sync] Uploaded Part {ep_num} canon bundle ({len(raw) // (1024 * 1024)} MB, {len(chunks)} chunks) to Cloud Studio R2!")
+    return {"ok": True, "episode": ep_num, "uploaded": True, "shotCount": len(shots), "fileCount": len(rel_files), "chunks": len(chunks)}
+
+
+def _sync_local_part5_canon_to_cloud_r2(force: bool = False) -> dict:
+    """Self-contained Always-In-Sync uploader: exports local Part V & Part VI Postgres rows + locked canon dlg_*.wav
+    into chunked <=45MB tar.gz objects in Cloud Studio R2, and mirrors YouTube OAuth for Windows RTX 3090 publishing."""
     if not _CANON_SYNC_LOCK.acquire(blocking=False):
         return {"ok": True, "skipped": "sync_already_running"}
     try:
@@ -5057,7 +5247,10 @@ def _sync_local_part5_canon_to_cloud_r2(force: bool = False) -> dict:
 
         ws = None
         proj_id = "5c5af5a5-878c-466f-b648-4421502771f7"
-        ep5_id = "3edf4a79-e072-4768-96a1-07ce1772d199"
+        episodes_to_sync = [
+            (5, "3edf4a79-e072-4768-96a1-07ce1772d199"),
+            (6, "fff70e6b-7d76-4cbc-8b90-c8a2ebca280d"),
+        ]
         for cand in [
             Path(__file__).parent.parent.resolve(),
             Path.home() / "Downloads" / "movie time",
@@ -5069,7 +5262,9 @@ def _sync_local_part5_canon_to_cloud_r2(force: bool = False) -> dict:
                 break
         if not ws:
             return {"ok": True, "skipped": "no_local_studio_data_dir"}
-        data_dir = ws / "data"
+
+        # Sync YouTube OAuth token (if present on this workstation) so Windows RTX 3090 can upload seamlessly!
+        yt_sync = _sync_local_youtube_oauth_to_cloud(ws, studio_url, token)
 
         # Resolve node binary even under macOS LaunchAgent minimal PATH
         node_bin = shutil.which("node")
@@ -5095,111 +5290,28 @@ def _sync_local_part5_canon_to_cloud_r2(force: bool = False) -> dict:
             except Exception:
                 pass
 
-        # Query local PostgreSQL via node pg
-        bundle = None
+        ep_results = {}
         if node_bin and (ws / "node_modules/pg").exists():
-            js = (
-                "const { Pool } = require('pg');"
-                "const pool = new Pool({ connectionString: process.env.DATABASE_URL || 'postgresql://movietime:movietime@localhost:5432/movietime' });"
-                "(async () => {"
-                "  const [proj, eps, locs, chars, scenes, shots] = await Promise.all(["
-                "    pool.query('SELECT * FROM projects WHERE id = $1', [process.argv[1]]),"
-                "    pool.query('SELECT * FROM episodes WHERE id = $1', [process.argv[2]]),"
-                "    pool.query('SELECT * FROM locations WHERE project_id = $1', [process.argv[1]]),"
-                "    pool.query('SELECT * FROM characters WHERE project_id = $1', [process.argv[1]]),"
-                "    pool.query('SELECT * FROM scenes WHERE episode_id = $1 ORDER BY scene_number', [process.argv[2]]),"
-                "    pool.query('SELECT * FROM shots WHERE episode_id = $1 ORDER BY shot_number', [process.argv[2]]),"
-                "  ]);"
-                "  process.stdout.write(JSON.stringify({project:proj.rows[0]||null,episode:eps.rows[0]||null,locations:locs.rows,characters:chars.rows,scenes:scenes.rows,shots:shots.rows}));"
-                "  await pool.end();"
-                "})().catch(e => { console.error(e); process.exit(1); });"
-            )
-            p = subprocess.run([node_bin, "-e", js, proj_id, ep5_id], cwd=str(ws), env=sub_env, capture_output=True, text=True, timeout=30)
-            if p.returncode == 0 and p.stdout.strip():
-                bundle = json.loads(p.stdout)
-
-        if not bundle:
-            return {"ok": True, "skipped": "no_local_postgres_part5"}
-
-        shots = bundle.get("shots") or []
-        if len(shots) < 10:
-            return {"ok": True, "skipped": f"too_few_local_shots:{len(shots)}"}
-
-        rel_files = set()
-        for sh in shots:
-            dlg = sh.get("dialogue_json") or []
-            if isinstance(dlg, str):
+            for ep_num, ep_id in episodes_to_sync:
                 try:
-                    dlg = json.loads(dlg)
-                except Exception:
-                    dlg = []
-            for d in dlg:
-                ap = str(d.get("audioPath") or d.get("audio_path") or "").lstrip("/")
-                if ap and (data_dir / ap).exists():
-                    rel_files.add(ap)
-            kfs = sh.get("keyframes_json") or []
-            if isinstance(kfs, str):
-                try:
-                    kfs = json.loads(kfs)
-                except Exception:
-                    kfs = []
-            for kf in kfs:
-                ip = str(kf.get("imagePath") or "").lstrip("/")
-                if ip and (data_dir / ip).exists():
-                    rel_files.add(ip)
+                    ep_results[f"part{ep_num}"] = _sync_single_episode_canon_to_cloud_r2(
+                        ws, node_bin, sub_env, studio_url, proj_id, ep_num, ep_id, force=force
+                    )
+                except Exception as ee:
+                    ep_results[f"part{ep_num}"] = {"ok": False, "error": str(ee)}
+        else:
+            ep_results["skipped"] = "no_node_or_pg"
 
-        r2_prefix = f"projects/{proj_id}/migrations/part5_canon"
-        manifest_key = f"{r2_prefix}/manifest.json"
-        if not force:
-            try:
-                mreq = urllib.request.Request(f"{studio_url}/api/r2/object/{manifest_key}", headers=cloud_headers("application/json"))
-                with open_url(mreq, timeout=15) as mresp:
-                    existing = json.loads(mresp.read().decode("utf-8"))
-                    if existing.get("shotCount") == len(shots) and existing.get("fileCount") == len(rel_files):
-                        return {"ok": True, "upToDate": True, "shotCount": len(shots), "fileCount": len(rel_files)}
-            except Exception:
-                pass
-
-        log(f"[Always-In-Sync] Packing Part V canon bundle ({len(shots)} shots, {len(rel_files)} audio/keyframe files) -> Cloud Studio R2...")
-        buf = io.BytesIO()
-        with tarfile.open(fileobj=buf, mode="w:gz", compresslevel=6) as tf:
-            db_bytes = json.dumps(bundle).encode("utf-8")
-            ti = tarfile.TarInfo("part5_db.json")
-            ti.size = len(db_bytes)
-            tf.addfile(ti, io.BytesIO(db_bytes))
-            for rel in sorted(rel_files):
-                tf.add(str(data_dir / rel), arcname=f"data/{rel}")
-
-        raw = buf.getvalue()
-        chunk_bytes = 45 * 1024 * 1024
-        chunks = []
-        for idx in range(0, len(raw), chunk_bytes):
-            part = raw[idx : idx + chunk_bytes]
-            ckey = f"{r2_prefix}/chunk_{len(chunks):03d}.bin"
-            upload_bytes_to_cloud_r2(studio_url, ckey, part, "application/octet-stream", f"part5_chunk_{len(chunks):03d}", proj_id)
-            chunks.append({"key": ckey, "size": len(part)})
-
-        manifest = {
-            "episodeId": ep5_id,
-            "shotCount": len(shots),
-            "fileCount": len(rel_files),
-            "totalBytes": len(raw),
-            "chunks": chunks,
-            "syncedBy": CONFIG.get("worker_name", socket.gethostname()),
-            "syncedAt": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
-        }
-        upload_bytes_to_cloud_r2(studio_url, manifest_key, json.dumps(manifest, indent=2).encode("utf-8"), "application/json", "part5_canon_manifest", proj_id)
-        log(f"[Always-In-Sync] Uploaded Part V canon bundle ({len(raw) // (1024 * 1024)} MB, {len(chunks)} chunks) to Cloud Studio R2!")
-        return {"ok": True, "uploaded": True, "shotCount": len(shots), "fileCount": len(rel_files), "chunks": len(chunks)}
+        return {"ok": True, "episodes": ep_results, "youtubeOAuthSync": yt_sync}
     except Exception as e:
-        log(f"[Always-In-Sync] Part V sync warning: {e}")
+        log(f"[Always-In-Sync] Multi-episode sync warning: {e}")
         return {"ok": False, "error": str(e)}
     finally:
         _CANON_SYNC_LOCK.release()
 
 
 def always_in_sync_loop():
-    """Keep local Studio DB + locked canon dlg_*.wav continuously mirrored to Cloud Studio R2 on boot & every 15 min."""
+    """Keep local Studio DB (Part V & Part VI) + locked canon dlg_*.wav + YouTube OAuth continuously mirrored to Cloud Studio."""
     time.sleep(25)
     while True:
         try:

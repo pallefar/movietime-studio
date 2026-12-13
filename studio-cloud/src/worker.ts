@@ -1114,7 +1114,7 @@ ${itemsXml}
       const workerId = String(body.workerId || body.workerName || "gpu_worker").slice(0, 80);
       const backend = String(body.backend || "nvidia_cuda");
       const allowedTypes = Array.isArray(body.allowedJobTypes)
-        ? body.allowedJobTypes.map((x) => String(x).trim()).filter(Boolean).slice(0, 12)
+        ? body.allowedJobTypes.map((x) => String(x).trim()).filter(Boolean).slice(0, 20)
         : [];
       const loadedModel = String(body.loadedModel || "").trim().toLowerCase();
 
@@ -1138,7 +1138,7 @@ ${itemsXml}
           `SELECT * FROM render_jobs
            WHERE status = 'queued' AND (target_backend = 'any' OR target_backend = ?)
            ORDER BY priority DESC, created_at ASC
-           LIMIT 25`
+           LIMIT 30`
         )
           .bind(backend)
           .all<Record<string, unknown>>()
@@ -1147,10 +1147,15 @@ ${itemsXml}
       const filtered = candRows.filter((row) => {
         const jt = String(row.job_type || "image");
         if (allowedTypes.length > 0 && !allowedTypes.includes(jt)) return false;
-        // Hard safety guard on Apple Silicon: never hand heavy CUDA/FLUX/MiniMax-H3 jobs marked 'any' to Mac
+        // Hard safety guard on Apple Silicon: NEVER hand heavy CUDA/FLUX/MiniMax-H3/LTX-CUDA weights to Mac,
+        // while allowing native MLX video jobs (e.g., Part 6 on dgrauet/ltx-2.3-mlx-q4) explicitly routed to apple_mlx_mps!
         if (backend === "apple_mlx_mps") {
           const pStr = String(row.params_json || "").toLowerCase();
-          if (jt === "video" || jt === "t2v" || pStr.includes("flux.1") || pStr.includes("minimax-h3") || pStr.includes("ltx-video")) {
+          const tb = String(row.target_backend || "any").toLowerCase();
+          if (pStr.includes("flux.1") || pStr.includes("minimax-h3") || pStr.includes("lightricks/ltx-video") || pStr.includes("wan-ai/") || pStr.includes("hunyuanvideo")) {
+            return false;
+          }
+          if ((jt === "video" || jt === "t2v") && tb !== "apple_mlx_mps" && !pStr.includes("ltx-2.3-mlx")) {
             return false;
           }
         }
@@ -1210,7 +1215,9 @@ ${itemsXml}
       const target = String(b.target || "part5").toLowerCase();
       const prio = Math.max(1, Math.min(100, Number(b.priority || 30)));
       let sql = "UPDATE render_jobs SET priority = ? WHERE status = 'queued' AND label LIKE 'Part 5%'";
-      if (target === "explainers") {
+      if (target === "part6") {
+        sql = "UPDATE render_jobs SET priority = ? WHERE status = 'queued' AND label LIKE 'Part 6%'";
+      } else if (target === "explainers") {
         sql = "UPDATE render_jobs SET priority = ? WHERE status = 'queued' AND (label LIKE '%FLUX%' OR label LIKE '%MiniMax-H3%')";
       } else if (target === "images") {
         sql = "UPDATE render_jobs SET priority = ? WHERE status = 'queued' AND job_type = 'image'";
@@ -1279,20 +1286,29 @@ ${itemsXml}
       ).run();
 
       const DEFAULT_ROUTING = {
-        preset: "dual_gpu_turbo",
-        priorityMode: "explainers_first",
+        preset: "parallel_saga_p5_p6",
+        priorityMode: "balanced_dual_gpu",
+        autoCharacterEvolution: true,
+        episodeAssignments: {
+          "5": "nvidia_cuda",
+          "6": "apple_mlx_mps",
+        } as Record<string, string>,
         workloads: {
           explainerFlux: "nvidia_cuda",
           explainerH3: "nvidia_cuda",
-          part5Keyframes: "any",
+          part5Keyframes: "nvidia_cuda",
           part5Video: "nvidia_cuda",
+          part6Keyframes: "apple_mlx_mps",
+          part6Video: "apple_mlx_mps",
           characterPortraits: "any",
+          youtubePublish: "any",
+          profileSync: "any",
           voiceTts: "apple_mlx_mps",
           canonSync: "apple_mlx_mps",
         },
         workerRoles: {
-          windows_desktop_rtx_3090_: "video_specialist",
-          mcxv2j4fnpq_apple_silicon_mac_: "image_specialist",
+          windows_desktop_rtx_3090_: "episode_runner",
+          mcxv2j4fnpq_apple_silicon_mac_: "episode_runner",
         } as Record<string, string>,
       };
 
@@ -1312,7 +1328,14 @@ ${itemsXml}
         let config = DEFAULT_ROUTING;
         if (cfgRow?.config_json) {
           try {
-            config = { ...DEFAULT_ROUTING, ...JSON.parse(cfgRow.config_json) };
+            const parsed = JSON.parse(cfgRow.config_json);
+            config = {
+              ...DEFAULT_ROUTING,
+              ...parsed,
+              episodeAssignments: { ...DEFAULT_ROUTING.episodeAssignments, ...(parsed.episodeAssignments || {}) },
+              workloads: { ...DEFAULT_ROUTING.workloads, ...(parsed.workloads || {}) },
+              workerRoles: { ...DEFAULT_ROUTING.workerRoles, ...(parsed.workerRoles || {}) },
+            };
           } catch {}
         }
         const workers = (wRows.results || []).map((w) => {
@@ -1351,13 +1374,20 @@ ${itemsXml}
 
       // POST: Save routing, push set_role commands to workers, and rebalance live queued jobs in D1!
       const b = (await request.json().catch(() => ({}))) as Record<string, unknown>;
+      const epAssign = {
+        ...DEFAULT_ROUTING.episodeAssignments,
+        ...((b.episodeAssignments && typeof b.episodeAssignments === "object" ? b.episodeAssignments : {}) as Record<string, string>),
+      };
+      const rawWorkloads = {
+        ...DEFAULT_ROUTING.workloads,
+        ...((b.workloads && typeof b.workloads === "object" ? b.workloads : {}) as Record<string, string>),
+      };
       const nextConfig = {
         preset: String(b.preset || "custom"),
-        priorityMode: String(b.priorityMode || "explainers_first"),
-        workloads: {
-          ...DEFAULT_ROUTING.workloads,
-          ...((b.workloads && typeof b.workloads === "object" ? b.workloads : {}) as Record<string, string>),
-        },
+        priorityMode: String(b.priorityMode || "balanced_dual_gpu"),
+        autoCharacterEvolution: b.autoCharacterEvolution === undefined ? true : Boolean(b.autoCharacterEvolution),
+        episodeAssignments: epAssign,
+        workloads: rawWorkloads,
         workerRoles: {
           ...DEFAULT_ROUTING.workerRoles,
           ...((b.workerRoles && typeof b.workerRoles === "object" ? b.workerRoles : {}) as Record<string, string>),
@@ -1373,28 +1403,46 @@ ${itemsXml}
         .run();
 
       // 1. Re-route existing queued jobs in D1 immediately!
-      const kfBackend = resolveBackendForTarget(nextConfig.workloads.part5Keyframes);
-      // Safety guard: never route heavy CUDA video/FLUX to Apple Silicon
-      const vidBackend = resolveBackendForTarget(nextConfig.workloads.part5Video) === "apple_mlx_mps" ? "nvidia_cuda" : resolveBackendForTarget(nextConfig.workloads.part5Video);
+      const kfBackend = resolveBackendForTarget(nextConfig.workloads.part5Keyframes || epAssign["5"]);
+      // Safety guard: never route heavy CUDA Part 5 LTX-CUDA / FLUX / MiniMax-H3 weights to Apple Silicon
+      const vidBackend = resolveBackendForTarget(nextConfig.workloads.part5Video || epAssign["5"]) === "apple_mlx_mps"
+        ? "nvidia_cuda"
+        : resolveBackendForTarget(nextConfig.workloads.part5Video || epAssign["5"]);
+      // Part 6 natively uses Mac MLX (Z-Image-Turbo + dgrauet/ltx-2.3-mlx-q4), so apple_mlx_mps is safe & native!
+      const p6KfBackend = resolveBackendForTarget(nextConfig.workloads.part6Keyframes || epAssign["6"]);
+      const p6VidBackend = resolveBackendForTarget(nextConfig.workloads.part6Video || epAssign["6"]);
       const fluxBackend = resolveBackendForTarget(nextConfig.workloads.explainerFlux) === "apple_mlx_mps" ? "nvidia_cuda" : resolveBackendForTarget(nextConfig.workloads.explainerFlux);
       const h3Backend = resolveBackendForTarget(nextConfig.workloads.explainerH3) === "apple_mlx_mps" ? "nvidia_cuda" : resolveBackendForTarget(nextConfig.workloads.explainerH3);
+      const charBackend = resolveBackendForTarget(nextConfig.workloads.characterPortraits);
+      const ytPubBackend = resolveBackendForTarget(nextConfig.workloads.youtubePublish);
+      const profSyncBackend = resolveBackendForTarget(nextConfig.workloads.profileSync);
 
       const prioMap =
         nextConfig.priorityMode === "part5_first"
-          ? { exp: 18, p5Kf: 32, p5Vid: 28 }
+          ? { exp: 18, p5Kf: 32, p5Vid: 28, p6Kf: 26, p6Vid: 24 }
           : nextConfig.priorityMode === "balanced_dual_gpu"
-            ? { exp: 25, p5Kf: 26, p5Vid: 22 }
-            : { exp: 28, p5Kf: 22, p5Vid: 16 };
+            ? { exp: 25, p5Kf: 26, p5Vid: 22, p6Kf: 26, p6Vid: 22 }
+            : { exp: 28, p5Kf: 22, p5Vid: 16, p6Kf: 24, p6Vid: 20 };
 
-      const [rP5Kf, rP5Vid, rExpFlux, rExpH3] = await Promise.all([
+      const [rP5Kf, rP5Vid, rP6Kf, rP6Vid, rExpFlux, rExpH3, rChar, rYtPub, rProfSync] = await Promise.all([
         env.DB.prepare("UPDATE render_jobs SET target_backend = ?, priority = ? WHERE status = 'queued' AND job_type = 'image' AND label LIKE 'Part 5%'")
           .bind(kfBackend, prioMap.p5Kf).run(),
         env.DB.prepare("UPDATE render_jobs SET target_backend = ?, priority = ? WHERE status = 'queued' AND job_type IN ('video', 't2v') AND label LIKE 'Part 5%'")
           .bind(vidBackend, prioMap.p5Vid).run(),
+        env.DB.prepare("UPDATE render_jobs SET target_backend = ?, priority = ? WHERE status = 'queued' AND job_type = 'image' AND label LIKE 'Part 6%'")
+          .bind(p6KfBackend, prioMap.p6Kf).run(),
+        env.DB.prepare("UPDATE render_jobs SET target_backend = ?, priority = ? WHERE status = 'queued' AND job_type IN ('video', 't2v') AND label LIKE 'Part 6%'")
+          .bind(p6VidBackend, prioMap.p6Vid).run(),
         env.DB.prepare("UPDATE render_jobs SET target_backend = ?, priority = ? WHERE status = 'queued' AND job_type = 'image' AND label LIKE '%FLUX%'")
           .bind(fluxBackend, prioMap.exp).run(),
         env.DB.prepare("UPDATE render_jobs SET target_backend = ?, priority = ? WHERE status = 'queued' AND job_type IN ('video', 't2v') AND label LIKE '%MiniMax-H3%'")
           .bind(h3Backend, prioMap.exp).run(),
+        env.DB.prepare("UPDATE render_jobs SET target_backend = ? WHERE status = 'queued' AND job_type = 'character_portrait' AND label NOT LIKE 'Part 5%' AND label NOT LIKE 'Part 6%'")
+          .bind(charBackend).run(),
+        env.DB.prepare("UPDATE render_jobs SET target_backend = ? WHERE status = 'queued' AND job_type = 'youtube_publish'")
+          .bind(ytPubBackend).run(),
+        env.DB.prepare("UPDATE render_jobs SET target_backend = ? WHERE status = 'queued' AND job_type IN ('social_sync_profile', 'social_publish')")
+          .bind(profSyncBackend).run(),
       ]);
 
       // 2. Push set_role commands to every configured worker node
@@ -1418,8 +1466,13 @@ ${itemsXml}
         applied: {
           part5KeyframesUpdated: rP5Kf.meta.changes || 0,
           part5VideosUpdated: rP5Vid.meta.changes || 0,
+          part6KeyframesUpdated: rP6Kf.meta.changes || 0,
+          part6VideosUpdated: rP6Vid.meta.changes || 0,
           explainerFluxUpdated: rExpFlux.meta.changes || 0,
           explainerH3Updated: rExpH3.meta.changes || 0,
+          characterPortraitsUpdated: rChar.meta.changes || 0,
+          youtubePublishUpdated: rYtPub.meta.changes || 0,
+          profileSyncUpdated: rProfSync.meta.changes || 0,
           roleCommandsSent,
         },
       });
@@ -2180,6 +2233,48 @@ ${itemsXml}
         defaultModel: p.default_model || "",
         defaultVoiceOrAvatar: p.default_voice_or_avatar || "",
       });
+    }
+
+    if (pathname === "/api/workers/provider-creds" && request.method === "POST") {
+      if (!isWorkerAuth) return json({ ok: false, error: "Worker token required" }, 401);
+      const b = (await request.json().catch(() => ({}))) as {
+        providerId?: string;
+        displayName?: string;
+        category?: string;
+        apiKey?: string;
+        apiSecret?: string;
+        baseUrl?: string;
+        defaultModel?: string;
+        defaultVoiceOrAvatar?: string;
+      };
+      const pid = String(b.providerId || "").trim().slice(0, 64);
+      if (!pid || !b.apiKey) {
+        return json({ ok: false, error: "providerId and apiKey are required" }, 400);
+      }
+      await env.DB.prepare(
+        `INSERT INTO api_providers (provider_id, display_name, category, api_key, api_secret, base_url, default_model, default_voice_or_avatar, enabled, last_test_ok, last_test_msg, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, 1, 'Synced securely from Companion host', datetime('now'))
+         ON CONFLICT(provider_id) DO UPDATE SET
+           api_key = excluded.api_key,
+           api_secret = COALESCE(NULLIF(excluded.api_secret, ''), api_providers.api_secret),
+           base_url = COALESCE(NULLIF(excluded.base_url, ''), api_providers.base_url),
+           enabled = 1,
+           last_test_ok = 1,
+           last_test_msg = 'Synced securely from Companion host',
+           updated_at = datetime('now')`
+      )
+        .bind(
+          pid,
+          String(b.displayName || pid).slice(0, 100),
+          String(b.category || "publishing").slice(0, 40),
+          String(b.apiKey),
+          String(b.apiSecret || ""),
+          String(b.baseUrl || ""),
+          String(b.defaultModel || ""),
+          String(b.defaultVoiceOrAvatar || "")
+        )
+        .run();
+      return json({ ok: true, providerId: pid, synced: true });
     }
 
     // 11. Brand-Aware Dashboard Overview Data (?brand=<brandId>)
@@ -2967,6 +3062,7 @@ ${itemsXml}
           "repurpose_social",
           "social_publish",
           "social_sync_profile",
+          "character_evolution",
         ].includes(jobType)
       ) {
         return json({ ok: false, error: "Invalid jobType" }, 400);
@@ -3453,7 +3549,7 @@ ${itemsXml}
       return json({ ok: true, id: jid });
     }
 
-    // 16b. 1-Click Publish Video Directly to Brand's YouTube Channel from R2 Vault
+    // 16b. 1-Click Publish Video Directly to Brand's YouTube Channel from R2 Vault (Cross-OS: Windows RTX 3090 or Mac!)
     if (pathname === "/api/youtube/publish" && request.method === "POST") {
       const b = (await request.json().catch(() => ({}))) as {
         brandId?: string;
@@ -3464,19 +3560,35 @@ ${itemsXml}
         debateQuestion?: string;
         thumbnailR2Key?: string;
         isShort?: boolean;
+        targetBackend?: string;
+        approved?: boolean;
       };
       const brand = await resolveBrand(env, b.brandId);
       if (!b.r2Key || !b.title?.trim()) {
         return json({ ok: false, error: "r2Key and title are required." }, 400);
       }
+      let targetBackend = String(b.targetBackend || "").trim();
+      if (!targetBackend) {
+        try {
+          const cfgRow = await env.DB.prepare("SELECT config_json FROM fleet_routing_config WHERE id = 'default'").first<{ config_json: string }>();
+          if (cfgRow?.config_json) {
+            const parsed = JSON.parse(cfgRow.config_json);
+            targetBackend = String(parsed?.workloads?.youtubePublish || "any");
+          }
+        } catch {}
+      }
+      if (!["nvidia_cuda", "apple_mlx_mps", "any"].includes(targetBackend)) {
+        targetBackend = "any";
+      }
       const jid = crypto.randomUUID();
       await env.DB.prepare(
         `INSERT INTO render_jobs (id, project_id, job_type, target_backend, priority, label, prompt, input_r2_key, params_json)
-         VALUES (?, ?, 'youtube_publish', 'apple_mlx_mps', 25, ?, ?, ?, ?)`
+         VALUES (?, ?, 'youtube_publish', ?, 25, ?, ?, ?, ?)`
       )
         .bind(
           jid,
           brand.project_id,
+          targetBackend,
           `[YT Publish · ${brand.name}] ${b.title.trim().slice(0, 95)}`,
           (b.description || "").slice(0, 2800),
           b.r2Key,
@@ -3490,13 +3602,14 @@ ${itemsXml}
             title: b.title.trim().slice(0, 100),
             description: (b.description || "").slice(0, 4500),
             privacy: ["public", "unlisted", "private"].includes(b.privacy || "") ? b.privacy : "unlisted",
+            approved: Boolean(b.approved),
             debateQuestion: (b.debateQuestion || "").slice(0, 400),
             thumbnailR2Key: b.thumbnailR2Key || "",
             isShort: Boolean(b.isShort || b.r2Key.includes("/shorts/")),
           })
         )
         .run();
-      return json({ ok: true, id: jid });
+      return json({ ok: true, id: jid, targetBackend });
     }
 
     // 17. Published Links, Channels & Shopify Stores Registry (Brand-Aware!)

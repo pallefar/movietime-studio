@@ -40,6 +40,7 @@ BUNDLE_FILES = [
     "fleet_coordinator.py",
     "install_windows_always_on.bat",
     "cloud_video_api_bridge.py",
+    "cloud_youtube_publish.py",
     "social_auto_poster.py",
     "social_profile_sync.py",
     "update_companion.py",

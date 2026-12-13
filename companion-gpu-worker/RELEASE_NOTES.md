@@ -1,5 +1,11 @@
 # MovieTime GPU Companion — Release Notes
 
+## v2.10.25 — Parallel Saga (RTX=Part V, Mac=Part VI), Windows Publishing & Character Evolution
+- **Parallel Saga Episode Coordination (`RTX = Part V`, `Mac = Part VI`):** Added 1-click **Parallel Saga** preset and `episode_runner` role across Cloud Studio, Local Studio (`/fleet`), and Companion (`/studio`). Apple Silicon Mac runs Part VI natively using already-cached MLX (`Z-Image-Turbo` + `dgrauet/ltx-2.3-mlx-q4`) while heavy CUDA weights (`FLUX.1-dev`, `MiniMax-H3`, `LTX-Video-CUDA`) remain strictly blocked from Mac.
+- **Cross-OS Windows RTX 3090 YouTube Uploads & Profile Sync:** Bundled cross-OS `cloud_youtube_publish.py` (with pure-stdlib OAuth2 + resumable upload fallback and Mandatory Pre-Upload QA Gate) and wired automatic `youtube_oauth` credential sync in `always_in_sync_loop()` so Windows RTX 3090 can upload YouTube videos and sync social profiles directly via Antigravity / Cloud Studio.
+- **Multi-Episode Always-In-Sync (`Part V` + `Part VI`):** Automatically mirrors both Part V (`part5_canon`) and Part VI (`part6_canon`) PostgreSQL rows and locked canon audio/keyframes to Cloud Studio R2.
+- **Automated Episode Character Evolution Pipeline:** Added `character_evolution` job support and `scripts/ensure_episode_characters.py` so both computers automatically generate new or visually evolved character portraits into versioned `part{N}_evolution` collections (never overwriting locked `series_canon` originals).
+
 ## v2.10.24 — Visual Multi-Computer Fleet Assignment Wizard
 - **Synced Visual Workload Assignment Wizard (`/studio` + `/fleet/routing`):** Visually assign which computer (Windows RTX 3090 vs. Apple M5 Max vs. Auto Dual-GPU) runs each workload (Explainers, Part V Keyframes, Part V LTX Video, Character Portraits, Canon Sync) with 1-click presets (*Dual-GPU Turbo Split*, *Explainers Sprint*, *Part V Blitz*, *RTX 3090 Solo*), synced in real time with Cloud Studio D1 and Local MovieTime Studio (`/fleet`).
 

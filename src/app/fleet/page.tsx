@@ -38,6 +38,8 @@ type FleetWorker = {
 type RoutingConfig = {
   preset: string;
   priorityMode: string;
+  autoCharacterEvolution?: boolean;
+  episodeAssignments?: Record<string, string>;
   workloads: Record<string, string>;
   workerRoles: Record<string, string>;
 };
@@ -56,21 +58,52 @@ const PRESETS: Array<{
   subtitle: string;
   badge: string;
   priorityMode: string;
+  episodeAssignments: Record<string, string>;
   workloads: Record<string, string>;
   workerRoles: Record<string, string>;
 }> = [
   {
-    id: "dual_gpu_turbo",
-    title: "Dual-GPU Turbo Split",
+    id: "parallel_saga_p5_p6",
+    title: "Parallel Saga: RTX = Part V · Mac = Part VI",
     badge: "Recommended",
+    subtitle: "Windows RTX 3090 renders Part V + Explainers while Mac M5 Max renders Part VI natively on MLX (Z-Image + LTX-2.3 MLX) — both run Character Evolution & YouTube/Profile Sync.",
+    priorityMode: "balanced_dual_gpu",
+    episodeAssignments: { "5": "nvidia_cuda", "6": "apple_mlx_mps" },
+    workloads: {
+      explainerH3: "nvidia_cuda",
+      explainerFlux: "nvidia_cuda",
+      part5Video: "nvidia_cuda",
+      part5Keyframes: "nvidia_cuda",
+      part6Keyframes: "apple_mlx_mps",
+      part6Video: "apple_mlx_mps",
+      characterPortraits: "any",
+      youtubePublish: "any",
+      profileSync: "any",
+      voiceTts: "apple_mlx_mps",
+      canonSync: "apple_mlx_mps",
+    },
+    workerRoles: {
+      windows_desktop_rtx_3090_: "episode_runner",
+      mcxv2j4fnpq_apple_silicon_mac_: "episode_runner",
+    },
+  },
+  {
+    id: "dual_gpu_turbo",
+    title: "Dual-GPU Part V Turbo Split",
+    badge: "2 GPUs on Part V",
     subtitle: "Mac M5 Max renders Part V Z-Image Keyframes + Canon Sync while Windows RTX 3090 runs MiniMax-H3 & LTX Video 24/7.",
     priorityMode: "balanced_dual_gpu",
+    episodeAssignments: { "5": "any", "6": "apple_mlx_mps" },
     workloads: {
       explainerH3: "nvidia_cuda",
       explainerFlux: "nvidia_cuda",
       part5Video: "nvidia_cuda",
       part5Keyframes: "any",
+      part6Keyframes: "apple_mlx_mps",
+      part6Video: "apple_mlx_mps",
       characterPortraits: "any",
+      youtubePublish: "any",
+      profileSync: "any",
       voiceTts: "apple_mlx_mps",
       canonSync: "apple_mlx_mps",
     },
@@ -83,54 +116,44 @@ const PRESETS: Array<{
     id: "explainers_sprint",
     title: "Explainers Sprint First",
     badge: "Finish 3×22m Now",
-    subtitle: "Prioritize all remaining Explainer MiniMax-H3 clips on RTX 3090, then roll directly into Part V.",
+    subtitle: "Prioritize all remaining Explainer MiniMax-H3 clips on RTX 3090, while Mac preps Part VI characters & keyframes.",
     priorityMode: "explainers_first",
+    episodeAssignments: { "5": "nvidia_cuda", "6": "apple_mlx_mps" },
     workloads: {
       explainerH3: "nvidia_cuda",
       explainerFlux: "nvidia_cuda",
       part5Video: "nvidia_cuda",
-      part5Keyframes: "any",
+      part5Keyframes: "nvidia_cuda",
+      part6Keyframes: "apple_mlx_mps",
+      part6Video: "apple_mlx_mps",
       characterPortraits: "any",
+      youtubePublish: "any",
+      profileSync: "any",
       voiceTts: "apple_mlx_mps",
       canonSync: "apple_mlx_mps",
     },
     workerRoles: {
       windows_desktop_rtx_3090_: "video_specialist",
-      mcxv2j4fnpq_apple_silicon_mac_: "image_specialist",
-    },
-  },
-  {
-    id: "part5_blitz",
-    title: "Part V Priority Blitz",
-    badge: "181 Shots First",
-    subtitle: "Push Part V (Beren & Lúthien) to the front of the queue using both Mac keyframes & RTX 3090 LTX video.",
-    priorityMode: "part5_first",
-    workloads: {
-      explainerH3: "nvidia_cuda",
-      explainerFlux: "nvidia_cuda",
-      part5Video: "nvidia_cuda",
-      part5Keyframes: "any",
-      characterPortraits: "any",
-      voiceTts: "apple_mlx_mps",
-      canonSync: "apple_mlx_mps",
-    },
-    workerRoles: {
-      windows_desktop_rtx_3090_: "video_specialist",
-      mcxv2j4fnpq_apple_silicon_mac_: "image_specialist",
+      mcxv2j4fnpq_apple_silicon_mac_: "episode_runner",
     },
   },
   {
     id: "rtx_solo",
     title: "RTX 3090 Solo Powerhouse",
     badge: "Quiet Mac",
-    subtitle: "Route all image & video rendering to Windows RTX 3090 while keeping your MacBook silent in Sync-Only mode.",
+    subtitle: "Route all image, video, YouTube uploads & profile sync to Windows RTX 3090 while keeping your MacBook silent in Sync-Only mode.",
     priorityMode: "explainers_first",
+    episodeAssignments: { "5": "nvidia_cuda", "6": "nvidia_cuda" },
     workloads: {
       explainerH3: "nvidia_cuda",
       explainerFlux: "nvidia_cuda",
       part5Video: "nvidia_cuda",
       part5Keyframes: "nvidia_cuda",
+      part6Keyframes: "nvidia_cuda",
+      part6Video: "nvidia_cuda",
       characterPortraits: "nvidia_cuda",
+      youtubePublish: "nvidia_cuda",
+      profileSync: "nvidia_cuda",
       voiceTts: "apple_mlx_mps",
       canonSync: "apple_mlx_mps",
     },
@@ -144,17 +167,23 @@ const PRESETS: Array<{
 const WORKLOAD_ROWS = [
   { key: "explainerH3", label: "Explainer Hero Video (MiniMax-H3 Q4_K)", tag: "CUDA 24GB", heavyCuda: true },
   { key: "explainerFlux", label: "Explainer Plates (FLUX.1-dev 1280×720)", tag: "CUDA 24GB", heavyCuda: true },
-  { key: "part5Video", label: "Part V Anti-Morphing Video (LTX 896×512)", tag: "CUDA 24GB", heavyCuda: true },
-  { key: "part5Keyframes", label: "Part V Beat Keyframes (Z-Image-Turbo)", tag: "Dual-GPU Ready", heavyCuda: false },
-  { key: "characterPortraits", label: "Cast & Character Portraits", tag: "Dual-GPU Ready", heavyCuda: false },
+  { key: "part5Video", label: "Part V Video · Beren & Lúthien (LTX 896×512)", tag: "RTX 3090 CUDA", heavyCuda: true },
+  { key: "part5Keyframes", label: "Part V Keyframes · Beren & Lúthien (Z-Image)", tag: "Part V Assigned", heavyCuda: false },
+  { key: "part6Keyframes", label: "Part VI Keyframes · Children of Húrin (Z-Image MLX)", tag: "Mac MLX Native", heavyCuda: false },
+  { key: "part6Video", label: "Part VI Video · Children of Húrin (LTX-2.3 MLX Q4)", tag: "Mac MLX Native", heavyCuda: false },
+  { key: "characterPortraits", label: "Per-Part New & Evolved Character Portraits", tag: "Both Computers", heavyCuda: false },
+  { key: "youtubePublish", label: "YouTube 1-Click Video Upload (QA-Gated)", tag: "Windows + Mac", heavyCuda: false },
+  { key: "profileSync", label: "Social Profile, Bio & Link Auto-Sync", tag: "Windows + Mac", heavyCuda: false },
   { key: "voiceTts", label: "Kokoro Narration TTS & Audio Assembly", tag: "CPU / Apple", heavyCuda: false },
-  { key: "canonSync", label: "Locked Canon DB & dlg_*.wav Auto-Sync", tag: "Studio Host", heavyCuda: false },
+  { key: "canonSync", label: "Locked Canon DB (Parts V+VI) & YouTube OAuth Sync", tag: "Always-In-Sync", heavyCuda: false },
 ];
 
 export default function FleetWizardPage() {
   const [config, setConfig] = useState<RoutingConfig>({
-    preset: "dual_gpu_turbo",
-    priorityMode: "explainers_first",
+    preset: "parallel_saga_p5_p6",
+    priorityMode: "balanced_dual_gpu",
+    autoCharacterEvolution: true,
+    episodeAssignments: PRESETS[0].episodeAssignments,
     workloads: PRESETS[0].workloads,
     workerRoles: PRESETS[0].workerRoles,
   });
@@ -193,6 +222,8 @@ export default function FleetWizardPage() {
     setConfig((prev) => ({
       preset: p.id,
       priorityMode: p.priorityMode,
+      autoCharacterEvolution: prev.autoCharacterEvolution ?? true,
+      episodeAssignments: { ...p.episodeAssignments },
       workloads: { ...p.workloads },
       workerRoles: { ...prev.workerRoles, ...p.workerRoles },
     }));
@@ -203,10 +234,17 @@ export default function FleetWizardPage() {
     setSaving(true);
     setBanner(null);
     try {
+      const payload = {
+        ...config,
+        episodeAssignments: {
+          "5": config.workloads.part5Video || config.workloads.part5Keyframes || "nvidia_cuda",
+          "6": config.workloads.part6Video || config.workloads.part6Keyframes || "apple_mlx_mps",
+        },
+      };
       const res = await fetch("/api/fleet/routing", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(config),
+        body: JSON.stringify(payload),
       });
       const data = await res.json();
       if (data?.ok) {
@@ -214,8 +252,12 @@ export default function FleetWizardPage() {
         const totalJobs =
           (a.part5KeyframesUpdated || 0) +
           (a.part5VideosUpdated || 0) +
+          (a.part6KeyframesUpdated || 0) +
+          (a.part6VideosUpdated || 0) +
           (a.explainerFluxUpdated || 0) +
-          (a.explainerH3Updated || 0);
+          (a.explainerH3Updated || 0) +
+          (a.youtubePublishUpdated || 0) +
+          (a.profileSyncUpdated || 0);
         setBanner({
           ok: true,
           text: `Live Applied! Rebalanced ${totalJobs} queued jobs in Cloudflare D1 & pushed roles to ${a.roleCommandsSent || 0} computer(s).`,
@@ -397,11 +439,26 @@ export default function FleetWizardPage() {
                   onChange={(e) => setConfig((prev) => ({ ...prev, preset: "custom", priorityMode: e.target.value }))}
                   className="mt-1.5 w-full rounded-lg border border-white/15 bg-[#0C0E15] px-3 py-2.5 text-xs font-medium text-white"
                 >
-                  <option value="explainers_first">Explainers First (p=28) → Part V Keyframes (p=22) → Part V Video (p=16)</option>
+                  <option value="balanced_dual_gpu">Parallel Saga Balanced (RTX=Part V + Explainers, Mac=Part VI MLX)</option>
+                  <option value="explainers_first">Explainers First (p=28) → Part V &amp; VI Keyframes → Video</option>
                   <option value="part5_first">Part V First (Keyframes p=32, Video p=28) → Explainers (p=18)</option>
-                  <option value="balanced_dual_gpu">Balanced Dual-GPU (Mac Part V Keyframes + RTX 3090 Explainers)</option>
                 </select>
               </div>
+
+              <label className="mt-4 flex cursor-pointer items-start gap-2.5 rounded-xl border border-[#E2BE78]/25 bg-[#E2BE78]/5 p-3 text-xs text-[#E8ECF6]">
+                <input
+                  type="checkbox"
+                  checked={config.autoCharacterEvolution !== false}
+                  onChange={(e) => setConfig((prev) => ({ ...prev, autoCharacterEvolution: e.target.checked }))}
+                  className="mt-0.5 h-4 w-4 accent-[#E2BE78]"
+                />
+                <span>
+                  <strong className="text-[#E2BE78]">Auto-Generate New &amp; Evolved Characters Each Part</strong>
+                  <span className="mt-0.5 block text-[11px] text-[#9AA2B6]">
+                    Runs on both computers before shot rendering — saves to versioned <code>partN_evolution</code> without touching locked <code>series_canon</code>.
+                  </span>
+                </span>
+              </label>
 
               <div className="mt-5 space-y-3">
                 {workers.map((w) => {
@@ -445,6 +502,7 @@ export default function FleetWizardPage() {
                           }
                           className="rounded-lg border border-white/15 bg-[#151926] px-2.5 py-1.5 text-xs text-white"
                         >
+                          <option value="episode_runner">Episode Runner (Full Assigned Part)</option>
                           <option value="auto">Auto (Smart Dual-GPU Split)</option>
                           <option value="video_specialist">Video Specialist (MiniMax-H3 / LTX)</option>
                           <option value="image_specialist">Keyframe Specialist (Z-Image)</option>

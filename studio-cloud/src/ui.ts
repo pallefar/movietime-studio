@@ -1208,21 +1208,21 @@ export function renderStudioDashboardHtml(adminEmail: string, mustChangePassword
       <!-- STEP 1: 1-Click Hardware Strategy Presets -->
       <div style="margin:12px 0 6px;font-size:11.5px;font-weight:700;text-transform:uppercase;letter-spacing:0.08em;color:#E2BE78">Step 1 · Choose a Fleet Strategy Preset (or customize below)</div>
       <div id="fwPresets" class="grid4" style="margin-bottom:16px">
+        <button type="button" class="sub-box fw-preset" data-preset="parallel_saga_p5_p6" onclick="selectFleetPreset('parallel_saga_p5_p6')" style="text-align:left;cursor:pointer">
+          <div style="font-weight:700;color:#E2BE78">⚔️ Parallel Saga: RTX=Part V · Mac=Part VI</div>
+          <div class="meta" style="margin-top:4px">RTX 3090 runs Part V + Explainers while Mac M5 Max runs Part VI natively on MLX — both run Character Evolution &amp; YouTube/Profile Sync.</div>
+        </button>
         <button type="button" class="sub-box fw-preset" data-preset="dual_gpu_turbo" onclick="selectFleetPreset('dual_gpu_turbo')" style="text-align:left;cursor:pointer">
-          <div style="font-weight:700;color:#E2BE78">⚡ Dual-GPU Turbo Split</div>
+          <div style="font-weight:700;color:#4ADE80">⚡ Dual-GPU Part V Turbo</div>
           <div class="meta" style="margin-top:4px">Mac M5 Max renders Part V Z-Image Keyframes + Canon Sync while RTX 3090 runs MiniMax-H3 &amp; LTX Video 24/7.</div>
         </button>
         <button type="button" class="sub-box fw-preset" data-preset="explainers_sprint" onclick="selectFleetPreset('explainers_sprint')" style="text-align:left;cursor:pointer">
           <div style="font-weight:700;color:#7DD3FC">🎙 Explainers Sprint First</div>
-          <div class="meta" style="margin-top:4px">Prioritize all remaining 3×22-Min Explainer MiniMax-H3 clips on RTX 3090, then roll directly into Part V.</div>
-        </button>
-        <button type="button" class="sub-box fw-preset" data-preset="part5_blitz" onclick="selectFleetPreset('part5_blitz')" style="text-align:left;cursor:pointer">
-          <div style="font-weight:700;color:#4ADE80">🎯 Part V Priority Blitz</div>
-          <div class="meta" style="margin-top:4px">Bump Part V (181 shots) to the front of the queue on both GPUs — Mac keyframes + RTX 3090 LTX video.</div>
+          <div class="meta" style="margin-top:4px">Prioritize all remaining 3×22-Min Explainer MiniMax-H3 clips on RTX 3090, while Mac preps Part VI characters &amp; keyframes.</div>
         </button>
         <button type="button" class="sub-box fw-preset" data-preset="rtx_solo" onclick="selectFleetPreset('rtx_solo')" style="text-align:left;cursor:pointer">
           <div style="font-weight:700;color:#FBBF24">🎬 RTX 3090 Solo Powerhouse</div>
-          <div class="meta" style="margin-top:4px">Route all image &amp; video rendering to Windows RTX 3090; keep MacBook silent in Sync-Only mode.</div>
+          <div class="meta" style="margin-top:4px">Route all rendering, YouTube uploads &amp; profile sync to Windows RTX 3090; keep MacBook silent in Sync-Only mode.</div>
         </button>
       </div>
 
@@ -1233,15 +1233,19 @@ export function renderStudioDashboardHtml(adminEmail: string, mustChangePassword
           <div id="fwWorkloadMatrix" style="display:grid;gap:8px"></div>
         </div>
         <div class="sub-box">
-          <div style="font-size:11.5px;font-weight:700;text-transform:uppercase;letter-spacing:0.08em;color:#E2BE78;margin-bottom:10px">Step 3 · Per-Computer Role &amp; Queue Priority</div>
+          <div style="font-size:11.5px;font-weight:700;text-transform:uppercase;letter-spacing:0.08em;color:#E2BE78;margin-bottom:10px">Step 3 · Per-Computer Role, Character Evolution &amp; Priority</div>
           <div style="margin-bottom:10px">
             <label class="fld">Queue Priority Order</label>
             <select id="fwPriorityMode">
-              <option value="explainers_first">Explainers First (p=28) → Part V Keyframes (p=22) → Part V Video (p=16)</option>
+              <option value="balanced_dual_gpu">Parallel Saga Balanced (RTX=Part V + Explainers, Mac=Part VI MLX)</option>
+              <option value="explainers_first">Explainers First (p=28) → Part V &amp; VI Keyframes → Video</option>
               <option value="part5_first">Part V First (Keyframes p=32, Video p=28) → Explainers (p=18)</option>
-              <option value="balanced_dual_gpu">Balanced Dual-GPU (Part V Keyframes p=26 on Mac + Explainers p=25 on 3090)</option>
             </select>
           </div>
+          <label class="row" style="gap:8px;margin-bottom:12px;padding:8px 10px;border:1px solid rgba(226,190,120,0.28);border-radius:10px;background:rgba(226,190,120,0.06);cursor:pointer;font-size:12px;color:#F3F4F6">
+            <input type="checkbox" id="fwAutoCharEvo" checked onchange="window.__fwState.autoCharacterEvolution=this.checked" style="width:auto" />
+            <span><strong>Auto-Generate New &amp; Evolved Characters Each Part</strong> (writes to versioned <code>partN_evolution</code>, protects locked <code>series_canon</code>)</span>
+          </label>
           <div id="fwWorkerRoles" style="display:grid;gap:8px"></div>
           <div id="fwStatusNote" class="meta" style="margin-top:10px">Loading saved routing from Cloudflare D1...</div>
         </div>
@@ -3993,37 +3997,45 @@ document.addEventListener('keydown', (e) => {
 const FW_WORKLOADS = [
   { key: 'explainerH3', label: 'Explainer Hero Video (MiniMax-H3 Q4_K)', badge: 'CUDA 24GB', heavyCuda: true },
   { key: 'explainerFlux', label: 'Explainer Plates (FLUX.1-dev 1280×720)', badge: 'CUDA 24GB', heavyCuda: true },
-  { key: 'part5Video', label: 'Part V Anti-Morphing Video (LTX 896×512)', badge: 'CUDA 24GB', heavyCuda: true },
-  { key: 'part5Keyframes', label: 'Part V Beat Keyframes (Z-Image-Turbo)', badge: 'Dual-GPU Ready', heavyCuda: false },
-  { key: 'characterPortraits', label: 'Cast & Character Portraits', badge: 'Dual-GPU Ready', heavyCuda: false },
+  { key: 'part5Video', label: 'Part V Video · Beren & Lúthien (LTX 896×512)', badge: 'RTX 3090 CUDA', heavyCuda: true },
+  { key: 'part5Keyframes', label: 'Part V Keyframes · Beren & Lúthien (Z-Image)', badge: 'Part V Assigned', heavyCuda: false },
+  { key: 'part6Keyframes', label: 'Part VI Keyframes · Children of Húrin (MLX)', badge: 'Mac MLX Native', heavyCuda: false },
+  { key: 'part6Video', label: 'Part VI Video · Children of Húrin (LTX-2.3 MLX)', badge: 'Mac MLX Native', heavyCuda: false },
+  { key: 'characterPortraits', label: 'Per-Part New & Evolved Character Portraits', badge: 'Both Computers', heavyCuda: false },
+  { key: 'youtubePublish', label: 'YouTube 1-Click Video Upload (QA-Gated)', badge: 'Windows + Mac', heavyCuda: false },
+  { key: 'profileSync', label: 'Social Profile, Bio & Link Auto-Sync', badge: 'Windows + Mac', heavyCuda: false },
   { key: 'voiceTts', label: 'Kokoro Narration TTS & Audio Assembly', badge: 'CPU / Apple', heavyCuda: false },
-  { key: 'canonSync', label: 'Locked Canon DB & dlg_*.wav Auto-Sync', badge: 'Studio Host', heavyCuda: false },
+  { key: 'canonSync', label: 'Locked Canon DB (Parts V+VI) & YouTube OAuth Sync', badge: 'Always-In-Sync', heavyCuda: false },
 ];
 
 const FW_PRESETS = {
+  parallel_saga_p5_p6: {
+    priorityMode: 'balanced_dual_gpu',
+    episodeAssignments: { '5': 'nvidia_cuda', '6': 'apple_mlx_mps' },
+    workloads: { explainerH3: 'nvidia_cuda', explainerFlux: 'nvidia_cuda', part5Video: 'nvidia_cuda', part5Keyframes: 'nvidia_cuda', part6Keyframes: 'apple_mlx_mps', part6Video: 'apple_mlx_mps', characterPortraits: 'any', youtubePublish: 'any', profileSync: 'any', voiceTts: 'apple_mlx_mps', canonSync: 'apple_mlx_mps' },
+    workerRoles: { windows_desktop_rtx_3090_: 'episode_runner', mcxv2j4fnpq_apple_silicon_mac_: 'episode_runner' }
+  },
   dual_gpu_turbo: {
     priorityMode: 'balanced_dual_gpu',
-    workloads: { explainerH3: 'nvidia_cuda', explainerFlux: 'nvidia_cuda', part5Video: 'nvidia_cuda', part5Keyframes: 'any', characterPortraits: 'any', voiceTts: 'apple_mlx_mps', canonSync: 'apple_mlx_mps' },
+    episodeAssignments: { '5': 'any', '6': 'apple_mlx_mps' },
+    workloads: { explainerH3: 'nvidia_cuda', explainerFlux: 'nvidia_cuda', part5Video: 'nvidia_cuda', part5Keyframes: 'any', part6Keyframes: 'apple_mlx_mps', part6Video: 'apple_mlx_mps', characterPortraits: 'any', youtubePublish: 'any', profileSync: 'any', voiceTts: 'apple_mlx_mps', canonSync: 'apple_mlx_mps' },
     workerRoles: { windows_desktop_rtx_3090_: 'video_specialist', mcxv2j4fnpq_apple_silicon_mac_: 'image_specialist' }
   },
   explainers_sprint: {
     priorityMode: 'explainers_first',
-    workloads: { explainerH3: 'nvidia_cuda', explainerFlux: 'nvidia_cuda', part5Video: 'nvidia_cuda', part5Keyframes: 'any', characterPortraits: 'any', voiceTts: 'apple_mlx_mps', canonSync: 'apple_mlx_mps' },
-    workerRoles: { windows_desktop_rtx_3090_: 'video_specialist', mcxv2j4fnpq_apple_silicon_mac_: 'image_specialist' }
-  },
-  part5_blitz: {
-    priorityMode: 'part5_first',
-    workloads: { explainerH3: 'nvidia_cuda', explainerFlux: 'nvidia_cuda', part5Video: 'nvidia_cuda', part5Keyframes: 'any', characterPortraits: 'any', voiceTts: 'apple_mlx_mps', canonSync: 'apple_mlx_mps' },
-    workerRoles: { windows_desktop_rtx_3090_: 'video_specialist', mcxv2j4fnpq_apple_silicon_mac_: 'image_specialist' }
+    episodeAssignments: { '5': 'nvidia_cuda', '6': 'apple_mlx_mps' },
+    workloads: { explainerH3: 'nvidia_cuda', explainerFlux: 'nvidia_cuda', part5Video: 'nvidia_cuda', part5Keyframes: 'nvidia_cuda', part6Keyframes: 'apple_mlx_mps', part6Video: 'apple_mlx_mps', characterPortraits: 'any', youtubePublish: 'any', profileSync: 'any', voiceTts: 'apple_mlx_mps', canonSync: 'apple_mlx_mps' },
+    workerRoles: { windows_desktop_rtx_3090_: 'video_specialist', mcxv2j4fnpq_apple_silicon_mac_: 'episode_runner' }
   },
   rtx_solo: {
     priorityMode: 'explainers_first',
-    workloads: { explainerH3: 'nvidia_cuda', explainerFlux: 'nvidia_cuda', part5Video: 'nvidia_cuda', part5Keyframes: 'nvidia_cuda', characterPortraits: 'nvidia_cuda', voiceTts: 'apple_mlx_mps', canonSync: 'apple_mlx_mps' },
+    episodeAssignments: { '5': 'nvidia_cuda', '6': 'nvidia_cuda' },
+    workloads: { explainerH3: 'nvidia_cuda', explainerFlux: 'nvidia_cuda', part5Video: 'nvidia_cuda', part5Keyframes: 'nvidia_cuda', part6Keyframes: 'nvidia_cuda', part6Video: 'nvidia_cuda', characterPortraits: 'nvidia_cuda', youtubePublish: 'nvidia_cuda', profileSync: 'nvidia_cuda', voiceTts: 'apple_mlx_mps', canonSync: 'apple_mlx_mps' },
     workerRoles: { windows_desktop_rtx_3090_: 'all', mcxv2j4fnpq_apple_silicon_mac_: 'sync_only' }
   }
 };
 
-window.__fwState = { preset: 'dual_gpu_turbo', priorityMode: 'explainers_first', workloads: Object.assign({}, FW_PRESETS.dual_gpu_turbo.workloads), workerRoles: Object.assign({}, FW_PRESETS.dual_gpu_turbo.workerRoles), workers: [] };
+window.__fwState = { preset: 'parallel_saga_p5_p6', priorityMode: 'balanced_dual_gpu', autoCharacterEvolution: true, episodeAssignments: { '5': 'nvidia_cuda', '6': 'apple_mlx_mps' }, workloads: Object.assign({}, FW_PRESETS.parallel_saga_p5_p6.workloads), workerRoles: Object.assign({}, FW_PRESETS.parallel_saga_p5_p6.workerRoles), workers: [] };
 
 function renderFleetWizard() {
   const st = window.__fwState;
@@ -4033,7 +4045,9 @@ function renderFleetWizard() {
     btn.style.boxShadow = active ? '0 0 0 1px rgba(226,190,120,0.55), 0 8px 24px rgba(226,190,120,0.14)' : '';
   });
   const pm = document.getElementById('fwPriorityMode');
-  if (pm) pm.value = st.priorityMode || 'explainers_first';
+  if (pm) pm.value = st.priorityMode || 'balanced_dual_gpu';
+  const ce = document.getElementById('fwAutoCharEvo');
+  if (ce) ce.checked = st.autoCharacterEvolution !== false;
 
   const mat = document.getElementById('fwWorkloadMatrix');
   if (mat) {
@@ -4041,7 +4055,7 @@ function renderFleetWizard() {
       const cur = (st.workloads && st.workloads[w.key]) || 'any';
       const opts = w.heavyCuda
         ? '<option value="nvidia_cuda"' + (cur === 'nvidia_cuda' ? ' selected' : '') + '>Windows RTX 3090 (CUDA 24GB)</option>'
-        : '<option value="any"' + (cur === 'any' ? ' selected' : '') + '>Auto Dual-GPU (Both Mac + 3090)</option>' +
+        : '<option value="any"' + (cur === 'any' ? ' selected' : '') + '>Both Computers (Auto)</option>' +
           '<option value="apple_mlx_mps"' + (cur === 'apple_mlx_mps' ? ' selected' : '') + '>Apple Silicon Mac (M5 Max MLX)</option>' +
           '<option value="nvidia_cuda"' + (cur === 'nvidia_cuda' ? ' selected' : '') + '>Windows RTX 3090 (CUDA 24GB)</option>';
       return '<div class="row" style="justify-content:space-between;padding:8px 10px;border:1px solid rgba(255,255,255,0.08);border-radius:10px;background:rgba(8,10,16,0.55)">' +
@@ -4059,7 +4073,8 @@ function renderFleetWizard() {
       const curRole = (st.workerRoles && st.workerRoles[wid]) || n.fleetRole || 'auto';
       return '<div class="row" style="justify-content:space-between;padding:8px 10px;border:1px solid rgba(255,255,255,0.08);border-radius:10px;background:rgba(8,10,16,0.55)">' +
         '<div><span class="tag ' + (n.online ? 'ok' : 'err') + '">' + (n.online ? 'ONLINE' : 'OFFLINE') + '</span> <strong style="font-size:12.5px;margin-left:4px">' + esc(n.workerName || wid) + '</strong><div class="meta">' + esc(n.gpuName || '') + ' · v' + esc(n.version || '') + '</div></div>' +
-        '<select style="width:auto;min-width:170px;font-size:12px" onchange="window.__fwState.preset=\\'custom\\';window.__fwState.workerRoles[\\'' + esc(wid) + '\\']=this.value;renderFleetWizard()">' +
+        '<select style="width:auto;min-width:185px;font-size:12px" onchange="window.__fwState.preset=\\'custom\\';window.__fwState.workerRoles[\\'' + esc(wid) + '\\']=this.value;renderFleetWizard()">' +
+          '<option value="episode_runner"' + (curRole === 'episode_runner' ? ' selected' : '') + '>Episode Runner (Full Part)</option>' +
           '<option value="auto"' + (curRole === 'auto' ? ' selected' : '') + '>Auto (Smart Split)</option>' +
           '<option value="video_specialist"' + (curRole === 'video_specialist' ? ' selected' : '') + '>Video Specialist</option>' +
           '<option value="image_specialist"' + (curRole === 'image_specialist' ? ' selected' : '') + '>Keyframe Specialist</option>' +
@@ -4076,6 +4091,7 @@ function selectFleetPreset(key) {
   if (!p) return;
   window.__fwState.preset = key;
   window.__fwState.priorityMode = p.priorityMode;
+  window.__fwState.episodeAssignments = Object.assign({}, p.episodeAssignments || {});
   window.__fwState.workloads = Object.assign({}, p.workloads);
   window.__fwState.workerRoles = Object.assign({}, window.__fwState.workerRoles, p.workerRoles);
   renderFleetWizard();
@@ -4088,10 +4104,12 @@ async function loadFleetWizard(showToast) {
     const r = await fetch('/api/fleet/routing').then(x => x.json());
     if (r && r.ok && r.config) {
       window.__fwState = {
-        preset: r.config.preset || 'dual_gpu_turbo',
-        priorityMode: r.config.priorityMode || 'explainers_first',
-        workloads: r.config.workloads || FW_PRESETS.dual_gpu_turbo.workloads,
-        workerRoles: r.config.workerRoles || FW_PRESETS.dual_gpu_turbo.workerRoles,
+        preset: r.config.preset || 'parallel_saga_p5_p6',
+        priorityMode: r.config.priorityMode || 'balanced_dual_gpu',
+        autoCharacterEvolution: r.config.autoCharacterEvolution !== false,
+        episodeAssignments: r.config.episodeAssignments || { '5': 'nvidia_cuda', '6': 'apple_mlx_mps' },
+        workloads: r.config.workloads || FW_PRESETS.parallel_saga_p5_p6.workloads,
+        workerRoles: r.config.workerRoles || FW_PRESETS.parallel_saga_p5_p6.workerRoles,
         workers: r.workers || [],
       };
       renderFleetWizard();
@@ -4108,7 +4126,13 @@ async function applyFleetWizard() {
   const btn = document.getElementById('btnApplyFleetWizard');
   const note = document.getElementById('fwStatusNote');
   const pm = document.getElementById('fwPriorityMode');
+  const ce = document.getElementById('fwAutoCharEvo');
   if (pm) window.__fwState.priorityMode = pm.value;
+  if (ce) window.__fwState.autoCharacterEvolution = ce.checked;
+  window.__fwState.episodeAssignments = {
+    '5': window.__fwState.workloads.part5Video || window.__fwState.workloads.part5Keyframes || 'nvidia_cuda',
+    '6': window.__fwState.workloads.part6Video || window.__fwState.workloads.part6Keyframes || 'apple_mlx_mps',
+  };
   if (btn) { btn.disabled = true; btn.textContent = 'Applying...'; }
   try {
     const res = await fetch('/api/fleet/routing', {
@@ -4117,13 +4141,16 @@ async function applyFleetWizard() {
       body: JSON.stringify({
         preset: window.__fwState.preset,
         priorityMode: window.__fwState.priorityMode,
+        autoCharacterEvolution: window.__fwState.autoCharacterEvolution,
+        episodeAssignments: window.__fwState.episodeAssignments,
         workloads: window.__fwState.workloads,
         workerRoles: window.__fwState.workerRoles,
       })
     }).then(r => r.json());
     if (res && res.ok) {
       const a = res.applied || {};
-      const msg = 'LIVE APPLIED! Rebalanced ' + ((a.part5KeyframesUpdated||0)+(a.part5VideosUpdated||0)+(a.explainerFluxUpdated||0)+(a.explainerH3Updated||0)) + ' queued jobs & pushed roles to ' + (a.roleCommandsSent||0) + ' computer(s).';
+      const tot = (a.part5KeyframesUpdated||0)+(a.part5VideosUpdated||0)+(a.part6KeyframesUpdated||0)+(a.part6VideosUpdated||0)+(a.explainerFluxUpdated||0)+(a.explainerH3Updated||0)+(a.youtubePublishUpdated||0)+(a.profileSyncUpdated||0);
+      const msg = 'LIVE APPLIED! Rebalanced ' + tot + ' queued jobs & pushed roles to ' + (a.roleCommandsSent||0) + ' computer(s).';
       if (note) note.innerHTML = '<strong style="color:#4ADE80">' + msg + '</strong>';
       loadAll();
     } else {

@@ -35,6 +35,7 @@ UPDATABLE_FILES = {
     "companion_launcher.py",
     "fleet_coordinator.py",
     "cloud_video_api_bridge.py",
+    "cloud_youtube_publish.py",
     "social_auto_poster.py",
     "social_profile_sync.py",
     "update_companion.py",

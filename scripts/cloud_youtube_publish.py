@@ -1,25 +1,29 @@
 #!/usr/bin/env python3
 """
-Chronicles of Arda — Cloud Studio 1-Click YouTube Publisher
-Invoked by MovieTime GPU Companion v2.2.0 when claiming a `youtube_publish` job from
-https://studio.chroniclesofarda.com. Downloads the selected R2 video (or uses a synced local copy),
-uploads directly to @ChroniclesOfArdaTV via YouTube Data API v3, applies custom thumbnail &
-posts an engagement debate comment if provided, and prints `CLOUD_YT_RESULT:{...}` to stdout.
+Chronicles of Arda — Cross-OS Cloud Studio 1-Click YouTube Publisher (Windows RTX 3090 + macOS)
+Invoked by MovieTime GPU Companion v2.10.25+ when claiming a `youtube_publish` job from
+https://studio.chroniclesofarda.com (or via Antigravity automation).
+
+Features:
+- Works identically on Windows (RTX 3090) and macOS (Apple Silicon) with zero hardcoded paths.
+- Uses synced Cloud Studio `youtube_oauth` credentials (YOUTUBE_OAUTH_TOKEN_JSON) OR local `youtube_token.json`.
+- Zero mandatory external dependencies: uses `googleapiclient` when installed, or falls back to
+  pure Python stdlib OAuth2 refresh + YouTube Data API v3 resumable HTTPS upload!
+- Mandatory Pre-Upload QA Gate: verifies video/audio integrity via ffprobe (if installed) and
+  downgrades unapproved `public` uploads to `unlisted` unless `approved: true` is set.
 """
 import argparse
 import json
 import os
+import shutil
+import subprocess
 import tempfile
+import urllib.error
 import urllib.parse
 import urllib.request
 from pathlib import Path
 
-from google.oauth2.credentials import Credentials
-from googleapiclient.discovery import build
-from googleapiclient.http import MediaFileUpload
-
-ROOT = Path("/Users/te451223/Downloads/movie time")
-UA = "MovieTime-Cloud-YouTube-Publisher/2.2"
+UA = "MovieTime-Cloud-YouTube-Publisher/2.10.25"
 
 ECOSYSTEM_FOOTER = """
 
@@ -28,7 +32,7 @@ ECOSYSTEM_FOOTER = """
 🗺️ Interactive Tolkien Atlas, 26 Books & Letters: https://chroniclesofarda.com
 🗣️ Learn Quenya, Sindarin & Khuzdul (Free Academy): https://chroniclesofarda.com/languages
 🎁 Free 17-Page Illustrated Art Book + 1K Giveaway: https://chroniclesofarda.com/giveaway
-🛡️ Official Chronicles of Arda Merch & Apparel: https://shop.chroniclesofarda.com
+🛡️ Official Chronicles of Arda Merch & Apparel (ARDA15): https://shop.chroniclesofarda.com/discount/ARDA15
 🎙️ Listen on Podcast RSS: https://studio.chroniclesofarda.com/podcast/feed.xml
 """
 
@@ -49,6 +53,217 @@ def download_from_r2(cloud_url: str, token: str, r2_key: str, dest: Path) -> Pat
     return dest
 
 
+def resolve_youtube_token_data(yt_token_file: str) -> tuple[dict, Path | None]:
+    """Load YouTube OAuth authorized_user JSON from env (Cloud Studio sync) or local disk."""
+    env_json = (os.environ.get("YOUTUBE_OAUTH_TOKEN_JSON") or "").strip()
+    if env_json:
+        try:
+            data = json.loads(env_json)
+            if isinstance(data, dict) and (data.get("refresh_token") or data.get("token")):
+                return data, None
+        except Exception:
+            pass
+
+    here = Path(__file__).resolve().parent
+    fname = Path(yt_token_file or "youtube_token.json").name
+    candidates = [
+        here / fname,
+        here.parent / fname,
+        here / "youtube_token.json",
+        here.parent / "youtube_token.json",
+        Path.home() / "movietime-studio" / fname,
+        Path.home() / "Downloads" / "movie time" / fname,
+        Path.home() / "Downloads" / "movie time" / "youtube_token.json",
+    ]
+    for c in candidates:
+        if c.exists() and c.is_file():
+            try:
+                data = json.loads(c.read_text(encoding="utf-8"))
+                if isinstance(data, dict) and (data.get("refresh_token") or data.get("token")):
+                    return data, c
+            except Exception:
+                continue
+    raise RuntimeError(
+        "YouTube OAuth token not found locally or in Cloud Studio API Hub ('youtube_oauth'). "
+        "Keep the Mac Companion online once to auto-sync youtube_token.json, or save it under "
+        "Cloud Studio -> API Hub -> youtube_oauth."
+    )
+
+
+def verify_media_qa(video_path: Path) -> None:
+    """Lightweight pre-upload QA check: ensure non-empty MP4 and valid video+audio streams if ffprobe exists."""
+    size = video_path.stat().st_size
+    if size < 10_000:
+        raise RuntimeError(f"QA Gate failed: downloaded video too small ({size} bytes)")
+    ffprobe = shutil.which("ffprobe")
+    if not ffprobe:
+        return
+    try:
+        out = subprocess.check_output(
+            [ffprobe, "-v", "error", "-show_entries", "stream=codec_type", "-of", "json", str(video_path)],
+            text=True,
+            timeout=30,
+        )
+        streams = json.loads(out).get("streams") or []
+        types = {s.get("codec_type") for s in streams}
+        if "video" not in types:
+            raise RuntimeError("QA Gate failed: video file has no video stream.")
+        if "audio" not in types:
+            raise RuntimeError("QA Gate failed: video file has no audio stream (silent upload blocked).")
+    except RuntimeError:
+        raise
+    except Exception:
+        # Don't fail upload if ffprobe had an environment quirk, only if streams explicitly fail
+        pass
+
+
+def _refresh_access_token_stdlib(token_data: dict) -> str:
+    """Refresh Google OAuth2 access token using pure Python stdlib."""
+    refresh_token = token_data.get("refresh_token")
+    client_id = token_data.get("client_id")
+    client_secret = token_data.get("client_secret")
+    token_uri = token_data.get("token_uri") or "https://oauth2.googleapis.com/token"
+    if refresh_token and client_id and client_secret:
+        payload = urllib.parse.urlencode({
+            "client_id": client_id,
+            "client_secret": client_secret,
+            "refresh_token": refresh_token,
+            "grant_type": "refresh_token",
+        }).encode("utf-8")
+        req = urllib.request.Request(
+            token_uri,
+            data=payload,
+            headers={"Content-Type": "application/x-www-form-urlencoded", "User-Agent": UA},
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=30) as resp:
+            refreshed = json.loads(resp.read().decode("utf-8"))
+            if refreshed.get("access_token"):
+                return str(refreshed["access_token"])
+    if token_data.get("token"):
+        return str(token_data["token"])
+    raise RuntimeError("Could not obtain YouTube OAuth2 access token (missing refresh_token/client_id/client_secret).")
+
+
+def _upload_via_stdlib(
+    token_data: dict,
+    video_path: Path,
+    body: dict,
+    thumb_path: Path | None,
+    debate_q: str,
+    privacy: str,
+) -> str:
+    """Pure-stdlib YouTube Data API v3 resumable upload (works on fresh Windows Python with zero extra pip deps)."""
+    access_token = _refresh_access_token_stdlib(token_data)
+    file_size = video_path.stat().st_size
+
+    # 1. Initiate resumable upload session
+    init_req = urllib.request.Request(
+        "https://www.googleapis.com/upload/youtube/v3/videos?uploadType=resumable&part=snippet,status",
+        data=json.dumps(body).encode("utf-8"),
+        headers={
+            "Authorization": f"Bearer {access_token}",
+            "Content-Type": "application/json; charset=UTF-8",
+            "X-Upload-Content-Length": str(file_size),
+            "X-Upload-Content-Type": "video/mp4",
+            "User-Agent": UA,
+        },
+        method="POST",
+    )
+    with urllib.request.urlopen(init_req, timeout=60) as resp:
+        upload_url = resp.headers.get("Location")
+    if not upload_url:
+        raise RuntimeError("YouTube resumable upload did not return a Location header.")
+
+    # 2. Stream file in 8MB chunks
+    chunk_size = 8 * 1024 * 1024
+    vid = ""
+    with open(video_path, "rb") as f:
+        offset = 0
+        while offset < file_size:
+            chunk = f.read(chunk_size)
+            if not chunk:
+                break
+            end = offset + len(chunk) - 1
+            put_req = urllib.request.Request(
+                upload_url,
+                data=chunk,
+                headers={
+                    "Authorization": f"Bearer {access_token}",
+                    "Content-Length": str(len(chunk)),
+                    "Content-Type": "video/mp4",
+                    "Content-Range": f"bytes {offset}-{end}/{file_size}",
+                    "User-Agent": UA,
+                },
+                method="PUT",
+            )
+            try:
+                with urllib.request.urlopen(put_req, timeout=300) as put_resp:
+                    resp_data = json.loads(put_resp.read().decode("utf-8"))
+                    vid = str(resp_data.get("id") or "")
+            except urllib.error.HTTPError as he:
+                if he.code == 308:
+                    pass  # Resume incomplete — continue next chunk
+                else:
+                    err_body = he.read().decode("utf-8", errors="ignore")[:400]
+                    raise RuntimeError(f"YouTube upload chunk failed ({he.code}): {err_body}") from he
+            offset += len(chunk)
+
+    if not vid:
+        raise RuntimeError("YouTube upload finished without returning a video ID.")
+
+    # 3. Optional custom thumbnail
+    if thumb_path and thumb_path.exists():
+        try:
+            mime = "image/png" if thumb_path.suffix.lower() == ".png" else "image/jpeg"
+            t_req = urllib.request.Request(
+                f"https://www.googleapis.com/upload/youtube/v3/thumbnails/set?videoId={urllib.parse.quote(vid)}&uploadType=media",
+                data=thumb_path.read_bytes(),
+                headers={
+                    "Authorization": f"Bearer {access_token}",
+                    "Content-Type": mime,
+                    "User-Agent": UA,
+                },
+                method="POST",
+            )
+            urllib.request.urlopen(t_req, timeout=60).read()
+        except Exception as te:
+            print(f"[Thumbnail warning] {te}", flush=True)
+
+    # 4. Optional debate starter comment
+    if debate_q and privacy in ("public", "unlisted"):
+        try:
+            comment_body = {
+                "snippet": {
+                    "videoId": vid,
+                    "topLevelComment": {
+                        "snippet": {
+                            "textOriginal": (
+                                f"{debate_q}\n\n"
+                                "Claim our FREE 17-Page Illustrated Art Book & enter the 1K Sub Merch Giveaway -> "
+                                "https://chroniclesofarda.com/giveaway"
+                            )
+                        }
+                    },
+                }
+            }
+            c_req = urllib.request.Request(
+                "https://www.googleapis.com/youtube/v3/commentThreads?part=snippet",
+                data=json.dumps(comment_body).encode("utf-8"),
+                headers={
+                    "Authorization": f"Bearer {access_token}",
+                    "Content-Type": "application/json; charset=UTF-8",
+                    "User-Agent": UA,
+                },
+                method="POST",
+            )
+            urllib.request.urlopen(c_req, timeout=30).read()
+        except Exception as ce:
+            print(f"[Comment warning] {ce}", flush=True)
+
+    return vid
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--spec", required=True, help="Path to JSON spec file")
@@ -63,6 +278,13 @@ def main():
     privacy = str(spec.get("privacy") or "unlisted").strip().lower()
     if privacy not in ("public", "unlisted", "private"):
         privacy = "unlisted"
+
+    # Mandatory Pre-Upload QA Gate: never publish public without explicit approval flag!
+    approved = bool(spec.get("approved", False))
+    if privacy == "public" and not approved:
+        print("[QA Gate] Unapproved public upload downgraded safely to 'unlisted' pending human QA sign-off.", flush=True)
+        privacy = "unlisted"
+
     debate_q = str(spec.get("debateQuestion") or "").strip()
     thumb_r2_key = str(spec.get("thumbnailR2Key") or "").strip()
     is_short = bool(spec.get("isShort") or "/shorts/" in r2_key.lower() or "#shorts" in title.lower())
@@ -75,11 +297,7 @@ def main():
     if not token:
         raise RuntimeError("Missing MOVIETIME_WORKER_TOKEN environment variable")
 
-    yt_token_path = ROOT / yt_token_file
-    if not yt_token_path.exists():
-        yt_token_path = ROOT / "youtube_token.json"
-    if not yt_token_path.exists():
-        raise RuntimeError(f"YouTube OAuth token not found at {yt_token_path}")
+    token_data, _ = resolve_youtube_token_data(yt_token_file)
 
     footer_to_use = ("\n\n────────────────────────────────────────\n" + custom_footer) if custom_footer else ECOSYSTEM_FOOTER
     if (brand_website and brand_website.lower() not in description.lower()) or (not brand_website and "chroniclesofarda.com" not in description.lower()):
@@ -91,11 +309,15 @@ def main():
     tmp_dir = Path(tempfile.mkdtemp(prefix="cloud_yt_pub_"))
     try:
         video_path = download_from_r2(cloud_url, token, r2_key, tmp_dir / "upload.mp4")
-        if video_path.stat().st_size < 10_000:
-            raise RuntimeError(f"Downloaded video too small ({video_path.stat().st_size} bytes)")
+        verify_media_qa(video_path)
 
-        creds = Credentials.from_authorized_user_file(str(yt_token_path))
-        yt = build("youtube", "v3", credentials=creds)
+        thumb_path = None
+        if thumb_r2_key:
+            try:
+                ext = ".png" if thumb_r2_key.lower().endswith(".png") else ".jpg"
+                thumb_path = download_from_r2(cloud_url, token, thumb_r2_key, tmp_dir / f"thumb{ext}")
+            except Exception as te:
+                print(f"[Thumbnail download warning] {te}", flush=True)
 
         tags = [
             "Tolkien",
@@ -123,48 +345,50 @@ def main():
             },
         }
 
-        media = MediaFileUpload(str(video_path), mimetype="video/mp4", chunksize=4 * 1024 * 1024, resumable=True)
-        req = yt.videos().insert(part="snippet,status", body=body, media_body=media)
-        resp = None
-        while resp is None:
-            _, resp = req.next_chunk()
+        try:
+            from google.oauth2.credentials import Credentials
+            from googleapiclient.discovery import build
+            from googleapiclient.http import MediaFileUpload
 
-        vid = resp["id"]
+            creds = Credentials.from_authorized_user_info(token_data)
+            yt = build("youtube", "v3", credentials=creds)
+            media = MediaFileUpload(str(video_path), mimetype="video/mp4", chunksize=4 * 1024 * 1024, resumable=True)
+            req = yt.videos().insert(part="snippet,status", body=body, media_body=media)
+            resp = None
+            while resp is None:
+                _, resp = req.next_chunk()
+            vid = resp["id"]
+            if thumb_path and thumb_path.exists():
+                try:
+                    mime = "image/png" if thumb_path.suffix.lower() == ".png" else "image/jpeg"
+                    yt.thumbnails().set(videoId=vid, media_body=MediaFileUpload(str(thumb_path), mimetype=mime)).execute()
+                except Exception as te:
+                    print(f"[Thumbnail warning] {te}", flush=True)
+            if debate_q and privacy in ("public", "unlisted"):
+                try:
+                    yt.commentThreads().insert(
+                        part="snippet",
+                        body={
+                            "snippet": {
+                                "videoId": vid,
+                                "topLevelComment": {
+                                    "snippet": {
+                                        "textOriginal": (
+                                            f"{debate_q}\n\n"
+                                            "Claim our FREE 17-Page Illustrated Art Book & enter the 1K Sub Merch Giveaway -> "
+                                            "https://chroniclesofarda.com/giveaway"
+                                        )
+                                    }
+                                },
+                            }
+                        },
+                    ).execute()
+                except Exception as ce:
+                    print(f"[Comment warning] {ce}", flush=True)
+        except ImportError:
+            vid = _upload_via_stdlib(token_data, video_path, body, thumb_path, debate_q, privacy)
+
         yt_url = f"https://youtube.com/shorts/{vid}" if is_short else f"https://youtu.be/{vid}"
-
-        # Optional custom thumbnail
-        if thumb_r2_key:
-            try:
-                ext = ".png" if thumb_r2_key.lower().endswith(".png") else ".jpg"
-                thumb_path = download_from_r2(cloud_url, token, thumb_r2_key, tmp_dir / f"thumb{ext}")
-                mime = "image/png" if ext == ".png" else "image/jpeg"
-                yt.thumbnails().set(videoId=vid, media_body=MediaFileUpload(str(thumb_path), mimetype=mime)).execute()
-            except Exception as te:
-                print(f"[Thumbnail warning] {te}", flush=True)
-
-        # Optional debate starter comment (only works once video is public/unlisted)
-        if debate_q and privacy in ("public", "unlisted"):
-            try:
-                yt.commentThreads().insert(
-                    part="snippet",
-                    body={
-                        "snippet": {
-                            "videoId": vid,
-                            "topLevelComment": {
-                                "snippet": {
-                                    "textOriginal": (
-                                        f"{debate_q}\n\n"
-                                        "Claim our FREE 17-Page Illustrated Art Book & enter the 1K Sub Merch Giveaway -> "
-                                        "https://chroniclesofarda.com/giveaway"
-                                    )
-                                }
-                            },
-                        }
-                    },
-                ).execute()
-            except Exception as ce:
-                print(f"[Comment warning] {ce}", flush=True)
-
         result = {
             "ok": True,
             "videoId": vid,
