@@ -440,6 +440,7 @@ export function renderStudioDashboardHtml(adminEmail: string, mustChangePassword
       <div class="row" style="gap:6px;background:rgba(226,190,120,0.08);border:1px solid rgba(226,190,120,0.3);padding:3px 7px;border-radius:10px">
         <select id="brandSelect" onchange="switchBrand(this.value)" style="width:auto;min-width:155px;padding:4px 8px;font-size:12px;border:none;background:transparent;color:#E2BE78;font-weight:700"></select>
         <button class="btn ghost sm" onclick="openBrandModal(false)" title="Edit Active Brand & Export Blueprint">Brand</button>
+        <button class="btn ghost sm" onclick="openBrandModal(true, true)" title="Analyze Any YouTube Channel & Model Its Style">🔍 Analyze Channel</button>
         <button class="btn accent sm" onclick="openBrandModal(true)" title="Launch a New Channel / Brand / Website">+ Channel</button>
       </div>
       <button class="btn ghost sm" id="cloudThemeBtn" onclick="toggleCloudTheme()" title="Switch Light / Dark Theme">🌙 Dark</button>
@@ -453,10 +454,10 @@ export function renderStudioDashboardHtml(adminEmail: string, mustChangePassword
 </header>
 
 <div id="brandModal" onclick="if(event.target===this)closeBrandModal()" style="display:none;position:fixed;inset:0;z-index:97;background:rgba(5,6,9,0.84);backdrop-filter:blur(10px);align-items:center;justify-content:center;padding:24px">
-  <div style="width:100%;max-width:720px;max-height:88vh;overflow-y:auto;background:linear-gradient(180deg,#161A24,#0E1017);border:1px solid rgba(226,190,120,0.45);border-radius:18px;padding:24px 26px;box-shadow:0 28px 72px rgba(0,0,0,0.7)">
+  <div style="width:100%;max-width:860px;max-height:90vh;overflow-y:auto;background:linear-gradient(180deg,#161A24,#0E1017);border:1px solid rgba(226,190,120,0.45);border-radius:18px;padding:24px 26px;box-shadow:0 28px 72px rgba(0,0,0,0.7)">
     <div class="row" style="justify-content:space-between;margin-bottom:14px">
       <div>
-        <span class="tag gold">MULTI-CHANNEL EMPIRE OS</span>
+        <span class="tag gold">MULTI-CHANNEL EMPIRE OS · STYLE MODELER</span>
         <h2 id="bmTitle" style="margin:6px 0 0;font-size:18px">Create / Configure Channel &amp; Brand Workspace</h2>
       </div>
       <div class="row">
@@ -464,7 +465,32 @@ export function renderStudioDashboardHtml(adminEmail: string, mustChangePassword
         <button class="btn ghost sm" onclick="closeBrandModal()">Close ✕</button>
       </div>
     </div>
-    <div class="meta" style="margin-bottom:14px">Every Brand gets its own isolated Projects, Cast Vault, Storyboard, YouTube Channel OAuth token, Website, Shopify Store, Podcast RSS feed, and Brand-Specific AI Director + 3-Agent Council style bible — while sharing your Mac + RTX 3090 GPU Fleet and Global Winning Workflows!</div>
+    <div class="meta" style="margin-bottom:14px">Paste any YouTube channel below to analyze its recent &amp; top-performing videos, extract its title hooks, pacing, thumbnail system, and visual style DNA, and auto-fill your brand-new Channel Workspace in 1 click.</div>
+
+    <!-- YOUTUBE CHANNEL STYLE ANALYZER & MODELER -->
+    <div style="margin-bottom:16px;padding:14px 16px;border-radius:14px;border:1px solid rgba(226,190,120,0.38);background:linear-gradient(135deg,rgba(226,190,120,0.09),rgba(56,189,248,0.05))">
+      <div class="row" style="justify-content:space-between;margin-bottom:8px">
+        <strong style="font-size:12.5px;color:#E2BE78;letter-spacing:0.05em;text-transform:uppercase">🔍 Reference YouTube Channel Style Analyzer</strong>
+        <button class="btn ghost sm" type="button" onclick="loadAnalyzerHistoryInModal()">Recent Analyses ▾</button>
+      </div>
+      <div class="grid2" style="gap:10px;margin-bottom:8px">
+        <div>
+          <label class="fld">Reference YouTube Channel URL, @handle, or Video URL</label>
+          <input id="bmRefChannel" placeholder="e.g. @Veritasium, @Kurzgesagt, or https://youtube.com/@Channel" />
+        </div>
+        <div>
+          <label class="fld">Your New Channel's Original Topic / Theme (Optional)</label>
+          <input id="bmRefTopic" placeholder="e.g. Norse Mythology Cinema, Deep-Sea Mysteries, Ancient Rome" />
+        </div>
+      </div>
+      <div class="row" style="gap:8px;align-items:center">
+        <button class="btn accent sm" id="bmAnalyzeBtn" type="button" onclick="analyzeReferenceChannelInModal()">✨ Analyze Channel &amp; Model Style</button>
+        <span id="bmAnalyzeStatus" class="meta">Reads public videos, views, cadence &amp; hooks — models structure cleanly for your original channel.</span>
+      </div>
+      <div id="bmAnalyzerHistory" style="display:none;margin-top:10px;padding-top:10px;border-top:1px solid rgba(255,255,255,0.08)"></div>
+      <div id="bmAnalyzerPreview" style="display:none;margin-top:12px;padding-top:12px;border-top:1px solid rgba(226,190,120,0.22)"></div>
+    </div>
+
     <div style="display:flex;flex-direction:column;gap:11px">
       <div class="grid2">
         <div><label class="fld">Brand / Channel Name</label><input id="bmName" placeholder="e.g. Norse Chronicles, Galactic Codex, Feature Studio One" /></div>
@@ -476,13 +502,13 @@ export function renderStudioDashboardHtml(adminEmail: string, mustChangePassword
       </div>
       <div class="grid2">
         <div><label class="fld">YouTube Handle</label><input id="bmYtHandle" placeholder="e.g. @NorseChroniclesTV" /></div>
-        <div><label class="fld">YouTube OAuth Token File (on Mac host)</label><input id="bmYtTok" placeholder="e.g. youtube_token_norse.json" /></div>
+        <div><label class="fld">YouTube OAuth Token File (Synced across Mac + Windows)</label><input id="bmYtTok" placeholder="e.g. youtube_token_norse.json" /></div>
       </div>
       <div class="grid2">
         <div><label class="fld">Brand Website URL</label><input id="bmWeb" placeholder="https://norsechronicles.com" /></div>
         <div><label class="fld">Brand Shopify Store URL</label><input id="bmShop" placeholder="https://shop.norsechronicles.com" /></div>
       </div>
-      <div><label class="fld">Brand Visual Style Bible (Enforced by Director &amp; Quality Agents!)</label><textarea id="bmBible" rows="2" placeholder="65mm anamorphic cinema, moody Nordic fjord mist, steel-blue & firelight chiaroscuro, zero text, zero watermark."></textarea></div>
+      <div><label class="fld">Brand Visual Style Bible (Enforced by Director &amp; Quality Agents!)</label><textarea id="bmBible" rows="3" placeholder="65mm anamorphic cinema, moody Nordic fjord mist, steel-blue & firelight chiaroscuro, zero text, zero watermark."></textarea></div>
       <div><label class="fld">Narration Tone &amp; Voice Style</label><input id="bmTone" placeholder="e.g. Dramatic, scholarly, mythic cinema narration" /></div>
       <div><label class="fld">YouTube Description Ecosystem Footer (Auto-Appended on 1-Click Publish)</label><textarea id="bmFooter" rows="3" placeholder="Website, lead magnet, merch store & podcast links..."></textarea></div>
       <button class="btn accent" style="justify-content:center;padding:11px" onclick="saveBrandWorkspace()">Save Brand Workspace &amp; Activate</button>
@@ -2014,7 +2040,9 @@ function applyWorkflowPreset(target, wfId) {
   }
 }
 
-function openBrandModal(isNew) {
+window.__lastChannelAnalysis = null;
+
+function openBrandModal(isNew, focusAnalyzer) {
   const b = isNew ? {} : getActiveBrand();
   document.getElementById('bmTitle').textContent = isNew ? 'Launch New Channel / Brand Workspace' : ('Configure Brand: ' + (b.name || ''));
   document.getElementById('bmBlueprintBtn').style.display = isNew ? 'none' : 'inline-flex';
@@ -2030,8 +2058,145 @@ function openBrandModal(isNew) {
   document.getElementById('bmBible').value = b.visual_bible || '';
   document.getElementById('bmTone').value = b.tone || '';
   document.getElementById('bmFooter').value = b.footer_template || '';
+  document.getElementById('bmAnalyzerHistory').style.display = 'none';
+  if (!isNew) document.getElementById('bmAnalyzerPreview').style.display = 'none';
   document.getElementById('brandModal').style.display = 'flex';
+  if (focusAnalyzer) {
+    setTimeout(() => { const el = document.getElementById('bmRefChannel'); if (el) el.focus(); }, 60);
+  }
 }
+
+function applyAnalyzedBlueprintToForm(analysis) {
+  const bp = analysis && analysis.blueprint;
+  if (!bp) return;
+  const setIf = (id, val, onlyIfEmpty) => {
+    const el = document.getElementById(id);
+    if (!el || !val) return;
+    if (onlyIfEmpty && el.value.trim()) return;
+    el.value = val;
+  };
+  setIf('bmName', bp.suggestedName, true);
+  if (!document.getElementById('bmSlug').readOnly) setIf('bmSlug', bp.suggestedSlug, true);
+  setIf('bmNiche', bp.suggestedNiche, false);
+  setIf('bmTagline', bp.suggestedTagline, false);
+  setIf('bmBible', bp.visualBible, false);
+  setIf('bmTone', bp.narrationTone, false);
+  setIf('bmFooter', bp.footerTemplate, false);
+  const st = document.getElementById('bmAnalyzeStatus');
+  if (st) st.innerHTML = '<strong style="color:#4ADE80">✓ Modeled style applied to New Channel form below!</strong> Review or customize, then click Save Brand Workspace.';
+}
+
+function renderAnalyzerPreview(d) {
+  window.__lastChannelAnalysis = d;
+  const box = document.getElementById('bmAnalyzerPreview');
+  if (!box || !d || !d.channel) return;
+  const ch = d.channel;
+  const m = d.metrics || {};
+  const bp = d.blueprint || {};
+  const outliers = (d.topOutliers || d.videos || []).slice(0, 4);
+  const fmtNum = (n) => Number(n || 0).toLocaleString();
+  box.style.display = 'block';
+  box.innerHTML =
+    '<div class="row" style="justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:10px">' +
+      '<div class="row" style="gap:10px;align-items:center">' +
+        (ch.avatarUrl ? '<img src="' + esc(ch.avatarUrl) + '" style="width:44px;height:44px;border-radius:50%;object-fit:cover;border:1px solid rgba(226,190,120,0.5)" />' : '') +
+        '<div>' +
+          '<div style="font-weight:700;font-size:14px;color:#F8FAFC">' + esc(ch.title) + ' <span class="tag gold" style="margin-left:6px">' + esc(ch.subscriberText || 'Public') + '</span>' + (d.aiEnhanced ? ' <span class="tag ok">AI-Synthesized</span>' : '') + '</div>' +
+          '<div class="meta">' + esc(m.videoCountAnalyzed || 0) + ' videos scanned · Median: <strong>' + fmtNum(m.medianViews) + '</strong> views · Top: <strong>' + fmtNum(m.topViews) + '</strong> · Cadence: <strong>' + esc(m.uploadsPerWeek || 0) + '/wk</strong> · Shorts: <strong>' + esc(m.shortsRatioPct || 0) + '%</strong></div>' +
+        '</div>' +
+      '</div>' +
+      '<button type="button" class="btn accent sm" onclick="applyAnalyzedBlueprintToForm(window.__lastChannelAnalysis)">⚡ Re-Apply Style to Form</button>' +
+    '</div>' +
+    '<div class="row" style="gap:6px;flex-wrap:wrap;margin-bottom:10px">' +
+      (m.dominantArchetypes || []).map(a => '<span class="tag ok">' + esc(a) + '</span>').join('') +
+      '<span class="tag">Questions: ' + esc(m.questionTitlePct || 0) + '%</span>' +
+      '<span class="tag">Colons/Splits: ' + esc(m.colonTitlePct || 0) + '%</span>' +
+      '<span class="tag">Avg Title: ' + esc(m.avgTitleWords || 0) + ' words</span>' +
+      ((m.preferredDays || []).length ? '<span class="tag">Best Days: ' + esc(m.preferredDays.join(', ')) + '</span>' : '') +
+    '</div>' +
+    (outliers.length ? (
+      '<div style="font-size:11px;font-weight:700;text-transform:uppercase;color:#E2BE78;margin-bottom:6px">Top Performing Videos Analyzed</div>' +
+      '<div class="grid4" style="gap:8px;margin-bottom:10px">' +
+      outliers.map(v =>
+        '<a href="' + esc(v.url) + '" target="_blank" style="display:block;text-decoration:none;border:1px solid rgba(255,255,255,0.09);border-radius:10px;overflow:hidden;background:rgba(10,12,18,0.8)">' +
+          '<img src="' + esc(v.thumbnailUrl) + '" style="width:100%;aspect-ratio:16/9;object-fit:cover;display:block" loading="lazy" />' +
+          '<div style="padding:6px 8px">' +
+            '<div style="font-size:11px;font-weight:600;color:#F3F4F6;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden">' + esc(v.title) + '</div>' +
+            '<div class="meta" style="margin-top:3px">' + fmtNum(v.views) + ' views · ' + esc(v.durationText || '') + '</div>' +
+          '</div>' +
+        '</a>'
+      ).join('') + '</div>'
+    ) : '') +
+    '<div class="grid2" style="gap:10px">' +
+      '<div style="padding:10px;border-radius:10px;background:rgba(8,10,16,0.65);border:1px solid rgba(255,255,255,0.08)">' +
+        '<div style="font-size:11px;font-weight:700;color:#E2BE78;text-transform:uppercase;margin-bottom:4px">Extracted Hook Formulas &amp; Thumbnail Rules</div>' +
+        '<ul style="margin:0;padding-left:16px;font-size:11.5px;color:#D6DAE6;line-height:1.5">' +
+          (bp.hookTemplates || []).slice(0, 3).map(h => '<li>' + esc(h) + '</li>').join('') +
+          (bp.thumbnailPlaybook || []).slice(0, 2).map(t => '<li style="color:#93C5FD">' + esc(t) + '</li>').join('') +
+        '</ul>' +
+      '</div>' +
+      '<div style="padding:10px;border-radius:10px;background:rgba(8,10,16,0.65);border:1px solid rgba(255,255,255,0.08)">' +
+        '<div style="font-size:11px;font-weight:700;color:#4ADE80;text-transform:uppercase;margin-bottom:4px">Original Launch Video Concepts (' + esc(bp.recommendedWorkflow || 'Dual-GPU') + ')</div>' +
+        '<ul style="margin:0;padding-left:16px;font-size:11.5px;color:#D6DAE6;line-height:1.5">' +
+          (bp.launchVideoIdeas || []).slice(0, 3).map(id => '<li><strong>' + esc(id.title) + '</strong> <span class="meta">(' + esc(id.format) + ')</span></li>').join('') +
+        '</ul>' +
+      '</div>' +
+    '</div>';
+}
+
+async function analyzeReferenceChannelInModal() {
+  const urlVal = (document.getElementById('bmRefChannel').value || '').trim();
+  const topicVal = (document.getElementById('bmRefTopic').value || '').trim();
+  const nameVal = (document.getElementById('bmName').value || '').trim();
+  const btn = document.getElementById('bmAnalyzeBtn');
+  const st = document.getElementById('bmAnalyzeStatus');
+  if (!urlVal) { if (st) st.innerHTML = '<span style="color:#F87171">Enter a YouTube channel URL or @handle first.</span>'; return; }
+  if (btn) { btn.disabled = true; btn.textContent = 'Analyzing Videos...'; }
+  if (st) st.textContent = 'Fetching public channel videos, view counts, cadence & modeling style DNA...';
+  try {
+    const r = await fetch('/api/channel-analyzer/analyze', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ channelUrl: urlVal, targetChannelName: nameVal, targetTopic: topicVal }),
+    });
+    const d = await r.json();
+    if (!r.ok || !d.ok) {
+      if (st) st.innerHTML = '<span style="color:#F87171">' + esc(d.error || 'Analysis failed') + '</span>';
+      return;
+    }
+    renderAnalyzerPreview(d);
+    applyAnalyzedBlueprintToForm(d);
+  } catch (e) {
+    if (st) st.innerHTML = '<span style="color:#F87171">Error: ' + esc(e.message) + '</span>';
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = '✨ Analyze Channel & Model Style'; }
+  }
+}
+
+async function loadAnalyzerHistoryInModal() {
+  const box = document.getElementById('bmAnalyzerHistory');
+  if (!box) return;
+  if (box.style.display === 'block') { box.style.display = 'none'; return; }
+  box.style.display = 'block';
+  box.innerHTML = '<span class="meta">Loading saved channel style blueprints...</span>';
+  try {
+    const r = await fetch('/api/channel-analyzer/history').then(x => x.json());
+    const list = (r && r.analyses) || [];
+    window.__analyzerHistory = list;
+    if (!list.length) {
+      box.innerHTML = '<span class="meta">No channels analyzed yet — paste any @handle above to save your first blueprint!</span>';
+      return;
+    }
+    box.innerHTML = '<div class="row" style="gap:6px;flex-wrap:wrap">' + list.map((item, idx) =>
+      '<button type="button" class="btn ghost sm" onclick="const a=window.__analyzerHistory[' + idx + '].analysis;renderAnalyzerPreview(a);applyAnalyzedBlueprintToForm(a)">' +
+        esc(item.channelTitle) + (item.targetTopic ? (' → ' + esc(item.targetTopic)) : '') +
+      '</button>'
+    ).join('') + '</div>';
+  } catch (e) {
+    box.innerHTML = '<span class="meta" style="color:#F87171">Failed to load history</span>';
+  }
+}
+
 function closeBrandModal() {
   document.getElementById('brandModal').style.display = 'none';
 }
@@ -3965,6 +4130,7 @@ function getCloudCommands() {
     { label: 'Repurpose & Queue All Existing Shorts -> 6 Social Platforms', tag: 'PROMO', fn: () => triggerRepurposeShorts() },
     { label: 'Open Live Fleet Downloads Modal', tag: 'DL', fn: () => openCloudDlModal() },
     { label: 'Launch New Channel / Brand Workspace (+ Channel)', tag: 'BRAND', fn: () => openBrandModal(true) },
+    { label: 'Analyze Any YouTube Channel & Model Its Style', tag: 'ANALYZER', fn: () => openBrandModal(true, true) },
     { label: 'Export Active Brand Empire Blueprint JSON', tag: 'JSON', fn: () => exportBrandBlueprint() },
   ];
   (window.__brands || []).forEach(b => {

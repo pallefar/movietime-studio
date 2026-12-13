@@ -262,6 +262,12 @@ export default function DashboardPage() {
 
           <div className="flex items-center gap-2">
             <a
+              href="/channel-analyzer"
+              className="flex items-center gap-1.5 rounded-md border border-[#E5E2DA] bg-white px-3 py-1.5 text-xs font-semibold text-[#161614] transition hover:border-[#C8A15A] hover:bg-[#FAF6EE]"
+            >
+              🔍 Channel Analyzer
+            </a>
+            <a
               href="/fleet"
               className="flex items-center gap-1.5 rounded-md border border-[#C8A15A] bg-[#161614] px-3 py-1.5 text-xs font-semibold text-[#F3D598] transition hover:bg-[#26231D]"
             >

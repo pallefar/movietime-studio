@@ -8,6 +8,7 @@ import {
 } from "./auth";
 import { LOGIN_HTML, renderStudioDashboardHtml } from "./ui";
 import { SHOWDOWN_STUDIO_HTML } from "./showdown_ui";
+import { analyzeYoutubeChannel } from "./channel_analyzer";
 
 export interface StudioCloudEnv extends Env {
   ADMIN_EMAIL?: string;
@@ -1847,6 +1848,108 @@ ${itemsXml}
             .bind(brand.project_id)
             .all();
       return json({ ok: true, brandId: brand.id, shots: rows.results || [] });
+    }
+
+    // 10b. YouTube Channel Style Analyzer & New Channel Blueprint Modeler
+    if (pathname === "/api/channel-analyzer/analyze" && request.method === "POST") {
+      const b = (await request.json().catch(() => ({}))) as {
+        channelUrl?: string;
+        url?: string;
+        targetChannelName?: string;
+        targetTopic?: string;
+      };
+      const rawUrl = String(b.channelUrl || b.url || "").trim();
+      if (!rawUrl) return json({ ok: false, error: "YouTube channel URL or @handle is required." }, 400);
+
+      let aiCfg: { provider?: string; model?: string; baseUrl?: string; apiKey?: string } | null = null;
+      try {
+        const row = await env.DB.prepare("SELECT provider, model, base_url, api_key FROM ai_settings WHERE id = 'default'").first<{
+          provider: string;
+          model: string;
+          base_url: string;
+          api_key: string;
+        }>();
+        if (row?.api_key && row?.base_url && row?.model) {
+          aiCfg = { provider: row.provider, model: row.model, baseUrl: row.base_url, apiKey: row.api_key };
+        }
+      } catch {}
+
+      try {
+        const result = await analyzeYoutubeChannel(rawUrl, {
+          targetChannelName: String(b.targetChannelName || "").trim(),
+          targetTopic: String(b.targetTopic || "").trim(),
+          aiConfig: aiCfg,
+        });
+        await env.DB.prepare(
+          `CREATE TABLE IF NOT EXISTS channel_style_analyses (
+            id TEXT PRIMARY KEY,
+            channel_id TEXT NOT NULL,
+            channel_title TEXT NOT NULL,
+            channel_handle TEXT,
+            source_input TEXT NOT NULL,
+            target_channel_name TEXT,
+            target_topic TEXT,
+            result_json TEXT NOT NULL,
+            created_at TEXT DEFAULT (datetime('now'))
+          )`
+        ).run();
+        const analysisId = crypto.randomUUID();
+        await env.DB.prepare(
+          `INSERT INTO channel_style_analyses (id, channel_id, channel_title, channel_handle, source_input, target_channel_name, target_topic, result_json)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+        )
+          .bind(
+            analysisId,
+            result.channel.channelId,
+            result.channel.title.slice(0, 140),
+            result.channel.handle.slice(0, 80),
+            rawUrl.slice(0, 300),
+            String(b.targetChannelName || "").slice(0, 120),
+            String(b.targetTopic || "").slice(0, 200),
+            JSON.stringify(result)
+          )
+          .run();
+        return json({ ...result, analysisId });
+      } catch (err) {
+        return json({ ok: false, error: err instanceof Error ? err.message : "Channel analysis failed" }, 400);
+      }
+    }
+
+    if (pathname === "/api/channel-analyzer/history" && request.method === "GET") {
+      await env.DB.prepare(
+        `CREATE TABLE IF NOT EXISTS channel_style_analyses (
+          id TEXT PRIMARY KEY,
+          channel_id TEXT NOT NULL,
+          channel_title TEXT NOT NULL,
+          channel_handle TEXT,
+          source_input TEXT NOT NULL,
+          target_channel_name TEXT,
+          target_topic TEXT,
+          result_json TEXT NOT NULL,
+          created_at TEXT DEFAULT (datetime('now'))
+        )`
+      ).run();
+      const rows = (
+        await env.DB.prepare(
+          "SELECT id, channel_id, channel_title, channel_handle, source_input, target_channel_name, target_topic, result_json, created_at FROM channel_style_analyses ORDER BY created_at DESC LIMIT 15"
+        ).all<Record<string, unknown>>()
+      ).results || [];
+      const analyses = rows.map((r) => {
+        let parsed: Record<string, unknown> = {};
+        try { parsed = JSON.parse(String(r.result_json || "{}")); } catch {}
+        return {
+          id: r.id,
+          channelId: r.channel_id,
+          channelTitle: r.channel_title,
+          channelHandle: r.channel_handle,
+          sourceInput: r.source_input,
+          targetChannelName: r.target_channel_name,
+          targetTopic: r.target_topic,
+          createdAt: r.created_at,
+          analysis: parsed,
+        };
+      });
+      return json({ ok: true, analyses });
     }
 
     // 10c. Multi-Brand / Multi-Channel Registry & Empire Blueprint Cloner
