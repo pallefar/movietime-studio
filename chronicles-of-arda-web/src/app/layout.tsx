@@ -6,6 +6,7 @@ import { GlobalSearchModal } from "@/components/GlobalSearchModal";
 import { NavLinks } from "@/components/NavLinks";
 import { AmbientHarpToggle } from "@/components/AmbientHarpToggle";
 import { CastToTvControl } from "@/components/CastToTvControl";
+import { CastNowButton } from "@/components/CastNowButton";
 import { TrafficAttributionTracker } from "@/components/TrafficAttributionTracker";
 import { FiligreeDivider } from "@/components/TolkienOrnaments";
 import { ScrollProgressThread } from "@/components/ScrollProgressThread";
@@ -198,7 +199,13 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
                   The Great Journey
                 </div>
                 <ul className="mt-4 space-y-2.5 text-xs">
-                  <li><Link href="/tv" className="font-medium text-[#E7CA88] transition hover:underline">Living Room TV Theater &amp; Cast Mode</Link></li>
+                  <li>
+                    <CastNowButton
+                      icon="tv"
+                      label="Cast to TV & Living Room Theater"
+                      className="inline-flex items-center gap-1.5 font-medium text-[#E7CA88] transition hover:underline"
+                    />
+                  </li>
                   <li><Link href="/universe" className="transition hover:text-[#E7CA88]">Interactive Atlas, Ages &amp; Bloodlines</Link></li>
                   <li><Link href="/languages" className="transition hover:text-[#E7CA88]">Lingua Arda · 8-Language Academy</Link></li>
                   <li><Link href="/canon" className="transition hover:text-[#E7CA88]">All 26 Tolkien Books &amp; Reading Order</Link></li>

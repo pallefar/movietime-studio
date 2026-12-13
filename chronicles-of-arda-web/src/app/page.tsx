@@ -16,7 +16,7 @@ import { CornerFlourishes, FiligreeDivider, StarOfFeanor } from "@/components/To
 import { SpotlightCard } from "@/components/SpotlightCard";
 import { PaintedHorizon } from "@/components/PaintedHorizon";
 import { CastNowButton } from "@/components/CastNowButton";
-import { ArrowDown, ChevronDown, Gift, Play, Tv } from "lucide-react";
+import { ArrowDown, ChevronDown, Gift, Play } from "lucide-react";
 
 const GREAT_TOMES = [
   {
@@ -351,12 +351,12 @@ export default function HomePage() {
               </div>
               <div className="flex flex-wrap items-center gap-2.5">
                 <CastNowButton label="Cast to TV" />
-                <Link
-                  href="/tv"
+                <CastNowButton
+                  icon="tv"
+                  mode="gallery"
+                  label="TV Art Gallery"
                   className="inline-flex items-center gap-1.5 border border-[#C8A15A]/60 bg-[#C8A15A]/12 px-4 py-2 font-serif-display text-[11px] uppercase tracking-[0.18em] text-[#E7CA88] transition hover:bg-[#C8A15A] hover:text-[#080706]"
-                >
-                  <Tv className="h-3.5 w-3.5" /> TV Theater
-                </Link>
+                />
                 <a
                   href={SITE.playlistUrl}
                   target="_blank"
@@ -401,12 +401,12 @@ export default function HomePage() {
                       </div>
                     </a>
                     <div className="mt-auto flex items-center justify-between border-t border-[#1F1B14] px-5 py-3 text-[10px] font-serif-display uppercase tracking-[0.18em]">
-                      <Link
-                        href={`/tv?v=${ep.youtubeId}`}
+                      <CastNowButton
+                        youtubeId={ep.youtubeId}
+                        icon="tv"
+                        label="Watch in TV Popup"
                         className="inline-flex items-center gap-1.5 text-[#E7CA88] transition hover:underline"
-                      >
-                        <Tv className="h-3 w-3" /> Watch on TV
-                      </Link>
+                      />
                       <CastNowButton
                         youtubeId={ep.youtubeId}
                         label="Cast"
@@ -442,12 +442,12 @@ export default function HomePage() {
                       </h3>
                       <p className="font-book mt-2 text-base italic text-[#B6AC9A]">{SLEEP_MARATHON.subtitle}</p>
                       <div className="mt-5 flex flex-wrap items-center gap-4">
-                        <Link
-                          href={`/tv?v=${SLEEP_MARATHON.youtubeId}`}
+                        <CastNowButton
+                          youtubeId={SLEEP_MARATHON.youtubeId}
+                          icon="tv"
+                          label="Play in TV Popup"
                           className="inline-flex items-center gap-2 font-serif-display text-[11px] uppercase tracking-[0.16em] text-[#E7CA88] hover:underline"
-                        >
-                          <Tv className="h-3.5 w-3.5" /> Play in TV Mode →
-                        </Link>
+                        />
                         <CastNowButton
                           youtubeId={SLEEP_MARATHON.youtubeId}
                           label="Cast to TV"

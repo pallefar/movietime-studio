@@ -37,7 +37,7 @@ export function GlobalSearchModal() {
   const index = useMemo<SearchItem[]>(() => {
     const items: SearchItem[] = [
       { id: "tool-universe", kind: "Tool / Game", title: "Interactive Atlas of Arda, Ages & Bloodlines", subtitle: "Start-to-finish visual universe studio", href: "/universe" },
-      { id: "tool-tv", kind: "Tool / Game", title: "Living Room TV Theater & Cast to TV Mode", subtitle: "10-foot cinema, Chromecast, AirPlay & First Age Art Gallery", href: "/tv" },
+      { id: "tool-tv", kind: "Tool / Game", title: "Cast to TV & Living Room Theater Popup", subtitle: "In-page cinema player, Chromecast, AirPlay & First Age Art Gallery", href: "#open-cast-modal" },
       { id: "tool-languages", kind: "Tool / Game", title: "Learn All 8 Tolkien Languages (Quenya, Sindarin, Khuzdul, Black Speech)", subtitle: "Duolingo-style academy, Elvish Name Forger & Cirth Rune Studio", href: "/languages" },
       { id: "tool-games", kind: "Tool / Game", title: "Arda-dle, Which Great House? & Loremaster Trial", subtitle: "5 interactive Middle-earth mini-games", href: "/games" },
       { id: "tool-giveaway", kind: "Tool / Game", title: "1,000-Subscriber Starlight Merch & Art Book Giveaway", subtitle: "Win official hoodies & jewelry + instant FREE 17-page Art Book", href: "/giveaway" },
@@ -93,6 +93,10 @@ export function GlobalSearchModal() {
   const navigate = (item: SearchItem) => {
     setOpen(false);
     setQ("");
+    if (item.href === "#open-cast-modal") {
+      window.dispatchEvent(new CustomEvent("arda:open-cast", { detail: {} }));
+      return;
+    }
     if (item.external) {
       window.open(item.href, "_blank", "noopener,noreferrer");
     } else {
