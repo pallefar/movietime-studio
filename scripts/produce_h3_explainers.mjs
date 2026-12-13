@@ -217,28 +217,13 @@ async function buildBeatVisualAndSfx({ beat, beatDur, fluxPng, h3Mp4, outVisMp4,
       ], { maxBuffer: 30 * 1024 * 1024 });
     }
 
-    // Track 2 (SFX Stem for this beat): strictly capped to -31 LUFS + 2.2kHz speech pocket + peak limiter
-    const h3HasAud = await hasAudioStream(h3Mp4);
-    if (h3HasAud) {
-      await execFileAsync(FFMPEG_BIN, [
-        "-y", "-i", h3Mp4,
-        "-f", "lavfi", "-i", `anoisesrc=color=brown:amplitude=0.003:r=48000:d=${beatDur}`,
-        "-filter_complex",
-        `[0:a]aresample=48000,aformat=channel_layouts=stereo,highpass=f=55,lowpass=f=9000,equalizer=f=2200:t=q:w=1.2:g=-5,loudnorm=I=-31:TP=-9:LRA=11,volume=0.52,afade=t=in:st=0:d=0.4,afade=t=out:st=${Math.max(0.5, h3Dur - 0.8).toFixed(2)}:d=0.8,apad=whole_dur=${beatDur}[h3s];` +
-        `[1:a]aformat=channel_layouts=stereo,lowpass=f=320,volume=0.35[amb];` +
-        `[h3s][amb]amix=inputs=2:duration=first:normalize=0,alimiter=limit=0.18[sfxout]`,
-        "-map", "[sfxout]", "-t", String(beatDur),
-        "-c:a", "pcm_s16le", "-ar", "48000", "-ac", "2",
-        outSfxWav,
-      ], { maxBuffer: 20 * 1024 * 1024 });
-    } else {
-      await execFileAsync(FFMPEG_BIN, [
-        "-y", "-f", "lavfi", "-i", `anoisesrc=color=brown:amplitude=0.0025:r=48000:d=${beatDur}`,
-        "-af", "aformat=channel_layouts=stereo,lowpass=f=300,volume=0.35",
-        "-t", String(beatDur), "-c:a", "pcm_s16le", "-ar", "48000", "-ac", "2",
-        outSfxWav,
-      ]);
-    }
+    // Track 2 (Clean Non-Vocal Ambience ONLY): NEVER mix MiniMax-H3 [0:a] because H3 hallucinates spoken voices!
+    await execFileAsync(FFMPEG_BIN, [
+      "-y", "-f", "lavfi", "-i", `anoisesrc=color=brown:amplitude=0.0022:r=48000:d=${beatDur}`,
+      "-af", "aformat=channel_layouts=stereo,lowpass=f=280,volume=0.30",
+      "-t", String(beatDur), "-c:a", "pcm_s16le", "-ar", "48000", "-ac", "2",
+      outSfxWav,
+    ]);
   } else {
     await execFileAsync(FFMPEG_BIN, [
       "-y", "-i", fluxPng,
@@ -249,8 +234,8 @@ async function buildBeatVisualAndSfx({ beat, beatDur, fluxPng, h3Mp4, outVisMp4,
     ], { maxBuffer: 25 * 1024 * 1024 });
 
     await execFileAsync(FFMPEG_BIN, [
-      "-y", "-f", "lavfi", "-i", `anoisesrc=color=brown:amplitude=0.0025:r=48000:d=${beatDur}`,
-      "-af", "aformat=channel_layouts=stereo,lowpass=f=300,volume=0.35",
+      "-y", "-f", "lavfi", "-i", `anoisesrc=color=brown:amplitude=0.0022:r=48000:d=${beatDur}`,
+      "-af", "aformat=channel_layouts=stereo,lowpass=f=280,volume=0.30",
       "-t", String(beatDur), "-c:a", "pcm_s16le", "-ar", "48000", "-ac", "2",
       outSfxWav,
     ]);
@@ -388,7 +373,7 @@ async function produceOneExplainer(slug) {
     async function workerLoop() {
       while (nextIdx < tasks.length) {
         const my = tasks[nextIdx++];
-        if (!fs.existsSync(my.visMp4) || fs.statSync(my.visMp4).size < 20_000 || !fs.existsSync(my.sfxWav)) {
+        if (!fs.existsSync(my.visMp4) || fs.statSync(my.visMp4).size < 20_000) {
           await buildBeatVisualAndSfx({
             beat: my.b,
             beatDur: my.item.dur,
@@ -398,6 +383,13 @@ async function produceOneExplainer(slug) {
             outSfxWav: my.sfxWav,
             isChapterStart: my.isChStart,
           });
+        } else if (!fs.existsSync(my.sfxWav) || fs.statSync(my.sfxWav).size < 10_000) {
+          await execFileAsync(FFMPEG_BIN, [
+            "-y", "-f", "lavfi", "-i", `anoisesrc=color=brown:amplitude=0.0022:r=48000:d=${my.item.dur}`,
+            "-af", "aformat=channel_layouts=stereo,lowpass=f=280,volume=0.30",
+            "-t", String(my.item.dur), "-c:a", "pcm_s16le", "-ar", "48000", "-ac", "2",
+            my.sfxWav,
+          ]);
         }
         if (!fs.existsSync(my.narrPadWav) || fs.statSync(my.narrPadWav).size < 10_000) {
           await execFileAsync(FFMPEG_BIN, [
@@ -451,32 +443,24 @@ async function produceOneExplainer(slug) {
       ], { maxBuffer: 25 * 1024 * 1024 });
     }
 
-    // Multi-Track 1080p Broadcast Master MP4:
-    //   0:a:0 (Default) = Broadcast Master (Narration + 8:1 Sidechain-Ducked H3 SFX)
-    //   0:a:1           = Track 1: Clean Narration Only
-    //   0:a:2           = Track 2: H3 SFX & Ambience Only (Capped -31 LUFS)
+    // Single-Track 1080p Broadcast Master MP4:
+    //   0:a:0 = Pure Single-Voice Kokoro Narration (-15 LUFS) + Subtle Non-Vocal Ambient Floor (ZERO MiniMax-H3 AI audio!)
+    //   (Separate track1_narration.wav & track2_h3_sfx.wav stems remain saved on disk.)
     await execFileAsync(FFMPEG_BIN, [
       "-y",
       "-i", silentVideo,
       "-i", track1Wav,
       "-i", track2Wav,
       "-filter_complex",
-      `[1:a]asplit=3[vo_mix][vo_key][vo_stem];` +
-      `[2:a]asplit=2[sfx_in][sfx_stem];` +
-      `[sfx_in][vo_key]sidechaincompress=threshold=0.015:ratio=8:attack=15:release=350:makeup=1[sfx_duck];` +
-      `[vo_mix][sfx_duck]amix=inputs=2:duration=first:normalize=0,alimiter=limit=0.92[master_a]`,
+      `[1:a]asplit=2[vo_mix][vo_key];` +
+      `[2:a][vo_key]sidechaincompress=threshold=0.015:ratio=8:attack=15:release=350:makeup=1,volume=0.35[amb_duck];` +
+      `[vo_mix][amb_duck]amix=inputs=2:duration=first:normalize=0,alimiter=limit=0.92[master_a]`,
       "-map", "0:v:0",
       "-map", "[master_a]",
-      "-map", "[vo_stem]",
-      "-map", "[sfx_stem]",
       "-c:v", "copy",
       "-c:a", "aac", "-ar", "48000", "-ac", "2", "-b:a", "192k",
-      "-metadata:s:a:0", "title=Broadcast Master (Narration + Ducked H3 SFX)",
-      "-metadata:s:a:1", "title=Track 1: Clean Narration Only",
-      "-metadata:s:a:2", "title=Track 2: H3 SFX & Ambience Only (Capped)",
+      "-metadata:s:a:0", "title=Broadcast Master (Single-Voice Narration)",
       "-disposition:a:0", "default",
-      "-disposition:a:1", "0",
-      "-disposition:a:2", "0",
       "-movflags", "+faststart",
       finalMp4,
     ], { maxBuffer: 40 * 1024 * 1024 });
