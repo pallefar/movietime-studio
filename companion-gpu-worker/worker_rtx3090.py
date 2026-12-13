@@ -48,7 +48,7 @@ try:
 except Exception:
     _fc_mod = None
 
-APP_VERSION = "2.10.27"
+APP_VERSION = "2.10.28"
 _UI_MTIME: float = 0.0
 _UI_HTML_CACHE: str = PRO_DASHBOARD_HTML
 
@@ -222,6 +222,7 @@ BLOCKED_OVERSIZED_REPOS: dict[str, str] = {
     ),
 }
 IS_MAC = platform.system() == "Darwin"
+IS_WINDOWS = platform.system() == "Windows"
 IS_APPLE_SILICON = IS_MAC and platform.machine().lower() in ("arm64", "aarch64")
 CONFIG_PATH = Path(__file__).parent / "companion_config.json"
 OUTPUTS_DIR = (Path(__file__).parent / "generated_outputs").resolve()
