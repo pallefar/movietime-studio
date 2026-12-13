@@ -54,6 +54,16 @@ export const LOGIN_HTML = `<!doctype html>
   button:hover { filter:brightness(1.08); }
   button:disabled { opacity:0.5; cursor:default; }
   .err { display:none; margin-bottom:16px; padding:11px 13px; border-radius:10px; background:rgba(248,113,113,0.14); border:1px solid rgba(248,113,113,0.35); color:#FCA5A5; font-size:12.5px; }
+  .ok { display:none; margin-bottom:16px; padding:11px 13px; border-radius:10px; background:rgba(74,222,128,0.14); border:1px solid rgba(74,222,128,0.35); color:#86EFAC; font-size:12.5px; }
+  .pw-wrap { position:relative; }
+  .pw-wrap input { padding-right:64px; }
+  .pw-toggle { position:absolute; right:10px; top:10px; width:auto; padding:5px 9px; font-size:11px; border-radius:7px; background:rgba(255,255,255,0.08); color:#D1D5DB; border:1px solid rgba(255,255,255,0.12); font-weight:600; }
+  .pw-toggle:hover { filter:none; background:rgba(226,190,120,0.2); color:#FFF; }
+  .link-row { margin-top:14px; display:flex; justify-content:space-between; align-items:center; gap:8px; }
+  .text-link { background:none; border:none; width:auto; padding:4px 0; color:#E2BE78; font-size:12.5px; font-weight:600; cursor:pointer; text-decoration:underline; text-underline-offset:3px; }
+  .text-link:hover { filter:brightness(1.15); }
+  .ghost-btn { margin-top:10px; background:rgba(255,255,255,0.06); color:#E5E7EB; border:1px solid rgba(255,255,255,0.14); }
+  .hint { font-size:11.5px; color:#9CA3B2; margin:-10px 0 14px; line-height:1.45; }
   .foot { margin-top:20px; text-align:center; font-size:11px; color:#687082; font-family:ui-monospace,Consolas,monospace; }
   html[data-theme="light"] body {
     background:
@@ -67,12 +77,16 @@ export const LOGIN_HTML = `<!doctype html>
     box-shadow:0 24px 64px rgba(15,23,42,0.10);
   }
   html[data-theme="light"] h1 { color:#0F172A; }
-  html[data-theme="light"] p { color:#475569; }
+  html[data-theme="light"] p, html[data-theme="light"] .hint { color:#475569; }
   html[data-theme="light"] label { color:#64748B; }
   html[data-theme="light"] .badge { color:#9A6700; background:rgba(180,120,20,0.12); border-color:rgba(180,120,20,0.3); }
   html[data-theme="light"] input { background:#F8FAFC; border-color:rgba(15,23,42,0.16); color:#0F172A; }
   html[data-theme="light"] input:focus { border-color:#B45309; background:#FFFFFF; }
   html[data-theme="light"] .err { background:rgba(239,68,68,0.10); border-color:rgba(220,38,38,0.35); color:#B91C1C; }
+  html[data-theme="light"] .ok { background:rgba(34,197,94,0.10); border-color:rgba(22,163,74,0.35); color:#15803D; }
+  html[data-theme="light"] .pw-toggle { background:#E2E8F0; color:#334155; border-color:#CBD5E1; }
+  html[data-theme="light"] .text-link { color:#B45309; }
+  html[data-theme="light"] .ghost-btn { background:#F1F5F9; color:#0F172A; border-color:#CBD5E1; }
 </style>
 <script>(function(){document.documentElement.setAttribute('data-theme', localStorage.getItem('mt_theme') || 'light');})();</script>
 </head>
@@ -84,24 +98,84 @@ export const LOGIN_HTML = `<!doctype html>
       </div>
       <span class="badge">Cloudflare Workers + R2 · Studio Cloud</span>
     </div>
-    <h1>MovieTime Studio</h1>
-    <p>Executive control plane for Chronicles of Arda — orchestrate Mac M5 Max &amp; RTX 3090 GPU nodes, zero-egress R2 cinema media, and 9-platform distribution.</p>
+    <h1 id="pageTitle">MovieTime Studio</h1>
+    <p id="pageSub">Executive control plane for Chronicles of Arda — orchestrate Mac M5 Max &amp; RTX 3090 GPU nodes, zero-egress R2 cinema media, and 9-platform distribution.</p>
     <div id="err" class="err"></div>
+    <div id="ok" class="ok"></div>
+
     <form id="loginForm">
       <label for="email">Admin Email</label>
       <input id="email" type="email" autocomplete="username" required placeholder="karsten.haldan@gmail.com" />
       <label for="password">Password</label>
-      <input id="password" type="password" autocomplete="current-password" required placeholder="Enter admin password" />
+      <div class="pw-wrap">
+        <input id="password" type="password" autocomplete="current-password" required placeholder="Enter admin password" />
+        <button type="button" class="pw-toggle" onclick="togglePw('password', this)">Show</button>
+      </div>
       <button id="submitBtn" type="submit">Enter Studio Control Plane</button>
+      <div class="link-row">
+        <button type="button" class="text-link" onclick="showResetMode(true)">Forgot password / Reset password?</button>
+      </div>
     </form>
+
+    <form id="resetForm" style="display:none">
+      <label for="rEmail">Admin Email</label>
+      <input id="rEmail" type="email" autocomplete="username" required placeholder="karsten.haldan@gmail.com" />
+      <div id="rTokenGroup">
+        <label for="rToken">Recovery Token (1-Time Reset Token or Studio Worker Token)</label>
+        <input id="rToken" type="password" autocomplete="one-time-code" required placeholder="Paste reset token or Worker API token" />
+        <div class="hint">Need a reset link by email? Click "Send Email Reset Link" below, or paste your Studio Worker Token to reset immediately.</div>
+      </div>
+      <label for="rNewPw">New Password (min 8 characters)</label>
+      <div class="pw-wrap">
+        <input id="rNewPw" type="password" autocomplete="new-password" minlength="8" required placeholder="Choose a strong new password" />
+        <button type="button" class="pw-toggle" onclick="togglePw('rNewPw', this)">Show</button>
+      </div>
+      <label for="rConfirmPw">Confirm New Password</label>
+      <input id="rConfirmPw" type="password" autocomplete="new-password" minlength="8" required placeholder="Re-enter new password" />
+      <button id="resetSubmitBtn" type="submit">Reset Password &amp; Sign In</button>
+      <button id="emailResetBtn" type="button" class="ghost-btn" onclick="requestEmailReset()">📧 Send Email Reset Link</button>
+      <div class="link-row">
+        <button type="button" class="text-link" onclick="showResetMode(false)">← Back to Sign In</button>
+      </div>
+    </form>
+
     <div class="foot">PBKDF2-SHA256 · HttpOnly HMAC · Cloudflare Global Edge</div>
   </div>
 <script>
+function togglePw(id, btn) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  el.type = el.type === 'password' ? 'text' : 'password';
+  btn.textContent = el.type === 'password' ? 'Show' : 'Hide';
+}
+
+function showMsg(kind, text) {
+  const err = document.getElementById('err');
+  const ok = document.getElementById('ok');
+  err.style.display = 'none';
+  ok.style.display = 'none';
+  if (kind === 'err') { err.textContent = text; err.style.display = 'block'; }
+  if (kind === 'ok') { ok.textContent = text; ok.style.display = 'block'; }
+}
+
+function showResetMode(on) {
+  document.getElementById('loginForm').style.display = on ? 'none' : 'block';
+  document.getElementById('resetForm').style.display = on ? 'block' : 'none';
+  document.getElementById('pageTitle').textContent = on ? 'Reset Admin Password' : 'MovieTime Studio';
+  document.getElementById('pageSub').textContent = on
+    ? 'Set a new admin password using a 1-time reset link or your Studio Recovery (Worker) Token — you will be signed in immediately.'
+    : 'Executive control plane for Chronicles of Arda — orchestrate Mac M5 Max & RTX 3090 GPU nodes, zero-egress R2 cinema media, and 9-platform distribution.';
+  showMsg('', '');
+  if (on && !document.getElementById('rEmail').value.trim()) {
+    const loginEmail = document.getElementById('email').value.trim();
+    if (loginEmail) document.getElementById('rEmail').value = loginEmail;
+  }
+}
+
 document.getElementById('loginForm').addEventListener('submit', async (e) => {
   e.preventDefault();
-  const err = document.getElementById('err');
   const btn = document.getElementById('submitBtn');
-  err.style.display = 'none';
+  showMsg('', '');
   btn.disabled = true;
   btn.textContent = 'Authenticating...';
   try {
@@ -119,12 +193,85 @@ document.getElementById('loginForm').addEventListener('submit', async (e) => {
     }
     location.href = '/';
   } catch (ex) {
-    err.textContent = ex.message || 'Sign in failed';
-    err.style.display = 'block';
+    showMsg('err', ex.message || 'Sign in failed');
     btn.disabled = false;
     btn.textContent = 'Enter Studio Control Plane';
   }
 });
+
+document.getElementById('resetForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const btn = document.getElementById('resetSubmitBtn');
+  const email = document.getElementById('rEmail').value.trim();
+  const recoveryToken = document.getElementById('rToken').value.trim();
+  const newPassword = document.getElementById('rNewPw').value;
+  const confirmPw = document.getElementById('rConfirmPw').value;
+  if (newPassword.length < 8) { showMsg('err', 'New password must be at least 8 characters.'); return; }
+  if (newPassword !== confirmPw) { showMsg('err', 'Passwords do not match.'); return; }
+  showMsg('', '');
+  btn.disabled = true;
+  btn.textContent = 'Updating Password...';
+  try {
+    const r = await fetch('/api/auth/reset-password', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email, recoveryToken, newPassword }),
+    });
+    const d = await r.json();
+    if (!r.ok || !d.ok) {
+      throw new Error(d.error || 'Password reset failed');
+    }
+    showMsg('ok', 'Password updated! Signing you into Studio Cloud...');
+    setTimeout(() => { location.href = '/'; }, 700);
+  } catch (ex) {
+    showMsg('err', ex.message || 'Password reset failed');
+    btn.disabled = false;
+    btn.textContent = 'Reset Password & Sign In';
+  }
+});
+
+async function requestEmailReset() {
+  const email = document.getElementById('rEmail').value.trim();
+  if (!email) { showMsg('err', 'Enter your admin email first.'); return; }
+  const btn = document.getElementById('emailResetBtn');
+  btn.disabled = true;
+  btn.textContent = 'Sending Reset Link...';
+  try {
+    const r = await fetch('/api/auth/request-reset', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email }),
+    });
+    const d = await r.json();
+    if (!r.ok || !d.ok) throw new Error(d.error || 'Could not request reset');
+    showMsg('ok', d.message || 'If that email is registered and email delivery is configured, a 30-minute reset link has been sent.');
+  } catch (ex) {
+    showMsg('err', ex.message || 'Reset request failed');
+  } finally {
+    btn.disabled = false;
+    btn.textContent = '📧 Send Email Reset Link';
+  }
+}
+
+// Auto-activate reset form when opened from a 1-click Magic Reset Link (?resetToken=...&email=...)
+(function initFromQuery() {
+  const qp = new URLSearchParams(location.search);
+  const tok = qp.get('resetToken') || '';
+  const em = qp.get('email') || '';
+  if (em) {
+    document.getElementById('email').value = em;
+    document.getElementById('rEmail').value = em;
+  }
+  if (tok || qp.get('mode') === 'reset') {
+    showResetMode(true);
+    if (tok) {
+      document.getElementById('rToken').value = tok;
+      document.getElementById('rTokenGroup').style.display = 'none';
+      document.getElementById('emailResetBtn').style.display = 'none';
+      showMsg('ok', '1-Time Magic Reset Link verified! Choose your new password below to sign in.');
+    }
+  }
+})();
 </script>
 </body>
 </html>`;

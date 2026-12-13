@@ -3,6 +3,7 @@ import {
   createSessionCookie,
   hashPassword,
   readAdminSession,
+  timingSafeStringEqual,
   verifyPassword,
   verifyWorkerBearer,
 } from "./auth";
@@ -16,6 +17,7 @@ export interface StudioCloudEnv extends Env {
   SESSION_SECRET?: string;
   WORKER_API_TOKEN?: string;
   SITE_ADMIN_KEY?: string;
+  RESEND_API_KEY?: string;
 }
 
 const STUDIO_SEC_HEADERS: Record<string, string> = {
@@ -671,6 +673,180 @@ ${itemsXml}
 
     if (pathname === "/api/auth/logout" && request.method === "POST") {
       return json({ ok: true }, 200, { "Set-Cookie": clearSessionCookie(isHttps) });
+    }
+
+    if (pathname === "/reset-password" && request.method === "GET") {
+      const target = new URL(`${url.origin}/login`);
+      target.searchParams.set("mode", "reset");
+      if (url.searchParams.get("resetToken")) target.searchParams.set("resetToken", url.searchParams.get("resetToken")!);
+      if (url.searchParams.get("email")) target.searchParams.set("email", url.searchParams.get("email")!);
+      return Response.redirect(target.toString(), 302);
+    }
+
+    if (pathname === "/api/auth/request-reset" && request.method === "POST") {
+      await ensureAdminRow(env);
+      const body = (await request.json().catch(() => ({}))) as { email?: string };
+      const email = (body.email || env.ADMIN_EMAIL || "").trim().toLowerCase();
+      const isBearerCaller = await verifyWorkerBearer(request, env.WORKER_API_TOKEN);
+      if (!email) {
+        return json({ ok: false, error: "Admin email is required." }, 400);
+      }
+      await env.DB.prepare(
+        `CREATE TABLE IF NOT EXISTS password_reset_tokens (
+          id TEXT PRIMARY KEY,
+          email TEXT NOT NULL,
+          token_hash TEXT NOT NULL,
+          expires_at TEXT NOT NULL,
+          used_at TEXT,
+          created_at TEXT DEFAULT (datetime('now'))
+        )`
+      ).run();
+
+      const user = await env.DB.prepare("SELECT id, email FROM admin_users WHERE email = ?")
+        .bind(email)
+        .first<{ id: string; email: string }>();
+
+      if (!user) {
+        if (isBearerCaller) {
+          return json({ ok: false, error: `No admin account found for ${email}.` }, 404);
+        }
+        return json({
+          ok: true,
+          emailSent: false,
+          message: "If that email is registered and email delivery is configured, a 30-minute reset link has been sent. You can also reset immediately using your Studio Recovery (Worker) Token.",
+        });
+      }
+
+      const rawBytes = crypto.getRandomValues(new Uint8Array(24));
+      const rawToken = Array.from(rawBytes, (b) => b.toString(16).padStart(2, "0")).join("");
+      const digestBuf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(rawToken));
+      const tokenHash = Array.from(new Uint8Array(digestBuf), (b) => b.toString(16).padStart(2, "0")).join("");
+
+      await env.DB.prepare(
+        `INSERT INTO password_reset_tokens (id, email, token_hash, expires_at)
+         VALUES (?, ?, ?, datetime('now', '+30 minutes'))`
+      )
+        .bind(crypto.randomUUID(), user.email, tokenHash)
+        .run();
+
+      const resetUrl = `${url.origin}/login?resetToken=${encodeURIComponent(rawToken)}&email=${encodeURIComponent(user.email)}`;
+
+      // Attempt email delivery if RESEND_API_KEY (env or api_providers) is configured
+      let emailSent = false;
+      let resendKey = (env.RESEND_API_KEY || "").trim();
+      if (!resendKey) {
+        try {
+          const prow = await env.DB.prepare("SELECT api_key FROM api_providers WHERE provider_id IN ('resend', 'email_resend') AND enabled = 1 LIMIT 1")
+            .first<{ api_key: string }>();
+          if (prow?.api_key) resendKey = prow.api_key.trim();
+        } catch {}
+      }
+      if (resendKey) {
+        try {
+          const er = await fetch("https://api.resend.com/emails", {
+            method: "POST",
+            headers: { Authorization: `Bearer ${resendKey}`, "Content-Type": "application/json" },
+            body: JSON.stringify({
+              from: "MovieTime Studio Cloud <noreply@chroniclesofarda.com>",
+              to: [user.email],
+              subject: "Reset Your MovieTime Studio Cloud Password",
+              html: `<p>Click the link below to set a new password for MovieTime Studio Cloud (valid for 30 minutes):</p><p><a href="${resetUrl}">${resetUrl}</a></p>`,
+            }),
+          });
+          emailSent = er.ok;
+        } catch {}
+      }
+
+      if (isBearerCaller) {
+        return json({ ok: true, email: user.email, resetUrl, expiresInMinutes: 30, emailSent });
+      }
+      return json({
+        ok: true,
+        emailSent,
+        message: emailSent
+          ? `Reset link sent to ${user.email} (valid 30 minutes). Check your inbox & spam folder.`
+          : "Email sender (Resend) is not yet configured on this Worker. Paste your Studio Recovery (Worker) Token above — or ask Antigravity for a 1-time Magic Reset Link — to reset your password immediately.",
+      });
+    }
+
+    if (pathname === "/api/auth/reset-password" && request.method === "POST") {
+      await ensureAdminRow(env);
+      const body = (await request.json().catch(() => ({}))) as {
+        email?: string;
+        recoveryToken?: string;
+        newPassword?: string;
+      };
+      const email = (body.email || "").trim().toLowerCase();
+      const recoveryToken = (body.recoveryToken || "").trim();
+      const newPassword = body.newPassword || "";
+
+      if (!email || !recoveryToken || !newPassword) {
+        return json({ ok: false, error: "Admin email, recovery token, and new password are required." }, 400);
+      }
+      if (newPassword.length < 8) {
+        return json({ ok: false, error: "New password must be at least 8 characters." }, 400);
+      }
+
+      await env.DB.prepare(
+        `CREATE TABLE IF NOT EXISTS password_reset_tokens (
+          id TEXT PRIMARY KEY,
+          email TEXT NOT NULL,
+          token_hash TEXT NOT NULL,
+          expires_at TEXT NOT NULL,
+          used_at TEXT,
+          created_at TEXT DEFAULT (datetime('now'))
+        )`
+      ).run();
+
+      // Check 1: Single-use 30-minute Magic Reset Token in D1
+      const digestBuf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(recoveryToken));
+      const tokenHash = Array.from(new Uint8Array(digestBuf), (b) => b.toString(16).padStart(2, "0")).join("");
+      const tokRow = await env.DB.prepare(
+        `SELECT id, email FROM password_reset_tokens
+         WHERE email = ? AND token_hash = ? AND used_at IS NULL AND expires_at > datetime('now')
+         LIMIT 1`
+      )
+        .bind(email, tokenHash)
+        .first<{ id: string; email: string }>();
+
+      // Check 2: Owner Recovery via configured WORKER_API_TOKEN
+      const isWorkerTokenMatch = Boolean(env.WORKER_API_TOKEN) && (await timingSafeStringEqual(recoveryToken, env.WORKER_API_TOKEN || ""));
+
+      if (!tokRow && !isWorkerTokenMatch) {
+        return json({ ok: false, error: "Invalid or expired recovery token. Request a fresh reset link or check your Studio Worker Token." }, 401);
+      }
+
+      const existingUser = await env.DB.prepare("SELECT id, email, role FROM admin_users WHERE email = ?")
+        .bind(email)
+        .first<{ id: string; email: string; role: string }>();
+
+      if (!existingUser) {
+        const defaultAdminEmail = (env.ADMIN_EMAIL || "").trim().toLowerCase();
+        if (isWorkerTokenMatch && defaultAdminEmail && email === defaultAdminEmail) {
+          const freshHash = await hashPassword(newPassword);
+          await env.DB.prepare(
+            "INSERT INTO admin_users (id, email, password_hash, role, must_change_password) VALUES (?, ?, ?, 'admin', 0)"
+          )
+            .bind(crypto.randomUUID(), email, freshHash)
+            .run();
+        } else {
+          return json({ ok: false, error: "Admin email not found. Use your configured Studio admin email." }, 404);
+        }
+      } else {
+        const freshHash = await hashPassword(newPassword);
+        await env.DB.prepare("UPDATE admin_users SET password_hash = ?, must_change_password = 0 WHERE id = ?")
+          .bind(freshHash, existingUser.id)
+          .run();
+      }
+
+      if (tokRow) {
+        await env.DB.prepare("UPDATE password_reset_tokens SET used_at = datetime('now') WHERE id = ?")
+          .bind(tokRow.id)
+          .run();
+      }
+
+      const cookie = await createSessionCookie(email, existingUser?.role || "admin", sessionSecret, isHttps);
+      return json({ ok: true, email, passwordReset: true }, 200, { "Set-Cookie": cookie });
     }
 
     // 2b. Companion App Email+Password Pairing Login (no manual token copy-paste needed!)
