@@ -17,7 +17,8 @@ const TOOLS = [
       type: "object",
       properties: {
         prompt: { type: "string", description: "Detailed prompt/instructions for Codex." },
-        model: { type: "string", description: "Optional Codex model ID (e.g. gpt-5.3-codex or custom account model)." },
+        model: { type: "string", description: "Optional Codex model ID (defaults to gpt-6.3-astra).", default: "gpt-6.3-astra" },
+        effort: { type: "string", enum: ["low", "medium", "high", "xhigh", "max"], default: "high", description: "Reasoning effort level." },
         cwd: { type: "string", description: "Working directory path (defaults to current directory)." },
         sandbox: { type: "string", enum: ["read-only", "workspace-write", "danger-full-access"], default: "workspace-write" },
       },
@@ -51,8 +52,7 @@ async function handleToolCall(name, args = {}) {
       return { content: [{ type: "text", text: (stdout || stderr || "{}").slice(0, 16000) }] };
     }
     if (name === "codex_exec") {
-      const cliArgs = ["exec"];
-      if (args.model) cliArgs.push("-m", String(args.model));
+      const cliArgs = ["exec", "-m", String(args.model || "gpt-6.3-astra"), "-c", `model_reasoning_effort="${String(args.effort || "high")}"`];
       if (args.sandbox) cliArgs.push("-s", String(args.sandbox));
       if (args.cwd) cliArgs.push("-C", String(args.cwd));
       cliArgs.push(String(args.prompt || ""));

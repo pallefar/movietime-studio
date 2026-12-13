@@ -13,7 +13,9 @@ import { LeadMagnetStrip } from "@/components/LeadMagnetStrip";
 import { ViralShareBar } from "@/components/ViralShareBar";
 import { ChapterReveal } from "@/components/ChapterReveal";
 import { CornerFlourishes, FiligreeDivider, StarOfFeanor } from "@/components/TolkienOrnaments";
-import { ArrowDown, Play } from "lucide-react";
+import { SpotlightCard } from "@/components/SpotlightCard";
+import { PaintedHorizon } from "@/components/PaintedHorizon";
+import { ArrowDown, ChevronDown, Gift, Play } from "lucide-react";
 
 const GREAT_TOMES = [
   {
@@ -71,82 +73,47 @@ export default function HomePage() {
   return (
     <div className="bg-[#080706] text-[#F1E9DA]">
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(videoListLd) }} />
-      {/* SUBTLE GILDED INVITATION RIBBON */}
-      <div className="border-b border-[#2A241B] bg-[#0E0C09] px-4 py-2 text-center font-book text-sm text-[#D8CEBC]">
-        <span className="font-serif-display text-[10px] font-semibold uppercase tracking-[0.22em] text-[#E7CA88]">
-          Part IV Live · Part V Beren &amp; Lúthien Next
-        </span>
-        <span className="mx-2 text-[#5C4E37]">·</span>
-        Win an Official First Age Hoodie or Starlight Crest Necklace + Instant 17-Page Art Book{" "}
-        <Link href="/giveaway" className="ml-1.5 font-semibold text-[#E7CA88] underline decoration-[#C8A15A]/60 underline-offset-4 hover:text-[#FFF3D1]">
-          Enter the Giveaway
-        </Link>
-      </div>
+      <section className="prologue" aria-labelledby="prologue-heading">
+        <PaintedHorizon />
+        <StarfieldCanvas density={54} className="opacity-75" />
+        <div className="plate-frame" aria-hidden="true"><CornerFlourishes /></div>
 
-      {/* =====================================================================
-          PROLOGUE — FULL-VIEWPORT ILLUMINATED TITLE PLATE
-         ===================================================================== */}
-      <section className="relative flex min-h-[84vh] items-center justify-center overflow-hidden border-b border-[#2A241B]">
-        {/* Full-bleed atmospheric painted horizon (text-free Valinor & Two Trees oil painting) */}
-        <div
-          className="absolute inset-0 scale-105 bg-cover bg-center opacity-42"
-          style={{ backgroundImage: "url('/images/plates/valinor.jpg')" }}
-        />
-        <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,rgba(24,19,12,0.28)_0%,rgba(8,7,6,0.86)_72%,#080706_100%)]" />
-        <div className="absolute inset-0 bg-gradient-to-b from-[#080706]/70 via-transparent to-[#080706]" />
-        <StarfieldCanvas density={72} />
-
-        {/* Delicate museum perimeter frame */}
-        <div className="pointer-events-none absolute inset-4 hidden border border-[#C8A15A]/18 md:block">
-          <CornerFlourishes />
-        </div>
-
-        <div className="relative z-10 mx-auto max-w-4xl px-6 py-24 text-center">
-          <div className="mx-auto inline-flex items-center gap-3 text-[#C8A15A]">
-            <span className="h-[1px] w-10 bg-[#C8A15A]/55" />
-            <StarOfFeanor className="h-4 w-4 text-[#E7CA88]" />
-            <span className="font-serif-display text-[11px] uppercase tracking-[0.32em] text-[#E7CA88]">
-              An Illuminated Chronicle of Arda
-            </span>
-            <StarOfFeanor className="h-4 w-4 text-[#E7CA88]" />
-            <span className="h-[1px] w-10 bg-[#C8A15A]/55" />
+        <div className="prologue-copy">
+          <div className="eyebrow reveal-in">
+            <StarOfFeanor /> <span /> An Illuminated Legendarium
           </div>
-
-          <h1 className="font-serif-display mt-7 text-4xl font-semibold leading-[1.1] tracking-[0.06em] text-[#F4ECDD] sm:text-6xl md:text-[68px]">
-            Before the Ring,
-            <span className="text-gold-shimmer mt-1 block">There Was the Music.</span>
+          <h1 id="prologue-heading">
+            <span className="font-serif-display reveal-in stagger-1">Before the Ring,</span>
+            <em className="font-book reveal-in stagger-2">There Was the Music.</em>
           </h1>
-
-          <p className="font-book mx-auto mt-6 max-w-2xl text-xl italic leading-relaxed text-[#D8CEBC] sm:text-2xl">
-            Step through the ages of J.R.R. Tolkien&apos;s Legendarium — from the first sung note of Eru Ilúvatar
-            beneath the Two Trees of Valinor to the fires of Mount Doom.
+          <p className="font-book reveal-in stagger-3">
+            Journey through the ages of J.R.R. Tolkien&apos;s world, from the first note of the Ainur to the fires of Mount Doom.
           </p>
-
-          <div className="mt-10 flex flex-wrap items-center justify-center gap-4">
-            <a
-              href="#chapter-one"
-              className="inline-flex items-center gap-2.5 border border-[#C8A15A] bg-[#C8A15A] px-7 py-3.5 font-serif-display text-xs font-bold uppercase tracking-[0.18em] text-[#080706] shadow-[0_12px_36px_rgba(200,161,90,0.22)] transition hover:bg-[#E7CA88]"
-            >
-              Begin the Journey <ArrowDown className="h-3.5 w-3.5" />
+          <div className="hero-actions reveal-in stagger-4">
+            <a href="#chapter-one" className="foil-button gold-button">
+              Begin the Journey <ArrowDown size={16} />
             </a>
-            <a
-              href="#screening-room"
-              className="inline-flex items-center gap-2.5 border border-[#C8A15A]/55 bg-[#100E0B]/80 px-7 py-3.5 font-serif-display text-xs font-semibold uppercase tracking-[0.18em] text-[#E7CA88] backdrop-blur-sm transition hover:border-[#E7CA88] hover:bg-[#191510]"
-            >
-              <Play className="h-3.5 w-3.5 fill-current" /> Watch Parts I–IV Free ({liveEps.length} Films)
+            <a href="#screening-room" className="foil-button ghost-button">
+              <Play size={15} className="fill-current" /> Watch Parts I–IV
             </a>
-          </div>
-
-          <div className="mt-14 font-book text-sm italic tracking-wider text-[#9A9080]">
-            {liveEps.length} illustrated films live (Parts I–IV) · Twenty-six canonical volumes · Eight invented languages · One living atlas
           </div>
         </div>
+        <a className="scroll-cue" href="#chapter-one">
+          <ChevronDown size={19} /> Scroll to explore
+        </a>
       </section>
+
+      <div className="invitation">
+        <Gift size={17} />
+        <span>Monthly Collector Giveaway</span>
+        <p>Win a First Age hoodie or Starlight Crest necklace and get the 17-page art book.</p>
+        <Link href="/giveaway">Enter the giveaway →</Link>
+      </div>
 
       {/* =====================================================================
           CHAPTER I — BEFORE THE BEGINNING (EDITORIAL ILLUMINATED SPREAD)
          ===================================================================== */}
-      <section id="chapter-one" className="scroll-mt-20 py-24">
+      <section id="chapter-one" className="scroll-mt-28 py-24">
         <div className="mx-auto max-w-6xl px-6">
           <ChapterReveal>
             <FiligreeDivider label="Chapter I · Ainulindalë" className="mb-14" />
@@ -331,33 +298,34 @@ export default function HomePage() {
 
             <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
               {GREAT_TOMES.map((tome) => (
-                <Link
-                  key={tome.href}
-                  href={tome.href}
-                  className="group relative flex min-h-[380px] flex-col justify-end overflow-hidden border border-[#C8A15A]/30 bg-[#110F0C] p-6 transition duration-500 hover:-translate-y-1 hover:border-[#E7CA88] hover:shadow-[0_24px_60px_rgba(0,0,0,0.75)]"
-                >
-                  <img
-                    src={tome.image}
-                    alt={tome.title}
-                    className="absolute inset-0 h-full w-full object-cover opacity-38 transition duration-700 group-hover:scale-105 group-hover:opacity-50"
-                  />
-                  <div className="absolute inset-0 bg-gradient-to-t from-[#080706] via-[#080706]/82 to-[#080706]/25" />
-                  <div className="pointer-events-none absolute inset-2.5 border border-[#C8A15A]/22 transition group-hover:border-[#E7CA88]/50" />
+                <SpotlightCard key={tome.href} className="grid" sheen>
+                  <Link
+                    href={tome.href}
+                    className="group relative flex min-h-[420px] flex-col justify-end overflow-hidden border border-[#C8A15A]/30 bg-[#110F0C] p-6"
+                  >
+                    <img
+                      src={tome.image}
+                      alt={tome.title}
+                      className="absolute inset-0 h-full w-full object-cover opacity-80 transition duration-700 group-hover:scale-105 group-hover:opacity-100"
+                    />
+                    <div className="absolute inset-0 bg-gradient-to-t from-[#080706] via-[#080706]/70 to-transparent" />
+                    <div className="pointer-events-none absolute inset-2.5 border border-[#C8A15A]/22 transition group-hover:border-[#E7CA88]/50" />
 
-                  <div className="relative z-10">
-                    <div className="font-serif-display text-[11px] font-semibold uppercase tracking-[0.3em] text-[#C8A15A]">
-                      Tome {tome.numeral}
+                    <div className="relative z-10">
+                      <div className="font-serif-display text-[11px] font-semibold uppercase tracking-[0.3em] text-[#C8A15A]">
+                        Tome {tome.numeral}
+                      </div>
+                      <h3 className="font-serif-display mt-2 text-2xl font-semibold leading-snug text-[#F4ECDD] transition group-hover:text-[#E7CA88]">
+                        {tome.title}
+                      </h3>
+                      <div className="mt-3 h-[1px] w-10 bg-[#C8A15A]/60 transition-all duration-300 group-hover:w-16" />
+                      <p className="font-book mt-3 text-base leading-snug text-[#C5BAA7]">{tome.subtitle}</p>
+                      <div className="mt-5 font-serif-display text-[10px] font-semibold uppercase tracking-[0.22em] text-[#E7CA88]">
+                        Open Tome →
+                      </div>
                     </div>
-                    <h3 className="font-serif-display mt-2 text-2xl font-semibold leading-snug text-[#F4ECDD] transition group-hover:text-[#E7CA88]">
-                      {tome.title}
-                    </h3>
-                    <div className="mt-3 h-[1px] w-10 bg-[#C8A15A]/60 transition-all duration-300 group-hover:w-16" />
-                    <p className="font-book mt-3 text-base leading-snug text-[#C5BAA7]">{tome.subtitle}</p>
-                    <div className="mt-5 font-serif-display text-[10px] font-semibold uppercase tracking-[0.22em] text-[#E7CA88]">
-                      Open Tome →
-                    </div>
-                  </div>
-                </Link>
+                  </Link>
+                </SpotlightCard>
               ))}
             </div>
           </ChapterReveal>
@@ -367,18 +335,17 @@ export default function HomePage() {
       {/* =====================================================================
           CHAPTER V — THE SCREENING ROOM (CRITERION-STYLE CINEMA GALLERY)
          ===================================================================== */}
-      <section id="screening-room" className="scroll-mt-20 py-24">
+      <section id="screening-room" className="scroll-mt-28 py-24">
         <div className="mx-auto max-w-6xl px-6">
           <ChapterReveal>
             <FiligreeDivider label="Chapter V · The Screening Room" className="mb-8" />
             <div className="flex flex-wrap items-end justify-between gap-4">
               <div>
                 <h2 className="font-serif-display text-3xl font-semibold text-[#F4ECDD] md:text-4xl">
-                  The Silmarillion Illustrated · Parts I–III
+                  The Silmarillion Illustrated · Parts I–IV
                 </h2>
                 <p className="font-book mt-2 text-lg italic text-[#B6AC9A]">
-                  Feature-length illustrated cinema narrated in British chronicle style with global subtitles in 15
-                  languages — streaming free on YouTube.
+                  {liveEps.length} films with subtitles in 15 languages, streaming free on YouTube. Part V, Beren &amp; Lúthien, is next.
                 </p>
               </div>
               <a
@@ -394,92 +361,97 @@ export default function HomePage() {
             {/* 7 Feature Films */}
             <div className="mt-10 grid gap-7 sm:grid-cols-2 lg:grid-cols-3">
               {EPISODES.map((ep) => (
-                <a
-                  key={ep.id}
-                  href={`https://youtu.be/${ep.youtubeId}`}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="group block border border-[#2A241B] bg-[#100E0B] transition hover:border-[#C8A15A]"
-                >
-                  <div className="relative aspect-video overflow-hidden bg-black">
-                    <img
-                      src={ep.thumb}
-                      alt={ep.title}
-                      className="h-full w-full object-cover transition duration-700 group-hover:scale-105"
-                    />
-                  </div>
-                  <div className="p-5">
-                    <div className="flex items-center justify-between font-serif-display text-[10px] uppercase tracking-[0.2em] text-[#C8A15A]">
-                      <span>{ep.part}</span>
-                      <span className="text-[#8A8070]">{ep.duration}</span>
+                <SpotlightCard key={ep.id} className="grid">
+                  <a
+                    href={`https://youtu.be/${ep.youtubeId}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="group block border border-[#2A241B] bg-[#100E0B] transition hover:border-[#C8A15A]"
+                  >
+                    <div className="relative aspect-video overflow-hidden bg-black">
+                      <img
+                        src={ep.thumb}
+                        alt={ep.title}
+                        className="h-full w-full object-cover transition duration-700 group-hover:scale-105"
+                      />
+                      <span className="play-medallion"><Play size={18} className="fill-current" /></span>
                     </div>
-                    <h3 className="font-serif-display mt-2 text-lg font-semibold text-[#F4ECDD] transition group-hover:text-[#E7CA88]">
-                      {ep.title}
-                    </h3>
-                    <p className="font-book mt-1.5 line-clamp-2 text-base leading-snug text-[#ABA08E]">
-                      {ep.summary}
-                    </p>
-                  </div>
-                </a>
+                    <div className="p-5">
+                      <div className="flex items-center justify-between font-serif-display text-[10px] uppercase tracking-[0.2em] text-[#C8A15A]">
+                        <span>{ep.part}</span>
+                        <span className="text-[#8A8070]">{ep.duration}</span>
+                      </div>
+                      <h3 className="font-serif-display mt-2 text-lg font-semibold text-[#F4ECDD] transition group-hover:text-[#E7CA88]">
+                        {ep.title}
+                      </h3>
+                      <p className="font-book mt-1.5 line-clamp-2 text-base leading-snug text-[#ABA08E]">
+                        {ep.summary}
+                      </p>
+                    </div>
+                  </a>
+                </SpotlightCard>
               ))}
 
               {/* 3-Hour Sleep & Study Rain Edition (Uncropped 16:9 Cinema Frame) */}
-              <a
-                href={`https://youtu.be/${SLEEP_MARATHON.youtubeId}`}
-                target="_blank"
-                rel="noreferrer"
-                className="group border border-[#C8A15A]/45 bg-[#120F0B] transition hover:border-[#E7CA88] sm:col-span-2 lg:col-span-2"
-              >
-                <div className="grid h-full items-center md:grid-cols-12">
-                  <div className="relative aspect-video overflow-hidden bg-black md:col-span-7">
-                    <img
-                      src={SLEEP_MARATHON.thumb}
-                      alt={SLEEP_MARATHON.title}
-                      className="h-full w-full object-cover transition duration-700 group-hover:scale-105"
-                    />
-                  </div>
-                  <div className="p-6 md:col-span-5">
-                    <div className="font-serif-display text-[10px] uppercase tracking-[0.24em] text-[#E7CA88]">
-                      Nocturne Edition · {SLEEP_MARATHON.duration}
+              <SpotlightCard className="grid sm:col-span-2">
+                <a
+                  href={`https://youtu.be/${SLEEP_MARATHON.youtubeId}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="group border border-[#C8A15A]/45 bg-[#120F0B] transition hover:border-[#E7CA88]"
+                >
+                  <div className="grid h-full items-center md:grid-cols-12">
+                    <div className="relative aspect-video overflow-hidden bg-black md:col-span-7">
+                      <img
+                        src={SLEEP_MARATHON.thumb}
+                        alt={SLEEP_MARATHON.title}
+                        className="h-full w-full object-cover transition duration-700 group-hover:scale-105"
+                      />
                     </div>
-                    <h3 className="font-serif-display mt-2 text-xl font-semibold leading-snug text-[#F4ECDD] transition group-hover:text-[#E7CA88]">
-                      {SLEEP_MARATHON.title}
-                    </h3>
-                    <p className="font-book mt-2 text-base italic text-[#B6AC9A]">{SLEEP_MARATHON.subtitle}</p>
-                    <div className="mt-5 inline-flex items-center gap-2 font-serif-display text-[11px] uppercase tracking-[0.16em] text-[#E7CA88]">
-                      <Play className="h-3.5 w-3.5 fill-current" /> Stream Nocturne Edition →
+                    <div className="p-6 md:col-span-5">
+                      <div className="font-serif-display text-[10px] uppercase tracking-[0.24em] text-[#E7CA88]">
+                        Nocturne Edition · {SLEEP_MARATHON.duration}
+                      </div>
+                      <h3 className="font-serif-display mt-2 text-xl font-semibold leading-snug text-[#F4ECDD] transition group-hover:text-[#E7CA88]">
+                        {SLEEP_MARATHON.title}
+                      </h3>
+                      <p className="font-book mt-2 text-base italic text-[#B6AC9A]">{SLEEP_MARATHON.subtitle}</p>
+                      <div className="mt-5 inline-flex items-center gap-2 font-serif-display text-[11px] uppercase tracking-[0.16em] text-[#E7CA88]">
+                        <Play className="h-3.5 w-3.5 fill-current" /> Stream Nocturne Edition →
+                      </div>
                     </div>
                   </div>
-                </div>
-              </a>
+                </a>
+              </SpotlightCard>
             </div>
 
             {/* 4 Monographs & Bridge Films */}
             <div className="mt-10 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
               {FEATURED_SPECIALS.map((sp) => (
-                <a
-                  key={sp.youtubeId}
-                  href={`https://youtu.be/${sp.youtubeId}`}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="group border border-[#241F18] bg-[#0E0C0A] transition hover:border-[#C8A15A]/80"
-                >
-                  <div className="aspect-video overflow-hidden bg-black">
-                    <img
-                      src={sp.thumb}
-                      alt={sp.title}
-                      className="h-full w-full object-cover transition duration-700 group-hover:scale-105"
-                    />
-                  </div>
-                  <div className="p-4">
-                    <div className="font-serif-display text-[10px] uppercase tracking-[0.2em] text-[#C8A15A]">
-                      {sp.tag}
+                <SpotlightCard key={sp.youtubeId} className="grid">
+                  <a
+                    href={`https://youtu.be/${sp.youtubeId}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="group border border-[#241F18] bg-[#0E0C0A] transition hover:border-[#C8A15A]/80"
+                  >
+                    <div className="aspect-video overflow-hidden bg-black">
+                      <img
+                        src={sp.thumb}
+                        alt={sp.title}
+                        className="h-full w-full object-cover transition duration-700 group-hover:scale-105"
+                      />
                     </div>
-                    <div className="font-serif-display mt-1.5 text-sm font-semibold leading-snug text-[#F1E9DA] group-hover:text-[#E7CA88]">
-                      {sp.title}
+                    <div className="p-4">
+                      <div className="font-serif-display text-[10px] uppercase tracking-[0.2em] text-[#C8A15A]">
+                        {sp.tag}
+                      </div>
+                      <div className="font-serif-display mt-1.5 text-sm font-semibold leading-snug text-[#F1E9DA] group-hover:text-[#E7CA88]">
+                        {sp.title}
+                      </div>
                     </div>
-                  </div>
-                </a>
+                  </a>
+                </SpotlightCard>
               ))}
             </div>
           </ChapterReveal>
@@ -516,21 +488,22 @@ export default function HomePage() {
 
             <div className="mt-8 grid gap-x-8 gap-y-6 border-t border-[#2A241B] pt-8 md:grid-cols-2 lg:grid-cols-3">
               {LORE_ARTICLES.slice(0, 6).map((a) => (
-                <Link
-                  key={a.slug}
-                  href={`/lore/${a.slug}`}
-                  className="group block border-b border-[#1E1A14] pb-5 transition hover:border-[#C8A15A]/60"
-                >
-                  <div className="font-serif-display text-[10px] uppercase tracking-[0.22em] text-[#C8A15A]">
-                    {a.category} · {a.readTime}
-                  </div>
-                  <h3 className="font-serif-display mt-2 text-lg font-semibold leading-snug text-[#F1E9DA] transition group-hover:text-[#E7CA88]">
-                    {a.title}
-                  </h3>
-                  <p className="font-book mt-2 line-clamp-2 text-base leading-relaxed text-[#A39887]">
-                    {a.description}
-                  </p>
-                </Link>
+                <SpotlightCard key={a.slug} className="grid">
+                  <Link
+                    href={`/lore/${a.slug}`}
+                    className="group block border border-[#342b1e] bg-[#120f0b] p-6 transition hover:border-[#C8A15A]/60"
+                  >
+                    <div className="font-serif-display text-[10px] uppercase tracking-[0.22em] text-[#C8A15A]">
+                      {a.category} · {a.readTime}
+                    </div>
+                    <h3 className="font-serif-display mt-2 text-lg font-semibold leading-snug text-[#F1E9DA] transition group-hover:text-[#E7CA88]">
+                      {a.title}
+                    </h3>
+                    <p className="font-book mt-2 line-clamp-2 text-base leading-relaxed text-[#A39887]">
+                      {a.description}
+                    </p>
+                  </Link>
+                </SpotlightCard>
               ))}
             </div>
           </ChapterReveal>
@@ -562,35 +535,36 @@ export default function HomePage() {
 
             <div className="mt-8 grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
               {MERCH_ITEMS.slice(0, 4).map((item) => (
-                <a
-                  key={item.title}
-                  href={`${SITE.shopifyStore}/discount/ARDA15?utm_source=chronicles_web&utm_medium=homepage_treasury&utm_campaign=arda15_launch`}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="group border border-[#2A241B] bg-[#100E0B] transition hover:border-[#C8A15A]"
-                >
-                  <div className="aspect-square overflow-hidden bg-[#080706]">
-                    <img
-                      src={item.image}
-                      alt={item.title}
-                      loading="lazy"
-                      decoding="async"
-                      className="h-full w-full object-cover transition duration-700 group-hover:scale-105"
-                    />
-                  </div>
-                  <div className="p-4">
-                    <div className="font-serif-display text-[10px] uppercase tracking-[0.2em] text-[#C8A15A]">
-                      {item.category}
+                <SpotlightCard key={item.title} className="grid" sheen>
+                  <a
+                    href={`${SITE.shopifyStore}/discount/ARDA15?utm_source=chronicles_web&utm_medium=homepage_treasury&utm_campaign=arda15_launch`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="group border border-[#2A241B] bg-[#100E0B] transition hover:border-[#C8A15A]"
+                  >
+                    <div className="aspect-square overflow-hidden bg-[#080706]">
+                      <img
+                        src={item.image}
+                        alt={item.title}
+                        loading="lazy"
+                        decoding="async"
+                        className="h-full w-full object-cover transition duration-700 group-hover:scale-105"
+                      />
                     </div>
-                    <div className="font-serif-display mt-1.5 text-sm font-semibold text-[#F1E9DA] group-hover:text-[#E7CA88]">
-                      {item.title}
+                    <div className="p-4">
+                      <div className="font-serif-display text-[10px] uppercase tracking-[0.2em] text-[#C8A15A]">
+                        {item.category}
+                      </div>
+                      <div className="font-serif-display mt-1.5 text-sm font-semibold text-[#F1E9DA] group-hover:text-[#E7CA88]">
+                        {item.title}
+                      </div>
+                      <div className="mt-2.5 flex items-center justify-between font-book text-sm">
+                        <span className="font-semibold text-[#E7CA88]">{item.price} <span className="text-[10px] text-emerald-400">(-15%)</span></span>
+                        <span className="italic text-[#9A9080] group-hover:text-[#F1E9DA]">Inspect Relic →</span>
+                      </div>
                     </div>
-                    <div className="mt-2.5 flex items-center justify-between font-book text-sm">
-                      <span className="font-semibold text-[#E7CA88]">{item.price} <span className="text-[10px] text-emerald-400">(-15%)</span></span>
-                      <span className="italic text-[#9A9080] group-hover:text-[#F1E9DA]">Inspect Relic →</span>
-                    </div>
-                  </div>
-                </a>
+                  </a>
+                </SpotlightCard>
               ))}
             </div>
 

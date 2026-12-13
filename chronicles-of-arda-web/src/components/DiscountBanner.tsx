@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { Copy, Check, Sparkles, Gift } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { Copy, Check, Gift } from "lucide-react";
 import Link from "next/link";
 
 export function DiscountBanner({ shopifyUrl }: { shopifyUrl: string }) {
@@ -9,6 +9,10 @@ export function DiscountBanner({ shopifyUrl }: { shopifyUrl: string }) {
   const [pct, setPct] = useState(15);
   const [label, setLabel] = useState("Launch Sale · 15% OFF Everything + Up to +100 Giveaway Tickets");
   const [copied, setCopied] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const timer = useRef<number | undefined>(undefined);
+
+  useEffect(() => () => window.clearTimeout(timer.current), []);
 
   useEffect(() => {
     fetch("/api/promo-config")
@@ -24,27 +28,28 @@ export function DiscountBanner({ shopifyUrl }: { shopifyUrl: string }) {
   const copyCode = async () => {
     try {
       await navigator.clipboard.writeText(code);
-    } catch {}
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2500);
+      setCopied(true);
+      setFailed(false);
+    } catch {
+      setFailed(true);
+    }
+    window.clearTimeout(timer.current);
+    timer.current = window.setTimeout(() => {
+      setCopied(false);
+      setFailed(false);
+    }, 2500);
   };
 
   return (
-    <div className="mb-10 overflow-hidden rounded-2xl border border-[#C8A15A]/60 bg-gradient-to-r from-[#1A150D] via-[#12100C] to-[#1B140B] p-5 sm:p-6 shadow-[0_0_40px_rgba(200,161,90,0.12)]">
+    <div className="discount-banner">
       <div className="flex flex-wrap items-center justify-between gap-5">
-        <div className="max-w-2xl">
-          <div className="inline-flex items-center gap-1.5 rounded-full border border-[#C8A15A]/50 bg-[#C8A15A]/15 px-3 py-1 text-[10px] font-bold uppercase tracking-[0.18em] text-[#F1D594]">
-            <Sparkles className="h-3 w-3" />
-            LIMITED COLLECTOR DROP · {pct}% OFF STOREWIDE
+        <div className="max-w-xl">
+          <div className="eyebrow">
+            <span className="drop-beacon" /> Limited collector drop
           </div>
-          <h2 className="font-serif-display mt-2.5 text-2xl font-bold text-[#F7F1E3] sm:text-3xl">
-            {label}
-          </h2>
-          <p className="mt-1.5 text-xs leading-relaxed text-[#CFC5B2] sm:text-sm">
-            Apply code <strong className="text-[#E7CA88]">{code}</strong> at checkout on{" "}
-            <strong>shop.chroniclesofarda.com</strong> for instant <strong>{pct}% savings</strong> — and every
-            order automatically unlocks <strong>+25 to +100 verified tickets</strong> into our Monthly $500+ Tolkien
-            Collector&apos;s Vault Giveaway.
+          <h2 className="font-serif-display mt-2 text-xl font-semibold text-[#F7F1E3]">{label}</h2>
+          <p className="mt-2 text-xs leading-relaxed text-[#CFC5B2]">
+            Use <strong className="text-[#E7CA88]">{code}</strong> for {pct}% off storewide. Each order earns 25–100 tickets for the monthly draw.
           </p>
         </div>
 
@@ -52,11 +57,14 @@ export function DiscountBanner({ shopifyUrl }: { shopifyUrl: string }) {
           <button
             type="button"
             onClick={copyCode}
-            className="inline-flex items-center gap-2 rounded-xl border border-dashed border-[#E7CA88] bg-[#0B0907] px-4 py-3 font-mono text-sm font-bold tracking-widest text-[#F7DC9A] transition hover:bg-[#1E1810]"
+            aria-label={copied ? "Discount code copied" : `Copy discount code ${code}`}
+            aria-live="polite"
+            className="copy-code tactile"
+            data-copied={copied}
           >
-            {code}
-            {copied ? <Check className="h-4 w-4 text-emerald-400" /> : <Copy className="h-4 w-4 text-[#C8A15A]" />}
+            {copied ? <span className="stamp inline-flex items-center gap-2">Copied <Check size={15} /></span> : <>{code}<Copy size={15} /></>}
           </button>
+          {failed && <span role="status" className="text-xs">Copy manually: {code}</span>}
           <a
             href={`${shopifyUrl}/discount/${encodeURIComponent(code)}?utm_source=chronicles_web&utm_medium=discount_banner&utm_campaign=arda15_launch`}
             target="_blank"
@@ -72,13 +80,13 @@ export function DiscountBanner({ shopifyUrl }: { shopifyUrl: string }) {
                 );
               } catch {}
             }}
-            className="rounded-xl bg-[#C8A15A] px-5 py-3 text-xs font-bold uppercase tracking-wider text-[#080706] transition hover:bg-[#E7CA88]"
+            className="foil-button gold-button px-5 py-3 text-xs font-bold uppercase tracking-wider text-[#080706] transition hover:bg-[#E7CA88]"
           >
-            Apply {pct}% Off in Store →
+            Apply {pct}% off ↗
           </a>
           <Link
             href="/giveaway"
-            className="inline-flex items-center gap-1.5 rounded-xl border border-[#3B3326] bg-[#16130E] px-4 py-3 text-xs font-semibold text-[#E7CA88] transition hover:border-[#C8A15A]"
+            className="inline-flex items-center gap-1.5 foil-button border border-[#3B3326] bg-[#16130E] px-4 py-3 text-xs font-semibold text-[#E7CA88] transition hover:border-[#C8A15A]"
           >
             <Gift className="h-3.5 w-3.5" />
             Claim Order Tickets

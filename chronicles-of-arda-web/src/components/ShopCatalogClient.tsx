@@ -1,6 +1,8 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { SpotlightCard } from "@/components/SpotlightCard";
+import { GoldProgress } from "@/components/GoldProgress";
 import {
   Check,
   Gift,
@@ -9,6 +11,7 @@ import {
   ShoppingBag,
   Sparkles,
   Truck,
+  Ticket,
   X,
   ChevronDown,
   Package,
@@ -81,6 +84,50 @@ function buildAutoDiscountUrl(shopifyBase: string, rawUrl: string, itemTitle: st
   return `${base}/discount/ARDA15?${utm}`;
 }
 
+function CatalogDialog({ children, onDismiss }: { children: React.ReactNode; onDismiss: () => void }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  const [closing, setClosing] = useState(false);
+
+  useEffect(() => {
+    const dialog = ref.current!;
+    dialog.showModal();
+    return () => dialog.close();
+  }, []);
+
+  function dismiss() {
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      ref.current?.close();
+      onDismiss();
+    } else {
+      setClosing(true);
+    }
+  }
+
+  return (
+    <dialog
+      ref={ref}
+      aria-labelledby="catalog-dialog-title"
+      className="catalog-dialog"
+      data-closing={closing}
+      onClick={(event) => { if (event.target === event.currentTarget) dismiss(); }}
+      onCancel={(event) => { event.preventDefault(); dismiss(); }}
+      onAnimationEnd={(event) => {
+        if (event.animationName === "dialog-exit") {
+          ref.current?.close();
+          onDismiss();
+        }
+      }}
+    >
+      <div className="relative p-5 sm:p-7">
+        <button type="button" onClick={dismiss} aria-label="Close dialog" className="absolute right-4 top-4 p-2 text-[#dfc694] hover:text-white">
+          <X size={19} />
+        </button>
+        {children}
+      </div>
+    </dialog>
+  );
+}
+
 export function ShopCatalogClient({
   items,
   shopifyStore,
@@ -149,15 +196,15 @@ export function ShopCatalogClient({
   };
 
   return (
-    <div>
+    <div className="catalog">
       {/* Trust & Conversion Assurance Bar (S10) */}
-      <div className="mb-8 grid gap-3 rounded-2xl border border-[#2C261D] bg-[#0F0D0A] p-4 text-xs text-[#CFC5B2] sm:grid-cols-2 lg:grid-cols-4">
+      <div className="my-7 grid gap-5 border-b border-[#2C261D] pb-7 text-xs text-[#CFC5B2] sm:grid-cols-2 lg:grid-cols-4">
         <div className="flex items-center gap-2.5">
           <Truck className="h-4 w-4 shrink-0 text-[#E7CA88]" />
           <span><strong className="text-[#F4ECDD]">US, EU &amp; UK Hubs</strong> · Fast tracked worldwide shipping</span>
         </div>
         <div className="flex items-center gap-2.5">
-          <ShieldCheck className="h-4 w-4 shrink-0 text-emerald-400" />
+          <ShieldCheck className="h-4 w-4 shrink-0 text-[#e7ca88]" />
           <span><strong className="text-[#F4ECDD]">30-Day Guarantee</strong> · Free replacement on any defect</span>
         </div>
         <div className="flex items-center gap-2.5">
@@ -171,22 +218,22 @@ export function ShopCatalogClient({
       </div>
 
       {/* Part V Premiere Limited Collector Drop Callout (S13) */}
-      <div className="mb-8 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[#C8A15A]/45 bg-gradient-to-r from-[#18130B] via-[#100D09] to-[#1A120A] p-5">
+      <div className="mb-8 flex flex-wrap items-center justify-between gap-4 rounded-sm border border-[#C8A15A]/45 bg-gradient-to-r from-[#18130B] via-[#100D09] to-[#1A120A] p-5">
         <div>
           <div className="text-[10px] font-bold uppercase tracking-[0.2em] text-[#E7CA88]">
-            PART V PREMIERE COLLECTION · BEREN &amp; LÚTHIEN
+            PART V PREMIERE COLLECTION
           </div>
           <div className="font-serif-display mt-1 text-xl font-bold text-[#F6EFE1]">
-            Celebrate Part V With Heavyweight First Age Apparel &amp; Starlight Pendants
+            Beren &amp; Lúthien
           </div>
           <p className="mt-1 text-xs text-[#B8AE9C]">
-            Every purchase funds independent 1080p cinema episodes (Parts V–IX) and unlocks verified entries in the Monthly Collector Vault Giveaway.
+            Every purchase supports our independent cinema series and unlocks tickets for the monthly giveaway.
           </p>
         </div>
         <button
           type="button"
           onClick={() => setShowSizeGuide(true)}
-          className="inline-flex items-center gap-2 rounded-xl border border-[#C8A15A]/50 bg-[#14100B] px-4 py-2.5 text-xs font-semibold text-[#E7CA88] transition hover:border-[#E7CA88]"
+          className="foil-button border border-[#C8A15A]/50 bg-[#14100B] px-4 py-2.5 text-xs font-semibold text-[#E7CA88] transition hover:border-[#E7CA88]"
         >
           <Ruler className="h-3.5 w-3.5" />
           Size &amp; Fit Chart (cm / in)
@@ -195,12 +242,12 @@ export function ShopCatalogClient({
 
       {/* High-AOV Collector Bundles Showcase (S6) */}
       <div className="mb-10 grid gap-4 md:grid-cols-2">
-        <div className="rounded-2xl border border-[#C8A15A]/50 bg-[#120F0B] p-5">
+        <SpotlightCard sheen className="bundle-card trio">
           <div className="flex items-center justify-between gap-2">
             <span className="inline-flex items-center gap-1.5 rounded-full bg-[#C8A15A]/15 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#F1D594]">
               <Package className="h-3 w-3" /> BEST VALUE · +175 GIVEAWAY TICKETS
             </span>
-            <span className="text-xs font-bold text-emerald-400">Free Shipping Tier</span>
+            <span className="text-xs font-bold text-[#e7ca88]">Free Shipping Tier</span>
           </div>
           <h3 className="font-serif-display mt-2 text-xl font-bold text-[#F5EDE0]">
             The First Age Collector&apos;s Trio
@@ -213,18 +260,18 @@ export function ShopCatalogClient({
             target="_blank"
             rel="noreferrer"
             onClick={() => trackShopClick("bundle-first-age-trio")}
-            className="mt-4 inline-flex items-center gap-2 rounded-xl bg-[#C8A15A] px-4 py-2 text-xs font-bold text-[#080706] transition hover:bg-[#E7CA88]"
+            className="mt-4 foil-button gold-button px-4 py-2 text-xs font-bold text-[#080706] transition hover:bg-[#E7CA88]"
           >
             Build Trio With 15% OFF →
           </a>
-        </div>
+        </SpotlightCard>
 
-        <div className="rounded-2xl border border-[#2C261D] bg-[#120F0B] p-5">
+        <SpotlightCard sheen className="bundle-card study">
           <div className="flex items-center justify-between gap-2">
             <span className="inline-flex items-center gap-1.5 rounded-full border border-[#3B3326] bg-[#18140E] px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#E7CA88]">
               DESK &amp; READING SANCTUARY PACK
             </span>
-            <span className="text-xs font-semibold text-[#C8A15A]">Save 15% + +75 Tickets</span>
+            <span className="text-xs font-semibold text-[#C8A15A]">Save 15% · +75 Tickets</span>
           </div>
           <h3 className="font-serif-display mt-2 text-xl font-bold text-[#F5EDE0]">
             Loremaster&apos;s Study Set
@@ -237,15 +284,15 @@ export function ShopCatalogClient({
             target="_blank"
             rel="noreferrer"
             onClick={() => trackShopClick("bundle-study-set")}
-            className="mt-4 inline-flex items-center gap-2 rounded-xl border border-[#C8A15A]/60 px-4 py-2 text-xs font-bold text-[#E7CA88] transition hover:bg-[#C8A15A] hover:text-[#080706]"
+            className="mt-4 foil-button border border-[#C8A15A]/60 px-4 py-2 text-xs font-bold text-[#E7CA88] transition hover:bg-[#C8A15A] hover:text-[#080706]"
           >
             Shop Study Set (-15% ARDA15) →
           </a>
-        </div>
+        </SpotlightCard>
       </div>
 
       {/* Filter Tabs + Sort + Multi-Currency Controls (S1, S2, S3) */}
-      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#2C261D] pb-4">
+      <div id="collection" className="flex scroll-mt-32 flex-wrap items-center justify-between gap-4 border-b border-[#2C261D] pb-4">
         <div className="flex flex-wrap gap-2">
           {categories.map((cat) => {
             const active = cat === category;
@@ -254,21 +301,19 @@ export function ShopCatalogClient({
                 key={cat}
                 type="button"
                 onClick={() => setCategory(cat)}
-                className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition ${
-                  active
-                    ? "bg-[#C8A15A] text-[#080706]"
-                    : "border border-[#2C261D] bg-[#110F0C] text-[#CFC5B2] hover:border-[#C8A15A]/60 hover:text-[#F4ECDD]"
-                }`}
+                aria-pressed={active}
+                className="category-tab"
               >
-                {cat}
+                {cat.replace("Collector Streetwear · ", "")}
               </button>
             );
           })}
         </div>
 
         <div className="flex flex-wrap items-center gap-2 text-xs">
-          <label className="text-[#9A9080]">Sort:</label>
+          <label htmlFor="sort-products" className="text-[#9A9080]">Sort:</label>
           <select
+            id="sort-products"
             value={sortBy}
             onChange={(e) => setSortBy(e.target.value as typeof sortBy)}
             className="rounded-lg border border-[#2C261D] bg-[#110F0C] px-2.5 py-1.5 text-xs text-[#F1E9DA]"
@@ -285,6 +330,7 @@ export function ShopCatalogClient({
               <button
                 key={c}
                 type="button"
+                aria-pressed={currency === c}
                 onClick={() => setCurrency(c)}
                 className={`px-2.5 py-1.5 text-[11px] font-bold transition ${
                   currency === c ? "bg-[#C8A15A] text-[#080706]" : "text-[#AFA595] hover:text-white"
@@ -299,24 +345,21 @@ export function ShopCatalogClient({
 
       {/* Interactive Bundle & Free-Shipping Calculator Strip (S7) */}
       {bundleStats.chosen.length > 0 && (
-        <div className="mt-5 rounded-2xl border border-[#C8A15A]/60 bg-[#15110B] p-4 shadow-[0_8px_30px_rgba(200,161,90,0.12)]">
+        <div className="animate-fade-up mt-5 rounded-sm border border-[#C8A15A]/60 bg-[#15110B] p-4 shadow-[0_8px_30px_rgba(200,161,90,0.12)]">
           <div className="flex flex-wrap items-center justify-between gap-4">
-            <div className="min-w-[240px] flex-1">
-              <div className="flex items-center justify-between text-xs font-semibold">
+            <div className="min-w-0 grow basis-80">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-semibold">
                 <span className="text-[#F4ECDD]">
                   Collector Bundle: {bundleStats.chosen.length} item(s) · Est. Net Total{" "}
                   <strong className="text-[#E7CA88]">{fmt(bundleStats.discountedUsd)}</strong>{" "}
-                  <span className="text-emerald-400">(Save {fmt(bundleStats.savedUsd)} w/ ARDA15)</span>
+                  <span className="text-[#e7ca88]">(Save {fmt(bundleStats.savedUsd)} w/ ARDA15)</span>
                 </span>
-                <span className="text-emerald-300">🎁 +{bundleStats.tickets} Giveaway Tickets</span>
+                <span key={bundleStats.tickets} className="reward-badge stamp" aria-live="polite">
+                  <Ticket size={15} /> +{bundleStats.tickets} Giveaway Tickets
+                </span>
               </div>
-              <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-[#241E15]">
-                <div
-                  className="h-full rounded-full bg-gradient-to-r from-[#C8A15A] to-emerald-400 transition-all"
-                  style={{ width: `${bundleStats.pctProgress}%` }}
-                />
-              </div>
-              <div className="mt-1 text-[11px] text-[#B8AE9C]">
+              <GoldProgress label="Free shipping" value={bundleStats.pctProgress} />
+              <div role="status" className="mt-1 text-xs text-[#dac9a9]">
                 {bundleStats.freeShipRemaining === 0
                   ? "✓ Free Worldwide Tracked Shipping tier unlocked!"
                   : `Add ${fmt(bundleStats.freeShipRemaining)} more to unlock Free Worldwide Tracked Shipping ($100+ tier)`}
@@ -335,7 +378,7 @@ export function ShopCatalogClient({
                 target="_blank"
                 rel="noreferrer"
                 onClick={() => trackShopClick("bundle-checkout")}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-[#C8A15A] px-4 py-2 text-xs font-bold text-[#080706] hover:bg-[#E7CA88]"
+                className="foil-button gold-button px-4 py-2 text-xs font-bold text-[#080706] hover:bg-[#E7CA88]"
               >
                 <ShoppingBag className="h-3.5 w-3.5" />
                 Checkout With 15% OFF →
@@ -346,16 +389,16 @@ export function ShopCatalogClient({
       )}
 
       {/* Product Grid with Auto-Applied ARDA15 Net Price & Quick View (S4, S5, S8, S14) */}
-      <div className="mt-8 grid gap-6 sm:grid-cols-2 md:grid-cols-3">
+      <div className="mt-8 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
         {filtered.map((m) => {
           const usd = parseUsd(m.price);
           const netUsd = usd * 0.85;
           const isPicked = selectedTitles.includes(m.title);
           const discountHref = buildAutoDiscountUrl(shopifyStore, m.url, m.title, "shop_catalog");
           return (
-            <div
+            <SpotlightCard sheen
               key={m.title}
-              className="group flex flex-col overflow-hidden rounded-2xl border border-[#2C261D] bg-[#110F0C] transition hover:border-[#C8A15A] hover:shadow-[0_10px_32px_rgba(200,161,90,0.12)]"
+              className="group flex flex-col overflow-hidden rounded-sm border border-[#2C261D] bg-[#110F0C] transition hover:border-[#C8A15A] hover:shadow-[0_10px_32px_rgba(200,161,90,0.12)]"
             >
               <div className="relative aspect-square overflow-hidden bg-[#0E0F14]">
                 <a
@@ -374,19 +417,19 @@ export function ShopCatalogClient({
                   />
                 </a>
                 {m.badge && (
-                  <span className="absolute left-3 top-3 rounded-full border border-[#C8A15A]/70 bg-[#080706]/85 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-[#F3D89B] backdrop-blur-sm">
+                  <span className="absolute left-3 top-3 max-w-[65%] rounded-sm border border-[#C8A15A]/70 bg-[#080706]/85 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-[#F3D89B] backdrop-blur-sm">
                     {m.badge}
                   </span>
                 )}
                 {m.giveawayBonus && (
-                  <span className="absolute bottom-3 left-3 rounded-full border border-emerald-500/40 bg-emerald-950/90 px-2.5 py-1 text-[10px] font-bold text-emerald-300 backdrop-blur-sm">
-                    🎁 {m.giveawayBonus}
+                  <span className="absolute bottom-3 left-3 reward-badge">
+                    <Ticket size={14} /> {m.giveawayBonus}
                   </span>
                 )}
                 <button
                   type="button"
                   onClick={() => setQuickView(m)}
-                  className="absolute right-3 top-3 rounded-full border border-white/20 bg-[#080706]/80 px-2.5 py-1 text-[10px] font-semibold text-[#F1E9DA] backdrop-blur-sm transition hover:border-[#C8A15A] hover:text-[#E7CA88]"
+                  className="absolute right-3 top-3 rounded-sm border border-white/20 bg-[#080706]/80 px-2.5 py-1 text-[10px] font-semibold text-[#F1E9DA] backdrop-blur-sm transition hover:border-[#C8A15A] hover:text-[#E7CA88]"
                 >
                   Specs
                 </button>
@@ -418,31 +461,33 @@ export function ShopCatalogClient({
                     target="_blank"
                     rel="noreferrer"
                     onClick={() => trackShopClick(m.title)}
-                    className="flex-1 rounded-xl bg-[#C8A15A] px-3 py-2.5 text-center text-xs font-bold text-[#080706] transition hover:bg-[#E7CA88]"
+                    className="flex-1 foil-button gold-button px-3 py-2.5 text-center text-xs font-bold text-[#080706] transition hover:bg-[#E7CA88]"
                   >
                     Shop -15% →
                   </a>
                   <button
                     type="button"
                     onClick={() => toggleBundleItem(m.title)}
-                    className={`rounded-xl border px-3 py-2.5 text-xs font-semibold transition ${
+                    className={`rounded-sm border px-3 py-2.5 text-xs font-semibold transition ${
                       isPicked
                         ? "border-emerald-500/60 bg-emerald-950/60 text-emerald-300"
                         : "border-[#2C261D] bg-[#17140F] text-[#CFC5B2] hover:border-[#C8A15A]/60"
                     }`}
-                    title="Add to Bundle Calculator"
+                    aria-pressed={isPicked}
+                    aria-label={`${isPicked ? "Remove from" : "Add to"} bundle: ${m.title}`}
+                    title={isPicked ? "Remove from Bundle Calculator" : "Add to Bundle Calculator"}
                   >
-                    {isPicked ? <Check className="h-3.5 w-3.5" /> : "+ Bundle"}
+                    {isPicked ? <Check className="stamp h-3.5 w-3.5" /> : "+ Bundle"}
                   </button>
                 </div>
               </div>
-            </div>
+            </SpotlightCard>
           );
         })}
       </div>
 
       {/* Store FAQ Accordion (S12) */}
-      <div className="mt-16 rounded-2xl border border-[#2C261D] bg-[#0F0D0A] p-6 sm:p-7">
+      <div className="mt-16 rounded-sm border border-[#2C261D] bg-[#0F0D0A] p-6 sm:p-7">
         <div className="text-xs font-bold tracking-widest text-[#C8A15A]">COLLECTOR&apos;S STORE FAQ</div>
         <h2 className="font-serif-display mt-1.5 text-2xl font-bold text-[#F4ECDD]">
           Shipping, Sizing, Quality Guarantee &amp; Giveaway Tickets
@@ -454,13 +499,17 @@ export function ShopCatalogClient({
               <div key={item.q} className="py-3.5">
                 <button
                   type="button"
+                  aria-expanded={isOpen}
+                  aria-controls={`faq-${idx}`}
                   onClick={() => setOpenFaq(isOpen ? null : idx)}
                   className="flex w-full items-center justify-between gap-3 text-left text-sm font-semibold text-[#F1E9DA] hover:text-[#E7CA88]"
                 >
                   <span>{item.q}</span>
                   <ChevronDown className={`h-4 w-4 shrink-0 text-[#C8A15A] transition ${isOpen ? "rotate-180" : ""}`} />
                 </button>
-                {isOpen && <p className="mt-2.5 text-xs leading-relaxed text-[#B8AE9C]">{item.a}</p>}
+                <div className="faq-answer" aria-hidden={!isOpen} id={`faq-${idx}`}>
+                  <div><p className="pt-3 text-sm leading-relaxed text-[#c7bcaa]">{item.a}</p></div>
+                </div>
               </div>
             );
           })}
@@ -469,95 +518,73 @@ export function ShopCatalogClient({
 
       {/* Quick-View Product Spec Modal (S8) */}
       {quickView && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm"
-          onClick={() => setQuickView(null)}
-        >
-          <div
-            className="w-full max-w-xl overflow-hidden rounded-2xl border border-[#C8A15A]/50 bg-[#12100C] p-6 shadow-2xl"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-start justify-between gap-4">
-              <div>
-                <div className="text-[11px] font-bold uppercase tracking-wider text-[#C8A15A]">{quickView.category}</div>
-                <h3 className="font-serif-display mt-1 text-2xl font-bold text-[#F6EFE1]">{quickView.title}</h3>
-              </div>
-              <button type="button" onClick={() => setQuickView(null)} className="rounded-lg p-1 text-[#9A9080] hover:text-white">
-                <X className="h-5 w-5" />
-              </button>
-            </div>
-            <div className="mt-4 grid gap-4 sm:grid-cols-2">
-              <img src={quickView.image} alt={quickView.title} className="aspect-square w-full rounded-xl object-cover border border-[#2C261D]" />
-              <div className="flex flex-col justify-between text-xs text-[#CFC5B2]">
-                <div className="space-y-2.5">
-                  <div className="flex items-baseline gap-2">
-                    <span className="text-xl font-bold text-[#E7CA88]">{fmt(parseUsd(quickView.price) * 0.85)}</span>
-                    <span className="text-xs text-[#7E7466] line-through">{fmt(parseUsd(quickView.price))}</span>
-                    <span className="rounded bg-[#C8A15A]/15 px-1.5 py-0.5 text-[10px] font-bold text-[#E7CA88]">ARDA15</span>
-                  </div>
-                  <p>
-                    Crafted for the Chronicles of Arda First Age collection. Fulfilled from US/EU/UK regional print studios with archival inks, heavyweight fabric or museum stock, and tracked delivery.
-                  </p>
-                  <ul className="space-y-1 text-[11px] text-[#B8AE9C]">
-                    <li>✓ 15% discount code <strong>ARDA15</strong> auto-applied at checkout</li>
-                    <li>✓ Unlocks <strong>{quickView.giveawayBonus || "+25 Giveaway Tickets"}</strong></li>
-                    <li>✓ 30-Day Quality Replacement Guarantee</li>
-                    <li>✓ Apple Pay, Google Pay, Shop Pay &amp; Major Cards</li>
-                  </ul>
-                </div>
-                <a
-                  href={buildAutoDiscountUrl(shopifyStore, quickView.url, quickView.title, "quick_view_modal")}
-                  target="_blank"
-                  rel="noreferrer"
-                  onClick={() => trackShopClick(`quickview-${quickView.title}`)}
-                  className="mt-4 block rounded-xl bg-[#C8A15A] px-4 py-3 text-center text-xs font-bold uppercase tracking-wider text-[#080706] hover:bg-[#E7CA88]"
-                >
-                  Open in Shopify (-15% Applied) →
-                </a>
-              </div>
+        <CatalogDialog onDismiss={() => setQuickView(null)}>
+          <div className="pr-9">
+            <div>
+              <div className="text-[11px] font-bold uppercase tracking-wider text-[#C8A15A]">{quickView.category}</div>
+              <h3 id="catalog-dialog-title" className="font-serif-display mt-1 text-2xl font-bold text-[#F6EFE1]">{quickView.title}</h3>
             </div>
           </div>
-        </div>
+          <div className="mt-4 grid gap-4 sm:grid-cols-2">
+            <img src={quickView.image} alt={quickView.title} className="aspect-square w-full rounded-sm object-cover border border-[#2C261D]" />
+            <div className="flex flex-col justify-between text-xs text-[#CFC5B2]">
+              <div className="space-y-2.5">
+                <div className="flex items-baseline gap-2">
+                  <span className="text-xl font-bold text-[#E7CA88]">{fmt(parseUsd(quickView.price) * 0.85)}</span>
+                  <span className="text-xs text-[#7E7466] line-through">{fmt(parseUsd(quickView.price))}</span>
+                  <span className="rounded bg-[#C8A15A]/15 px-1.5 py-0.5 text-[10px] font-bold text-[#E7CA88]">ARDA15</span>
+                </div>
+                <p>
+                  Crafted for the Chronicles of Arda First Age collection. Fulfilled from US/EU/UK regional print studios with archival inks, heavyweight fabric or museum stock, and tracked delivery.
+                </p>
+                <ul className="space-y-1 text-[11px] text-[#B8AE9C]">
+                  <li>✓ 15% discount code <strong>ARDA15</strong> auto-applied at checkout</li>
+                  <li>✓ Unlocks <strong>{quickView.giveawayBonus || "+25 Giveaway Tickets"}</strong></li>
+                  <li>✓ 30-Day Quality Replacement Guarantee</li>
+                  <li>✓ Apple Pay, Google Pay, Shop Pay &amp; Major Cards</li>
+                </ul>
+              </div>
+              <a
+                href={buildAutoDiscountUrl(shopifyStore, quickView.url, quickView.title, "quick_view_modal")}
+                target="_blank"
+                rel="noreferrer"
+                onClick={() => trackShopClick(`quickview-${quickView.title}`)}
+                className="mt-4 foil-button gold-button px-4 py-3 text-center text-xs font-bold uppercase tracking-wider text-[#080706] hover:bg-[#E7CA88]"
+              >
+                Open in Shopify (-15% Applied) →
+              </a>
+            </div>
+          </div>
+        </CatalogDialog>
       )}
 
       {/* Size & Fit Chart Modal (S9) */}
       {showSizeGuide && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm"
-          onClick={() => setShowSizeGuide(false)}
-        >
-          <div
-            className="w-full max-w-lg rounded-2xl border border-[#C8A15A]/50 bg-[#12100C] p-6"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-center justify-between">
-              <h3 className="font-serif-display text-xl font-bold text-[#E7CA88]">Heavyweight Apparel Size &amp; Fit Chart</h3>
-              <button type="button" onClick={() => setShowSizeGuide(false)} className="text-[#9A9080] hover:text-white">
-                <X className="h-5 w-5" />
-              </button>
-            </div>
-            <p className="mt-1.5 text-xs text-[#B8AE9C]">
-              Relaxed unisex First Age fit. True-to-size for standard layering; size up 1 for an oversized streetwear drape.
-            </p>
-            <table className="mt-4 w-full border-collapse text-xs">
-              <thead>
-                <tr className="border-b border-[#2C261D] text-[#C8A15A]">
-                  <th className="py-2 text-left">Size</th>
-                  <th className="py-2 text-left">Chest (in / cm)</th>
-                  <th className="py-2 text-left">Length (in / cm)</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#1E1A14] text-[#DFD5C3]">
-                <tr><td className="py-2 font-bold">S</td><td>20&quot; / 51 cm</td><td>27&quot; / 69 cm</td></tr>
-                <tr><td className="py-2 font-bold">M</td><td>22&quot; / 56 cm</td><td>28&quot; / 71 cm</td></tr>
-                <tr><td className="py-2 font-bold">L</td><td>24&quot; / 61 cm</td><td>29&quot; / 74 cm</td></tr>
-                <tr><td className="py-2 font-bold">XL</td><td>26&quot; / 66 cm</td><td>30&quot; / 76 cm</td></tr>
-                <tr><td className="py-2 font-bold">2XL</td><td>28&quot; / 71 cm</td><td>31&quot; / 79 cm</td></tr>
-                <tr><td className="py-2 font-bold">3XL</td><td>30&quot; / 76 cm</td><td>32&quot; / 81 cm</td></tr>
-              </tbody>
-            </table>
+        <CatalogDialog onDismiss={() => setShowSizeGuide(false)}>
+          <div className="pr-9">
+            <h3 id="catalog-dialog-title" className="font-serif-display text-xl font-bold text-[#E7CA88]">Heavyweight Apparel Size &amp; Fit Chart</h3>
           </div>
-        </div>
+          <p className="mt-1.5 text-xs text-[#B8AE9C]">
+            Relaxed unisex First Age fit. True-to-size for standard layering; size up 1 for an oversized streetwear drape.
+          </p>
+          <table className="mt-4 w-full border-collapse text-xs">
+            <thead>
+              <tr className="border-b border-[#2C261D] text-[#C8A15A]">
+                <th className="py-2 text-left">Size</th>
+                <th className="py-2 text-left">Chest (in / cm)</th>
+                <th className="py-2 text-left">Length (in / cm)</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[#1E1A14] text-[#DFD5C3]">
+              <tr><td className="py-2 font-bold">S</td><td>20&quot; / 51 cm</td><td>27&quot; / 69 cm</td></tr>
+              <tr><td className="py-2 font-bold">M</td><td>22&quot; / 56 cm</td><td>28&quot; / 71 cm</td></tr>
+              <tr><td className="py-2 font-bold">L</td><td>24&quot; / 61 cm</td><td>29&quot; / 74 cm</td></tr>
+              <tr><td className="py-2 font-bold">XL</td><td>26&quot; / 66 cm</td><td>30&quot; / 76 cm</td></tr>
+              <tr><td className="py-2 font-bold">2XL</td><td>28&quot; / 71 cm</td><td>31&quot; / 79 cm</td></tr>
+              <tr><td className="py-2 font-bold">3XL</td><td>30&quot; / 76 cm</td><td>32&quot; / 81 cm</td></tr>
+            </tbody>
+          </table>
+        </CatalogDialog>
       )}
     </div>
   );

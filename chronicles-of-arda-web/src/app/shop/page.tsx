@@ -3,6 +3,8 @@ import { MERCH_ITEMS, SITE } from "@/lib/content";
 import { ViralShareBar } from "@/components/ViralShareBar";
 import { LeadMagnetStrip } from "@/components/LeadMagnetStrip";
 import { DiscountBanner } from "@/components/DiscountBanner";
+import { StarOfFeanor } from "@/components/TolkienOrnaments";
+import { SpotlightCard } from "@/components/SpotlightCard";
 import { ShopCatalogClient } from "@/components/ShopCatalogClient";
 
 export const metadata: Metadata = {
@@ -69,30 +71,28 @@ export default function ShopPage() {
   };
 
   return (
-    <div className="mx-auto max-w-6xl px-5 py-16">
+    <div className="mx-auto max-w-7xl px-5 pb-16">
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(catalogLd) }} />
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(faqLd) }} />
-      <DiscountBanner shopifyUrl={SITE.shopifyStore} />
-
-      <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <div className="text-xs font-bold tracking-widest text-[#C8A15A]">
-            OFFICIAL SHOPIFY COLLECTION · {MERCH_ITEMS.length} COLLECTOR PIECES
-          </div>
-          <h1 className="font-serif-display mt-2 text-4xl font-bold">Luxury First Age Streetwear, Jewelry &amp; Fine Art</h1>
-          <p className="mt-2 max-w-2xl text-sm text-[#9A9080]">
-            Heavyweight 480gsm vintage-washed hoodies, mithril-silver engraved tees, gold-foil Silmaril crewnecks, illuminated Beleriand desk mats, gallery framed prints &amp; Starlight pendants. Code <strong className="text-[#E7CA88]">ARDA15</strong> (15% off) is automatically pre-applied on every link below!
-          </p>
+      <section className="collection-hero treasury-hero">
+        <div className="eyebrow reveal-in"><StarOfFeanor /> Official collection · {MERCH_ITEMS.length} pieces</div>
+        <h1 className="font-serif-display reveal-in stagger-1">The Artisan&apos;s <em className="font-book">Treasury</em></h1>
+        <p className="font-book reveal-in stagger-2">
+          First Age streetwear, Starlight pendants and fine art inspired by the Elder Days.
+        </p>
+        <div className="flex flex-wrap gap-3 reveal-in stagger-3">
+          <a href="#collection" className="foil-button gold-button px-5 py-3 text-xs font-bold">Explore the collection ↓</a>
+          <a
+            href={`${SITE.shopifyStore}/discount/ARDA15?utm_source=chronicles_web&utm_medium=shop_hero&utm_campaign=arda15_launch`}
+            target="_blank"
+            rel="noreferrer"
+            className="foil-button ghost-button px-5 py-3 text-xs font-bold"
+          >
+            Shop with 15% off ↗
+          </a>
         </div>
-        <a
-          href={`${SITE.shopifyStore}/discount/ARDA15?utm_source=chronicles_web&utm_medium=shop_hero&utm_campaign=arda15_launch`}
-          target="_blank"
-          rel="noreferrer"
-          className="rounded-xl bg-[#C8A15A] px-5 py-3 text-xs font-bold text-[#080706] hover:bg-[#E7CA88]"
-        >
-          Shop Store With 15% OFF →
-        </a>
-      </div>
+      </section>
+      <DiscountBanner shopifyUrl={SITE.shopifyStore} />
 
       <ShopCatalogClient items={MERCH_ITEMS} shopifyStore={SITE.shopifyStore} />
 
@@ -104,7 +104,7 @@ export default function ShopPage() {
           Zero shipping wait — download museum-grade 300 DPI printable art posters and 4K desktop wallpapers immediately.
         </p>
         <div className="mt-7 grid gap-6 md:grid-cols-2">
-          <div className="rounded-2xl border border-[#C8A15A]/40 bg-[#110F0C] p-6">
+          <SpotlightCard sheen className="rounded-sm border border-[#C8A15A]/40 bg-[#110F0C] p-6">
             <div className="text-[11px] font-bold uppercase tracking-wider text-[#E7CA88]">300 DPI PRINTABLE BUNDLE · 7 POSTERS</div>
             <h3 className="font-serif-display mt-1.5 text-2xl font-bold">Printable First Age Fine Art Poster Pack</h3>
             <p className="mt-2 text-xs leading-relaxed text-[#D0C6B4]">
@@ -112,12 +112,12 @@ export default function ShopPage() {
             </p>
             <div className="mt-5 flex items-center justify-between">
               <span className="text-lg font-bold text-[#F1E9DA]">$15 / 59 zł</span>
-              <a href={SITE.shopifyStore} target="_blank" rel="noreferrer" className="rounded-xl bg-[#C8A15A] px-4 py-2 text-xs font-bold text-[#080706] hover:bg-[#E7CA88]">
+              <a href={SITE.shopifyStore} target="_blank" rel="noreferrer" className="foil-button gold-button px-4 py-2 text-xs font-bold text-[#080706] hover:bg-[#E7CA88]">
                 Get Instant Download →
               </a>
             </div>
-          </div>
-          <div className="rounded-2xl border border-[#2C261D] bg-[#110F0C] p-6">
+          </SpotlightCard>
+          <SpotlightCard sheen className="rounded-sm border border-[#2C261D] bg-[#110F0C] p-6">
             <div className="text-[11px] font-bold uppercase tracking-wider text-[#C8A15A]">4K WALLPAPERS + ILLUSTRATED PDF</div>
             <h3 className="font-serif-display mt-1.5 text-2xl font-bold">Ultimate Chronicles of Arda 4K Art Vault</h3>
             <p className="mt-2 text-xs leading-relaxed text-[#D0C6B4]">
@@ -125,28 +125,28 @@ export default function ShopPage() {
             </p>
             <div className="mt-5 flex items-center justify-between">
               <span className="text-lg font-bold text-[#F1E9DA]">$9 / 39 zł</span>
-              <a href="/free-guide" className="rounded-xl border border-[#C8A15A]/60 px-4 py-2 text-xs font-bold text-[#E7CA88] hover:bg-[#C8A15A] hover:text-[#080706]">
+              <a href="/free-guide" className="rounded-sm border border-[#C8A15A]/60 px-4 py-2 text-xs font-bold text-[#E7CA88] hover:bg-[#C8A15A] hover:text-[#080706]">
                 Preview Free Sample →
               </a>
             </div>
-          </div>
+          </SpotlightCard>
         </div>
       </div>
 
       {/* Recommended Tolkien Reading Shelf (Affiliate Ready) */}
-      <div className="mt-16 rounded-2xl border border-[#2C261D] bg-[#0F0D0A] p-7">
+      <div className="mt-16 rounded-sm border border-[#2C261D] bg-[#0F0D0A] p-7">
         <div className="text-xs font-bold tracking-widest text-[#C8A15A]">ESSENTIAL FIRST AGE READING</div>
         <h2 className="font-serif-display mt-1.5 text-2xl font-bold">Follow Along With the Original Illustrated Hardcovers</h2>
         <div className="mt-5 grid gap-4 md:grid-cols-3 text-xs">
-          <a href="https://www.amazon.com/s?k=The+Silmarillion+Illustrated+by+J.R.R.+Tolkien" target="_blank" rel="noreferrer" className="rounded-xl border border-[#2C261D] bg-[#110F0C] p-4 hover:border-[#C8A15A]">
+          <a href="https://www.amazon.com/s?k=The+Silmarillion+Illustrated+by+J.R.R.+Tolkien" target="_blank" rel="noreferrer" className="rounded-sm border border-[#2C261D] bg-[#110F0C] p-4 hover:border-[#C8A15A]">
             <div className="font-serif-display text-base font-bold text-[#F1E9DA]">The Silmarillion (Author-Illustrated)</div>
             <div className="mt-1 text-[#9A9080]">The foundational First Age chronicle — read alongside Parts I–IX →</div>
           </a>
-          <a href="https://www.amazon.com/s?k=The+Children+of+Hurin+Illustrated+Alan+Lee" target="_blank" rel="noreferrer" className="rounded-xl border border-[#2C261D] bg-[#110F0C] p-4 hover:border-[#C8A15A]">
+          <a href="https://www.amazon.com/s?k=The+Children+of+Hurin+Illustrated+Alan+Lee" target="_blank" rel="noreferrer" className="rounded-sm border border-[#2C261D] bg-[#110F0C] p-4 hover:border-[#C8A15A]">
             <div className="font-serif-display text-base font-bold text-[#F1E9DA]">The Children of Húrin</div>
             <div className="mt-1 text-[#9A9080]">The full tragic tale of Túrin Turambar (featured in Part VI) →</div>
           </a>
-          <a href="https://www.amazon.com/s?k=Beren+and+Luthien+Tolkien+Alan+Lee" target="_blank" rel="noreferrer" className="rounded-xl border border-[#2C261D] bg-[#110F0C] p-4 hover:border-[#C8A15A]">
+          <a href="https://www.amazon.com/s?k=Beren+and+Luthien+Tolkien+Alan+Lee" target="_blank" rel="noreferrer" className="rounded-sm border border-[#2C261D] bg-[#110F0C] p-4 hover:border-[#C8A15A]">
             <div className="font-serif-display text-base font-bold text-[#F1E9DA]">Beren and Lúthien</div>
             <div className="mt-1 text-[#9A9080]">The greatest love story of the Elder Days (featured in Part V) →</div>
           </a>

@@ -21,11 +21,12 @@ export function NavLinks({ mobile = false }: { mobile?: boolean }) {
 
   if (mobile) {
     return (
-      <div className="flex items-center gap-4 overflow-x-auto border-t border-[#1D1914] bg-[#060605] px-5 py-2.5 font-serif-display text-[10px] uppercase tracking-[0.16em] text-[#B6AC9A] lg:hidden">
+      <div className="flex items-center gap-4 overflow-x-auto border-t border-[#1D1914] bg-[#060605] px-5 py-2.5 font-serif-display text-[10px] uppercase tracking-[0.16em] text-[#B6AC9A] min-[1150px]:hidden">
         {LINKS.map((l) => (
           <Link
             key={l.href}
             href={l.href}
+            aria-current={isActive(l.href) ? "page" : undefined}
             className={`shrink-0 transition ${
               isActive(l.href) ? "font-bold text-[#E7CA88]" : "hover:text-[#E7CA88]"
             }`}
@@ -40,7 +41,7 @@ export function NavLinks({ mobile = false }: { mobile?: boolean }) {
   return (
     <nav
       aria-label="Main navigation"
-      className="hidden items-center gap-3.5 font-serif-display text-[10.5px] uppercase tracking-[0.12em] text-[#C5BAA7] lg:flex xl:gap-5"
+      className="hidden items-center gap-5 font-serif-display text-[11px] font-semibold uppercase tracking-[0.1em] text-[#dbd2c3] min-[1150px]:flex xl:gap-7 2xl:text-xs"
     >
       {LINKS.map((l) => {
         const active = isActive(l.href);
@@ -48,7 +49,8 @@ export function NavLinks({ mobile = false }: { mobile?: boolean }) {
           <Link
             key={l.href}
             href={l.href}
-            className={`relative whitespace-nowrap py-1 transition ${
+            aria-current={isActive(l.href) ? "page" : undefined}
+            className={`relative whitespace-nowrap py-2 transition ${
               active ? "font-semibold text-[#E7CA88]" : "hover:text-[#F1E9DA]"
             }`}
           >

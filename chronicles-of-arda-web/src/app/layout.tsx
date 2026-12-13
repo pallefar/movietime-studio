@@ -6,7 +6,9 @@ import { GlobalSearchModal } from "@/components/GlobalSearchModal";
 import { NavLinks } from "@/components/NavLinks";
 import { AmbientHarpToggle } from "@/components/AmbientHarpToggle";
 import { TrafficAttributionTracker } from "@/components/TrafficAttributionTracker";
-import { FiligreeDivider, StarOfFeanor } from "@/components/TolkienOrnaments";
+import { FiligreeDivider } from "@/components/TolkienOrnaments";
+import { ScrollProgressThread } from "@/components/ScrollProgressThread";
+import { BookOpen } from "lucide-react";
 import "./globals.css";
 
 const cinzel = Cinzel({
@@ -136,35 +138,32 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         >
           Skip to main content
         </a>
+        <ScrollProgressThread />
         <TrafficAttributionTracker />
         <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(orgLd) }} />
 
-        <header className="sticky top-0 z-40 border-b border-[#2C261D]/90 bg-[#080706]/88 backdrop-blur-md">
-          <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-3 sm:px-5">
-            <Link href="/" className="group flex shrink-0 items-center gap-2">
-              <div className="relative flex h-8 w-8 items-center justify-center rounded-full border border-[#C8A15A]/55 bg-[#12100C] text-[#E7CA88] transition group-hover:border-[#E7CA88]">
-                <StarOfFeanor className="h-4 w-4" />
-              </div>
-              <div className="leading-none">
-                <span className="font-serif-display block text-[13px] font-semibold tracking-[0.14em] text-[#E7CA88] xl:text-sm">
-                  CHRONICLES OF ARDA
-                </span>
-                <span className="font-book hidden text-[10px] italic tracking-wider text-[#9A9080] 2xl:block">
-                  Illuminated Legendarium &amp; Cinema
-                </span>
-              </div>
+        <header className="site-header sticky top-0 z-40">
+          <div className="masthead">
+            <Link href="/" className="wordmark font-serif-display">
+              <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" aria-hidden="true">
+                <circle cx="24" cy="24" r="17.5" strokeOpacity=".55" />
+                <path d="M24 1 28 16 40 8 32 20 47 24 32 28 40 40 28 32 24 47 20 32 8 40 16 28 1 24 16 20 8 8 20 16Z" />
+                <path d="M24 2v44M2 24h44M10 10l28 28m0-28L10 38" strokeWidth=".7" />
+                <path fill="currentColor" d="m24 12 2.5 9.5L36 24l-9.5 2.5L24 36l-2.5-9.5L12 24l9.5-2.5Z" />
+              </svg>
+              <span>Chronicles <span className="lowercase">of</span> Arda</span>
             </Link>
 
             <NavLinks />
 
-            <div className="flex shrink-0 items-center gap-1.5">
+            <div className="header-tools flex shrink-0 items-center">
               <AmbientHarpToggle />
               <GlobalSearchModal />
               <Link
                 href="/free-guide"
-                className="whitespace-nowrap rounded-sm border border-[#C8A15A]/75 bg-[#C8A15A]/12 px-3 py-1.5 font-serif-display text-[10px] font-semibold uppercase tracking-[0.12em] text-[#F1E9DA] transition hover:bg-[#C8A15A] hover:text-[#080706]"
+                className="art-link foil-button font-serif-display"
               >
-                Art Book
+                <BookOpen size={16} strokeWidth={1.5} /> Art Book
               </Link>
             </div>
           </div>

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 
 export function ChapterReveal({
   children,
@@ -11,41 +11,28 @@ export function ChapterReveal({
   className?: string;
   delayMs?: number;
 }) {
-  const ref = useRef<HTMLDivElement | null>(null);
-  const [visible, setVisible] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const el = ref.current;
-    if (!el) return;
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      setVisible(true);
-      return;
-    }
-    const observer = new IntersectionObserver(
-      (entries) => {
-        for (const entry of entries) {
-          if (entry.isIntersecting) {
-            setVisible(true);
-            observer.disconnect();
-            break;
-          }
-        }
-      },
-      { threshold: 0.12, rootMargin: "0px 0px -40px 0px" }
-    );
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, []);
+    if (!el || !("IntersectionObserver" in window) || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
 
-  return (
-    <div
-      ref={ref}
-      style={{ transitionDelay: `${delayMs}ms` }}
-      className={`transition-all duration-700 ease-out ${
-        visible ? "translate-y-0 opacity-100" : "translate-y-6 opacity-0"
-      } ${className}`}
-    >
-      {children}
-    </div>
-  );
+    // Keep server-rendered content visible at the initial scroll position.
+    if (el.getBoundingClientRect().top < window.innerHeight) return;
+    el.style.setProperty("--reveal-delay", `${delayMs}ms`);
+    el.dataset.reveal = "pending";
+    const observer = new IntersectionObserver(([entry]) => {
+      if (entry.isIntersecting) {
+        el.dataset.reveal = "visible";
+        observer.disconnect();
+      }
+    }, { rootMargin: "0px 0px -24px" });
+    observer.observe(el);
+    return () => {
+      observer.disconnect();
+      delete el.dataset.reveal;
+    };
+  }, [delayMs]);
+
+  return <div ref={ref} className={`chapter-reveal ${className}`}>{children}</div>;
 }

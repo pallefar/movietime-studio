@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { SITE } from "@/lib/content";
+import { StarOfFeanor } from "@/components/TolkienOrnaments";
 import { GiveawayHub } from "@/components/GiveawayHub";
 
 export const metadata: Metadata = {
@@ -21,22 +22,18 @@ export const metadata: Metadata = {
 
 export default function GiveawayPage() {
   return (
-    <div className="mx-auto max-w-6xl space-y-10 px-5 py-14">
-      <div className="max-w-3xl">
-        <div className="text-xs font-bold uppercase tracking-widest text-[#C8A15A]">
-          New High-End Collector Draw Every Month · Worldwide Entry · Leaderboard &amp; Milestones
-        </div>
-        <h1 className="font-serif-display mt-2 text-4xl font-bold leading-tight text-[#F1E9DA] md:text-5xl">
-          The Monthly Collector&apos;s Vault Giveaway
-        </h1>
-        <p className="mt-4 text-base leading-relaxed text-[#D0C6B4]">
-          Every single month we award a <strong>\$500–\$1,500+ high-end Tolkien Collector Grand Prize</strong> plus{" "}
-          <strong>Guaranteed Runner-Up Merch Prizes for the Top 3 on the Ticket Leaderboard</strong>. Boost your odds
-          with Official Store Order Multipliers (<strong>+25 to +100 tickets</strong>), subscribe &amp; comment across
-          YouTube, TikTok, X, Bluesky, Pinterest &amp; Reddit, keep a daily streak, and earn{" "}
-          <strong>+10 tickets for every friend</strong> who joins via your personal link!
+    <div className="mx-auto max-w-7xl px-5 pb-14">
+      <section className="collection-hero vault-hero">
+        <div className="eyebrow reveal-in"><StarOfFeanor /> Monthly giveaway · Worldwide</div>
+        <h1 className="font-serif-display reveal-in stagger-1">The Collector&apos;s <em className="font-book">Vault</em></h1>
+        <p className="font-book reveal-in stagger-2">
+          Enter free for a chance to win this month&apos;s $500–$1,500+ grand prize. The top three ticket holders also win merchandise.
         </p>
-      </div>
+        <div className="flex flex-wrap gap-3 reveal-in stagger-3">
+          <a className="foil-button gold-button px-5 py-3 text-xs font-bold" href="#prizes">Choose your prize ↓</a>
+          <a className="foil-button ghost-button px-5 py-3 text-xs font-bold" href="#leaderboard">Live leaderboard</a>
+        </div>
+      </section>
 
       <GiveawayHub />
     </div>
