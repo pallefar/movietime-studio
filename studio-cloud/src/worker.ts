@@ -1971,6 +1971,64 @@ ${itemsXml}
       return json({ ok: true, r2Key: key, sizeBytes, url: `/api/r2/object/${key}` });
     }
 
+    // 9b. Cloudflare R2 Native Multipart Upload (supports 500MB-5TB feature-film & explainer masters!)
+    if (pathname === "/api/r2/multipart/create" && request.method === "POST") {
+      const b = (await request.json().catch(() => ({}))) as { key?: string; contentType?: string };
+      const key = sanitizeR2Key(b.key || "");
+      if (!key) return json({ ok: false, error: "Invalid or missing key" }, 400);
+      const contentType = b.contentType || "video/mp4";
+      const mpu = await env.MEDIA.createMultipartUpload(key, {
+        httpMetadata: { contentType },
+      });
+      return json({ ok: true, key: mpu.key, uploadId: mpu.uploadId });
+    }
+
+    if (pathname === "/api/r2/multipart/part" && request.method === "PUT") {
+      const key = sanitizeR2Key(url.searchParams.get("key") || "");
+      const uploadId = url.searchParams.get("uploadId") || "";
+      const partNumber = Number(url.searchParams.get("partNumber") || "0");
+      if (!key || !uploadId || !Number.isInteger(partNumber) || partNumber < 1) {
+        return json({ ok: false, error: "Missing key, uploadId, or valid partNumber" }, 400);
+      }
+      if (!request.body) return json({ ok: false, error: "Empty part body" }, 400);
+      const mpu = env.MEDIA.resumeMultipartUpload(key, uploadId);
+      const uploaded = await mpu.uploadPart(partNumber, request.body);
+      return json({ ok: true, partNumber: uploaded.partNumber, etag: uploaded.etag });
+    }
+
+    if (pathname === "/api/r2/multipart/complete" && request.method === "POST") {
+      const b = (await request.json().catch(() => ({}))) as {
+        key?: string;
+        uploadId?: string;
+        parts?: Array<{ partNumber: number; etag: string }>;
+        contentType?: string;
+        title?: string;
+        projectId?: string;
+        episodeId?: string | null;
+      };
+      const key = sanitizeR2Key(b.key || "");
+      if (!key || !b.uploadId || !Array.isArray(b.parts) || b.parts.length === 0) {
+        return json({ ok: false, error: "Missing key, uploadId, or parts" }, 400);
+      }
+      const mpu = env.MEDIA.resumeMultipartUpload(key, b.uploadId);
+      const obj = await mpu.complete(b.parts);
+      const contentType = b.contentType || "video/mp4";
+      const title = (b.title || key.split("/").pop() || key).slice(0, 180);
+      const projectId = b.projectId || "5c5af5a5-878c-466f-b648-4421502771f7";
+      const sizeBytes = obj?.size || 0;
+      await env.DB.prepare(
+        `INSERT INTO media_assets (id, project_id, episode_id, kind, title, r2_key, content_type, size_bytes)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(r2_key) DO UPDATE SET
+           title = excluded.title,
+           content_type = excluded.content_type,
+           size_bytes = excluded.size_bytes`
+      )
+        .bind(crypto.randomUUID(), projectId, b.episodeId || null, inferKind(contentType, key), title, key, contentType, sizeBytes)
+        .run();
+      return json({ ok: true, r2Key: key, sizeBytes, url: `/api/r2/object/${key}` });
+    }
+
     // 10. Cloudflare R2 Streaming Read with HTTP Range (206 Partial Content for instant <video> scrubbing!)
     if (pathname.startsWith("/api/r2/object/") && (request.method === "GET" || request.method === "HEAD")) {
       const key = sanitizeR2Key(decodeURIComponent(pathname.slice("/api/r2/object/".length)));

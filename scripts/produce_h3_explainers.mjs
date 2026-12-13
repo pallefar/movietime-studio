@@ -171,10 +171,10 @@ async function runRtxH3Video({ prompt, initImg, outMp4, seed, label }) {
 async function buildBeatVisualAndSfx({ beat, beatDur, fluxPng, h3Mp4, outVisMp4, outSfxWav, isChapterStart }) {
   const frames = Math.max(24, Math.round(beatDur * 24));
   const kbVariants = [
-    `zoompan=z='min(zoom+0.00055,1.14)':d=${frames}:x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':s=1920x1080:fps=24`,
-    `zoompan=z='if(lte(zoom,1.0),1.12,max(1.0,zoom-0.00055))':d=${frames}:x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':s=1920x1080:fps=24`,
-    `zoompan=z='1.10':d=${frames}:x='(iw-iw/zoom)*on/${frames}':y='ih/2-(ih/zoom/2)':s=1920x1080:fps=24`,
-    `zoompan=z='1.10':d=${frames}:x='(iw-iw/zoom)*(1-on/${frames})':y='ih/2-(ih/zoom/2)':s=1920x1080:fps=24`,
+    `zoompan=z='min(zoom+0.00055,1.14)':d=${frames}:x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':s=1280x720:fps=24,scale=1920:1080:flags=lanczos`,
+    `zoompan=z='if(lte(zoom,1.0),1.12,max(1.0,zoom-0.00055))':d=${frames}:x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':s=1280x720:fps=24,scale=1920:1080:flags=lanczos`,
+    `zoompan=z='1.10':d=${frames}:x='(iw-iw/zoom)*on/${frames}':y='ih/2-(ih/zoom/2)':s=1280x720:fps=24,scale=1920:1080:flags=lanczos`,
+    `zoompan=z='1.10':d=${frames}:x='(iw-iw/zoom)*(1-on/${frames})':y='ih/2-(ih/zoom/2)':s=1280x720:fps=24,scale=1920:1080:flags=lanczos`,
   ];
   const kb = kbVariants[beat.beatIndex % kbVariants.length];
   const fontCand = [
@@ -193,7 +193,7 @@ async function buildBeatVisualAndSfx({ beat, beatDur, fluxPng, h3Mp4, outVisMp4,
     const h3PlayDur = Math.min(beatDur, Number((h3Dur * 1.15).toFixed(2)));
     const tailDur = Math.max(0.5, Number((beatDur - h3PlayDur + 0.6).toFixed(2)));
     const tailFrames = Math.max(24, Math.round(tailDur * 24));
-    const tailKb = `zoompan=z='min(zoom+0.00045,1.10)':d=${tailFrames}:x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':s=1920x1080:fps=24`;
+    const tailKb = `zoompan=z='min(zoom+0.00045,1.10)':d=${tailFrames}:x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':s=1280x720:fps=24,scale=1920:1080:flags=lanczos`;
     const xfadeOffset = Math.max(0.2, Number((h3PlayDur - 0.6).toFixed(2)));
 
     if (beatDur <= h3PlayDur + 0.4) {
@@ -201,7 +201,7 @@ async function buildBeatVisualAndSfx({ beat, beatDur, fluxPng, h3Mp4, outVisMp4,
         "-y", "-i", h3Mp4,
         "-vf", `setpts=1.15*PTS,scale=1920:1080:force_original_aspect_ratio=increase,crop=1920:1080,fps=24,vignette=PI/5${chOverlay}`,
         "-an", "-t", String(beatDur),
-        "-c:v", "libx264", "-preset", "veryfast", "-crf", "19", "-pix_fmt", "yuv420p",
+        "-c:v", "libx264", "-preset", "superfast", "-crf", "19", "-pix_fmt", "yuv420p",
         outVisMp4,
       ], { maxBuffer: 25 * 1024 * 1024 });
     } else {
@@ -209,10 +209,10 @@ async function buildBeatVisualAndSfx({ beat, beatDur, fluxPng, h3Mp4, outVisMp4,
         "-y", "-i", h3Mp4, "-i", fluxPng,
         "-filter_complex",
         `[0:v]setpts=1.15*PTS,scale=1920:1080:force_original_aspect_ratio=increase,crop=1920:1080,fps=24,format=yuv420p,tpad=stop_mode=clone:stop_duration=0.3[v0];` +
-        `[1:v]scale=2560:1440,${tailKb},format=yuv420p[v1];` +
+        `[1:v]${tailKb},format=yuv420p[v1];` +
         `[v0][v1]xfade=transition=fade:duration=0.6:offset=${xfadeOffset},vignette=PI/5${chOverlay}[vout]`,
         "-map", "[vout]", "-an", "-t", String(beatDur),
-        "-c:v", "libx264", "-preset", "veryfast", "-crf", "19", "-pix_fmt", "yuv420p",
+        "-c:v", "libx264", "-preset", "superfast", "-crf", "19", "-pix_fmt", "yuv420p",
         outVisMp4,
       ], { maxBuffer: 30 * 1024 * 1024 });
     }
@@ -224,7 +224,7 @@ async function buildBeatVisualAndSfx({ beat, beatDur, fluxPng, h3Mp4, outVisMp4,
         "-y", "-i", h3Mp4,
         "-f", "lavfi", "-i", `anoisesrc=color=brown:amplitude=0.003:r=48000:d=${beatDur}`,
         "-filter_complex",
-        `[0:a]aresample=48000,aformat=channel_layouts=stereo,highpass=f=55,lowpass=f=9000,equalizer=f=2200:t=q:w=1.2:g=-5,loudnorm=I=-31:TP=-12:LRA=11,volume=0.52,afade=t=in:st=0:d=0.4,afade=t=out:st=${Math.max(0.5, h3Dur - 0.8).toFixed(2)}:d=0.8,apad=whole_dur=${beatDur}[h3s];` +
+        `[0:a]aresample=48000,aformat=channel_layouts=stereo,highpass=f=55,lowpass=f=9000,equalizer=f=2200:t=q:w=1.2:g=-5,loudnorm=I=-31:TP=-9:LRA=11,volume=0.52,afade=t=in:st=0:d=0.4,afade=t=out:st=${Math.max(0.5, h3Dur - 0.8).toFixed(2)}:d=0.8,apad=whole_dur=${beatDur}[h3s];` +
         `[1:a]aformat=channel_layouts=stereo,lowpass=f=320,volume=0.35[amb];` +
         `[h3s][amb]amix=inputs=2:duration=first:normalize=0,alimiter=limit=0.18[sfxout]`,
         "-map", "[sfxout]", "-t", String(beatDur),
@@ -242,9 +242,9 @@ async function buildBeatVisualAndSfx({ beat, beatDur, fluxPng, h3Mp4, outVisMp4,
   } else {
     await execFileAsync(FFMPEG_BIN, [
       "-y", "-i", fluxPng,
-      "-vf", `scale=2560:1440,${kb},vignette=PI/5${chOverlay}`,
+      "-vf", `${kb},vignette=PI/5${chOverlay}`,
       "-an", "-t", String(beatDur),
-      "-c:v", "libx264", "-preset", "veryfast", "-crf", "19", "-pix_fmt", "yuv420p",
+      "-c:v", "libx264", "-preset", "superfast", "-crf", "19", "-pix_fmt", "yuv420p",
       outVisMp4,
     ], { maxBuffer: 25 * 1024 * 1024 });
 
@@ -365,6 +365,7 @@ async function produceOneExplainer(slug) {
     const sfxList = [];
     let seenCh = -1;
 
+    const tasks = [];
     for (const item of beatDurs) {
       const b = item.beat;
       const pad = String(b.beatIndex).padStart(3, "0");
@@ -375,30 +376,44 @@ async function produceOneExplainer(slug) {
       const narrPadWav = path.join(beatsDir, `b${pad}_narr_pad.wav`);
       const isChStart = b.chapter !== seenCh;
       seenCh = b.chapter;
-
-      if (!fs.existsSync(visMp4) || !fs.existsSync(sfxWav)) {
-        await buildBeatVisualAndSfx({
-          beat: b,
-          beatDur: item.dur,
-          fluxPng,
-          h3Mp4: (ALL_H3 || b.heroH3) ? h3Mp4 : null,
-          outVisMp4: visMp4,
-          outSfxWav: sfxWav,
-          isChapterStart: isChStart,
-        });
-      }
-      if (!fs.existsSync(narrPadWav)) {
-        await execFileAsync(FFMPEG_BIN, [
-          "-y", "-i", item.wav,
-          "-af", `aresample=48000,aformat=channel_layouts=stereo,adelay=200|200,apad=whole_dur=${item.dur}`,
-          "-t", String(item.dur), "-c:a", "pcm_s16le", "-ar", "48000", "-ac", "2",
-          narrPadWav,
-        ]);
-      }
       visList.push(visMp4);
       narrList.push(narrPadWav);
       sfxList.push(sfxWav);
+      tasks.push({ item, b, fluxPng, h3Mp4, visMp4, sfxWav, narrPadWav, isChStart });
     }
+
+    let nextIdx = 0;
+    let doneCount = 0;
+    const concurrency = 2;
+    async function workerLoop() {
+      while (nextIdx < tasks.length) {
+        const my = tasks[nextIdx++];
+        if (!fs.existsSync(my.visMp4) || fs.statSync(my.visMp4).size < 20_000 || !fs.existsSync(my.sfxWav)) {
+          await buildBeatVisualAndSfx({
+            beat: my.b,
+            beatDur: my.item.dur,
+            fluxPng: my.fluxPng,
+            h3Mp4: (ALL_H3 || my.b.heroH3) ? my.h3Mp4 : null,
+            outVisMp4: my.visMp4,
+            outSfxWav: my.sfxWav,
+            isChapterStart: my.isChStart,
+          });
+        }
+        if (!fs.existsSync(my.narrPadWav) || fs.statSync(my.narrPadWav).size < 10_000) {
+          await execFileAsync(FFMPEG_BIN, [
+            "-y", "-i", my.item.wav,
+            "-af", `aresample=48000,aformat=channel_layouts=stereo,adelay=200|200,apad=whole_dur=${my.item.dur}`,
+            "-t", String(my.item.dur), "-c:a", "pcm_s16le", "-ar", "48000", "-ac", "2",
+            my.narrPadWav,
+          ]);
+        }
+        doneCount++;
+        if (doneCount % 5 === 0 || doneCount === tasks.length) {
+          console.log(`  [Assemble] ${spec.slug}: ${doneCount}/${tasks.length} beats ready`);
+        }
+      }
+    }
+    await Promise.all(Array.from({ length: concurrency }, () => workerLoop()));
 
     const visConcat = path.join(outDir, "_vis_concat.txt");
     const narrConcat = path.join(outDir, "_narr_concat.txt");
@@ -412,23 +427,29 @@ async function produceOneExplainer(slug) {
     const track2Wav = path.join(outDir, "track2_h3_sfx.wav");
     const finalMp4 = path.join(outDir, `${spec.slug}_20min_master.mp4`);
 
-    await execFileAsync(FFMPEG_BIN, ["-y", "-f", "concat", "-safe", "0", "-i", visConcat, "-c", "copy", silentVideo], { maxBuffer: 25 * 1024 * 1024 });
+    if (!fs.existsSync(silentVideo) || fs.statSync(silentVideo).size < 100_000_000) {
+      await execFileAsync(FFMPEG_BIN, ["-y", "-f", "concat", "-safe", "0", "-i", visConcat, "-c", "copy", silentVideo], { maxBuffer: 25 * 1024 * 1024 });
+    }
 
     // Isolated Track 1: Clean Narration Master (-15 LUFS)
-    await execFileAsync(FFMPEG_BIN, [
-      "-y", "-f", "concat", "-safe", "0", "-i", narrConcat,
-      "-af", "highpass=f=80,loudnorm=I=-15:TP=-1.5:LRA=9",
-      "-c:a", "pcm_s16le", "-ar", "48000", "-ac", "2",
-      track1Wav,
-    ], { maxBuffer: 25 * 1024 * 1024 });
+    if (!fs.existsSync(track1Wav) || fs.statSync(track1Wav).size < 100_000_000) {
+      await execFileAsync(FFMPEG_BIN, [
+        "-y", "-f", "concat", "-safe", "0", "-i", narrConcat,
+        "-af", "highpass=f=80,loudnorm=I=-15:TP=-1.5:LRA=9",
+        "-c:a", "pcm_s16le", "-ar", "48000", "-ac", "2",
+        track1Wav,
+      ], { maxBuffer: 25 * 1024 * 1024 });
+    }
 
     // Isolated Track 2: Capped MiniMax-H3 SFX + Ambient Bed (-31 LUFS)
-    await execFileAsync(FFMPEG_BIN, [
-      "-y", "-f", "concat", "-safe", "0", "-i", sfxConcat,
-      "-af", "highpass=f=50,equalizer=f=2200:t=q:w=1.2:g=-4,loudnorm=I=-31:TP=-12:LRA=11,alimiter=limit=0.18",
-      "-c:a", "pcm_s16le", "-ar", "48000", "-ac", "2",
-      track2Wav,
-    ], { maxBuffer: 25 * 1024 * 1024 });
+    if (!fs.existsSync(track2Wav) || fs.statSync(track2Wav).size < 100_000_000) {
+      await execFileAsync(FFMPEG_BIN, [
+        "-y", "-f", "concat", "-safe", "0", "-i", sfxConcat,
+        "-af", "highpass=f=50,equalizer=f=2200:t=q:w=1.2:g=-4,loudnorm=I=-31:TP=-9:LRA=11,alimiter=limit=0.18",
+        "-c:a", "pcm_s16le", "-ar", "48000", "-ac", "2",
+        track2Wav,
+      ], { maxBuffer: 25 * 1024 * 1024 });
+    }
 
     // Multi-Track 1080p Broadcast Master MP4:
     //   0:a:0 (Default) = Broadcast Master (Narration + 8:1 Sidechain-Ducked H3 SFX)
