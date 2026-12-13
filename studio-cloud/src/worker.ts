@@ -169,6 +169,9 @@ async function ensureDebugTables(db: D1Database): Promise<void> {
   debugTablesReady = true;
 }
 
+let claimIndexesEnsured = false;
+let lastLeaseSweepMs = 0;
+
 async function ensureAdminRow(env: StudioCloudEnv): Promise<void> {
   if (!env.ADMIN_EMAIL || !env.ADMIN_PASSWORD_HASH) return;
   const email = env.ADMIN_EMAIL.trim().toLowerCase();
