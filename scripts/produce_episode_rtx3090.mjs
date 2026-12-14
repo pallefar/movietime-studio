@@ -215,11 +215,12 @@ async function stitchAndMuxShot({ segPaths, wavPaths, targetDur, outVideoAbs, ou
 async function main() {
   // 1. Preflight check: verify RTX 3090 worker is online with CUDA enabled!
   const diag = await getWorkerDiagnostics(WORKER_URL);
-  console.log(`=== RTX 3090 Episode Producer (Part ${EPISODE_NUM}) ===`);
-  console.log(`Worker: ${WORKER_URL} | v${diag.version} | torch=${diag.torchVersion} | cuda=${diag.cudaAvailable} (${diag.cudaVersion})`);
+  const isMacMlx = Boolean(diag.isAppleSilicon && (diag.mlxReady || diag.mlxEngines?.ltxMlxBin));
+  console.log(`=== GPU Episode Producer (Part ${EPISODE_NUM}) ===`);
+  console.log(`Worker: ${WORKER_URL} | v${diag.version} | backend=${isMacMlx ? "Apple Silicon MLX" : `CUDA (${diag.cudaVersion})`} | torch=${diag.torchVersion}`);
   console.log(`Models: Image=${IMAGE_MODEL} (${IMG_STEPS} steps) | Video=${VIDEO_MODEL} (${VID_STEPS} steps, ${VID_WIDTH}x${VID_HEIGHT} @ ${VID_FPS}fps)`);
-  if (!diag.cudaAvailable) {
-    throw new Error(`ABORTING: Worker at ${WORKER_URL} has cudaAvailable=false (torch=${diag.torchVersion})! Repair CUDA first.`);
+  if (!diag.cudaAvailable && !isMacMlx) {
+    throw new Error(`ABORTING: Worker at ${WORKER_URL} has neither CUDA nor Apple Silicon MLX ready (torch=${diag.torchVersion})!`);
   }
 
   const epRes = await pool.query(
