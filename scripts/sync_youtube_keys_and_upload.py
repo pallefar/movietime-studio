@@ -372,26 +372,72 @@ def build_and_sync_manifest(cloud_url: str, worker_token: str) -> dict:
             "debateQuestion": sdebate,
         })
 
-    # 3. Part V — auto-include if packaged master already exists on R2
-    p5_master_r2 = f"projects/{PROJ_ID}/youtube_release/part5/part5_beren_luthien_1080p_master.mp4"
-    ok_p5, sz_p5 = r2_exists(cloud_url, worker_token, p5_master_r2)
-    if ok_p5:
-        p5_meta_local = ROOT / "exports/part5_beren_luthien/youtube_metadata.json"
-        p5_meta = json.loads(p5_meta_local.read_text(encoding="utf-8")) if p5_meta_local.exists() else {}
+    # 3. Part V Trilogy (5A / 5B / 5C + 12 Shorts) — auto-include every packaged deliverable present on R2
+    p5_rel_root = ROOT / f"data/projects/{PROJ_ID}/youtube_release"
+    for split_key, mp4_name, debate_q in (
+        (
+            "part5a_beren_and_luthien_quest",
+            "The_Silmarillion_Part_5A_Beren_and_Luthien_Quest_1080p.mp4",
+            "Was Beren & Lúthien's love the greatest story Tolkien ever wrote — even above The Lord of the Rings?",
+        ),
+        (
+            "part5b_sauron_and_throne_of_morgoth",
+            "The_Silmarillion_Part_5B_Sauron_and_Throne_of_Morgoth_1080p.mp4",
+            "Who won the greatest duel in Part 5B — Finrod vs Sauron in song, Huan vs Sauron, or Lúthien singing Morgoth to sleep?",
+        ),
+        (
+            "part5c_nirnaeth_arnoediad_unnumbered_tears",
+            "The_Silmarillion_Part_5C_Battle_of_Unnumbered_Tears_1080p.mp4",
+            "Could the Union of Maedhros have defeated Morgoth at Nírnaeth Arnoediad without the betrayal of Ulfang?",
+        ),
+    ):
+        r2_m = f"projects/{PROJ_ID}/youtube_release/{split_key}/{mp4_name}"
+        ok_m, sz_m = r2_exists(cloud_url, worker_token, r2_m)
+        if not ok_m:
+            continue
+        meta_local = p5_rel_root / split_key / "youtube_metadata.json"
+        meta = json.loads(meta_local.read_text(encoding="utf-8")) if meta_local.exists() else {}
         items.append({
-            "id": "part5_master",
+            "id": split_key,
             "group": "part5",
             "kind": "master",
             "isShort": False,
-            "r2Key": p5_master_r2,
+            "r2Key": r2_m,
             "r2Ready": True,
-            "sizeBytes": sz_p5,
-            "thumbnailR2Key": f"projects/{PROJ_ID}/youtube_release/part5/thumbnails/part5_thumb_A.jpg",
-            "captionsR2Key": f"projects/{PROJ_ID}/youtube_release/part5/subtitles_en.srt",
-            "title": str(p5_meta.get("title") or "Beren & Lúthien and The Tears Unnumbered | The Silmarillion Illustrated (Part V)")[:100],
-            "description": str(p5_meta.get("description") or "").strip(),
-            "debateQuestion": "Was Beren & Lúthien's theft of the Silmaril from Morgoth's Iron Crown the greatest feat in all of Middle-earth?",
+            "sizeBytes": sz_m,
+            "thumbnailR2Key": f"projects/{PROJ_ID}/youtube_release/{split_key}/thumbnail_1280x720.jpg",
+            "captionsR2Key": f"projects/{PROJ_ID}/youtube_release/{split_key}/subtitles_en.srt",
+            "title": str(meta.get("title") or split_key)[:100],
+            "description": str(meta.get("description") or "").strip(),
+            "debateQuestion": debate_q,
         })
+
+    p5_shorts_dir = p5_rel_root / "part5_shorts_12"
+    if p5_shorts_dir.exists():
+        for sp_mp4 in sorted(p5_shorts_dir.glob("*.mp4")):
+            r2_s = f"projects/{PROJ_ID}/youtube_release/part5_shorts_12/{sp_mp4.name}"
+            ok_s, sz_s = r2_exists(cloud_url, worker_token, r2_s)
+            if not ok_s:
+                continue
+            pretty = sp_mp4.stem.split("_", 2)[-1].replace("_", " ").strip()
+            items.append({
+                "id": f"part5_short_{sp_mp4.stem[:2]}",
+                "group": "part5",
+                "kind": "short",
+                "isShort": True,
+                "r2Key": r2_s,
+                "r2Ready": True,
+                "sizeBytes": sz_s,
+                "thumbnailR2Key": "",
+                "captionsR2Key": "",
+                "title": f"{pretty} | The Silmarillion Part V #Shorts"[:100],
+                "description": (
+                    f"{pretty}\n\n"
+                    "Watch the full Part V illustrated film trilogy on @ChroniclesOfArdaTV!\n\n"
+                    "#Tolkien #TheSilmarillion #BerenAndLuthien #Shorts"
+                ),
+                "debateQuestion": "Which moment from Beren & Lúthien or The Battle of Unnumbered Tears hits hardest?",
+            })
 
     manifest = {
         "schemaVersion": "2.10.34",

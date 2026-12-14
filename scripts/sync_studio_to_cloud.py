@@ -427,6 +427,26 @@ def sync_once(token: str, max_uploads_per_pass: int = 35):
                     if ".tmp." not in p.name:
                         candidates.append((p, f"projects/{PROJ_ID}/{r2_sub}/{p.name}", f"{lbl} — {p.stem.replace('_', ' ')}", PROJ_ID))
 
+    # I2. Part V Packaged Trilogy (5A / 5B / 5C masters, subtitles, thumbnails, metadata & 12 Shorts under youtube_release/)
+    p5_rel = PROJ_DIR / "youtube_release"
+    if p5_rel.exists():
+        for split_dir_name in (
+            "part5a_beren_and_luthien_quest",
+            "part5b_sauron_and_throne_of_morgoth",
+            "part5c_nirnaeth_arnoediad_unnumbered_tears",
+        ):
+            sd = p5_rel / split_dir_name
+            if not sd.exists():
+                continue
+            for p in sorted(list(sd.glob("*.mp4")) + list(sd.glob("*.srt")) + list(sd.glob("*.jpg")) + list(sd.glob("youtube_metadata.json"))):
+                if ".tmp." not in p.name and not p.name.startswith("_"):
+                    candidates.append((p, f"projects/{PROJ_ID}/youtube_release/{split_dir_name}/{p.name}", f"Part V ({split_dir_name[:6].upper()}) — {p.name}", PROJ_ID))
+        p5_shorts = p5_rel / "part5_shorts_12"
+        if p5_shorts.exists():
+            for p in sorted(p5_shorts.glob("*.mp4")):
+                if ".tmp." not in p.name:
+                    candidates.append((p, f"projects/{PROJ_ID}/youtube_release/part5_shorts_12/{p.name}", f"Part V Short — {p.stem.replace('_', ' ')}", PROJ_ID))
+
     # J. Cloud Launch Bundle Scripts (so any Mac/Windows machine can pull directly from Cloud Studio R2!)
     for script_rel, r2_name, title in (
         ("scripts/sync_youtube_keys_and_upload.py", "sync_youtube_keys_and_upload.py", "Cloud Launch Kit — Key Sync & Direct Uploader"),
