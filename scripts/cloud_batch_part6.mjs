@@ -147,6 +147,38 @@ async function main() {
   let kfQueued = 0;
   let vidQueued = 0;
 
+  // Hydrate completed Part VI keyframe outputR2Keys via deterministic R2 HEAD (zero D1 reads!)
+  if (!DRY_RUN) {
+    const pendingKf = Object.values(manifest.kfJobs || {}).filter((e) => e?.jobId && !e.outputR2Key);
+    if (pendingKf.length > 0) {
+      let hydrated = 0;
+      let idx = 0;
+      await Promise.all(
+        Array.from({ length: Math.min(20, pendingKf.length) }, async () => {
+          while (idx < pendingKf.length) {
+            const entry = pendingKf[idx++];
+            const r2Key = `projects/${PROJECT_ID}/cloud_renders/${entry.jobId}.png`;
+            try {
+              const res = await fetch(`${CLOUD_URL}/api/r2/object/${r2Key}`, {
+                method: "HEAD",
+                headers: { Authorization: `Bearer ${TOKEN}` },
+              });
+              if (res.ok) {
+                entry.outputR2Key = r2Key;
+                entry.status = "completed";
+                hydrated++;
+              }
+            } catch {}
+          }
+        })
+      );
+      if (hydrated > 0) {
+        console.log(`[Part VI] Hydrated ${hydrated}/${pendingKf.length} completed keyframe R2 keys.`);
+        saveManifest(manifest);
+      }
+    }
+  }
+
   for (const sh of shots) {
     const shotKey = `p6_s${String(sh.scene_number || 1).padStart(2, "0")}_sh${String(sh.shot_number).padStart(3, "0")}`;
     const prompt = String(sh.action_prompt || "").trim();
