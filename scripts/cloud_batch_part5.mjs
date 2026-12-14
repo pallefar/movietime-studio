@@ -433,7 +433,7 @@ async function main() {
       }
 
       // If all segments for this shot are collected, mux at 1080p Lanczos with locked canon dlg_*.wav untouched!
-      if (readySegPaths.length === segCount) {
+      if (readySegPaths.length === segCount && !argv.includes("--skip-mux")) {
         const outVideoRel = path.join("projects", PROJECT_ID, "videos", `shot_${sh.id}.mp4`);
         const outProxyRel = path.join("projects", PROJECT_ID, "proxies", `proxy_${sh.id}.mp4`);
         const outVideoAbs = path.join(DATA_DIR, outVideoRel);
