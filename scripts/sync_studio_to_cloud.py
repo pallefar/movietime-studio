@@ -22,6 +22,7 @@ import os
 import re
 import subprocess
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 from pathlib import Path
@@ -154,7 +155,7 @@ def upload_r2_file(local_path: Path, r2_key: str, content_type: str, title: str,
             res = json.loads(resp.read().decode("utf-8"))
             return bool(res.get("ok"))
 
-    # Large files (>45MB): verify if exact byte size is already present in R2 before starting multipart
+    # Large files (>45MB): verify if exact byte size is already present in R2 (direct or chunked manifest)
     try:
         encoded_k = urllib.parse.quote(r2_key, safe="/")
         chk_req = urllib.request.Request(
@@ -169,9 +170,84 @@ def upload_r2_file(local_path: Path, r2_key: str, content_type: str, title: str,
     except Exception:
         pass
 
-    # Large files (>45MB, including full 500MB-2GB episode & explainer masters): R2 Native Multipart (40 MiB chunks)
-    created = api_post("/api/r2/multipart/create", {"key": r2_key, "contentType": content_type}, token)
-    upload_id = created.get("uploadId")
+    try:
+        encoded_m = urllib.parse.quote(f"{r2_key}.chunks.json", safe="/")
+        m_req = urllib.request.Request(
+            f"{CLOUD_URL}/api/r2/object/{encoded_m}",
+            headers={"Authorization": f"Bearer {token}", "User-Agent": UA},
+            method="GET",
+        )
+        with urllib.request.urlopen(m_req, timeout=20) as mr:
+            m_info = json.loads(mr.read().decode("utf-8"))
+            if int(m_info.get("sizeBytes") or 0) == size and m_info.get("parts"):
+                return True
+    except Exception:
+        pass
+
+    # Try R2 Native Multipart first; if endpoint is unavailable (404), seamlessly fall back to 75 MiB chunked PUTs + .chunks.json!
+    use_chunked_fallback = False
+    upload_id = None
+    try:
+        created = api_post("/api/r2/multipart/create", {"key": r2_key, "contentType": content_type}, token)
+        upload_id = created.get("uploadId")
+    except urllib.error.HTTPError as he:
+        if he.code == 404:
+            use_chunked_fallback = True
+        else:
+            raise
+
+    if use_chunked_fallback:
+        import hashlib
+        chunk_bytes = 75 * 1024 * 1024
+        total_parts = (size + chunk_bytes - 1) // chunk_bytes
+        chunk_meta = []
+        full_sha = hashlib.sha256()
+        with local_path.open("rb") as f:
+            for idx in range(total_parts):
+                data = f.read(chunk_bytes)
+                if not data:
+                    break
+                full_sha.update(data)
+                part_sha = hashlib.sha256(data).hexdigest()
+                part_key = f"{r2_key}.part{idx:03d}"
+                qs = urllib.parse.urlencode({"key": part_key, "title": f"{title[:120]} [part {idx+1}/{total_parts}]", "projectId": project_id})
+                for attempt in range(3):
+                    try:
+                        preq = urllib.request.Request(
+                            f"{CLOUD_URL}/api/r2/upload?{qs}",
+                            data=data,
+                            headers={"Content-Type": "application/octet-stream", "Authorization": f"Bearer {token}", "User-Agent": UA},
+                            method="PUT",
+                        )
+                        with urllib.request.urlopen(preq, timeout=240) as pr:
+                            pres = json.loads(pr.read().decode("utf-8"))
+                            if not pres.get("ok"):
+                                raise RuntimeError(f"Chunk upload failed: {pres}")
+                        break
+                    except Exception:
+                        if attempt == 2:
+                            raise
+                chunk_meta.append({"key": part_key, "sizeBytes": len(data), "sha256": part_sha})
+                print(f"  [R2 Chunk] {local_path.name}: part {idx+1}/{total_parts} ({len(data)/(1024*1024):.1f} MB)", flush=True)
+        manifest_bytes = json.dumps({
+            "schema": "r2_chunked_v1",
+            "key": r2_key,
+            "contentType": content_type,
+            "sizeBytes": size,
+            "sha256": full_sha.hexdigest(),
+            "parts": chunk_meta,
+        }, indent=2).encode("utf-8")
+        mqs = urllib.parse.urlencode({"key": f"{r2_key}.chunks.json", "title": f"{title[:140]} (Chunked Manifest)", "projectId": project_id})
+        mreq = urllib.request.Request(
+            f"{CLOUD_URL}/api/r2/upload?{mqs}",
+            data=manifest_bytes,
+            headers={"Content-Type": "application/json; charset=utf-8", "Authorization": f"Bearer {token}", "User-Agent": UA},
+            method="PUT",
+        )
+        with urllib.request.urlopen(mreq, timeout=60) as mr:
+            mres = json.loads(mr.read().decode("utf-8"))
+            return bool(mres.get("ok"))
+
     if not upload_id:
         return False
     chunk_bytes = 40 * 1024 * 1024

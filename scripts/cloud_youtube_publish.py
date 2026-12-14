@@ -42,18 +42,55 @@ ECOSYSTEM_FOOTER = """
 
 
 def download_from_r2(cloud_url: str, token: str, r2_key: str, dest: Path) -> Path:
+    import hashlib
     encoded = urllib.parse.quote(r2_key, safe="/")
     req = urllib.request.Request(
         f"{cloud_url.rstrip('/')}/api/r2/object/{encoded}",
         headers={"Authorization": f"Bearer {token}", "User-Agent": UA},
         method="GET",
     )
-    with urllib.request.urlopen(req, timeout=300) as resp, open(dest, "wb") as f:
-        while True:
-            chunk = resp.read(1024 * 1024)
-            if not chunk:
-                break
-            f.write(chunk)
+    try:
+        with urllib.request.urlopen(req, timeout=300) as resp, open(dest, "wb") as f:
+            while True:
+                chunk = resp.read(1024 * 1024)
+                if not chunk:
+                    break
+                f.write(chunk)
+        return dest
+    except urllib.error.HTTPError as he:
+        if he.code != 404:
+            raise
+    # Transparently reassemble chunked R2 uploads (<r2_key>.chunks.json + .partNNN)
+    m_enc = urllib.parse.quote(f"{r2_key}.chunks.json", safe="/")
+    m_req = urllib.request.Request(
+        f"{cloud_url.rstrip('/')}/api/r2/object/{m_enc}",
+        headers={"Authorization": f"Bearer {token}", "User-Agent": UA},
+        method="GET",
+    )
+    with urllib.request.urlopen(m_req, timeout=60) as mr:
+        manifest = json.loads(mr.read().decode("utf-8"))
+    parts = manifest.get("parts") or []
+    if not parts:
+        raise RuntimeError(f"Chunked R2 manifest for {r2_key} has no parts")
+    full_sha = hashlib.sha256()
+    with open(dest, "wb") as f:
+        for part in parts:
+            p_enc = urllib.parse.quote(part["key"], safe="/")
+            p_req = urllib.request.Request(
+                f"{cloud_url.rstrip('/')}/api/r2/object/{p_enc}",
+                headers={"Authorization": f"Bearer {token}", "User-Agent": UA},
+                method="GET",
+            )
+            with urllib.request.urlopen(p_req, timeout=300) as pr:
+                while True:
+                    buf = pr.read(1024 * 1024)
+                    if not buf:
+                        break
+                    full_sha.update(buf)
+                    f.write(buf)
+    expected = manifest.get("sha256")
+    if expected and full_sha.hexdigest() != expected:
+        raise RuntimeError(f"SHA-256 mismatch reassembling chunked R2 object {r2_key}")
     return dest
 
 

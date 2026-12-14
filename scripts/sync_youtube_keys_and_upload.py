@@ -175,7 +175,12 @@ def r2_exists(cloud_url: str, token: str, r2_key: str) -> tuple[bool, int]:
             total = int(cr.split("/")[-1]) if "/" in cr and cr.split("/")[-1].isdigit() else 0
             return True, total
     except urllib.error.HTTPError:
-        return False, 0
+        pass
+    # Check for chunked large-file manifest (<r2_key>.chunks.json)
+    m = r2_get_json(cloud_url, token, f"{r2_key}.chunks.json")
+    if isinstance(m, dict) and m.get("parts") and int(m.get("sizeBytes") or 0) > 0:
+        return True, int(m["sizeBytes"])
+    return False, 0
 
 
 def find_local_youtube_token(explicit_path: str = "") -> Path | None:
