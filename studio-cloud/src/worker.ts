@@ -2686,8 +2686,12 @@ ${itemsXml}
       });
     }
 
-    // 10d. External Mix-and-Match Cloud API Providers Vault (Kling, Seedance 2.5, ElevenLabs, HeyGen, Veo 3.1, Runway, fal.ai)
+    // 10d. External Mix-and-Match Cloud API Providers Vault (Kling, Seedance 2.5, ElevenLabs, HeyGen, Veo 3.1, Runway, fal.ai, YouTube OAuth)
     if (pathname === "/api/providers" && request.method === "GET") {
+      await env.DB.prepare(
+        `INSERT OR IGNORE INTO api_providers (provider_id, category, display_name, base_url, default_model, default_voice_or_avatar, cost_per_unit, docs_url, enabled)
+         VALUES ('youtube_oauth', 'social', 'YouTube Data API v3 (Synced OAuth JSON — Paste youtube_token.json)', 'https://www.googleapis.com/youtube/v3', 'videos.insert', '@ChroniclesOfArdaTV', '$0.00 FREE API', 'https://console.cloud.google.com/apis/credentials', 0)`
+      ).run().catch(() => {});
       const rows = await env.DB.prepare("SELECT * FROM api_providers ORDER BY category ASC, display_name ASC").all<Record<string, unknown>>();
       const providers = (rows.results || []).map((p) => ({
         providerId: p.provider_id,
@@ -2879,6 +2883,47 @@ ${itemsXml}
           } else {
             msg = `HTTP ${r.status} — verify Pinterest OAuth Access Token`;
           }
+        } else if (pid === "youtube_oauth") {
+          try {
+            const parsed = JSON.parse(key) as { refresh_token?: string; client_id?: string; client_secret?: string; token_uri?: string; token?: string };
+            let accessToken = parsed.token || "";
+            if (parsed.refresh_token && parsed.client_id && parsed.client_secret) {
+              const form = new URLSearchParams({
+                client_id: parsed.client_id,
+                client_secret: parsed.client_secret,
+                refresh_token: parsed.refresh_token,
+                grant_type: "refresh_token",
+              });
+              const tr = await fetch(parsed.token_uri || "https://oauth2.googleapis.com/token", {
+                method: "POST",
+                headers: { "Content-Type": "application/x-www-form-urlencoded" },
+                body: form.toString(),
+              });
+              if (tr.ok) {
+                const tj = (await tr.json()) as { access_token?: string };
+                if (tj.access_token) accessToken = tj.access_token;
+              }
+            }
+            if (!accessToken) {
+              ok = false;
+              msg = "Could not refresh YouTube OAuth2 token — paste full youtube_token.json (client_id, client_secret, refresh_token)";
+            } else {
+              const ch = await fetch("https://www.googleapis.com/youtube/v3/channels?part=snippet&mine=true", {
+                headers: { Authorization: `Bearer ${accessToken}` },
+              });
+              ok = ch.ok;
+              if (ch.ok) {
+                const cj = (await ch.json()) as { items?: Array<{ snippet?: { title?: string; customUrl?: string } }> };
+                const item = cj.items?.[0]?.snippet;
+                msg = `Connected to YouTube (${item?.title || "Channel"} ${item?.customUrl || ""}) — Direct Cloud Upload Ready!`.trim();
+              } else {
+                msg = `YouTube API returned HTTP ${ch.status} — re-authorize youtube_token.json`;
+              }
+            }
+          } catch {
+            ok = false;
+            msg = "Invalid JSON — paste complete youtube_token.json contents";
+          }
         } else if (pid === "social_webhook") {
           const targetUrl = base || key;
           ok = targetUrl.startsWith("https://") && !targetUrl.includes("your-webhook");
@@ -2964,6 +3009,10 @@ ${itemsXml}
     // 11. Brand-Aware Dashboard Overview Data (?brand=<brandId>)
     if (pathname === "/api/dashboard" && request.method === "GET") {
       await ensureMediaCategoryColumn(env.DB);
+      await env.DB.prepare(
+        `INSERT OR IGNORE INTO api_providers (provider_id, category, display_name, base_url, default_model, default_voice_or_avatar, cost_per_unit, docs_url, enabled)
+         VALUES ('youtube_oauth', 'social', 'YouTube Data API v3 (Synced OAuth JSON — Paste youtube_token.json)', 'https://www.googleapis.com/youtube/v3', 'videos.insert', '@ChroniclesOfArdaTV', '$0.00 FREE API', 'https://console.cloud.google.com/apis/credentials', 0)`
+      ).run().catch(() => {});
       const activeBrand = await resolveBrand(env, url.searchParams.get("brand"));
       const pid = activeBrand.project_id;
       const [
@@ -4413,6 +4462,7 @@ ${itemsXml}
         privacy?: string;
         debateQuestion?: string;
         thumbnailR2Key?: string;
+        captionsR2Key?: string;
         isShort?: boolean;
         targetBackend?: string;
         approved?: boolean;
@@ -4459,6 +4509,7 @@ ${itemsXml}
             approved: Boolean(b.approved),
             debateQuestion: (b.debateQuestion || "").slice(0, 400),
             thumbnailR2Key: b.thumbnailR2Key || "",
+            captionsR2Key: b.captionsR2Key || "",
             isShort: Boolean(b.isShort || b.r2Key.includes("/shorts/")),
           })
         )

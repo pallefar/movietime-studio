@@ -41,6 +41,7 @@ BUNDLE_FILES = [
     "install_windows_always_on.bat",
     "cloud_video_api_bridge.py",
     "cloud_youtube_publish.py",
+    "sync_youtube_keys_and_upload.py",
     "social_auto_poster.py",
     "social_profile_sync.py",
     "update_companion.py",
@@ -153,6 +154,21 @@ def upload_r2_file(local_path: Path, r2_key: str, content_type: str, title: str,
             res = json.loads(resp.read().decode("utf-8"))
             return bool(res.get("ok"))
 
+    # Large files (>45MB): verify if exact byte size is already present in R2 before starting multipart
+    try:
+        encoded_k = urllib.parse.quote(r2_key, safe="/")
+        chk_req = urllib.request.Request(
+            f"{CLOUD_URL}/api/r2/object/{encoded_k}",
+            headers={"Authorization": f"Bearer {token}", "User-Agent": UA, "Range": "bytes=0-0"},
+            method="GET",
+        )
+        with urllib.request.urlopen(chk_req, timeout=20) as chk_resp:
+            cr = chk_resp.headers.get("Content-Range") or ""
+            if "/" in cr and cr.split("/")[-1].isdigit() and int(cr.split("/")[-1]) == size:
+                return True
+    except Exception:
+        pass
+
     # Large files (>45MB, including full 500MB-2GB episode & explainer masters): R2 Native Multipart (40 MiB chunks)
     created = api_post("/api/r2/multipart/create", {"key": r2_key, "contentType": content_type}, token)
     upload_id = created.get("uploadId")
@@ -206,6 +222,8 @@ def guess_mime(p: Path) -> str:
         ".webp": "image/webp",
         ".mp4": "video/mp4",
         ".srt": "text/plain; charset=utf-8",
+        ".json": "application/json; charset=utf-8",
+        ".py": "text/x-python; charset=utf-8",
         ".wav": "audio/wav",
         ".mp3": "audio/mpeg",
     }.get(ext, "application/octet-stream")
@@ -230,6 +248,7 @@ def sync_youtube_oauth_if_present(token: str, ts: str):
     candidates = [
         ROOT / "youtube_token.json",
         ROOT / "companion-gpu-worker/youtube_token.json",
+        Path.home() / "movietime-studio/youtube_token.json",
         Path.home() / "Downloads/movie time/youtube_token.json",
     ]
     for c in candidates:
@@ -239,11 +258,12 @@ def sync_youtube_oauth_if_present(token: str, ts: str):
                 parsed = json.loads(raw)
                 if isinstance(parsed, dict) and (parsed.get("refresh_token") or parsed.get("token")):
                     api_post(
-                        "/api/providers",
+                        "/api/workers/provider-creds",
                         {
                             "providerId": "youtube_oauth",
+                            "displayName": "YouTube Data API v3 (Synced OAuth)",
+                            "category": "social",
                             "apiKey": raw,
-                            "enabled": True,
                         },
                         token,
                     )
@@ -317,7 +337,7 @@ def sync_once(token: str, max_uploads_per_pass: int = 35):
             d = pdir / rel_sub
             if d.exists():
                 for p in sorted(d.glob("*.mp4")):
-                    if not p.name.startswith("_"):
+                    if not p.name.startswith("_") and ".tmp." not in p.name:
                         candidates.append((p, f"projects/{pid}/{r2_sub}/{p.name}", f"{label_pfx} — {p.stem.replace('_', ' ')}", pid))
 
         # B. Viral Thumbnails
@@ -337,13 +357,17 @@ def sync_once(token: str, max_uploads_per_pass: int = 35):
         gs_dir = pdir / "youtube_release/global_shorts_kit"
         if gs_dir.exists():
             for p in sorted(gs_dir.rglob("*.mp4")):
+                if ".tmp." in p.name:
+                    continue
                 lang = p.parent.name
                 candidates.append((p, f"projects/{pid}/shorts/{lang}/{p.name}", f"Short [{lang.upper()}] — {p.stem.replace('_', ' ')}", pid))
 
-        # E. All Rendered Shot MP4s (most recently modified first, incremental)
+        # E. All Rendered Shot MP4s (most recently modified first, skipping in-progress .tmp. files)
         vid_dir = pdir / "videos"
         if vid_dir.exists():
             for p in sorted(vid_dir.glob("shot_*.mp4"), key=lambda x: x.stat().st_mtime, reverse=True):
+                if ".tmp." in p.name or "_seg_" in p.name:
+                    continue
                 candidates.append((p, f"projects/{pid}/videos/{p.name}", f"Shot Clip — {p.stem[:24]}", pid))
 
         # F. All Locked Canon Dialogue WAVs
@@ -358,35 +382,77 @@ def sync_once(token: str, max_uploads_per_pass: int = 35):
         for p in sorted(plates.glob("*.jpg")):
             candidates.append((p, f"projects/{PROJ_ID}/plates/{p.name}", f"Oil Plate — {p.stem.replace('_', ' ').title()}", PROJ_ID))
 
-    # H. H3 Explainer Beats & Masters (exports/explainers_h3/)
+    # H. H3 Explainers — Launch Masters, Metadata, 9:16 Shorts, High-CTR Thumbnails & Beats
     h3_root = ROOT / "exports/explainers_h3"
     if h3_root.exists():
-        for slug_dir in sorted(p for p in h3_root.iterdir() if p.is_dir()):
+        for sub, r2_sub, lbl in (
+            ("shorts", "youtube_release/explainers/shorts", "Explainer Short"),
+            ("thumbnails", "youtube_release/explainers/thumbnails", "Explainer Thumbnail"),
+        ):
+            sd = h3_root / sub
+            if sd.exists():
+                for p in sorted(list(sd.glob("*.mp4")) + list(sd.glob("*.jpg")) + list(sd.glob("*.json"))):
+                    if ".tmp." not in p.name:
+                        candidates.append((p, f"projects/{PROJ_ID}/{r2_sub}/{p.name}", f"{lbl} — {p.stem.replace('_', ' ')}", PROJ_ID))
+        for slug_dir in sorted(p for p in h3_root.iterdir() if p.is_dir() and p.name not in ("shorts", "thumbnails", "qa_strips")):
+            for mp4 in sorted(slug_dir.glob("*_master.mp4")):
+                if ".tmp." not in mp4.name:
+                    candidates.append((mp4, f"projects/{PROJ_ID}/youtube_release/explainers/{mp4.name}", f"Explainer Master — {slug_dir.name}", PROJ_ID))
+            meta_p = slug_dir / "youtube_metadata.json"
+            if meta_p.exists():
+                candidates.append((meta_p, f"projects/{PROJ_ID}/youtube_release/explainers/{slug_dir.name}/youtube_metadata.json", f"Explainer Metadata — {slug_dir.name}", PROJ_ID))
             beats_dir = slug_dir / "beats"
             if beats_dir.exists():
                 for p in sorted(list(beats_dir.glob("b*_flux.png")) + list(beats_dir.glob("b*_narr.wav")) + list(beats_dir.glob("b*_h3_raw.mp4"))):
                     candidates.append((p, f"projects/{PROJ_ID}/explainers_h3/{slug_dir.name}/beats/{p.name}", f"Explainer {slug_dir.name} — {p.name}", PROJ_ID))
 
-    # I. Part VI (Túrin Turambar) Master, 9:16 Shorts & High-CTR Thumbnails
-    p6_root = ROOT / "exports/part6_turin_turambar"
-    if p6_root.exists():
-        for p in sorted(p6_root.glob("part6_*.mp4")):
-            candidates.append((p, f"projects/{PROJ_ID}/youtube_release/part6/{p.name}", f"Part VI Master — {p.stem.replace('_', ' ')}", PROJ_ID))
-        for sub, r2_sub, lbl in (("shorts", "youtube_release/part6/shorts", "Part VI Short"), ("thumbnails", "youtube_release/part6/thumbnails", "Part VI Thumbnail")):
-            sd = p6_root / sub
+    # I. Part V & Part VI Masters, Subtitles, Metadata, 9:16 Shorts & High-CTR Thumbnails
+    for ep_dir_name, r2_ep, ep_lbl in (
+        ("part6_turin_turambar", "youtube_release/part6", "Part VI"),
+        ("part5_beren_luthien", "youtube_release/part5", "Part V"),
+    ):
+        ep_root = ROOT / "exports" / ep_dir_name
+        if not ep_root.exists():
+            continue
+        for p in sorted(list(ep_root.glob("*.mp4")) + list(ep_root.glob("*.srt")) + list(ep_root.glob("youtube_metadata.json"))):
+            if ".tmp." not in p.name and not p.name.startswith("_"):
+                candidates.append((p, f"projects/{PROJ_ID}/{r2_ep}/{p.name}", f"{ep_lbl} — {p.name}", PROJ_ID))
+        for sub, r2_sub, lbl in (
+            ("shorts", f"{r2_ep}/shorts", f"{ep_lbl} Short"),
+            ("thumbnails", f"{r2_ep}/thumbnails", f"{ep_lbl} Thumbnail"),
+        ):
+            sd = ep_root / sub
             if sd.exists():
-                for p in sorted(list(sd.glob("*.mp4")) + list(sd.glob("*.jpg"))):
-                    candidates.append((p, f"projects/{PROJ_ID}/{r2_sub}/{p.name}", f"{lbl} — {p.stem.replace('_', ' ')}", PROJ_ID))
+                for p in sorted(list(sd.glob("*.mp4")) + list(sd.glob("*.jpg")) + list(sd.glob("*.png"))):
+                    if ".tmp." not in p.name:
+                        candidates.append((p, f"projects/{PROJ_ID}/{r2_sub}/{p.name}", f"{lbl} — {p.stem.replace('_', ' ')}", PROJ_ID))
+
+    # J. Cloud Launch Bundle Scripts (so any Mac/Windows machine can pull directly from Cloud Studio R2!)
+    for script_rel, r2_name, title in (
+        ("scripts/sync_youtube_keys_and_upload.py", "sync_youtube_keys_and_upload.py", "Cloud Launch Kit — Key Sync & Direct Uploader"),
+        ("scripts/cloud_youtube_publish.py", "cloud_youtube_publish.py", "Cloud Launch Kit — YouTube Publisher"),
+    ):
+        sp = ROOT / script_rel
+        if sp.exists():
+            candidates.append((sp, f"projects/{PROJ_ID}/launch_bundle/{r2_name}", title, PROJ_ID))
 
     state = load_state()
     uploaded_map = state.setdefault("uploaded", {})
+    now_ts = time.time()
     sent = 0
     for local_p, r2_key, title, pid in candidates:
         if sent >= max_uploads_per_pass:
             break
+        if ".tmp." in local_p.name:
+            continue
         try:
             st = local_p.stat()
         except OSError:
+            continue
+        # Guard against uploading mid-write or 0-byte MP4s while FFmpeg is still encoding
+        if st.st_size == 0:
+            continue
+        if local_p.suffix.lower() == ".mp4" and (st.st_size < 50_000 or (now_ts - st.st_mtime) < 12):
             continue
         sig = f"{st.st_size}:{int(st.st_mtime)}"
         if uploaded_map.get(r2_key) == sig:
