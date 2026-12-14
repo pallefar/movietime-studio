@@ -48,7 +48,7 @@ try:
 except Exception:
     _fc_mod = None
 
-APP_VERSION = "2.10.28"
+APP_VERSION = "2.10.30"
 _UI_MTIME: float = 0.0
 _UI_HTML_CACHE: str = PRO_DASHBOARD_HTML
 

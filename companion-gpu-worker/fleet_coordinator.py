@@ -110,12 +110,12 @@ def compute_allowed_job_types(effective_role: str, is_apple_silicon: bool) -> li
     if is_apple_silicon:
         if effective_role in ("episode_runner", "all", "video_specialist"):
             # Safe on Mac: Cloud Studio + should_claim_job_for_node still block all CUDA models and allow ONLY apple_mlx_mps / MLX video!
-            return ["video", "t2v", "image", "character_portrait", *pub]
+            return ["video", "t2v", "image", "character_portrait", "ab_video_combo", *pub]
         return ["image", "character_portrait", *pub]
     if effective_role == "image_specialist":
         return ["image", "character_portrait", *pub]
     # Windows RTX 3090 (video_specialist, episode_runner, all): full render + character + YouTube/profile publishing!
-    return ["video", "t2v", "image", "character_portrait", "download_model", "explainer", *pub]
+    return ["video", "t2v", "image", "character_portrait", "ab_video_combo", "download_model", "explainer", *pub]
 
 
 def classify_motion_qa(yavg: float, min_luma: float = 12.0, max_luma: float = 245.0) -> dict[str, Any]:
