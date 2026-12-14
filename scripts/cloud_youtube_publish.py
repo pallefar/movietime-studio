@@ -16,12 +16,16 @@ import argparse
 import json
 import os
 import shutil
+import socket
 import subprocess
 import tempfile
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
 from pathlib import Path
+
+socket.setdefaulttimeout(300)
 
 UA = "MovieTime-Cloud-YouTube-Publisher/2.10.25"
 
@@ -420,6 +424,7 @@ def main():
         try:
             from google.oauth2.credentials import Credentials
             from googleapiclient.discovery import build
+            from googleapiclient.errors import HttpError
             from googleapiclient.http import MediaFileUpload
 
             creds = Credentials.from_authorized_user_info(token_data)
@@ -427,8 +432,26 @@ def main():
             media = MediaFileUpload(str(video_path), mimetype="video/mp4", chunksize=4 * 1024 * 1024, resumable=True)
             req = yt.videos().insert(part="snippet,status", body=body, media_body=media)
             resp = None
+            last_pct = -10
+            retry = 0
             while resp is None:
-                _, resp = req.next_chunk()
+                try:
+                    st, resp = req.next_chunk(num_retries=3)
+                    retry = 0
+                    if st:
+                        pct = int(st.progress() * 100)
+                        if pct >= last_pct + 10 or pct == 100:
+                            print(f"    upload {pct}%", flush=True)
+                            last_pct = pct
+                except (TimeoutError, OSError, HttpError) as ue:
+                    if isinstance(ue, HttpError) and ue.resp.status not in (500, 502, 503, 504):
+                        raise
+                    retry += 1
+                    if retry > 10:
+                        raise
+                    wait = min(30, 2 ** min(retry, 5))
+                    print(f"    [RETRY {retry}/10] transient upload error: {ue} (waiting {wait}s)...", flush=True)
+                    time.sleep(wait)
             vid = resp["id"]
             if thumb_path and thumb_path.exists():
                 try:

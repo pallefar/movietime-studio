@@ -575,8 +575,28 @@ def run_uploads(
             json.dump(spec, tf, indent=2)
             spec_path = tf.name
         try:
-            out = subprocess.check_output([sys.executable, str(pub_script), "--spec", spec_path], env=env, text=True)
-            res_line = next((ln for ln in reversed(out.splitlines()) if ln.startswith("CLOUD_YT_RESULT:")), "")
+            proc = subprocess.Popen(
+                [sys.executable, "-u", str(pub_script), "--spec", spec_path],
+                env=env,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT,
+                text=True,
+                bufsize=1,
+            )
+            lines: list[str] = []
+            assert proc.stdout is not None
+            for ln in proc.stdout:
+                lines.append(ln.rstrip("\n"))
+                if not ln.startswith("CLOUD_YT_RESULT:"):
+                    print(ln, end="", flush=True)
+            rc = proc.wait()
+            out = "\n".join(lines)
+            if rc != 0:
+                if "quotaExceeded" in out or "uploadLimitExceeded" in out:
+                    print(f"  [QUOTA REACHED] Daily YouTube API upload limit reached cleanly at {iid}; already-uploaded items are saved in R2 ledger!", flush=True)
+                    break
+                raise RuntimeError(f"Uploader exited with code {rc} on {iid}:\n{out[-800:]}")
+            res_line = next((ln for ln in reversed(lines) if ln.startswith("CLOUD_YT_RESULT:")), "")
             if not res_line:
                 raise RuntimeError(f"Uploader output missing CLOUD_YT_RESULT:\n{out[-600:]}")
             res = json.loads(res_line[len("CLOUD_YT_RESULT:"):])
