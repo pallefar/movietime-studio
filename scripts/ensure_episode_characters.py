@@ -37,10 +37,9 @@ CLOUD_URL = os.environ.get("STUDIO_CLOUD_URL", "https://studio.chroniclesofarda.
 UA = "MovieTime-Character-Evolution/2.10.25"
 
 HOUSE_STYLE = (
-    "Painterly classical fantasy oil illustration in the tradition of Alan Lee, John Howe, and Ted Nasmith, "
-    "dramatic chiaroscuro cinematic lighting, crisp facial features, detailed historical textiles and metalwork, "
-    "centered character portrait on atmospheric muted backdrop, 8K museum illustration quality, "
-    "no text, no captions, no watermarks, no frame borders"
+    "Epic dark mythic cinema portrait photography, 65mm anamorphic film lens, dramatic natural chiaroscuro lighting, "
+    "authentic First Age forged metalwork and hand-woven textiles, sharp lifelike facial features, atmospheric bokeh backdrop, "
+    "no modern clothes, no glass sash windows, no text, no captions, no watermarks, no frame borders"
 )
 
 # Curated Part-by-Part new characters & visual evolution arcs (preserves locked series_canon originals!)
@@ -222,6 +221,103 @@ PART_CHARACTER_ARCS: dict[int, list[dict[str, str]]] = {
             ),
         },
     ],
+    7: [
+        {
+            "slug": "tuor_son_of_huor_gondolin",
+            "name": "Tuor of the House of Hador (Envoy of Ulmo)",
+            "kind": "new_part_lead",
+            "reason": "Part VII hero: mortal messenger wrapped in Ulmo's swan-wing grey cloak entering Gondolin",
+            "prompt": (
+                "Heroic cinematic portrait of Tuor of Gondolin, tall golden-haired mortal warrior with storm-blue eyes "
+                "wearing silver-scaled Gondolin mail beneath a wind-swept grey cloak clasp of Ulmo's swan wings, "
+                "gleaming white stone arches of the Hidden City behind him"
+            ),
+        },
+        {
+            "slug": "idril_celebrindal_gondolin",
+            "name": "Idril Celebrindal (Princess of Gondolin)",
+            "kind": "new_part_lead",
+            "reason": "Part VII co-lead: Silver-foot Elf-princess escaping the Fall of Gondolin",
+            "prompt": (
+                "Regal First Age Elven portrait of Idril Celebrindal, radiant golden hair with slender silver-filigree crown, "
+                "calm determined grey eyes, ivory and mithril-threaded travelling tunic, glowing white towers of Gondolin at dusk behind her"
+            ),
+        },
+        {
+            "slug": "earendil_halfelven_vingilot",
+            "name": "Eärendil the Mariner (Bearer of the Morning Star)",
+            "kind": "new_character",
+            "reason": "Part VII finale: Silmaril upon brow aboard Vingilot during the War of Wrath",
+            "prompt": (
+                "Luminous mythic portrait of Eärendil the Mariner, noble silver-armored Half-Elven hero with an intense star-bright "
+                "Silmaril circlet burning softly upon his brow, dark tempestuous sea-mist behind him"
+            ),
+        },
+    ],
+    8: [
+        {
+            "slug": "sauron_annatar_numenor",
+            "name": "Sauron (Captive Counselor of Númenor)",
+            "kind": "returning_evolved",
+            "reason": "Part VIII deception arc: darkly alluring golden counselor corrupting Armenelos",
+            "prompt": (
+                "Chilling regal portrait of Sauron in Númenor, tall sharp-featured immortal deceiver wearing obsidian and burnished "
+                "gold priest-counselor robes, hypnotic amber gaze, smoldering crimson firelight of the Temple of Melkor behind him"
+            ),
+        },
+        {
+            "slug": "ar_pharazon_the_golden",
+            "name": "Ar-Pharazôn the Golden (Last King of Númenor)",
+            "kind": "new_character",
+            "reason": "Part VIII antagonist: prideful Númenórean emperor crowned in red gold",
+            "prompt": (
+                "Imposing royal portrait of Ar-Pharazôn the Golden, tall grey-streaked bearded emperor in gilded bronze-and-obsidian "
+                "scale armor beneath an iron-gold winged crown, marble harbor columns of Armenelos behind him"
+            ),
+        },
+        {
+            "slug": "elendil_the_tall_faithful",
+            "name": "Elendil the Tall (Lord of the Faithful)",
+            "kind": "new_character",
+            "reason": "Part VIII faithful survivor escaping the Downfall with the Nine Ships",
+            "prompt": (
+                "Noble weathered portrait of Elendil the Tall, stern compassionate sea-lord of Andúnië in silver-starred slate "
+                "cloak and iron brigandine, storm-tossed ocean horizon behind him"
+            ),
+        },
+    ],
+    9: [
+        {
+            "slug": "celebrimbor_eregion_smith",
+            "name": "Celebrimbor (Master Smith of Eregion)",
+            "kind": "new_character",
+            "reason": "Part IX forger of the Three Elven Rings",
+            "prompt": (
+                "Intense craftsman portrait of Celebrimbor, noble silver-haired Noldorin Elven lord in crimson leather "
+                "smithing apron over dark velvet tunic, warm Mithril-forge sparks glowing behind him"
+            ),
+        },
+        {
+            "slug": "elrond_halfelven_rivendell",
+            "name": "Elrond Half-elven (Herald of Gil-galad)",
+            "kind": "returning_evolved",
+            "reason": "Part IX Last Alliance commander and founder of Imladris",
+            "prompt": (
+                "Dignified cinematic portrait of Elrond of Rivendell, dark-haired Elven lord with silver circlet "
+                "and deep starry grey eyes wearing blue-and-silver war robes, autumn pines of Imladris behind him"
+            ),
+        },
+        {
+            "slug": "isildur_last_alliance",
+            "name": "Isildur, Son of Elendil (Wielder of Narsil)",
+            "kind": "new_character",
+            "reason": "Part IX climactic hero cutting the One Ring from Sauron on Orodruin",
+            "prompt": (
+                "Dramatic battle portrait of Isildur, rugged dark-haired King of Gondor in ash-streaked Númenórean steel armor "
+                "and crimson cloak, volcanic embers of Mount Doom glowing behind him"
+            ),
+        },
+    ],
 }
 
 EVOLUTION_KEYWORDS = (
@@ -382,6 +478,8 @@ def enqueue_character_portrait(
     model_override: str,
 ) -> dict[str, Any]:
     collection = f"part{episode_num}_evolution"
+    pw = 896 if target_backend == "apple_mlx_mps" else 1024
+    ph = 896 if target_backend == "apple_mlx_mps" else 1024
     payload = {
         "projectId": PROJ_ID,
         "jobType": "character_portrait",
@@ -393,9 +491,9 @@ def enqueue_character_portrait(
             "collection": collection,
             "characterSlug": item["slug"],
             "angle": "front",
-            "width": 1024,
-            "height": 1024,
-            "steps": 8 if "z-image-turbo" in model_override.lower() else 20,
+            "width": pw,
+            "height": ph,
+            "steps": 8 if ("turbo" in model_override.lower() or "schnell" in model_override.lower()) else 20,
             "modelOverride": model_override,
             "autoQa": True,
             "episodeNumber": episode_num,
@@ -490,13 +588,13 @@ def run_for_episode(episode_num: int, backend_override: str | None, dry_run: boo
 
 def main():
     ap = argparse.ArgumentParser(description="Ensure new and evolved character portraits exist for each Silmarillion Part.")
-    ap.add_argument("--episode", default="5", help="Episode number (5, 6, or 'all')")
+    ap.add_argument("--episode", default="5", help="Episode number (5..9, or 'all')")
     ap.add_argument("--backend", default="", help="Override target backend (nvidia_cuda, apple_mlx_mps, any)")
     ap.add_argument("--dry-run", action="store_true", help="Audit only without enqueuing Cloud Studio render jobs")
     args = ap.parse_args()
 
     ep_arg = str(args.episode).strip().lower()
-    eps = [5, 6] if ep_arg == "all" else [int(ep_arg)]
+    eps = [5, 6, 7, 8, 9] if ep_arg == "all" else [int(ep_arg)]
     results = [run_for_episode(ep, args.backend.strip() or None, args.dry_run) for ep in eps]
     summary = results[0] if len(results) == 1 else {"ok": True, "episodes": results}
     print("CHARACTER_EVOLUTION_RESULT:" + json.dumps(summary), flush=True)

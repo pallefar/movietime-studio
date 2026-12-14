@@ -1426,6 +1426,7 @@ ${itemsXml}
         ? body.allowedJobTypes.map((x) => String(x).trim()).filter(Boolean).slice(0, 20)
         : [];
       const loadedModel = String(body.loadedModel || "").trim().toLowerCase();
+      const capabilities = Array.isArray(body.capabilities) ? body.capabilities.map((x) => String(x).trim()) : [];
 
       // Check if admin remotely paused this node
       const wRow = await env.DB.prepare("SELECT paused FROM gpu_workers WHERE worker_id = ?")
@@ -1447,24 +1448,43 @@ ${itemsXml}
           `SELECT * FROM render_jobs
            WHERE status = 'queued' AND (target_backend = 'any' OR target_backend = ?)
            ORDER BY priority DESC, created_at ASC
-           LIMIT 30`
+           LIMIT 45`
         )
           .bind(backend)
           .all<Record<string, unknown>>()
       ).results || [];
 
+      let hasYtAuth = capabilities.includes("youtube_oauth_local");
+      if (!hasYtAuth && candRows.some((r) => String(r.job_type || "") === "youtube_publish")) {
+        const ytProv = await env.DB.prepare(
+          "SELECT api_key FROM api_providers WHERE provider_id = 'youtube_oauth' AND enabled = 1 LIMIT 1"
+        )
+          .first<{ api_key: string }>()
+          .catch(() => null);
+        hasYtAuth = Boolean(ytProv?.api_key && String(ytProv.api_key).trim().length > 10);
+      }
+
       const filtered = candRows.filter((row) => {
         const jt = String(row.job_type || "image");
         if (allowedTypes.length > 0 && !allowedTypes.includes(jt)) return false;
-        // Hard safety guard on Apple Silicon: NEVER hand heavy CUDA/FLUX/MiniMax-H3/LTX-CUDA weights to Mac,
-        // while allowing native MLX video jobs (e.g., Part 6 on dgrauet/ltx-2.3-mlx-q4) explicitly routed to apple_mlx_mps!
+        // S9: Pin youtube_publish exclusively to nodes that hold OAuth credentials or when Cloud OAuth is configured
+        if (jt === "youtube_publish" && !hasYtAuth) return false;
+
+        // Apple Silicon Safety + S4 Co-Render Bridge:
+        // NEVER hand heavy CUDA weights (FLUX, MiniMax-H3, Wan, Hunyuan, CogVideo) to Mac,
+        // while allowing native MLX jobs AND shared ('target_backend = any') LTX beats to co-render as dgrauet/ltx-2.3-mlx-q4!
         if (backend === "apple_mlx_mps") {
           const pStr = String(row.params_json || "").toLowerCase();
           const tb = String(row.target_backend || "any").toLowerCase();
-          if (pStr.includes("flux.1") || pStr.includes("minimax-h3") || pStr.includes("lightricks/ltx-video") || pStr.includes("wan-ai/") || pStr.includes("hunyuanvideo")) {
+          if (pStr.includes("flux.1") || pStr.includes("minimax-h3") || pStr.includes("wan-ai/") || pStr.includes("hunyuanvideo") || pStr.includes("cogvideo")) {
             return false;
           }
-          if ((jt === "video" || jt === "t2v") && tb !== "apple_mlx_mps" && !pStr.includes("ltx-2.3-mlx")) {
+          const isSharedLtx = (jt === "video" || jt === "t2v") && tb === "any" && (pStr.includes("ltx-video") || pStr.includes("ltx") || pStr.includes("allowmlxcorender"));
+          const isExplicitMlx = (jt === "video" || jt === "t2v") && (tb === "apple_mlx_mps" || pStr.includes("ltx-2.3-mlx"));
+          if ((jt === "video" || jt === "t2v") && !isExplicitMlx && !isSharedLtx) {
+            return false;
+          }
+          if (jt !== "video" && jt !== "t2v" && pStr.includes("lightricks/ltx-video")) {
             return false;
           }
         }
@@ -1475,12 +1495,19 @@ ${itemsXml}
         return json({ ok: true, job: null });
       }
 
-      // C5: Model-Affinity Selection within top priority tier (eliminates VRAM model thrashing!)
-      const topPriority = Number(filtered[0].priority || 0);
-      const topTier = filtered.filter((r) => Number(r.priority || 0) === topPriority);
-      let candidate = topTier[0];
+      // On Mac, prioritize image / portrait / explicit MLX work BEFORE dipping into shared cross-GPU LTX co-rendering
+      let pool = filtered;
+      if (backend === "apple_mlx_mps") {
+        const macNative = filtered.filter((r) => String(r.job_type) === "image" || String(r.job_type) === "character_portrait" || String(r.target_backend) === "apple_mlx_mps");
+        if (macNative.length > 0) pool = macNative;
+      }
+
+      // S7: Warm VRAM Model-Affinity Selection within top +-4 priority band (eliminates model swapping!)
+      const topPriority = Number(pool[0].priority || 0);
+      const topBand = pool.filter((r) => Number(r.priority || 0) >= topPriority - 4);
+      let candidate = topBand[0];
       if (loadedModel) {
-        const affine = topTier.find((r) => String(r.params_json || "").toLowerCase().includes(loadedModel));
+        const affine = topBand.find((r) => String(r.params_json || "").toLowerCase().includes(loadedModel));
         if (affine) candidate = affine;
       }
 
@@ -1497,16 +1524,25 @@ ${itemsXml}
         return json({ ok: true, job: null });
       }
 
+      let parsedParams: Record<string, unknown> = {};
+      try { parsedParams = JSON.parse(String(candidate.params_json || "{}")); } catch { parsedParams = {}; }
+      const rawModelStr = String(parsedParams.model || parsedParams.modelOverride || "").toLowerCase();
+      if (backend === "apple_mlx_mps" && (String(candidate.job_type) === "video" || String(candidate.job_type) === "t2v") && (!rawModelStr || rawModelStr.includes("lightricks/ltx-video"))) {
+        parsedParams.model = "dgrauet/ltx-2.3-mlx-q4";
+        parsedParams.modelOverride = "dgrauet/ltx-2.3-mlx-q4";
+        parsedParams.coRenderedMlx = true;
+      }
+
       return json({
         ok: true,
         job: {
           ...candidate,
-          params: JSON.parse(String(candidate.params_json || "{}")),
+          params: parsedParams,
         },
       });
     }
 
-    // 7b. Fleet Queue Self-Healing & Orchestration Endpoints (C3, C7, C8, C9, C18)
+    // 7b. Fleet Queue Self-Healing & Orchestration Endpoints
     if (pathname === "/api/jobs/reclaim-stale" && request.method === "POST") {
       const r1 = await env.DB.prepare(
         `UPDATE render_jobs
@@ -1519,9 +1555,20 @@ ${itemsXml}
       return json({ ok: true, reclaimed: r1.meta.changes || 0 });
     }
 
-    if (pathname === "/api/jobs/reprioritize" && request.method === "POST") {
+    if ((pathname === "/api/jobs/enable-dual-gpu" || pathname === "/api/jobs/reprioritize") && request.method === "POST") {
       const b = (await request.json().catch(() => ({}))) as { target?: string; priority?: number };
-      const target = String(b.target || "part5").toLowerCase();
+      const target = pathname === "/api/jobs/enable-dual-gpu" ? "part5_dual_gpu" : String(b.target || "part5").toLowerCase();
+      if (target === "part5_dual_gpu") {
+        const res = await env.DB.prepare(
+          `UPDATE render_jobs
+           SET target_backend = 'any'
+           WHERE status = 'queued'
+             AND job_type IN ('video', 't2v')
+             AND target_backend = 'nvidia_cuda'
+             AND params_json LIKE '%LTX-Video%'`
+        ).run();
+        return json({ ok: true, target: "part5_dual_gpu", updated: res.meta.changes || 0 });
+      }
       const prio = Math.max(1, Math.min(100, Number(b.priority || 30)));
       let sql = "UPDATE render_jobs SET priority = ? WHERE status = 'queued' AND label LIKE 'Part 5%'";
       if (target === "part6") {
@@ -1535,6 +1582,165 @@ ${itemsXml}
       }
       const res = await env.DB.prepare(sql).bind(prio).run();
       return json({ ok: true, target, priority: prio, updated: res.meta.changes || 0 });
+    }
+
+    // 7b2. Higgsfield Shot Director & Unified Production Engine Presets/Dispatch
+    if (pathname === "/api/studio/director-presets" && request.method === "GET") {
+      const speedRows = (
+        await env.DB.prepare(
+          `SELECT COALESCE(json_extract(params_json, '$.modelOverride'), json_extract(params_json, '$.model'), job_type) AS model,
+                  ROUND(AVG(render_sec), 1) AS avg_sec, COUNT(*) AS cnt
+           FROM render_jobs WHERE status = 'completed' AND render_sec > 0
+           GROUP BY model`
+        ).all<{ model: string; avg_sec: number; cnt: number }>()
+          .catch(() => ({ results: [] }))
+      ).results || [];
+      return json({
+        ok: true,
+        speedStats: speedRows,
+        eraGuardrail: "authentic First Age forged iron, rough stone, timber & wool, completely wordless with no glass windows, no modern railings, no text",
+        cameraPresets: [
+          { id: "slow_push_in", name: "Slow Push-In", category: "Dialogue & Drama", focalMm: 50, intensity: 4, vector: "Steady dolly push-in", prompt: "Slow measured rectilinear dolly push-in, 50mm anamorphic lens, deep bokeh separation" },
+          { id: "anamorphic_dolly_zoom", name: "Anamorphic Dolly Zoom", category: "Tension", focalMm: 35, intensity: 6, vector: "Vertigo counter-zoom", prompt: "Dramatic 35mm anamorphic dolly-zoom tension shift keeping subject razor sharp" },
+          { id: "fpv_raven_dive", name: "FPV Raven Dive", category: "Epic Vista", focalMm: 16, intensity: 8, vector: "Aerial fortress glide", prompt: "Sweeping 16mm wide aerial descent gliding through mist over ancient mountain arches" },
+          { id: "hero_low_push", name: "Hero Low-Angle Push", category: "Heroic", focalMm: 24, intensity: 6, vector: "Low silhouette rise", prompt: "Low-angle heroic 24mm push elevating armored silhouette against volumetric light shafts" },
+          { id: "orbit_arc_360", name: "360° Climax Orbit", category: "Duel", focalMm: 35, intensity: 7, vector: "Curved steadicam arc", prompt: "Controlled curved orbital arc moving smoothly around central figures with billowing cloaks" },
+          { id: "cathedral_crane_up", name: "Cathedral Crane Rise", category: "Scale Reveal", focalMm: 24, intensity: 5, vector: "Vertical stone reveal", prompt: "Majestic vertical crane rise revealing towering underground Elven stone halls lit by lamps" },
+          { id: "intimate_85mm_dof", name: "85mm Shallow-DOF", category: "Character Soul", focalMm: 85, intensity: 3, vector: "Locked intimate portrait", prompt: "Locked-off 85mm telephoto portrait with creamy bokeh, gentle breathing and eye glint" },
+          { id: "handheld_battle", name: "Handheld Clash", category: "War & Siege", focalMm: 35, intensity: 8, vector: "Tactile battle motion", prompt: "Tactile subtle handheld combat energy tracking steel clash amidst battle smoke and ash" },
+          { id: "ember_parallax_25d", name: "2.5D Ember Tableau", category: "Tier-3 Fast (<2s)", focalMm: 24, intensity: 2, vector: "Crisp 1080p parallax", prompt: "Monumental wide cinema tableau with slow parallax drift and warm rising embers, zero morphing" },
+          { id: "slow_pull_out", name: "Tragic Pull-Out", category: "Isolation", focalMm: 35, intensity: 4, vector: "Slow widening retreat", prompt: "Slow mournful pull-back revealing lone figure inside vast snow-swept northern ruins" },
+          { id: "torchlit_over_shoulder", name: "Torchlit Over-Shoulder", category: "Council & Oath", focalMm: 50, intensity: 4, vector: "Warm over-shoulder", prompt: "Over-the-shoulder 50mm dialogue framing bathed in warm wavering torchlight" },
+          { id: "starlight_crown_reveal", name: "Silmaril Starlight", category: "Mythic Wonder", focalMm: 50, intensity: 4, vector: "Luminous halo push", prompt: "Poetic slow push into pure starlight halo reflecting on hammered silver armor" },
+        ],
+        profiles: [
+          { id: "cinema_hybrid", name: "Tiered Cinema Hybrid (Recommended · 3.3× Faster)", vram: "24GB RTX + M5", kfModel: "black-forest-labs/FLUX.1-dev", vidModel: "LTX + MiniMax-H3 + 2.5D", estSpeed: "2.7 hrs / Part" },
+          { id: "dual_gpu_fast", name: "Dual-GPU Co-Render Turbo ($0 Local)", vram: "Any GPU Pool", kfModel: "Tongyi-MAI/Z-Image-Turbo", vidModel: "CUDA LTX-0.9.7 + MLX LTX-2.3", estSpeed: "23s / clip net" },
+          { id: "mlx_native", name: "Apple Silicon MLX Solo ($0 MacBook)", vram: ">=24GB Unified", kfModel: "Tongyi-MAI/Z-Image-Turbo", vidModel: "dgrauet/ltx-2.3-mlx-q4", estSpeed: "68s / clip" },
+          { id: "flux_h3_master", name: "Master Explainer Flagship (FLUX + H3)", vram: "24GB RTX 3090", kfModel: "black-forest-labs/FLUX.1-dev", vidModel: "unsloth/MiniMax-H3-GGUF", estSpeed: "164s / hero clip" },
+        ],
+      });
+    }
+
+    if (pathname === "/api/studio/produce" && request.method === "POST") {
+      const b = (await request.json().catch(() => ({}))) as {
+        mode?: string;
+        brandId?: string;
+        prompt?: string;
+        cameraPreset?: string;
+        focalMm?: number;
+        motionIntensity?: number;
+        profile?: string;
+        jobType?: string;
+        episodeNumber?: number;
+        characterNames?: string[];
+        voiceMode?: string;
+        scorePreset?: string;
+      };
+      const brand = await resolveBrand(env, b.brandId);
+      const pid = brand.project_id;
+      const profileId = String(b.profile || "cinema_hybrid");
+      const mode = String(b.mode || "shot_preview");
+
+      if (mode === "shot_preview") {
+        const focal = Math.max(14, Math.min(135, Number(b.focalMm || 50)));
+        const intensity = Math.max(1, Math.min(10, Number(b.motionIntensity || 4)));
+        const jtype = b.jobType === "video" || b.jobType === "t2v" ? "t2v" : "image";
+        const useFlux = profileId === "cinema_hybrid" || profileId === "flux_h3_master";
+        const modelId = jtype === "image"
+          ? (useFlux ? "black-forest-labs/FLUX.1-dev" : "Tongyi-MAI/Z-Image-Turbo")
+          : (profileId === "mlx_native" ? "dgrauet/ltx-2.3-mlx-q4" : (profileId === "flux_h3_master" ? "unsloth/MiniMax-H3-GGUF" : "Lightricks/LTX-Video-0.9.7-distilled"));
+        const targetBackend = modelId.includes("mlx") ? "apple_mlx_mps" : (modelId.includes("FLUX") || modelId.includes("MiniMax") ? "nvidia_cuda" : "any");
+        const castLine = Array.isArray(b.characterNames) && b.characterNames.length ? (" Characters: " + b.characterNames.join(", ") + ".") : "";
+        const eraGuard = "authentic First Age forged iron, rough stone, timber & wool, photorealistic cinema, no glass windows, no modern railings, no text, no watermarks.";
+        const fullPrompt = ("Epic mythic cinema frame (" + focal + "mm anamorphic, motion intensity " + intensity + "/10, preset " + String(b.cameraPreset || "slow_push_in") + "). " + String(b.prompt || brand.visual_bible || "").trim() + castLine + " " + eraGuard).slice(0, 1500);
+        const jid = crypto.randomUUID();
+        const label = "Director · " + String(b.cameraPreset || "Hero Shot").slice(0, 42);
+        await env.DB.prepare(
+          `INSERT INTO render_jobs (id, project_id, job_type, target_backend, priority, label, prompt, params_json)
+           VALUES (?, ?, ?, ?, 45, ?, ?, ?)`
+        )
+          .bind(
+            jid,
+            pid,
+            jtype,
+            targetBackend,
+            label,
+            fullPrompt,
+            JSON.stringify({
+              width: jtype === "image" ? (useFlux ? 1280 : 1024) : 896,
+              height: jtype === "image" ? (useFlux ? 720 : 576) : 512,
+              steps: jtype === "image" ? (useFlux ? 20 : 8) : 8,
+              durationSec: 4.2,
+              fps: 24,
+              model: modelId,
+              modelOverride: modelId,
+              cameraPreset: b.cameraPreset || "slow_push_in",
+              autoQa: true,
+            })
+          )
+          .run();
+        return json({
+          ok: true,
+          mode,
+          jobId: jid,
+          targetBackend,
+          model: modelId,
+          estimatedSec: jtype === "image" ? (useFlux ? 38 : 8) : (targetBackend === "apple_mlx_mps" ? 68 : 36),
+          cloudCostSavedUsd: jtype === "image" ? 0.05 : 0.38,
+        });
+      }
+
+      // Episode Batch Dispatcher: queue key opening beats into D1 + link unified producer config
+      const epNum = Math.max(1, Math.min(9, Number(b.episodeNumber || 7)));
+      const epRow = await env.DB.prepare("SELECT id, title FROM episodes WHERE project_id = ? AND episode_number = ? LIMIT 1")
+        .bind(pid, epNum)
+        .first<{ id: string; title: string }>();
+      const baseBeats = [
+        "Wide establishing aerial mist panorama over ancient fortress and mountains at first dawn",
+        "Close-up 85mm cinema portrait of the hero in battle-worn First Age cloaked armor",
+        "Torchlit stone council hall gathering of armored leaders in dramatic chiaroscuro",
+      ];
+      const jobIds: string[] = [];
+      const useFlux = profileId === "cinema_hybrid" || profileId === "flux_h3_master";
+      for (let i = 0; i < baseBeats.length; i++) {
+        const jid = crypto.randomUUID();
+        const isHero = i === 1 && useFlux;
+        const mId = isHero ? "black-forest-labs/FLUX.1-dev" : "Tongyi-MAI/Z-Image-Turbo";
+        await env.DB.prepare(
+          `INSERT INTO render_jobs (id, project_id, episode_id, job_type, target_backend, priority, label, prompt, params_json)
+           VALUES (?, ?, ?, 'image', ?, 28, ?, ?, ?)`
+        )
+          .bind(
+            jid,
+            pid,
+            epRow?.id || null,
+            isHero ? "nvidia_cuda" : "any",
+            "Part " + epNum + " · Unified Opener Beat " + (i + 1) + "/3",
+            "Epic mythic cinema frame (35mm lens). " + baseBeats[i] + ". " + String(b.prompt || "") + " Authentic First Age stone & timber, no modern windows, no text.",
+            JSON.stringify({
+              width: isHero ? 1280 : 1024,
+              height: isHero ? 720 : 576,
+              steps: isHero ? 20 : 8,
+              modelOverride: mId,
+              profile: profileId,
+              voiceMode: b.voiceMode || "multi_cast",
+              scorePreset: b.scorePreset || "auto",
+              autoQa: true,
+            })
+          )
+          .run();
+        jobIds.push(jid);
+      }
+      return json({
+        ok: true,
+        mode: "episode_batch",
+        episodeNumber: epNum,
+        episodeTitle: epRow?.title || ("Part " + epNum),
+        profileId,
+        queuedJobIds: jobIds,
+        cloudCostSavedUsd: 52.4,
+      });
     }
 
     if (pathname === "/api/jobs/retry-failed" && request.method === "POST") {

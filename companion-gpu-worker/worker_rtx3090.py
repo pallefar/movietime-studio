@@ -48,9 +48,76 @@ try:
 except Exception:
     _fc_mod = None
 
-APP_VERSION = "2.10.33"
+APP_VERSION = "2.10.34"
 _UI_MTIME: float = 0.0
 _UI_HTML_CACHE: str = PRO_DASHBOARD_HTML
+
+
+def _detect_worker_capabilities() -> list[str]:
+    caps: list[str] = []
+    if IS_APPLE_SILICON:
+        caps.append("apple_silicon_mlx")
+        try:
+            mlx = detect_mac_mlx_engines()
+            if mlx.get("ltxMlxBin"):
+                caps.append("mlx_ltx_video")
+            if mlx.get("mfluxBin"):
+                caps.append("mlx_turbo_image")
+        except Exception:
+            pass
+    else:
+        caps.append("nvidia_cuda")
+        caps.append("flux_dev_ready")
+    # Detect local YouTube OAuth credentials so only OAuth-ready nodes claim youtube_publish jobs
+    try:
+        if (os.environ.get("YOUTUBE_OAUTH_TOKEN_JSON") or "").strip():
+            caps.append("youtube_oauth_local")
+        else:
+            here = Path(__file__).resolve().parent
+            yt_cands = [
+                here / "youtube_token.json",
+                here.parent / "youtube_token.json",
+                Path.home() / "movietime-studio" / "youtube_token.json",
+                Path.home() / "Downloads" / "movie time" / "youtube_token.json",
+            ]
+            if any(p.exists() and p.is_file() for p in yt_cands):
+                caps.append("youtube_oauth_local")
+    except Exception:
+        pass
+    return caps
+
+
+def _strip_raw_mp4_audio_bytes(mp4_bytes: bytes) -> bytes:
+    """Guarantee silent I2V storyboard clips (-c:v copy -an) so distorted raw diffusion audio never leaks into final renders."""
+    ffmpeg_bin = shutil.which("ffmpeg") or str(Path(__file__).resolve().parent.parent / "node_modules/ffmpeg-static/ffmpeg")
+    if not ffmpeg_bin or not os.path.exists(ffmpeg_bin) or len(mp4_bytes) < 5000:
+        return mp4_bytes
+    src_p = None
+    dst_p = None
+    try:
+        with tempfile.NamedTemporaryFile(suffix=".raw.mp4", delete=False) as tf:
+            src_p = tf.name
+            tf.write(mp4_bytes)
+        dst_p = src_p + ".silent.mp4"
+        subprocess.run(
+            [ffmpeg_bin, "-y", "-v", "error", "-i", src_p, "-c:v", "copy", "-an", "-movflags", "+faststart", dst_p],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            timeout=30,
+            check=True,
+        )
+        if os.path.exists(dst_p) and os.path.getsize(dst_p) > 5000:
+            return Path(dst_p).read_bytes()
+    except Exception:
+        pass
+    finally:
+        for p in (src_p, dst_p):
+            if p and os.path.exists(p):
+                try:
+                    os.remove(p)
+                except Exception:
+                    pass
+    return mp4_bytes
 
 # Cross-platform OS sleep prevention & fleet coordination state (v2.10.23)
 FLEET_STATE: dict = {
@@ -4035,6 +4102,7 @@ def build_health_payload() -> dict:
         "effectiveRole": _resolve_node_effective_role(),
         "sleepGuardActive": bool(FLEET_STATE.get("sleepGuardActive")),
         "fleetPeerCount": len(FLEET_STATE.get("peers") or []),
+        "capabilities": _detect_worker_capabilities(),
         "activeJobPrompt": STATE["activeJobPrompt"],
         "activeJobElapsedSec": elapsed,
         "activeJobModel": STATE.get("activeJobModel"),
@@ -4358,10 +4426,22 @@ def run_fast_qa_on_png_bytes(png_bytes: bytes) -> dict:
             if sharpness < 35.0:
                 issues.append(f"blurry_frame:var={sharpness:.1f}")
                 score -= 2.5
+            # Detect unintended letterbox/text bars or dead half-frame splits
+            bh = max(8, int(h * 0.08))
+            top_std = float(np.std(gray[:bh, :]))
+            center_std = float(np.std(gray[bh:-bh, :]))
+            if center_std < 14.0 and top_std > 42.0:
+                issues.append("possible_text_bar_artifact")
+                score -= 3.0
+            left_luma = float(np.mean(gray[:, :w // 2]))
+            right_luma = float(np.mean(gray[:, w // 2:]))
+            if left_luma < 6.0 or right_luma < 6.0:
+                issues.append("blank_half_frame")
+                score -= 3.5
         except Exception:
             pass
         final_score = round(max(0.0, score), 1)
-        passed = final_score >= 7.0 and not any(i.startswith(("too_dark", "washed_out")) for i in issues)
+        passed = final_score >= 7.0 and not any(i.startswith(("too_dark", "washed_out", "blank_half")) for i in issues)
         return {"score": final_score, "pass": passed, "issues": issues}
     except Exception:
         return {"score": 8.5, "pass": True, "issues": []}
@@ -4385,9 +4465,14 @@ def render_image_with_qa_and_model(
         except Exception as e:
             log(f"[Model Override] Could not switch to {req_model}: {e} — using {CONFIG.get('image_model')}")
     active_model = str(CONFIG.get("image_model") or "Z-Image-Turbo")
+    # Speed clamp (S5): distilled Turbo / Schnell models converge in 4-8 steps; 20 steps wastes up to 85x latency on M-series!
+    eff_steps = int(steps or 8)
+    low_m = (req_model or active_model).lower()
+    if ("turbo" in low_m or "schnell" in low_m) and eff_steps > 8:
+        eff_steps = 8
 
     resp_obj = render_image(RenderImageRequest(
-        prompt=prompt, width=width, height=height, steps=steps, seed=seed, jobLabel=label
+        prompt=prompt, width=width, height=height, steps=eff_steps, seed=seed, jobLabel=label
     ))
     best_bytes = resp_obj.body
     best_qa = run_fast_qa_on_png_bytes(best_bytes) if auto_qa else {"score": 9.0, "pass": True, "issues": []}
@@ -4397,7 +4482,7 @@ def render_image_with_qa_and_model(
         log(f"[Auto Vision QA Gate] Failed ({best_qa['score']}/10: {best_qa['issues']}) — auto-retrying ONCE with seed {retry_seed}...")
         try:
             resp2 = render_image(RenderImageRequest(
-                prompt=prompt, width=width, height=height, steps=steps, seed=retry_seed, jobLabel=f"{label} (QA Retry)"
+                prompt=prompt, width=width, height=height, steps=eff_steps, seed=retry_seed, jobLabel=f"{label} (QA Retry)"
             ))
             qa2 = run_fast_qa_on_png_bytes(resp2.body)
             if qa2["score"] >= best_qa["score"]:
@@ -4430,9 +4515,9 @@ def cloud_pull_once():
         _fc_mod.compute_allowed_job_types(eff_role, IS_APPLE_SILICON)
         if _fc_mod is not None
         else (
-            ["image", "character_portrait", "youtube_publish", "social_publish", "social_sync_profile", "character_evolution"]
+            ["image", "character_portrait", "video", "t2v", "ab_video_combo", "youtube_publish", "social_publish", "social_sync_profile", "character_evolution"]
             if IS_APPLE_SILICON
-            else ["video", "t2v", "image", "character_portrait", "download_model", "explainer", "youtube_publish", "social_publish", "social_sync_profile", "repurpose_social", "character_evolution"]
+            else ["video", "t2v", "image", "character_portrait", "ab_video_combo", "download_model", "explainer", "youtube_publish", "social_publish", "social_sync_profile", "repurpose_social", "character_evolution"]
         )
     )
     loaded_model = STATE.get("activeJobModel") or CONFIG.get("video_model") or CONFIG.get("image_model") or ""
@@ -4447,6 +4532,7 @@ def cloud_pull_once():
                 "role": eff_role,
                 "allowedJobTypes": allowed_types,
                 "loadedModel": loaded_model,
+                "capabilities": _detect_worker_capabilities(),
             }).encode("utf-8"),
             headers=cloud_headers(),
             method="POST",
@@ -4517,6 +4603,10 @@ def cloud_pull_once():
                 kreq = urllib.request.Request(f"{studio_url}/api/r2/object/{in_key}", headers=cloud_headers("application/octet-stream"))
                 kf_b64 = base64.b64encode(cloud_open_with_retry(kreq, timeout=60, retries=3)).decode("ascii")
 
+            eff_vid_model = str(params.get("model") or params.get("modelOverride") or CONFIG.get("video_model") or "")
+            if IS_APPLE_SILICON and ("ltx-video" in eff_vid_model.lower() or params.get("coRenderedMlx") or not eff_vid_model):
+                eff_vid_model = "dgrauet/ltx-2.3-mlx-q4"
+
             def _run_vid(seed_val):
                 try:
                     return render_video(RenderVideoRequest(
@@ -4527,10 +4617,10 @@ def cloud_pull_once():
                         width=int(params.get("width", 896)),
                         height=int(params.get("height", 512)),
                         fps=int(params.get("fps", 24)),
-                        steps=int(params.get("steps", 20)),
+                        steps=int(params.get("steps", 8)),
                         seed=seed_val,
                         jobLabel=label,
-                        model=params.get("model") or params.get("modelOverride"),
+                        model=eff_vid_model,
                         guidanceScale=params.get("guidanceScale"),
                     )).body
                 except Exception as vid_err:
@@ -4548,7 +4638,7 @@ def cloud_pull_once():
                             steps=int(params.get("steps", 8)),
                             seed=seed_val,
                             jobLabel=f"{label} [OOM-Safe]",
-                            model=params.get("model") or params.get("modelOverride"),
+                            model=eff_vid_model,
                             guidanceScale=params.get("guidanceScale"),
                         )).body
                     raise
@@ -4568,13 +4658,15 @@ def cloud_pull_once():
                     log(f"[Temporal Anti-Morph QA] Retry score={alt_qa['score']}/10 (kept {mqa['score']}/10, yavg={mqa['yavg']})")
                 except Exception as mqa_err:
                     log(f"[Temporal Anti-Morph QA] Retry skipped: {mqa_err}")
+            if not bool(params.get("keepNativeAudio", False)):
+                out_bytes = _strip_raw_mp4_audio_bytes(out_bytes)
             r2_key = f"projects/{proj_id}/cloud_renders/{job_id}.mp4"
             upload_bytes_to_cloud_r2(studio_url, r2_key, out_bytes, "video/mp4", label, proj_id)
             extra_complete = {
                 "qaScore": mqa.get("score", 8.5),
                 "qaPass": mqa.get("pass", True),
                 "qaIssues": mqa.get("issues", []),
-                "modelUsed": str(params.get("model") or params.get("modelOverride") or CONFIG.get("video_model") or ""),
+                "modelUsed": eff_vid_model,
             }
         elif jtype == "character_portrait":
             col = str(params.get("collection") or "explainer_hd").strip()
@@ -4583,11 +4675,19 @@ def cloud_pull_once():
             slug = str(params.get("characterSlug") or job_id[:8]).strip()
             angle = str(params.get("angle") or "front").strip().lower()
             ang_suffix = "" if angle in ("", "front") else f"_{angle}"
+            pw = int(params.get("width", 1024))
+            ph = int(params.get("height", 1024))
+            p_steps = int(params.get("steps", 8))
+            p_mod = str(params.get("modelOverride") or CONFIG.get("image_model") or "")
+            if IS_APPLE_SILICON and not bool(params.get("forceFullRes", False)) and (pw * ph > 896 * 896):
+                pw, ph = 896, 896
+            if ("turbo" in p_mod.lower() or "schnell" in p_mod.lower()) and p_steps > 8:
+                p_steps = 8
             out_bytes, qa, model_used = render_image_with_qa_and_model(
                 prompt=prompt,
-                width=int(params.get("width", 1024)),
-                height=int(params.get("height", 1024)),
-                steps=int(params.get("steps", 20)),
+                width=pw,
+                height=ph,
+                steps=p_steps,
                 seed=params.get("seed"),
                 label=label,
                 model_override=params.get("modelOverride"),

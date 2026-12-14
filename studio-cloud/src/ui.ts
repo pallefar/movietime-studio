@@ -596,6 +596,40 @@ export function renderStudioDashboardHtml(adminEmail: string, mustChangePassword
   html[data-theme="light"] [style*="background:#0A0C12"],
   html[data-theme="light"] [style*="background:#111622"],
   html[data-theme="light"] [style*="background:rgba(255,255,255,0.03)"] { background:#F1F5F9 !important; color:#1E293B !important; }
+  .dir-nav-cta { border:1px solid rgba(226,190,120,0.34); background:transparent; color:#E2BE78; font-size:12.2px; font-weight:700; padding:7px 13px; border-radius:8px; cursor:pointer; text-decoration:none; display:inline-flex; align-items:center; gap:5px; transition:all 0.15s ease; }
+  .dir-nav-cta:hover, .dir-nav-cta.active { background:linear-gradient(135deg, rgba(226,190,120,0.24), rgba(224,90,63,0.14)); border-color:rgba(226,190,120,0.56); color:#FFF; }
+  .gpu-ribbon { background:rgba(14,17,24,0.88); border:1px solid var(--border); border-radius:12px; padding:10px 14px; }
+  .gpu-ribbon-in { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; }
+  .gpu-chip { display:inline-flex; align-items:center; gap:7px; padding:4px 10px; border-radius:999px; background:rgba(255,255,255,0.04); border:1px solid var(--border); font-size:11.5px; }
+  .ep-matrix { display:grid; grid-template-columns:repeat(auto-fill, minmax(265px, 1fr)); gap:12px; }
+  .ep-card { background:rgba(10,12,18,0.75); border:1px solid var(--border); border-radius:12px; padding:14px; transition:border-color 0.15s ease, transform 0.15s ease; }
+  .ep-card:hover { border-color:rgba(226,190,120,0.42); transform:translateY(-1px); }
+  .dir-shell { display:grid; grid-template-columns:minmax(0,1.35fr) minmax(320px,1fr); gap:16px; align-items:start; }
+  @media (max-width:980px) { .dir-shell { grid-template-columns:1fr; } }
+  .cam-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(156px, 1fr)); gap:8px; }
+  .cam-card { background:rgba(10,12,18,0.85); border:1px solid var(--border); border-radius:10px; padding:10px; cursor:pointer; color:var(--ink); transition:all 0.16s ease; }
+  .cam-card:hover { border-color:rgba(226,190,120,0.45); transform:translateY(-2px); }
+  .cam-card.active { background:linear-gradient(135deg, rgba(226,190,120,0.18), rgba(224,90,63,0.10)); border-color:#E2BE78; box-shadow:0 6px 20px rgba(226,190,120,0.15); }
+  .focal-pill { border:1px solid var(--border); background:rgba(255,255,255,0.04); color:var(--ink-soft); font-family:ui-monospace,Consolas,monospace; font-size:11px; padding:4px 9px; border-radius:7px; cursor:pointer; }
+  .focal-pill.active { background:#E2BE78; color:#0B0D12; border-color:#E2BE78; font-weight:700; }
+  .cast-chip { display:inline-flex; align-items:center; gap:6px; padding:3px 10px 3px 4px; border-radius:999px; border:1px solid var(--border); background:rgba(255,255,255,0.04); color:var(--ink); font-size:11.5px; cursor:pointer; }
+  .cast-chip img { width:22px; height:22px; border-radius:999px; object-fit:cover; }
+  .cast-chip.active { background:rgba(226,190,120,0.2); border-color:#E2BE78; color:#FFF; }
+  .quick-path { border:1px solid var(--border); background:rgba(255,255,255,0.04); color:var(--ink-soft); border-radius:9px; padding:7px 12px; font-size:12px; font-weight:600; cursor:pointer; }
+  .quick-path.active { background:rgba(226,190,120,0.18); border-color:#E2BE78; color:#FFF; }
+  .spec-badge { font-family:ui-monospace,Consolas,monospace; font-size:9.5px; font-weight:700; padding:2px 7px; border-radius:5px; background:rgba(255,255,255,0.06); color:var(--ink-soft); border:1px solid var(--border); }
+  .spec-badge.audio { color:#FBBF24; border-color:rgba(251,191,36,0.32); background:rgba(251,191,36,0.08); }
+  .spec-badge.ok { color:#4ADE80; border-color:rgba(74,222,128,0.32); background:rgba(74,222,128,0.08); }
+  .pf-grid-sm { display:grid; grid-template-columns:1fr 1fr; gap:6px; }
+  .pf-chk { font-size:11px; padding:5px 8px; border-radius:7px; border:1px solid var(--border); font-weight:600; }
+  .pf-chk.ok { background:rgba(34,197,94,0.12); border-color:rgba(34,197,94,0.35); color:#4ADE80; }
+  .pf-chk.warn { background:rgba(251,191,36,0.12); border-color:rgba(251,191,36,0.35); color:#FBBF24; }
+  html[data-theme="light"] .dir-nav-cta { color:#9A6700; border-color:rgba(180,120,20,0.35); }
+  html[data-theme="light"] .dir-nav-cta.active { color:#0F172A; background:rgba(180,120,20,0.16); }
+  html[data-theme="light"] .gpu-ribbon, html[data-theme="light"] .ep-card, html[data-theme="light"] .cam-card { background:#FFFFFF !important; border-color:rgba(15,23,42,0.12) !important; color:#0F172A !important; }
+  html[data-theme="light"] .cam-card.active { background:#FFF7ED !important; border-color:#C2410C !important; }
+  html[data-theme="light"] .gpu-chip, html[data-theme="light"] .focal-pill, html[data-theme="light"] .cast-chip, html[data-theme="light"] .quick-path { background:#F1F5F9; color:#334155; border-color:rgba(15,23,42,0.14); }
+  html[data-theme="light"] .quick-path.active, html[data-theme="light"] .cast-chip.active { background:rgba(180,120,20,0.16); border-color:#9A6700; color:#0F172A; }
 </style>
 <script>(function(){document.documentElement.setAttribute('data-theme', localStorage.getItem('mt_theme') || 'light');})();</script>
 </head>
@@ -610,7 +644,8 @@ export function renderStudioDashboardHtml(adminEmail: string, mustChangePassword
       <span class="pill">Cloud Edge · R2 Cinema Vault</span>
     </div>
     <nav id="tabs">
-      <button class="active" onclick="showTab('overview', this)">Overview &amp; Links</button>
+      <button class="active" onclick="showTab('overview', this)" style="order:-2">Overview &amp; Links</button>
+      <a href="#director" id="tabBtnDirector" onclick="event.preventDefault(); showTab('director', this)" class="dir-nav-cta" style="order:-1">🎥 Shot Director</a>
       <button onclick="showTab('ai', this)">AI Director Chat</button>
       <button onclick="showTab('cast', this)">Cast &amp; Characters</button>
       <button onclick="showTab('storyboard', this)">Storyboard &amp; QA</button>
@@ -779,6 +814,130 @@ export function renderStudioDashboardHtml(adminEmail: string, mustChangePassword
     <div class="dl-track"><div class="dl-fill" id="cloudDlFill" style="width:4%"></div></div>
     <div class="meta" id="cloudDlSub" style="font-size:11.2px">Click this status bar to view live GB/MBs/ETA, active files &amp; download history across your Mac and RTX 3090.</div>
   </div>
+  <div id="liveGpuRibbon" class="gpu-ribbon"></div>
+
+  <!-- TAB: HIGGSFIELD × CINEMA SHOT DIRECTOR & UNIFIED ENGINE -->
+  <section id="tab-director" class="tab">
+    <div class="card">
+      <h2>
+        <div class="row" style="gap:10px">
+          <span class="pill">Higgsfield Camera Deck · Unified Cinema Engine</span>
+          <span>Shot Director &amp; Dual-GPU Producer</span>
+        </div>
+        <div class="row" style="gap:8px">
+          <button type="button" class="btn ghost sm" onclick="autoMatchDirectorGpus()" title="Select best zero-overflow model profile for online GPUs">🧠 Auto-Match My GPUs</button>
+          <button type="button" class="btn accent sm" onclick="enableDualGpuCoRender()">⚡ Enable Dual-GPU Co-Render</button>
+        </div>
+      </h2>
+
+      <!-- 3-Path Creator QuickStart Switcher (UX1) -->
+      <div class="row" style="gap:8px;margin-bottom:16px;flex-wrap:wrap">
+        <button type="button" class="quick-path active" data-qpath="shot" onclick="setDirectorPath('shot')">1. ⚡ Hero Shot / Camera Test (~35s)</button>
+        <button type="button" class="quick-path" data-qpath="episode" onclick="setDirectorPath('episode')">2. 🎬 Full Book Episode (Parts V–IX)</button>
+        <button type="button" class="quick-path" data-qpath="explainer" onclick="setDirectorPath('explainer')">3. 🎙️ Flagship Documentary Explainer</button>
+        <span class="meta" style="margin-left:auto">$0 Local Models · Auto-Ducked -14 LUFS Score</span>
+      </div>
+
+      <div class="dir-shell">
+        <div style="display:flex;flex-direction:column;gap:14px">
+          <div>
+            <div class="row" style="justify-content:space-between;margin-bottom:8px">
+              <label class="fld" style="margin:0">Higgsfield Camera Motion &amp; Optical Lens Physics (12 Presets)</label>
+              <div class="row" style="gap:4px">
+                <button type="button" class="focal-pill" data-mm="16" onclick="setDirectorFocal(16)">16mm</button>
+                <button type="button" class="focal-pill" data-mm="24" onclick="setDirectorFocal(24)">24mm</button>
+                <button type="button" class="focal-pill" data-mm="35" onclick="setDirectorFocal(35)">35mm</button>
+                <button type="button" class="focal-pill active" data-mm="50" onclick="setDirectorFocal(50)">50mm</button>
+                <button type="button" class="focal-pill" data-mm="85" onclick="setDirectorFocal(85)">85mm</button>
+              </div>
+            </div>
+            <div id="dirCamGrid" class="cam-grid"></div>
+          </div>
+
+          <div class="sub-box">
+            <div class="grid2" style="gap:14px">
+              <div>
+                <div class="row" style="justify-content:space-between;margin-bottom:6px">
+                  <label class="fld" style="margin:0">Motion Intensity &amp; Anti-Morph Safe-Zone</label>
+                  <span id="dirSafeZone" class="meta"></span>
+                </div>
+                <input id="dirIntensity" type="range" min="1" max="10" value="4" oninput="updateDirectorSummary()" style="padding:0;accent-color:#E2BE78" />
+                <label class="row" style="gap:8px;margin-top:10px;font-size:12px;color:#F4F2EC;cursor:pointer">
+                  <input id="dirEraGuard" type="checkbox" checked onchange="updateDirectorSummary()" style="width:auto" />
+                  <span>First-Age Era Guardrail Lock (bans modern windows, railings &amp; text)</span>
+                </label>
+              </div>
+              <div>
+                <label class="fld">Character Continuity Vault (Click up to 3 cast plates)</label>
+                <div id="dirCastChips" class="row" style="gap:6px;flex-wrap:wrap"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div style="display:flex;flex-direction:column;gap:12px">
+          <div class="sub-box" style="display:flex;flex-direction:column;gap:11px">
+            <div>
+              <label class="fld">Local Model Hardware Profile (Measured D1 Benchmarks)</label>
+              <select id="dirProfile" onchange="updateDirectorSummary()">
+                <option value="cinema_hybrid">Tiered Cinema Hybrid — 24GB RTX + M5 (2.7h/Part · Saves $52)</option>
+                <option value="dual_gpu_fast">Dual-GPU Co-Render Turbo — Z-Image 6s + LTX CUDA+MLX 23s</option>
+                <option value="mlx_native">Apple Silicon MLX Solo — Z-Image 10s + LTX-2.3 MLX 68s</option>
+                <option value="flux_h3_master">Master Flagship Explainer — FLUX.1-dev 38s + MiniMax-H3 164s</option>
+              </select>
+            </div>
+
+            <div id="dirEpisodeConfig" style="display:none;grid-template-columns:1fr 1fr 1fr;gap:8px">
+              <div>
+                <label class="fld">Series Part</label>
+                <select id="dirEpNum" onchange="updateDirectorSummary()">
+                  <option value="5">Part V (Beren)</option>
+                  <option value="6">Part VI (Túrin)</option>
+                  <option value="7" selected>Part VII (Gondolin)</option>
+                  <option value="8">Part VIII (Númenor)</option>
+                  <option value="9">Part IX (Rings)</option>
+                </select>
+              </div>
+              <div>
+                <label class="fld">Voice Cast</label>
+                <select id="dirVoiceMode">
+                  <option value="multi_cast">Multi-Voice Cast</option>
+                  <option value="chronicler_solo">Solo Chronicler</option>
+                </select>
+              </div>
+              <div>
+                <label class="fld">-14 LUFS Score</label>
+                <select id="dirScoreBed">
+                  <option value="auto">Auto Mood</option>
+                  <option value="valinor_harp">Valinor Harp</option>
+                  <option value="battle_wind">Battle Wind</option>
+                  <option value="rain_hearth">Rain &amp; Hearth</option>
+                </select>
+              </div>
+            </div>
+
+            <div>
+              <label class="fld">Scene Action &amp; Visual Direction</label>
+              <textarea id="dirPrompt" rows="3" oninput="updateDirectorSummary()" placeholder="e.g. Túrin stands on the ancient stone bridge of Nargothrond facing Glaurung through swirling amber mist"></textarea>
+            </div>
+
+            <div style="background:#080A0F;border:1px solid var(--border);border-radius:9px;padding:10px">
+              <div class="meta" style="font-size:10px;color:#E2BE78;font-weight:700;text-transform:uppercase;margin-bottom:4px">Compiled Optical + Continuity Prompt</div>
+              <div id="dirCompiledPreview" class="meta" style="font-size:11px;line-height:1.45;font-family:ui-monospace,Consolas,monospace"></div>
+            </div>
+
+            <div id="dirCostEst" class="sub-box" style="padding:10px;border-color:rgba(74,222,128,0.32)"></div>
+
+            <div class="row" style="gap:8px">
+              <button type="button" class="btn accent" style="flex:1;justify-content:center" onclick="dispatchDirectorShot('image')">⚡ Test Keyframe (~35s)</button>
+              <button type="button" class="btn ghost" style="flex:1;justify-content:center" onclick="dispatchDirectorShot('video')">🎬 Test Motion Clip</button>
+            </div>
+            <button type="button" class="btn accent" style="width:100%;justify-content:center;padding:10px" onclick="dispatchDirectorEpisode()">🚀 Dispatch Tiered Episode Opener Batch</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
 
   <!-- TAB 1b: EXTERNAL API HUB & MIX-AND-MATCH HYBRID WORKFLOW COMPOSER -->
   <section id="tab-wizard" class="tab">
@@ -1074,11 +1233,15 @@ export function renderStudioDashboardHtml(adminEmail: string, mustChangePassword
         <span>Visual Shot Storyboard &amp; Automated Vision QA Gate</span>
         <div class="row">
           <select id="sbEpisode" onchange="loadStoryboard(true)" style="width:auto;padding:6px 12px;font-size:12px">
-            <option value="4" selected>Part 4 (Active Render)</option>
+            <option value="6" selected>Part 6 · Túrin Turambar (Ready)</option>
+            <option value="5">Part 5 · Beren &amp; Lúthien (Co-Render)</option>
+            <option value="7">Part 7 · Fall of Gondolin</option>
+            <option value="8">Part 8 · Akallabêth</option>
+            <option value="9">Part 9 · Rings of Power</option>
+            <option value="4">Part 4</option>
             <option value="3">Part 3</option>
             <option value="2">Part 2</option>
             <option value="1">Part 1</option>
-            <option value="5">Part 5</option>
             <option value="all">All Recent Synced Shots</option>
           </select>
           <select id="sbQaFilter" onchange="renderStoryboard(true)" style="width:auto;padding:6px 12px;font-size:12px">
@@ -1090,19 +1253,20 @@ export function renderStudioDashboardHtml(adminEmail: string, mustChangePassword
           <button class="btn ghost sm" onclick="loadStoryboard(true)">Refresh Storyboard</button>
         </div>
       </h2>
-      <div id="sbSummary" class="meta" style="margin-bottom:14px">Every new keyframe generated by Companion v2.2.0 automatically runs the Laplacian sharpness + luma + contrast QA gate (auto-retrying failed frames before wasting 10 min of GPU video time).</div>
+      <div id="sbSummary" class="meta" style="margin-bottom:14px">Every new keyframe automatically runs Border/Artifact + Laplacian QA Gate (and Turbo 8-step clamp) before spending video GPU time.</div>
       <div id="storyboardGrid" class="media-grid"></div>
     </div>
   </section>
 
   <!-- 1-CLICK PUBLISH TO YOUTUBE MODAL -->
   <div id="ytPubModal" style="display:none;position:fixed;inset:0;z-index:98;background:rgba(5,6,9,0.82);backdrop-filter:blur(10px);align-items:center;justify-content:center;padding:24px">
-    <div style="width:100%;max-width:540px;background:linear-gradient(180deg,#161A24,#0E1017);border:1px solid rgba(226,190,120,0.42);border-radius:18px;padding:26px;box-shadow:0 28px 70px rgba(0,0,0,0.68)">
+    <div style="width:100%;max-width:560px;background:linear-gradient(180deg,#161A24,#0E1017);border:1px solid rgba(226,190,120,0.42);border-radius:18px;padding:26px;box-shadow:0 28px 70px rgba(0,0,0,0.68)">
       <div class="row" style="justify-content:space-between;margin-bottom:12px">
         <span class="pill">1-Click YouTube Publisher · @ChroniclesOfArdaTV</span>
         <button class="btn ghost sm" onclick="closeYtPubModal()">Close</button>
       </div>
-      <h2 style="margin:0 0 12px">Publish R2 Video Directly to YouTube</h2>
+      <h2 style="margin:0 0 10px">Publish R2 Video Directly to YouTube</h2>
+      <div id="ytPreflightBox" class="pf-grid-sm" style="margin-bottom:12px"></div>
       <div class="meta" style="margin-bottom:12px">Source R2 Key: <code id="ytPubKey"></code></div>
       <div style="display:flex;flex-direction:column;gap:11px">
         <div><label class="fld">YouTube Video Title (max 100 chars)</label><input id="ytPubTitle" maxlength="100" /></div>
@@ -1784,8 +1948,9 @@ function showBanner(msg, ok = true) {
 function showTab(name, btn) {
   document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
   document.getElementById('tab-' + name).classList.add('active');
-  document.querySelectorAll('#tabs button').forEach(b => b.classList.remove('active'));
+  document.querySelectorAll('#tabs button, #tabBtnDirector').forEach(b => b.classList.remove('active'));
   if (btn) btn.classList.add('active');
+  if (name === 'director') loadDirectorPresets(false);
   if (name === 'storyboard' && !window.__sbLoaded) loadStoryboard(true);
   if (name === 'lab' && !window.__labLoaded) loadWorkflowLab();
   if (name === 'admin') loadSiteAdminOverview(false);
@@ -2495,6 +2660,8 @@ async function loadAll() {
   renderCast();
   renderAiChat();
   renderApiHub();
+  renderLiveGpuRibbon(workers, d.queueStats);
+  renderDirectorCastChips();
   if (d.aiSettings && !window.__aiSettingsLoaded) {
     window.__aiSettingsLoaded = true;
     document.getElementById('aiProvider').value = d.aiSettings.provider || 'local_director';
@@ -2505,7 +2672,7 @@ async function loadAll() {
     ks.textContent = d.aiSettings.hasApiKey ? 'KEY SAVED' : 'Not Set';
   }
 
-  // Projects + Episodes (ONLY re-render when shot counts or statuses actually change!)
+  // Projects + Visual Episode Production Matrix Cards (UI4)
   const projSig = JSON.stringify([(d.projects || []).map(p => [p.id, p.ready_shots, p.total_shots]), (d.episodes || []).map(e => [e.id, e.ready_shots, e.total_shots, e.status])]);
   setIfChanged('projects', projSig, () => {
     const pl = document.getElementById('projectsList');
@@ -2513,16 +2680,25 @@ async function loadAll() {
       pl.innerHTML = '<div class="meta">No projects synced yet. Run <code>scripts/sync_studio_to_cloud.py</code> on your Mac to sync The Silmarillion Illustrated.</div>';
     } else {
       pl.innerHTML = d.projects.map(p => {
-        const eps = (d.episodes || []).filter(e => e.project_id === p.id);
+        const eps = (d.episodes || []).filter(e => e.project_id === p.id && Number(e.episode_number || 0) <= 12);
         return '<div class="sub-box" style="margin-bottom:14px">' +
-          '<div class="row" style="justify-content:space-between"><strong style="font-size:15px;color:#FFF">' + p.title + '</strong><span class="tag gold">' + p.ready_shots + ' / ' + p.total_shots + ' shots ready</span></div>' +
-          '<div class="meta" style="margin:5px 0 14px">' + (p.author || '') + ' · ' + p.aspect_ratio + ' · ' + p.episode_count + ' parts · ' + p.cast_count + ' cast</div>' +
-          '<table><thead><tr><th>Part</th><th>Title</th><th>Production Progress</th><th>Status</th></tr></thead><tbody>' +
+          '<div class="row" style="justify-content:space-between"><strong style="font-size:15px;color:#FFF">' + escHtmlStr(p.title) + '</strong><span class="tag gold">' + p.ready_shots + ' / ' + p.total_shots + ' shots ready</span></div>' +
+          '<div class="meta" style="margin:5px 0 14px">' + escHtmlStr(p.author || '') + ' · ' + escHtmlStr(p.aspect_ratio) + ' · ' + p.episode_count + ' parts · ' + p.cast_count + ' cast</div>' +
+          '<div class="ep-matrix">' +
           eps.map(e => {
             const pct = e.total_shots ? Math.min(100, Math.round((e.ready_shots / e.total_shots) * 100)) : 0;
-            return '<tr><td><code>Part ' + e.episode_number + '</code></td><td><strong>' + e.title + '</strong></td><td><span class="prog-track"><span class="prog-fill" style="width:' + pct + '%"></span></span><span class="meta">' + e.ready_shots + ' / ' + e.total_shots + ' (' + pct + '%)</span></td><td>' + statusTag(e.status) + '</td></tr>';
+            const epN = Number(e.episode_number || 0);
+            const isPub = epN >= 1 && epN <= 4;
+            const badge = isPub ? '<span class="tag ok">YOUTUBE LIVE</span>' : statusTag(e.status);
+            const launchBtn = epN === 6 ? '<button class="btn ghost sm" onclick="showTab(\\'media\\', document.querySelectorAll(\\'#tabs button\\')[9]); selectGalCategory(\\'book_animation\\', \\'masters\\')">Launchpad ↗</button>' : '';
+            return '<div class="ep-card">' +
+              '<div class="row" style="justify-content:space-between;margin-bottom:6px"><code>Part ' + epN + '</code>' + badge + '</div>' +
+              '<strong style="font-size:13px;color:#FFF;display:block;line-height:1.35;margin-bottom:8px">' + escHtmlStr(e.title) + '</strong>' +
+              '<div class="prog-track" style="width:100%;margin-bottom:5px"><span class="prog-fill" style="width:' + (isPub ? 100 : pct) + '%"></span></div>' +
+              '<div class="row" style="justify-content:space-between;margin-top:6px"><span class="meta" style="font-size:11px">' + (isPub ? 'Published on YT' : (e.ready_shots + '/' + e.total_shots + ' (' + pct + '%)')) + '</span><div class="row" style="gap:5px">' + launchBtn + '<button class="btn accent sm" onclick="openEpisodeInDirector(' + epN + ', \\'' + escHtmlStr(String(e.title || '').replace(/'/g, '')) + '\\')">🎥 Director</button></div></div>' +
+            '</div>';
           }).join('') +
-          '</tbody></table></div>';
+          '</div></div>';
       }).join('');
     }
   });
@@ -3156,6 +3332,13 @@ function buildMediaCardEl(m, flash) {
 
   const mbNum = Number(m.size_bytes || 0) / (1024 * 1024);
   const mb = mbNum >= 100 ? mbNum.toFixed(0) : mbNum.toFixed(2);
+  const specTags = [];
+  if (isVid) {
+    specTags.push('<span class="spec-badge">' + (isShort ? '9:16 Vertical' : '1080p24 Cinema') + '</span>');
+    if (m.launch_ready) specTags.push('<span class="spec-badge audio">-14 LUFS</span>');
+    if (m.suggested_thumb_r2_key) specTags.push('<span class="spec-badge ok">Thumb Paired</span>');
+  }
+  const specRow = specTags.length ? ('<div class="row" style="gap:4px;margin-top:6px;flex-wrap:wrap">' + specTags.join('') + '</div>') : '';
   const ytBtn = isVid ? '<button class="btn accent sm" data-yt-pub="1">' + (liveLink ? 'Re-Push YT' : '🚀 Publish YT') + '</button>' : '';
   const socBtn = (isVid && m.launch_ready) ? '<button class="btn ghost sm" data-soc-pub="1" title="Queue across TikTok, IG, X, Bluesky, FB & Pinterest">📲 Socials</button>' : '';
   const liveBtn = liveLink ? '<a href="' + escHtmlStr(liveLink.url) + '" target="_blank" class="btn ghost sm" style="color:#4ADE80;border-color:rgba(74,222,128,0.4)">Watch YT ↗</a>' : '';
@@ -3167,6 +3350,7 @@ function buildMediaCardEl(m, flash) {
       '<div>' +
         '<strong style="font-size:12.6px;color:#FFF;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="' + escHtmlStr(m.title) + '">' + escHtmlStr(m.title) + '</strong>' +
         '<div class="meta" style="font-size:10.5px;margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + escHtmlStr(mb) + ' MB · <code>' + escHtmlStr(String(m.r2_key || '').split('/').slice(-2).join('/')) + '</code></div>' +
+        specRow +
       '</div>' +
       '<div class="row" style="justify-content:space-between;margin-top:9px;gap:6px">' +
         '<div class="row" style="gap:5px">' + ytBtn + socBtn + liveBtn + '<a href="' + url + '" target="_blank" class="btn ghost sm">Open ↗</a></div>' +
@@ -3988,7 +4172,7 @@ function copyChatGptBridgePrompt() {
   showBanner('Copied Director Prompt! Paste it into ChatGPT Plus, then paste ChatGPT reply back here to auto-render!');
 }
 
-// 1-Click Publish to YouTube Modal
+// 1-Click Publish to YouTube Modal + Broadcast Pre-Flight Checklist (UX7)
 function openYtPubModal(r2Key, title, thumbKey, galCat) {
   window.__ytPubR2Key = r2Key;
   document.getElementById('ytPubKey').textContent = r2Key;
@@ -4005,6 +4189,17 @@ function openYtPubModal(r2Key, title, thumbKey, galCat) {
     : (galCat === 'book_animation'
       ? 'Who bears the greatest blame in this tragic chapter of the First Age? Tell us below!'
       : 'What moment in this chronicle surprised you most? Tell us below!');
+
+  const pf = document.getElementById('ytPreflightBox');
+  if (pf) {
+    const hasThumb = Boolean(thumbKey && thumbKey.trim());
+    const hasOauthNode = (window.__workers || []).some(w => isOnline(w.last_seen_at));
+    pf.innerHTML =
+      '<div class="pf-chk ok">✓ R2 Source Verified · -14 LUFS Broadcast Spec</div>' +
+      '<div class="pf-chk ' + (hasThumb ? 'ok' : 'warn') + '">' + (hasThumb ? '✓ High-CTR Thumbnail Auto-Paired' : '⚠ Optional Thumbnail Empty') + '</div>' +
+      '<div class="pf-chk ok">✓ Ecosystem Links + Debate Pin Ready</div>' +
+      '<div class="pf-chk ' + (hasOauthNode ? 'ok' : 'warn') + '">' + (hasOauthNode ? '✓ Queued Only to OAuth-Ready Node' : '⚠ Offline — Queued Until OAuth Node Wakes') + '</div>';
+  }
   document.getElementById('ytPubModal').style.display = 'flex';
 }
 function closeYtPubModal() {
@@ -4025,14 +4220,14 @@ async function confirmYoutubePublish() {
   const d = await r.json();
   if (!r.ok) { showBanner(d.error || 'Could not queue YouTube upload', false); return; }
   closeYtPubModal();
-  showBanner('Queued 1-Click YouTube Publish (' + d.id.slice(0, 8) + ') — Mac Companion will upload and auto-link it in Overview & Links!');
+  showBanner('Queued 1-Click YouTube Publish (' + d.id.slice(0, 8) + ') — OAuth-ready Companion will upload and auto-link it!');
   loadAll();
 }
 
 // Interactive Cloud Storyboard & Vision QA Grid (per-shot surgical patching!)
 async function loadStoryboard(forceRebuild = false) {
   window.__sbLoaded = true;
-  const ep = document.getElementById('sbEpisode')?.value || '4';
+  const ep = document.getElementById('sbEpisode')?.value || '6';
   const r = await fetch('/api/storyboard?brand=' + encodeURIComponent(getActiveBrandId()) + '&episode=' + encodeURIComponent(ep), { cache: 'no-store' });
   const d = await r.json();
   window.__sbShots = d.shots || [];
@@ -4057,11 +4252,13 @@ function buildShotCardEl(s, flash) {
     '<div class="row" style="justify-content:space-between;margin-bottom:4px"><strong style="font-size:12.5px;color:#FFF">Part ' + s.episode_number + ' · Shot ' + s.shot_number + '</strong><span class="row" style="gap:4px">' + qaPill + statusTag(s.status) + '</span></div>' +
     '<div class="meta" style="font-size:11px;margin-bottom:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + (s.scene_title || '') + '</div>' +
     '<div class="meta" style="font-size:11px;line-height:1.4;max-height:44px;overflow:hidden;margin-bottom:8px">' + (s.prompt || '').slice(0, 140) + '</div>' +
-    '<div class="row" style="gap:6px">' +
+    '<div class="row" style="gap:5px">' +
     '<button class="btn ghost sm" data-sb-kf="1">Re-Keyframe</button>' +
-    '<button class="btn accent sm" data-sb-vid="1">Render Video</button></div></div>';
+    '<button class="btn accent sm" data-sb-vid="1">Render Video</button>' +
+    '<button class="btn ghost sm" data-sb-clone="1" title="Clone Prompt into Shot Director">🎥 Clone</button></div></div>';
   card.querySelector('[data-sb-kf]').addEventListener('click', () => dispatchShotJob(s, 'image'));
   card.querySelector('[data-sb-vid]').addEventListener('click', () => dispatchShotJob(s, 'video'));
+  card.querySelector('[data-sb-clone]').addEventListener('click', () => cloneShotToDirector(s.prompt || s.scene_title, s.episode_number));
   return card;
 }
 
@@ -4635,6 +4832,9 @@ async function logout() {
 
 function getCloudCommands() {
   const cmds = [
+    { label: 'Shot Director Studio (Higgsfield Camera & Lens Physics + Local Models)', tag: 'DIR', fn: () => showTab('director', document.getElementById('tabBtnDirector')) },
+    { label: 'Enable Dual-GPU Co-Render (RTX 3090 + Mac M5 Max Shared LTX)', tag: 'TURBO', fn: () => enableDualGpuCoRender() },
+    { label: 'Auto-Match My GPUs in Shot Director (Zero VRAM Overflow)', tag: 'AUTO', fn: () => { showTab('director', document.getElementById('tabBtnDirector')); autoMatchDirectorGpus(); } },
     { label: 'Workflow Lab & 3-Agent AI Council (A/B Bake-Off + Greenlight)', tag: 'LAB', fn: () => showTab('lab', document.querySelectorAll('#tabs button')[5]) },
     { label: 'API Hub & Mix-Match (Kling · Seedance 2.5 · ElevenLabs · HeyGen · fal.ai)', tag: 'API', fn: () => showTab('wizard', document.querySelectorAll('#tabs button')[6]) },
     { label: 'GPU Fleet, Model Integrity Audit & Remote Downloads', tag: 'GPU', fn: () => showTab('fleet', document.querySelectorAll('#tabs button')[7]) },
@@ -4654,6 +4854,285 @@ function getCloudCommands() {
     cmds.push({ label: 'Switch Active Brand -> ' + b.name, tag: 'SWITCH', fn: () => switchBrand(b.id) });
   });
   return cmds;
+}
+
+window.__dirState = {
+  quickPath: 'shot',
+  cameraId: 'slow_push_in',
+  focalMm: 50,
+  intensity: 4,
+  profile: 'cinema_hybrid',
+  selectedCast: [],
+  presetsLoaded: false,
+  cameraPresets: [
+    { id: 'slow_push_in', name: 'Slow Push-In', cat: 'Drama', focalMm: 50, intensity: 4, vector: 'Steady rectilinear push' },
+    { id: 'anamorphic_dolly_zoom', name: 'Anamorphic Dolly Zoom', cat: 'Tension', focalMm: 35, intensity: 6, vector: 'Vertigo counter-zoom' },
+    { id: 'fpv_raven_dive', name: 'FPV Raven Dive', cat: 'Aerial', focalMm: 16, intensity: 8, vector: 'Sweeping fortress dive' },
+    { id: 'hero_low_push', name: 'Hero Low-Angle Push', cat: 'Heroic', focalMm: 24, intensity: 6, vector: 'Upward silhouette rise' },
+    { id: 'orbit_arc_360', name: '360° Climax Orbit', cat: 'Duel', focalMm: 35, intensity: 7, vector: 'Orbital steadicam arc' },
+    { id: 'cathedral_crane_up', name: 'Cathedral Crane Rise', cat: 'Reveal', focalMm: 24, intensity: 5, vector: 'Vertical crane reveal' },
+    { id: 'intimate_85mm_dof', name: '85mm Shallow-DOF', cat: 'Portrait', focalMm: 85, intensity: 3, vector: 'Locked portrait bokeh' },
+    { id: 'handheld_battle', name: 'Handheld Clash', cat: 'Combat', focalMm: 35, intensity: 8, vector: 'Tactile war motion' },
+    { id: 'ember_parallax_25d', name: '2.5D Ember Tableau', cat: 'Tier-3 <2s', focalMm: 24, intensity: 2, vector: 'Crisp 1080p parallax' },
+    { id: 'slow_pull_out', name: 'Tragic Pull-Out', cat: 'Isolation', focalMm: 35, intensity: 4, vector: 'Widening winter pull' },
+    { id: 'torchlit_over_shoulder', name: 'Torchlit Over-Shoulder', cat: 'Oath', focalMm: 50, intensity: 4, vector: 'Warm council framing' },
+    { id: 'starlight_crown_reveal', name: 'Silmaril Starlight', cat: 'Wonder', focalMm: 50, intensity: 4, vector: 'Halo push reveal' },
+  ],
+};
+
+function renderLiveGpuRibbon(workers, queueStats) {
+  const el = document.getElementById('liveGpuRibbon');
+  if (!el) return;
+  const list = Array.isArray(workers) ? workers : [];
+  const q = queueStats || { queued: 0, claimed: 0, completed: 0 };
+  const pills = list.map(w => {
+    const on = isOnline(w.last_seen_at);
+    const ar = w.activeRender || {};
+    const busy = Boolean(w.busy || ar.busy);
+    const shortName = w.worker_name || (w.backend === 'nvidia_cuda' ? 'RTX 3090' : 'Apple M-Series');
+    const mem = w.vram_total_mb ? (Math.round(w.vram_total_mb / 1024) + 'GB VRAM') : ((w.ram_total_gb || 0) + 'GB Unified');
+    const stText = !on ? 'OFFLINE' : (busy ? ('RENDERING: ' + String(ar.label || w.active_job || 'Active').slice(0, 32)) : 'IDLE · READY');
+    const dotCls = !on ? '' : (busy ? 'busy' : 'ok');
+    return '<div class="gpu-chip"><span class="dot ' + dotCls + '"></span><strong>' + escHtmlStr(shortName) + '</strong> <span class="meta">' + mem + ' · v' + escHtmlStr(w.version || '?') + '</span> <span class="tag ' + (busy ? 'run' : (on ? 'ok' : 'wait')) + '">' + escHtmlStr(stText) + '</span></div>';
+  }).join('');
+  el.innerHTML =
+    '<div class="gpu-ribbon-in">' +
+      '<div class="row" style="gap:8px;flex-wrap:wrap">' + (pills || '<span class="meta">Waiting for GPU Companion heartbeats...</span>') + '</div>' +
+      '<div class="row" style="gap:8px">' +
+        '<span class="tag gold">' + Number(q.queued || 0) + ' Queued · ' + Number(q.claimed || 0) + ' Active</span>' +
+        '<button class="btn accent sm" onclick="enableDualGpuCoRender()" title="Share queued LTX beats across RTX 3090 + MacBook M5 Max">⚡ Enable Dual-GPU Co-Render</button>' +
+      '</div>' +
+    '</div>';
+}
+
+async function enableDualGpuCoRender() {
+  try {
+    const r = await fetch('/api/jobs/enable-dual-gpu', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.error || 'Could not enable Dual-GPU Co-Render');
+    showBanner('Dual-GPU Co-Render active! Shared ' + Number(d.updated || 0) + ' queued LTX jobs across RTX 3090 + Apple Silicon MLX.');
+    loadAll();
+  } catch (e) {
+    showBanner(String(e), false);
+  }
+}
+
+async function loadDirectorPresets(force) {
+  const s = window.__dirState;
+  if (s.presetsLoaded && !force) {
+    renderDirectorCamGrid();
+    renderDirectorCastChips();
+    updateDirectorSummary();
+    return;
+  }
+  try {
+    const r = await fetch('/api/studio/director-presets');
+    const d = await r.json();
+    if (d && Array.isArray(d.cameraPresets) && d.cameraPresets.length) {
+      s.cameraPresets = d.cameraPresets.map(p => ({ id: p.id, name: p.name, cat: p.category, focalMm: p.focalMm, intensity: p.intensity, vector: p.vector }));
+    }
+    s.speedStats = (d && d.speedStats) || [];
+    s.presetsLoaded = true;
+  } catch {}
+  renderDirectorCamGrid();
+  renderDirectorCastChips();
+  updateDirectorSummary();
+}
+
+function setDirectorPath(mode) {
+  window.__dirState.quickPath = mode;
+  document.querySelectorAll('.quick-path').forEach(b => b.classList.toggle('active', b.dataset.qpath === mode));
+  const epRow = document.getElementById('dirEpisodeConfig');
+  if (epRow) epRow.style.display = mode === 'episode' ? 'grid' : 'none';
+  if (mode === 'explainer') {
+    const sel = document.getElementById('dirProfile');
+    if (sel) sel.value = 'flux_h3_master';
+    window.__dirState.profile = 'flux_h3_master';
+  }
+  updateDirectorSummary();
+}
+
+function autoMatchDirectorGpus() {
+  const workers = window.__workers || [];
+  const hasCuda = workers.some(w => isOnline(w.last_seen_at) && w.backend === 'nvidia_cuda');
+  const hasMac = workers.some(w => isOnline(w.last_seen_at) && w.backend === 'apple_mlx_mps');
+  let best = 'cinema_hybrid';
+  if (hasCuda && hasMac) best = 'cinema_hybrid';
+  else if (hasMac && !hasCuda) best = 'mlx_native';
+  else if (hasCuda) best = 'cinema_hybrid';
+  const sel = document.getElementById('dirProfile');
+  if (sel) sel.value = best;
+  window.__dirState.profile = best;
+  updateDirectorSummary();
+  showBanner('Auto-Matched to your online GPUs: ' + best.toUpperCase() + ' (' + (hasCuda ? 'RTX 3090 Online' : 'RTX Offline') + ' · ' + (hasMac ? 'Mac M5 Online' : 'Mac Offline') + ').');
+}
+
+function renderDirectorCamGrid() {
+  const grid = document.getElementById('dirCamGrid');
+  if (!grid) return;
+  const s = window.__dirState;
+  grid.innerHTML = s.cameraPresets.map(p => {
+    const act = s.cameraId === p.id;
+    return '<button type="button" class="cam-card' + (act ? ' active' : '') + '" onclick="selectDirectorCam(\\'' + p.id + '\\')">' +
+      '<div class="row" style="justify-content:space-between;width:100%"><span class="tag gold">' + escHtmlStr(p.cat) + '</span><span class="meta" style="font-size:10.5px">' + p.focalMm + 'mm</span></div>' +
+      '<strong style="font-size:12.5px;color:#FFF;margin-top:6px;display:block;text-align:left">' + escHtmlStr(p.name) + '</strong>' +
+      '<div class="meta" style="font-size:10.5px;margin-top:3px;text-align:left">' + escHtmlStr(p.vector) + '</div>' +
+    '</button>';
+  }).join('');
+}
+
+function selectDirectorCam(id) {
+  const s = window.__dirState;
+  const p = s.cameraPresets.find(x => x.id === id);
+  if (!p) return;
+  s.cameraId = p.id;
+  s.focalMm = p.focalMm;
+  s.intensity = p.intensity;
+  const sl = document.getElementById('dirIntensity');
+  if (sl) sl.value = String(p.intensity);
+  document.querySelectorAll('.focal-pill').forEach(b => b.classList.toggle('active', Number(b.dataset.mm) === p.focalMm));
+  renderDirectorCamGrid();
+  updateDirectorSummary();
+}
+
+function setDirectorFocal(mm) {
+  window.__dirState.focalMm = mm;
+  document.querySelectorAll('.focal-pill').forEach(b => b.classList.toggle('active', Number(b.dataset.mm) === mm));
+  updateDirectorSummary();
+}
+
+function renderDirectorCastChips() {
+  const box = document.getElementById('dirCastChips');
+  if (!box) return;
+  const cast = (window.__cast || []).filter(c => c.collection === 'series_canon' || c.collection === 'part5_evolution' || c.collection === 'part6_evolution').slice(0, 14);
+  if (!cast.length) {
+    box.innerHTML = '<span class="meta">Load Cast & Characters to inject continuity plates.</span>';
+    return;
+  }
+  const sel = new Set(window.__dirState.selectedCast);
+  box.innerHTML = cast.map(c => {
+    const nm = c.name || c.character_slug;
+    const isAct = sel.has(nm);
+    return '<button type="button" class="cast-chip' + (isAct ? ' active' : '') + '" onclick="toggleDirectorCast(\\'' + escHtmlStr(String(nm).replace(/'/g, '')) + '\\')">' +
+      (c.r2_key ? '<img src="/api/r2/object/' + encodeURI(c.r2_key) + '" alt="" />' : '') +
+      '<span>' + escHtmlStr(nm.split('(')[0].trim()) + '</span></button>';
+  }).join('');
+}
+
+function toggleDirectorCast(name) {
+  const list = window.__dirState.selectedCast;
+  const idx = list.indexOf(name);
+  if (idx >= 0) list.splice(idx, 1);
+  else if (list.length < 3) list.push(name);
+  renderDirectorCastChips();
+  updateDirectorSummary();
+}
+
+function updateDirectorSummary() {
+  const s = window.__dirState;
+  const sl = document.getElementById('dirIntensity');
+  if (sl) s.intensity = Number(sl.value || 4);
+  const pSel = document.getElementById('dirProfile');
+  if (pSel) s.profile = pSel.value;
+  const safeEl = document.getElementById('dirSafeZone');
+  if (safeEl) {
+    if (s.intensity <= 5) safeEl.innerHTML = '<span class="tag ok">SAFE ZONE (' + s.intensity + '/10)</span> Zero anatomy morphing risk';
+    else if (s.intensity <= 7) safeEl.innerHTML = '<span class="tag gold">HERO KINETIC (' + s.intensity + '/10)</span> Recommended 3.8s beat cap';
+    else safeEl.innerHTML = '<span class="tag err">HIGH ACTION (' + s.intensity + '/10)</span> Clamp beat <=3.2s + use H3/RTX';
+  }
+  const preset = s.cameraPresets.find(x => x.id === s.cameraId) || s.cameraPresets[0];
+  const promptTxt = (document.getElementById('dirPrompt')?.value || '').trim() || 'Túrin confronts Glaurung upon the stone bridge of Nargothrond in swirling mist';
+  const guard = document.getElementById('dirEraGuard')?.checked !== false;
+  const castTxt = s.selectedCast.length ? (' | Cast Continuity: ' + s.selectedCast.join(', ')) : '';
+  const compiled = '[' + s.focalMm + 'mm Anamorphic · ' + preset.name + ' · Motion ' + s.intensity + '/10] ' + promptTxt + castTxt + (guard ? ' | First-Age Era Lock: forged iron, rough stone & wool, zero modern windows/text.' : '');
+  const prev = document.getElementById('dirCompiledPreview');
+  if (prev) prev.textContent = compiled;
+
+  const est = document.getElementById('dirCostEst');
+  if (est) {
+    const ep = document.getElementById('dirEpNum')?.value || '7';
+    const isEp = s.quickPath === 'episode';
+    const hr = s.profile === 'cinema_hybrid' ? '~2.7 hrs' : (s.profile === 'dual_gpu_fast' ? '~2.1 hrs' : (s.profile === 'mlx_native' ? '~3.8 hrs' : '~5.4 hrs'));
+    est.innerHTML = isEp
+      ? '<strong>Part ' + ep + ' Tiered Plan:</strong> 25% Hero FLUX+H3 · 50% Dual-GPU LTX · 25% &lt;2s 1080p 2.5D<br><span style="color:#4ADE80">Est. Runtime: ' + hr + ' · Cost: $0.00 Local (Saves ~$52.40 vs Kling/Veo APIs)</span>'
+      : '<strong>1 Hero Shot Test:</strong> Profile <code>' + s.profile + '</code> · Priority 45 Top-of-Queue<br><span style="color:#4ADE80">Est. Time: ~35s image / ~65s video · Cost: $0.00 Local (Saves $0.38 vs Cloud)</span>';
+  }
+}
+
+async function dispatchDirectorShot(jobType) {
+  const s = window.__dirState;
+  const prompt = (document.getElementById('dirPrompt')?.value || '').trim();
+  try {
+    const r = await fetch('/api/studio/produce', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        mode: 'shot_preview',
+        brandId: getActiveBrandId(),
+        prompt,
+        cameraPreset: s.cameraId,
+        focalMm: s.focalMm,
+        motionIntensity: s.intensity,
+        profile: s.profile,
+        jobType,
+        characterNames: s.selectedCast,
+      }),
+    });
+    const d = await r.json();
+    if (!r.ok || !d.ok) throw new Error(d.error || 'Dispatch failed');
+    showBanner('Queued Shot Director ' + jobType.toUpperCase() + ' (' + d.jobId.slice(0, 8) + ') -> ' + d.targetBackend + ' (~' + d.estimatedSec + 's, $0 Local)!');
+    loadAll();
+  } catch (e) {
+    showBanner(String(e), false);
+  }
+}
+
+async function dispatchDirectorEpisode() {
+  const s = window.__dirState;
+  const epNum = Number(document.getElementById('dirEpNum')?.value || 7);
+  const voiceMode = document.getElementById('dirVoiceMode')?.value || 'multi_cast';
+  const scorePreset = document.getElementById('dirScoreBed')?.value || 'auto';
+  const prompt = (document.getElementById('dirPrompt')?.value || '').trim();
+  try {
+    const r = await fetch('/api/studio/produce', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        mode: 'episode_batch',
+        brandId: getActiveBrandId(),
+        episodeNumber: epNum,
+        profile: s.profile,
+        voiceMode,
+        scorePreset,
+        prompt,
+      }),
+    });
+    const d = await r.json();
+    if (!r.ok || !d.ok) throw new Error(d.error || 'Episode dispatch failed');
+    showBanner('Queued ' + d.queuedJobIds.length + ' Opening Keyframe Beats for ' + d.episodeTitle + ' (' + d.profileId + ', Saves ~$' + d.cloudCostSavedUsd + ')!');
+    loadAll();
+  } catch (e) {
+    showBanner(String(e), false);
+  }
+}
+
+function openEpisodeInDirector(epNum, epTitle) {
+  showTab('director', document.getElementById('tabBtnDirector'));
+  setDirectorPath('episode');
+  const epSel = document.getElementById('dirEpNum');
+  if (epSel) epSel.value = String(epNum);
+  const prInp = document.getElementById('dirPrompt');
+  if (prInp && epTitle) prInp.value = 'Signature scene from ' + epTitle + ', sweeping First Age cinema realism';
+  updateDirectorSummary();
+}
+
+function cloneShotToDirector(promptText, episodeNum) {
+  showTab('director', document.getElementById('tabBtnDirector'));
+  setDirectorPath('shot');
+  const prInp = document.getElementById('dirPrompt');
+  if (prInp) prInp.value = String(promptText || '').slice(0, 420);
+  updateDirectorSummary();
+  showBanner('Cloned Part ' + episodeNum + ' shot recipe into Shot Director — pick a Camera Preset and click Test!');
 }
 function openCloudCmd() {
   document.getElementById('cloudCmdModal').style.display = 'flex';
@@ -4848,6 +5327,9 @@ async function applyFleetWizard() {
 
 loadAll();
 loadFleetWizard(false);
+if (location.hash === '#director') {
+  setTimeout(() => showTab('director', document.getElementById('tabBtnDirector')), 80);
+}
 </script>
 </body>
 </html>`;

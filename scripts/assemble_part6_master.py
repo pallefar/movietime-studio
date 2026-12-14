@@ -877,9 +877,59 @@ def phase_deliverables():
         "shorts": shorts_out,
         "thumbnails": [str(thumb_a), str(thumb_b)],
         "contactSheet": str(master_strip),
+        "subtitlesSrt": str(generate_part6_srt(meta)),
     }
     (OUT_ROOT / "qa_summary.json").write_text(json.dumps(qa_summary, indent=2))
     print(f"✅ DELIVERABLES READY: {json.dumps(qa_summary, indent=2)}", flush=True)
+
+
+def _fmt_srt_ts(sec: float) -> str:
+    ms = int(round((sec % 1) * 1000))
+    if ms >= 1000:
+        sec += 1
+        ms = 0
+    s = max(0, int(sec))
+    return f"{s // 3600:02d}:{(s % 3600) // 60:02d}:{s % 60:02d},{ms:03d}"
+
+
+def generate_part6_srt(meta: dict | None = None) -> Path:
+    meta = meta or json.loads((OUT_ROOT / "youtube_metadata.json").read_text())
+    starts = {int(k): float(v) for k, v in meta.get("sceneStarts", {}).items()}
+    total_dur = float(meta.get("runtimeSec") or 728.0)
+    lines = []
+    idx = 1
+    for i, sc in enumerate(PART6_SCENES):
+        n = sc["n"]
+        sc_start = starts.get(n, i * 30.0)
+        sc_end = starts.get(PART6_SCENES[i + 1]["n"], total_dur) if i + 1 < len(PART6_SCENES) else total_dur
+        talk_start = sc_start + 0.45
+        usable = max(2.0, (sc_end - 0.8) - talk_start)
+        words = re.sub(r"\s+", " ", sc["narration"]).strip().split(" ")
+        chunks = []
+        cur = []
+        for w in words:
+            cur.append(w)
+            if len(" ".join(cur)) >= 52 and (w.endswith((".", "!", "?", ";", ",")) or len(" ".join(cur)) >= 68):
+                chunks.append(" ".join(cur))
+                cur = []
+        if cur:
+            chunks.append(" ".join(cur))
+        tot_chars = sum(len(c) for c in chunks) or 1
+        cur_t = talk_start
+        for c in chunks:
+            cdur = usable * (len(c) / tot_chars)
+            mid = len(c) // 2
+            sp = c.rfind(" ", 0, mid + 8) if len(c) > 42 else -1
+            if sp > 10:
+                c_fmt = c[:sp].strip() + "\n" + c[sp + 1:].strip()
+            else:
+                c_fmt = c
+            lines.append(f"{idx}\n{_fmt_srt_ts(cur_t)} --> {_fmt_srt_ts(cur_t + max(0.8, cdur - 0.05))}\n{c_fmt}\n")
+            idx += 1
+            cur_t += cdur
+    srt_path = OUT_ROOT / "subtitles_en.srt"
+    srt_path.write_text("\n".join(lines), encoding="utf-8")
+    return srt_path
 
 
 def upload_r2_multipart(token: str, local_path: Path, r2_key: str, title: str, content_type: str, chunk_mb: int = 40):
@@ -958,11 +1008,13 @@ def phase_sync():
         raise RuntimeError("WORKER_API_TOKEN missing")
     meta = json.loads((OUT_ROOT / "youtube_metadata.json").read_text())
     master_mp4 = Path(meta["masterMp4"])
+    srt_p = generate_part6_srt(meta)
 
-    # 1. Upload Part VI Master, 3x 9:16 Shorts, 2x High-CTR Thumbnails, and metadata JSON to Cloud Studio R2
+    # 1. Upload Part VI Master, 3x 9:16 Shorts, 2x High-CTR Thumbnails, .SRT captions, and metadata JSON to Cloud Studio R2
     uploads = [
         (master_mp4, f"projects/{PROJ_ID}/youtube_release/part6/{master_mp4.name}", "Part VI — Túrin Turambar (1080p Broadcast Master)", "video/mp4"),
         (OUT_ROOT / "youtube_metadata.json", f"projects/{PROJ_ID}/youtube_release/part6/youtube_metadata.json", "Part VI — YouTube Metadata & Chapters", "application/json"),
+        (srt_p, f"projects/{PROJ_ID}/youtube_release/part6/subtitles_en.srt", "Part VI — Synchronized English Subtitles (.srt)", "text/plain"),
     ]
     for s in sorted(SHORTS_DIR.glob("*.mp4")):
         uploads.append((s, f"projects/{PROJ_ID}/youtube_release/part6/shorts/{s.name}", f"Part VI Short — {s.stem.replace('_', ' ')}", "video/mp4"))

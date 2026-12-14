@@ -16,6 +16,7 @@ import {
   Users,
   Video,
 } from "lucide-react";
+import { HiggsfieldDirectorDeck } from "@/components/ui/HiggsfieldDirectorDeck";
 import { mediaUrl } from "@/lib/media-url";
 import type {
   CharacterReferenceSheets,
@@ -256,6 +257,7 @@ export function LocalGeneratorStage({
 
   return (
     <div className="space-y-5">
+      <HiggsfieldDirectorDeck bundle={bundle} selectedEpisodeId={selectedEpisodeId} />
       {/* Engine Hardware Status Strip */}
       <div className="grid gap-3 md:grid-cols-3">
         <div className="rounded-xl border border-[#E5E2DA] bg-white p-4">

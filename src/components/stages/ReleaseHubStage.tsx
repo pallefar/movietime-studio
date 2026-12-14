@@ -415,6 +415,16 @@ export function ReleaseHubStage({ bundle }: { bundle: ProjectBundle }) {
                       <p className="mt-0.5 font-mono text-[10px] text-[#8A877E]">
                         {it.sizeMb} MB · {it.sub}
                       </p>
+                      <div className="mt-1.5 flex flex-wrap gap-1">
+                        <span className="rounded bg-[#EFECE6] px-1.5 py-0.5 font-mono text-[9px] font-semibold text-[#3F3E39]">
+                          {it.aspectHint === "9:16" ? "9:16 Vertical" : "1080p24 Cinema"}
+                        </span>
+                        {it.launchReady && (
+                          <span className="rounded bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 font-mono text-[9px] font-semibold text-emerald-800">
+                            -14 LUFS · OAuth-Safe
+                          </span>
+                        )}
+                      </div>
                     </div>
                     <div className="mt-2.5 flex flex-wrap items-center justify-between gap-1.5">
                       <div className="flex items-center gap-1.5">

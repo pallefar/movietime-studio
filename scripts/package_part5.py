@@ -194,17 +194,58 @@ def fetch_ep5_shots():
     return rows
 
 
+def ensure_score_beds() -> dict[str, str]:
+    bed_dir = ROOT / "exports" / "audio_beds_cache"
+    bed_dir.mkdir(parents=True, exist_ok=True)
+    py_cands = [
+        str(ROOT / "local_engines/kokoro-venv/bin/python3"),
+        str(ROOT / "companion-gpu-worker/.venv/bin/python3"),
+        sys.executable,
+    ]
+    py_bin = next((p for p in py_cands if os.path.exists(p)), sys.executable)
+    beds = {}
+    for preset in ("valinor_harp", "battle_wind", "rain_hearth"):
+        out_wav = bed_dir / f"bed_{preset}.wav"
+        if not out_wav.exists() or out_wav.stat().st_size < 50_000:
+            subprocess.run(
+                [py_bin, str(ROOT / "scripts/cinema_audio_master.py"), "--preset", preset, "--duration", "48", "--out", str(out_wav)],
+                check=False,
+            )
+        if out_wav.exists() and out_wav.stat().st_size >= 50_000:
+            beds[preset] = str(out_wav)
+    return beds
+
+
 def normalize_one_shot(args):
-    src_video, out_mp4 = args
+    src_video, out_mp4, bed_wav = args
     if os.path.exists(out_mp4) and os.path.getsize(out_mp4) > 20_000:
         return out_mp4
-    subprocess.run([
-        FFMPEG, "-y", "-i", src_video,
-        "-vf", "scale=1920:1080:force_original_aspect_ratio=increase,crop=1920:1080,fps=24,format=yuv420p",
-        "-c:v", "libx264", "-preset", "veryfast", "-crf", "19", "-pix_fmt", "yuv420p",
-        "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-ac", "2",
-        out_mp4,
-    ], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    vf = "scale=1920:1080:force_original_aspect_ratio=increase,crop=1920:1080,fps=24,format=yuv420p"
+    if bed_wav and os.path.exists(bed_wav):
+        fc = (
+            "[0:a]aresample=48000,aformat=channel_layouts=stereo,highpass=f=85,equalizer=f=3200:t=q:w=1.4:g=2.0,asplit=2[vo_mix][vo_key];"
+            "[1:a]aresample=48000,aformat=channel_layouts=stereo,volume=0.34[bed];"
+            "[bed][vo_key]sidechaincompress=threshold=0.018:ratio=5.0:attack=20:release=350:makeup=1[bed_duck];"
+            "[vo_mix][bed_duck]amix=inputs=2:duration=first:normalize=0,loudnorm=I=-14:TP=-1.2:LRA=9,alimiter=limit=0.94[aout]"
+        )
+        cmd = [
+            FFMPEG, "-y", "-i", src_video, "-stream_loop", "-1", "-i", bed_wav,
+            "-filter_complex", fc, "-map", "0:v:0", "-map", "[aout]",
+            "-vf", vf,
+            "-c:v", "libx264", "-preset", "veryfast", "-crf", "19", "-pix_fmt", "yuv420p",
+            "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-ac", "2",
+            "-shortest", out_mp4,
+        ]
+    else:
+        cmd = [
+            FFMPEG, "-y", "-i", src_video,
+            "-vf", vf,
+            "-af", "loudnorm=I=-14:TP=-1.2:LRA=9,alimiter=limit=0.94",
+            "-c:v", "libx264", "-preset", "veryfast", "-crf", "19", "-pix_fmt", "yuv420p",
+            "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-ac", "2",
+            out_mp4,
+        ]
+    subprocess.run(cmd, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     return out_mp4
 
 
@@ -270,7 +311,11 @@ def main():
     ap.add_argument("--thumb-5b", default="")
     ap.add_argument("--thumb-5c", default="")
     ap.add_argument("--workers", type=int, default=6)
+    ap.add_argument("--no-score", action="store_true", help="Disable orchestral/foley bed layering")
     args = ap.parse_args()
+
+    score_beds = {} if args.no_score else ensure_score_beds()
+    print(f"Orchestral score beds ready: {list(score_beds.keys())}", flush=True)
 
     shots = fetch_ep5_shots()
     print(f"Loaded {len(shots)} shots for Part V", flush=True)
@@ -294,6 +339,7 @@ def main():
             "label": "PART VA",
             "subtitle": "OF BEREN AND LÚTHIEN — THE QUEST OF THE SILMARIL",
             "sc_min": a_min, "sc_max": a_max,
+            "score_preset": "valinor_harp",
             "pill": "PART 5A · FULL FILM", "pill_col": (236, 186, 72),
             "l1": "BEREN &", "l2": "LÚTHIEN", "l2_col": (255, 214, 96),
             "thumb_bg": args.thumb_5a if args.thumb_5a and os.path.exists(args.thumb_5a) else fallback_5a,
@@ -309,6 +355,7 @@ def main():
             "label": "PART VB",
             "subtitle": "TOL-IN-GAURHOTH, HUAN & THE IRON CROWN OF ANGBAND",
             "sc_min": b_min, "sc_max": b_max,
+            "score_preset": "battle_wind",
             "pill": "PART 5B · FULL FILM", "pill_col": (132, 76, 188),
             "l1": "LÚTHIEN VS", "l2": "SAURON & MORGOTH", "l2_col": (224, 186, 255),
             "thumb_bg": args.thumb_5b if args.thumb_5b and os.path.exists(args.thumb_5b) else fallback_5b,
@@ -324,6 +371,7 @@ def main():
             "label": "PART VC",
             "subtitle": "OF THE FIFTH BATTLE: NÍRNAETH ARNOEDIAD",
             "sc_min": c_min, "sc_max": c_max,
+            "score_preset": "battle_wind",
             "pill": "PART 5C · FULL FILM", "pill_col": (218, 48, 36),
             "l1": "UNNUMBERED", "l2": "TEARS", "l2_col": (255, 198, 66),
             "thumb_bg": args.thumb_5c if args.thumb_5c and os.path.exists(args.thumb_5c) else fallback_5c,
@@ -351,8 +399,9 @@ def main():
         norm_dir = out_dir / "_norm"
         norm_dir.mkdir(exist_ok=True)
 
-        jobs = [(s["video"], str(norm_dir / f"sh_{s['sh']:03d}.mp4")) for s in sub_shots]
-        print(f"Normalizing {len(jobs)} shots for {sp['key']} across {args.workers} CPU threads...", flush=True)
+        bed_wav = score_beds.get(sp.get("score_preset", "valinor_harp"), "")
+        jobs = [(s["video"], str(norm_dir / f"sh_{s['sh']:03d}.mp4"), bed_wav) for s in sub_shots]
+        print(f"Normalizing + mastering audio (-14 LUFS + {sp.get('score_preset')}) for {len(jobs)} shots across {args.workers} CPU threads...", flush=True)
         with concurrent.futures.ThreadPoolExecutor(max_workers=args.workers) as ex:
             list(ex.map(normalize_one_shot, jobs))
 
