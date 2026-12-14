@@ -1,6 +1,6 @@
 # MovieTime GPU Companion — Release Notes
 
-## v2.10.36 — Warm Apple MLX Engine & Async CPU Per-Scene Video Assembly
+## v2.10.37 — Warm Apple MLX Engine & Async CPU Per-Scene Video Assembly
 - **Persistent Warm Apple Silicon MLX Worker (`mlx_warm_worker.py`):** Eliminates cold Python startup and model weight reload overhead between video segments, skips redundant audio generation (`--no-audio`), and automatically disables `--low-ram` disk streaming on 32 GB+ Macs while keeping `low_memory=True` below 48 GB for macOS Jetsam safety.
 - **Async CPU Per-Scene Video Assembly (`/scenes/assemble`, Mac + Windows RTX 3090):** Background CPU `ThreadPoolExecutor` + FFmpeg concat builds complete `ep{N}_scene_{XX}.mp4` scene masters asynchronously as each scene finishes with zero GPU/VRAM stall.
 
