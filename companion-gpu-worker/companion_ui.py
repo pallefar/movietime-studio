@@ -1480,9 +1480,12 @@ async function refresh() {
     document.getElementById('memBar').style.width = pct + '%';
     document.getElementById('gpuSub').textContent = d.gpuName || 'Detecting...';
     document.getElementById('temp').textContent = d.isAppleSilicon
-      ? (d.mlxReady ? 'Native MLX' : 'PyTorch MPS')
+      ? (d.mlxReady ? (d.mlxWarmActive ? 'Warm MLX (Resident · No-Audio)' : 'Native MLX (Warm Ready)') : 'PyTorch MPS')
       : (d.vramTotalMb ? `${d.tempC}°C · ${d.gpuUtilPct}%` : 'CUDA');
-    document.getElementById('ssdSub').textContent = `SSD Free: ${d.ssdFreeGb || '—'} GB · RAM: ${d.ramTotalGb || '—'} GB`;
+    const sceneTag = (d.assembledScenes && d.assembledScenes.length)
+      ? ` · Scenes: ${d.assembledScenes.length} ready`
+      : (d.sceneQueueDepth ? ` · Scene CPU: ${d.sceneQueueDepth}` : '');
+    document.getElementById('ssdSub').textContent = `SSD Free: ${d.ssdFreeGb || '—'} GB · RAM: ${d.ramTotalGb || '—'} GB${sceneTag}`;
     document.getElementById('jobs').textContent = d.jobsCompleted + (d.avgRenderSec ? ` (${d.avgRenderSec}s avg)` : '');
     document.getElementById('uptimeSub').textContent = 'Uptime: ' + fmtUptime(d.uptimeSec || 0);
     document.getElementById('workerUrl').textContent = d.workerUrl;
@@ -1801,7 +1804,8 @@ async function loadDebug() {
       ['Local Studio Sync', d.localStudioConnected ? `OK (${d.localStudioUrl} · ${d.localLatencyMs}ms)` : `Disconnected (${d.localStudioUrl})`],
       ['Cloud Studio Sync', d.cloudStudioConnected ? `OK (${d.cloudStudioUrl} · ${d.cloudLatencyMs}ms)` : `Disconnected (${d.cloudStudioUrl})`],
       ['Worker Token Loaded', d.hasWorkerToken ? 'YES (Protected Bearer)' : 'NO (Sign in under Studio & Cloud Sync)'],
-      ['Native MLX Engines', `mflux=${d.mlxEngines?.mfluxBin ? 'OK' : 'no'} · ltx-2-mlx=${d.mlxEngines?.ltxMlxBin ? 'OK' : 'no'}`],
+      ['Native MLX Engines', `mflux=${d.mlxEngines?.mfluxBin ? 'OK' : 'no'} · ltx-2-mlx=${d.mlxEngines?.ltxMlxBin ? 'OK' : 'no'} · warm=${d.mlxWarmActive ? 'RESIDENT' : 'standby'} · lowRamStream=${d.mlxLowRamStreaming}`],
+      ['Async CPU Scenes', `${(d.assembledScenes || []).length} ready · queue=${d.sceneQueueDepth || 0} · RAM=${d.systemRamGb || '?'} GB`],
       ['CUDA / MPS PyTorch', `CUDA=${d.cudaAvailable} · MPS=${d.mpsAvailable}`],
       ['FFmpeg Available', d.ffmpegPath || 'Not found on PATH'],
       ['Proxy & SSL Hygiene', `HTTP_PROXY=${d.httpProxySet ? 'set (bypassed for LAN)' : 'none'} · SSL_CERT_OK=${d.sslCertOk}`],

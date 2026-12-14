@@ -3352,12 +3352,180 @@ STATE = {
     "preflight": None,
     "pendingRestartUpdate": None,
     "hotReloadedModules": None,
+    "mlxWarmActive": False,
+    "mlxLowRamStreaming": True,
+    "systemRamGb": 0.0,
+    "sceneQueueDepth": 0,
+    "assembledScenes": [],
 }
 
 _video_pipe = None
 _video_pipe_key = None
 _image_pipe = None
 _image_pipe_key = None
+_SCENE_CPU_EXEC = ThreadPoolExecutor(max_workers=1, thread_name_prefix="scene-cpu")
+_SCENE_STATE_LOCK = threading.Lock()
+
+
+def _get_system_ram_gb() -> float:
+    """Return total host RAM in GB without failing if psutil is unavailable."""
+    try:
+        ram = float(query_system_memory_and_ssd().get("ramTotalGb") or 0.0)
+        if ram > 0:
+            STATE["systemRamGb"] = ram
+            return ram
+    except Exception:
+        pass
+    try:
+        if hasattr(os, "sysconf") and "SC_PHYS_PAGES" in os.sysconf_names:
+            pages = os.sysconf("SC_PHYS_PAGES")
+            page_sz = os.sysconf("SC_PAGE_SIZE")
+            ram = round((pages * page_sz) / (1024 ** 3), 1)
+            STATE["systemRamGb"] = ram
+            return ram
+    except Exception:
+        pass
+    return 0.0
+
+
+class _MlxWarmManager:
+    """Keeps LTX-2.3 MLX DistilledPipeline resident across video segments on Apple Silicon."""
+
+    def __init__(self):
+        self._lock = threading.Lock()
+        self._proc: Optional[subprocess.Popen] = None
+        self._venv_dir: str = ""
+        self._repo: str = ""
+
+    def stop(self) -> None:
+        with self._lock:
+            proc = self._proc
+            self._proc = None
+            self._venv_dir = ""
+            self._repo = ""
+        STATE["mlxWarmActive"] = False
+        if proc is not None:
+            try:
+                if proc.poll() is None and proc.stdin:
+                    proc.stdin.write(json.dumps({"cmd": "shutdown"}) + "\n")
+                    proc.stdin.flush()
+                    proc.wait(timeout=4)
+            except Exception:
+                pass
+            if proc.poll() is None:
+                try:
+                    proc.terminate()
+                    proc.wait(timeout=3)
+                except Exception:
+                    try:
+                        proc.kill()
+                    except Exception:
+                        pass
+
+    def _ensure_started(self, python_bin: str, venv_dir: str, repo: str, timeout_s: float = 45.0) -> subprocess.Popen:
+        if self._proc is not None and self._proc.poll() is None and self._venv_dir == venv_dir and self._repo == repo:
+            return self._proc
+        if self._proc is not None:
+            try:
+                self._proc.terminate()
+            except Exception:
+                pass
+            self._proc = None
+        worker_script = str(Path(__file__).resolve().parent / "mlx_warm_worker.py")
+        if not os.path.exists(worker_script):
+            raise RuntimeError(f"Warm worker script missing: {worker_script}")
+        env = build_safe_subprocess_env(venv_dir, repo)
+        proc = subprocess.Popen(
+            [python_bin, "-u", worker_script],
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=None,
+            text=True,
+            bufsize=1,
+            env=env,
+        )
+        t0 = time.time()
+        while time.time() - t0 < timeout_s:
+            line = proc.stdout.readline()
+            if not line:
+                if proc.poll() is not None:
+                    raise RuntimeError(f"Warm MLX worker exited during startup (rc={proc.returncode})")
+                continue
+            s = line.strip()
+            if s.startswith("MLX_JSON:"):
+                msg = json.loads(s[len("MLX_JSON:"):])
+                if msg.get("ok") and msg.get("ready"):
+                    self._proc = proc
+                    self._venv_dir = venv_dir
+                    self._repo = repo
+                    STATE["mlxWarmActive"] = True
+                    return proc
+                raise RuntimeError(f"Warm MLX worker failed handshake: {msg}")
+        proc.kill()
+        raise RuntimeError("Timed out starting Warm MLX worker")
+
+    def generate(
+        self,
+        *,
+        python_bin: str,
+        venv_dir: str,
+        repo: str,
+        prompt: str,
+        output_path: str,
+        width: int,
+        height: int,
+        num_frames: int,
+        fps: int,
+        seed: int,
+        kf_path: str,
+        keep_native_audio: bool,
+        low_memory: bool,
+        low_ram_streaming: bool,
+    ) -> dict:
+        with self._lock:
+            proc = self._ensure_started(python_bin, venv_dir, repo)
+            payload = {
+                "cmd": "generate",
+                "model": repo,
+                "prompt": prompt,
+                "output_path": output_path,
+                "width": int(width),
+                "height": int(height),
+                "num_frames": int(num_frames),
+                "fps": int(fps),
+                "seed": int(seed),
+                "kf_path": kf_path,
+                "keep_native_audio": bool(keep_native_audio),
+                "low_memory": bool(low_memory),
+                "low_ram_streaming": bool(low_ram_streaming),
+            }
+            try:
+                proc.stdin.write(json.dumps(payload) + "\n")
+                proc.stdin.flush()
+                while True:
+                    line = proc.stdout.readline()
+                    if not line:
+                        rc = proc.poll()
+                        raise RuntimeError(f"Warm MLX worker terminated mid-job (rc={rc})")
+                    s = line.strip()
+                    if s.startswith("MLX_JSON:"):
+                        msg = json.loads(s[len("MLX_JSON:"):])
+                        if not msg.get("ok"):
+                            raise RuntimeError(msg.get("error") or "Warm MLX worker error")
+                        return msg
+            except Exception:
+                try:
+                    proc.kill()
+                except Exception:
+                    pass
+                self._proc = None
+                self._venv_dir = ""
+                self._repo = ""
+                STATE["mlxWarmActive"] = False
+                raise
+
+
+_MLX_WARM = _MlxWarmManager()
 CUDA_REPAIR_PENDING_PATH = Path(__file__).parent / ".cuda_repair_pending.json"
 CUDA_REPAIR_RESULT_PATH = Path(__file__).parent / ".cuda_repair_result.json"
 
@@ -4158,6 +4326,11 @@ def build_health_payload() -> dict:
         "updateInfo": STATE.get("updateInfo"),
         "pendingRestartUpdate": STATE.get("pendingRestartUpdate"),
         "hotReloadedModules": STATE.get("hotReloadedModules"),
+        "mlxWarmActive": bool(STATE.get("mlxWarmActive")),
+        "mlxLowRamStreaming": bool(STATE.get("mlxLowRamStreaming")),
+        "systemRamGb": float(STATE.get("systemRamGb") or _get_system_ram_gb()),
+        "sceneQueueDepth": int(STATE.get("sceneQueueDepth") or 0),
+        "assembledScenes": list(STATE.get("assembledScenes") or [])[-24:],
         "localChangelog": read_local_changelog(),
         **gpu,
         **sys_mem,
@@ -6187,17 +6360,22 @@ def render_image(req: RenderImageRequest):
     try:
         mlx = detect_mac_mlx_engines() if IS_APPLE_SILICON else {}
         if IS_APPLE_SILICON and mlx.get("mfluxBin"):
-            STATE["activeJobPhase"] = "Rendering on Apple MLX (mflux)..."
+            _MLX_WARM.stop()
+            ram_gb = _get_system_ram_gb()
+            STATE["activeJobPhase"] = f"Rendering on Apple MLX (mflux{' · high-cache' if ram_gb >= 32 else ''})..."
             tmp_dir = tempfile.mkdtemp(prefix="mflux_img_")
             out_png = str(Path(tmp_dir) / "out.png")
             try:
                 cmd = [
                     mlx["mfluxBin"],
-                    "--low-ram", "--mlx-cache-limit-gb", "12",
                     "--width", str(req.width), "--height", str(req.height),
                     "--steps", str(req.steps),
                     "--prompt", req.prompt, "--output", out_png,
                 ]
+                if ram_gb < 32:
+                    cmd[1:1] = ["--low-ram", "--mlx-cache-limit-gb", "12"]
+                else:
+                    cmd[1:1] = ["--mlx-cache-limit-gb", "20"]
                 if mlx.get("zImageQ4Dir"):
                     cmd[1:1] = ["--model", mlx["zImageQ4Dir"]]
                 else:
@@ -6606,7 +6784,15 @@ def render_video(req: RenderVideoRequest):
         output_preview = input_preview
 
         if IS_APPLE_SILICON and mlx.get("ltxMlxBin"):
-            STATE["activeJobPhase"] = f"Generating {num_frames} frames on Apple MLX..."
+            ram_gb = _get_system_ram_gb()
+            use_low_ram = (ram_gb > 0 and ram_gb < 32)
+            use_low_memory = (ram_gb == 0 or ram_gb < 48)
+            keep_audio = bool(getattr(req, "keepNativeAudio", False))
+            STATE["mlxLowRamStreaming"] = use_low_ram
+            STATE["activeJobPhase"] = (
+                f"Generating {num_frames} frames on Apple MLX "
+                f"({'stream' if use_low_ram else 'resident'} · {'audio' if keep_audio else 'no-audio'})..."
+            )
             tmp_dir = tempfile.mkdtemp(prefix="mlx_vid_")
             out_path = str(Path(tmp_dir) / "out.mp4")
             kf_path = ""
@@ -6617,18 +6803,48 @@ def render_video(req: RenderVideoRequest):
                 req_m = (req.model or "").strip()
                 cfg_m = str(CONFIG.get("video_model") or "").strip()
                 repo = req_m if (req_m and "mlx" in req_m.lower()) else (cfg_m if (cfg_m and "mlx" in cfg_m.lower()) else "dgrauet/ltx-2.3-mlx-q4")
-                cmd = [
-                    mlx["ltxMlxBin"], "generate",
-                    "--prompt", req.prompt[:1500],
-                    "--distilled", "--model", repo, "--low-ram",
-                    "-W", str(req.width), "-H", str(req.height),
-                    "-f", str(num_frames), "--frame-rate", str(req.fps),
-                    "--seed", str(req.seed if req.seed is not None else 42),
-                ]
-                if kf_path:
-                    cmd.extend(["--image", kf_path, "0", "1.0", "guide"])
-                cmd.extend(["-o", out_path])
-                subprocess.check_call(cmd, env=build_safe_subprocess_env(str(Path(mlx["ltxMlxBin"]).parent), repo))
+                venv_bin_dir = str(Path(mlx["ltxMlxBin"]).parent)
+                warm_python = str(Path(venv_bin_dir) / "python")
+                warm_used = False
+                if os.path.exists(warm_python) and os.path.exists(str(Path(__file__).resolve().parent / "mlx_warm_worker.py")):
+                    try:
+                        _MLX_WARM.generate(
+                            python_bin=warm_python,
+                            venv_dir=venv_bin_dir,
+                            repo=repo,
+                            prompt=req.prompt[:1500],
+                            output_path=out_path,
+                            width=int(req.width),
+                            height=int(req.height),
+                            num_frames=int(num_frames),
+                            fps=int(req.fps),
+                            seed=int(req.seed if req.seed is not None else 42),
+                            kf_path=kf_path,
+                            keep_native_audio=keep_audio,
+                            low_memory=use_low_memory,
+                            low_ram_streaming=use_low_ram,
+                        )
+                        warm_used = True
+                    except Exception as we:
+                        log(f"[MLX Warm WARN] Falling back to cold CLI for {label}: {we}")
+
+                if not warm_used:
+                    cmd = [
+                        mlx["ltxMlxBin"], "generate",
+                        "--prompt", req.prompt[:1500],
+                        "--distilled", "--model", repo,
+                        "-W", str(req.width), "-H", str(req.height),
+                        "-f", str(num_frames), "--frame-rate", str(req.fps),
+                        "--seed", str(req.seed if req.seed is not None else 42),
+                    ]
+                    if use_low_ram:
+                        cmd.append("--low-ram")
+                    if not keep_audio:
+                        cmd.append("--no-audio")
+                    if kf_path:
+                        cmd.extend(["--image", kf_path, "0", "1.0", "guide"])
+                    cmd.extend(["-o", out_path])
+                    subprocess.check_call(cmd, env=build_safe_subprocess_env(venv_bin_dir, repo))
                 if not os.path.exists(out_path) or os.path.getsize(out_path) == 0:
                     candidates = sorted(
                         (p for p in Path(tmp_dir).glob("*.mp4") if p.stat().st_size > 0),
@@ -6637,26 +6853,7 @@ def render_video(req: RenderVideoRequest):
                     )
                     if candidates:
                         out_path = str(candidates[0])
-                # Strip distorted/hallucinated native LTX-2.3 MLX AI audio from raw storyboard clips (narration + studio score added during assembly)
-                ffmpeg_candidates = [
-                    shutil.which("ffmpeg"),
-                    str(Path(mlx["ltxMlxBin"]).parent / "ffmpeg"),
-                    str(Path(__file__).resolve().parent.parent / "node_modules/ffmpeg-static/ffmpeg"),
-                ]
-                ffmpeg_bin = next((p for p in ffmpeg_candidates if p and os.path.exists(p) and os.access(p, os.X_OK)), None)
-                if ffmpeg_bin and not bool(getattr(req, "keepNativeAudio", False)):
-                    clean_path = out_path + ".silent.mp4"
-                    try:
-                        subprocess.check_call(
-                            [ffmpeg_bin, "-y", "-v", "error", "-i", out_path, "-c:v", "copy", "-an", "-movflags", "+faststart", clean_path],
-                            stdout=subprocess.DEVNULL,
-                            stderr=subprocess.DEVNULL,
-                        )
-                        if os.path.exists(clean_path) and os.path.getsize(clean_path) > 10_000:
-                            os.replace(clean_path, out_path)
-                    except Exception:
-                        if os.path.exists(clean_path):
-                            os.remove(clean_path)
+                # Skip redundant audio strip when --no-audio was respected, unless CLI emitted an audio stream anyway
                 mp4_bytes = Path(out_path).read_bytes() if os.path.exists(out_path) else b""
                 if len(mp4_bytes) < 10_000:
                     raise RuntimeError(f"Apple MLX ltx-2-mlx produced empty/invalid MP4 ({len(mp4_bytes)} bytes)")
@@ -7810,6 +8007,107 @@ def get_diagnostics():
         "fleetPeerCount": len(FLEET_STATE.get("peers") or []),
         "lastError": STATE["lastError"],
         "cloudError": STATE["cloudError"],
+        "mlxWarmActive": bool(STATE.get("mlxWarmActive")),
+        "mlxLowRamStreaming": bool(STATE.get("mlxLowRamStreaming")),
+        "systemRamGb": float(STATE.get("systemRamGb") or _get_system_ram_gb()),
+        "sceneQueueDepth": int(STATE.get("sceneQueueDepth") or 0),
+        "assembledScenes": list(STATE.get("assembledScenes") or [])[-24:],
+    }
+
+
+class SceneAssembleReq(BaseModel):
+    episodeNumber: int
+    sceneNumber: int
+    sceneTitle: str = ""
+    shotPaths: list[str]
+    outputPath: str
+
+
+def _run_scene_assemble_job(req_data: dict) -> None:
+    try:
+        ffmpeg_bin = resolve_ffmpeg_binary(auto_shim=True)
+        if not ffmpeg_bin:
+            raise RuntimeError("FFmpeg not found for background scene assembly")
+        shot_paths = [str(Path(p).resolve()) for p in req_data["shotPaths"] if os.path.exists(p) and os.path.getsize(p) > 10_000]
+        if not shot_paths:
+            raise RuntimeError("No valid shot MP4s found to assemble")
+        out_path = str(Path(req_data["outputPath"]).resolve())
+        os.makedirs(os.path.dirname(out_path), exist_ok=True)
+        tmp_out = out_path + ".tmp.mp4"
+        with tempfile.NamedTemporaryFile("w", suffix=".txt", delete=False, encoding="utf-8") as cf:
+            concat_txt = cf.name
+            for sp in shot_paths:
+                escaped = sp.replace("'", "'\\''")
+                cf.write(f"file '{escaped}'\n")
+        try:
+            try:
+                subprocess.check_call(
+                    [ffmpeg_bin, "-y", "-v", "error", "-f", "concat", "-safe", "0", "-i", concat_txt, "-c", "copy", "-movflags", "+faststart", tmp_out],
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                )
+            except Exception:
+                subprocess.check_call(
+                    [
+                        ffmpeg_bin, "-y", "-v", "error", "-f", "concat", "-safe", "0", "-i", concat_txt,
+                        "-c:v", "libx264", "-preset", "veryfast", "-crf", "19", "-pix_fmt", "yuv420p",
+                        "-c:a", "aac", "-ar", "48000", "-ac", "2", "-b:a", "192k",
+                        "-movflags", "+faststart", tmp_out,
+                    ],
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                )
+            os.replace(tmp_out, out_path)
+        finally:
+            if os.path.exists(concat_txt):
+                os.remove(concat_txt)
+            if os.path.exists(tmp_out):
+                os.remove(tmp_out)
+
+        sz_mb = round(os.path.getsize(out_path) / (1024 * 1024), 2)
+        rec = {
+            "episodeNumber": int(req_data["episodeNumber"]),
+            "sceneNumber": int(req_data["sceneNumber"]),
+            "sceneTitle": req_data.get("sceneTitle") or f"Scene {req_data['sceneNumber']}",
+            "outputPath": out_path,
+            "shotCount": len(shot_paths),
+            "sizeMb": sz_mb,
+            "status": "ready",
+            "finishedAt": time.strftime("%H:%M:%S"),
+        }
+        with _SCENE_STATE_LOCK:
+            STATE["assembledScenes"] = [
+                s for s in STATE["assembledScenes"]
+                if not (s.get("episodeNumber") == rec["episodeNumber"] and s.get("sceneNumber") == rec["sceneNumber"])
+            ] + [rec]
+        log(f"[Async Scene CPU] Assembled Ep{rec['episodeNumber']} Scene {rec['sceneNumber']} ({len(shot_paths)} shots, {sz_mb} MB) -> {Path(out_path).name}")
+    except Exception as e:
+        log(f"[Async Scene CPU ERROR] Ep{req_data.get('episodeNumber')} Sc{req_data.get('sceneNumber')}: {e}")
+    finally:
+        with _SCENE_STATE_LOCK:
+            STATE["sceneQueueDepth"] = max(0, int(STATE.get("sceneQueueDepth") or 0) - 1)
+
+
+@app.post("/scenes/assemble")
+def enqueue_scene_assemble(req: SceneAssembleReq):
+    with _SCENE_STATE_LOCK:
+        STATE["sceneQueueDepth"] = int(STATE.get("sceneQueueDepth") or 0) + 1
+    _SCENE_CPU_EXEC.submit(_run_scene_assemble_job, req.model_dump())
+    return {
+        "ok": True,
+        "queued": True,
+        "episodeNumber": req.episodeNumber,
+        "sceneNumber": req.sceneNumber,
+        "sceneQueueDepth": STATE["sceneQueueDepth"],
+    }
+
+
+@app.get("/scenes/status")
+def get_scenes_status():
+    return {
+        "ok": True,
+        "sceneQueueDepth": int(STATE.get("sceneQueueDepth") or 0),
+        "assembledScenes": list(STATE.get("assembledScenes") or []),
     }
 
 

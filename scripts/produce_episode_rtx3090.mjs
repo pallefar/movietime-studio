@@ -41,7 +41,7 @@ const VID_HEIGHT = Number(getArg("height", "512"));
 const VID_FPS = Number(getArg("fps", "24"));
 const LIMIT_SHOTS = Number(getArg("limit", "0")); // 0 = all remaining shots
 const ONLY_SHOT_NUM = Number(getArg("shot-number", "0")); // 0 = all
-const BATCH_SIZE = Math.max(1, Number(getArg("batch-size", "3")));
+const BATCH_SIZE = Math.max(0, Number(getArg("batch-size", "0"))); // 0 = full scene sweep (minimal model swaps)
 const FORCE_RERENDER = hasFlag("force");
 
 const PROJECT_ID = "5c5af5a5-878c-466f-b648-4421502771f7";
@@ -55,13 +55,110 @@ const DATA_DIR = path.join(WORKSPACE, "data");
 const KF_DIR = path.join(DATA_DIR, "projects", PROJECT_ID, "keyframes");
 const VID_DIR = path.join(DATA_DIR, "projects", PROJECT_ID, "videos");
 const PROXY_DIR = path.join(DATA_DIR, "projects", PROJECT_ID, "proxies");
+const SCENE_DIR = path.join(DATA_DIR, "projects", PROJECT_ID, "scenes");
 const TMP_SEG_DIR = path.join(VID_DIR, "_rtx3090_segs");
 const AI_CUTOFF_MS = Date.parse("2026-12-12T16:38:00Z"); // Re-render all pre-v2.10.21 morphed Part V shots automatically!
 
 fs.mkdirSync(KF_DIR, { recursive: true });
 fs.mkdirSync(VID_DIR, { recursive: true });
 fs.mkdirSync(PROXY_DIR, { recursive: true });
+fs.mkdirSync(SCENE_DIR, { recursive: true });
 fs.mkdirSync(TMP_SEG_DIR, { recursive: true });
+
+let cpuTail = Promise.resolve();
+function enqueueCpuTask(label, fn) {
+  cpuTail = cpuTail
+    .then(() => fn())
+    .catch((err) => {
+      console.warn(`  [Async CPU Warn] ${label}: ${err?.message || err}`);
+    });
+  return cpuTail;
+}
+
+async function assembleSceneMaster(ep, sc) {
+  const shRows = await pool.query(
+    "SELECT id, shot_number, video_path FROM shots WHERE scene_id = $1 ORDER BY shot_number",
+    [sc.id]
+  );
+  const absPaths = [];
+  for (const row of shRows.rows) {
+    const abs = row.video_path ? path.join(DATA_DIR, row.video_path) : "";
+    if (!abs || !fs.existsSync(abs) || fs.statSync(abs).size <= 50_000) {
+      return false; // Scene not 100% finished yet
+    }
+    absPaths.push(abs);
+  }
+  if (absPaths.length === 0) return false;
+
+  const sceneFile = `ep${EPISODE_NUM}_scene_${String(sc.scene_number).padStart(2, "0")}.mp4`;
+  const outSceneAbs = path.join(SCENE_DIR, sceneFile);
+  const outSceneRel = path.relative(WORKSPACE, outSceneAbs);
+
+  // Skip if scene master is already newer than all constituent shot files
+  if (!FORCE_RERENDER && fs.existsSync(outSceneAbs) && fs.statSync(outSceneAbs).size > 50_000) {
+    const sceneMtime = fs.statSync(outSceneAbs).mtimeMs;
+    const newestShot = Math.max(...absPaths.map((p) => fs.statSync(p).mtimeMs));
+    if (sceneMtime >= newestShot) return true;
+  }
+
+  let queuedRemote = false;
+  if (!WORKER_URL.startsWith("cloud://")) {
+    try {
+      await curlJson(
+        `${WORKER_URL}/scenes/assemble`,
+        {
+          episodeNumber: EPISODE_NUM,
+          sceneNumber: sc.scene_number,
+          sceneTitle: sc.heading || `Scene ${sc.scene_number}`,
+          shotPaths: absPaths,
+          outputPath: outSceneAbs,
+        },
+        30
+      );
+      queuedRemote = true;
+      console.log(`  [Scene CPU Queued] Part ${EPISODE_NUM} Scene ${sc.scene_number} (${absPaths.length} shots) -> ${outSceneRel}`);
+    } catch {}
+  }
+  if (!queuedRemote) {
+    const listPath = path.join(TMP_SEG_DIR, `scene_${sc.id}_concat.txt`);
+    fs.writeFileSync(listPath, absPaths.map((p) => `file '${p.replace(/'/g, "'\\''")}'`).join("\n"), "utf8");
+    const tmpOut = `${outSceneAbs}.tmp.mp4`;
+    try {
+      try {
+        await execFileAsync(
+          FFMPEG_BIN,
+          ["-y", "-v", "error", "-f", "concat", "-safe", "0", "-i", listPath, "-c", "copy", "-movflags", "+faststart", tmpOut],
+          { maxBuffer: 25 * 1024 * 1024 }
+        );
+      } catch {
+        await execFileAsync(
+          FFMPEG_BIN,
+          [
+            "-y", "-v", "error", "-f", "concat", "-safe", "0", "-i", listPath,
+            "-c:v", "libx264", "-preset", "veryfast", "-crf", "19", "-pix_fmt", "yuv420p",
+            "-c:a", "aac", "-ar", "48000", "-ac", "2", "-b:a", "192k",
+            "-movflags", "+faststart", tmpOut,
+          ],
+          { maxBuffer: 25 * 1024 * 1024 }
+        );
+      }
+      fs.renameSync(tmpOut, outSceneAbs);
+      const mb = (fs.statSync(outSceneAbs).size / (1024 * 1024)).toFixed(2);
+      console.log(`  [SCENE READY] Part ${EPISODE_NUM} Scene ${sc.scene_number} (${absPaths.length} shots) -> ${outSceneRel} (${mb} MB)`);
+    } finally {
+      try { if (fs.existsSync(listPath)) fs.unlinkSync(listPath); } catch {}
+      try { if (fs.existsSync(tmpOut)) fs.unlinkSync(tmpOut); } catch {}
+    }
+  }
+
+  try {
+    await curlJson(`http://localhost:3100/api/projects/${PROJECT_ID}/timeline`, {
+      action: "auto_assemble",
+      episodeId: ep.id,
+    }, 120);
+  } catch {}
+  return true;
+}
 
 const pool = new Pool({
   connectionString:
@@ -266,7 +363,12 @@ async function main() {
       pendingShots.push(sh);
       if (LIMIT_SHOTS > 0 && processedShots + pendingShots.length >= LIMIT_SHOTS) break;
     }
-    if (pendingShots.length === 0) continue;
+    if (pendingShots.length === 0) {
+      if (ONLY_SHOT_NUM === 0) {
+        enqueueCpuTask(`Scene ${sc.scene_number} assemble`, () => assembleSceneMaster(ep, sc));
+      }
+      continue;
+    }
 
     console.log(`\n=== Scene ${sc.scene_number}: ${sc.heading} (${pendingShots.length} shot(s)) ===`);
 
@@ -314,12 +416,13 @@ async function main() {
       prepared.push({ sh, kfs, wavPaths, targetDur, segCount });
     }
 
-    // Process scene shots in mini-batches of BATCH_SIZE so model swaps are amortized AND timeline updates stream live!
-    for (let bStart = 0; bStart < prepared.length; bStart += BATCH_SIZE) {
-      const batch = prepared.slice(bStart, bStart + BATCH_SIZE);
+    // Process scene shots in batches (0 = whole scene in one sweep to eliminate GPU model swap overhead!)
+    const effBatchSize = BATCH_SIZE > 0 ? BATCH_SIZE : prepared.length;
+    for (let bStart = 0; bStart < prepared.length; bStart += effBatchSize) {
+      const batch = prepared.slice(bStart, bStart + effBatchSize);
 
       // PHASE A: Render missing keyframes for this mini-batch on RTX 3090 (ZERO model swaps!)
-      console.log(`  [Phase A] Rendering keyframes for batch ${Math.floor(bStart / BATCH_SIZE) + 1} (${batch.length} shot(s)) on RTX 3090 (${IMAGE_MODEL})...`);
+      console.log(`  [Phase A] Rendering keyframes for batch ${Math.floor(bStart / effBatchSize) + 1} (${batch.length} shot(s)) on RTX 3090 (${IMAGE_MODEL})...`);
       for (const item of batch) {
         const { sh, kfs } = item;
         let updatedKf = false;
@@ -373,20 +476,21 @@ async function main() {
       }
 
       // PHASE B: Render all I2V video beats for this mini-batch on RTX 3090 (ZERO model swaps!)
-      console.log(`  [Phase B] Rendering AI video motion for batch ${Math.floor(bStart / BATCH_SIZE) + 1} on RTX 3090 (${VIDEO_MODEL})...`);
+      console.log(`  [Phase B] Rendering AI video motion for batch ${Math.floor(bStart / effBatchSize) + 1} on RTX 3090 (${VIDEO_MODEL})...`);
       for (const item of batch) {
         const { sh, kfs, wavPaths, targetDur, segCount } = item;
         // Cap segments to <=4.0s (97 frames @ 24fps) — LTX-Video 0.9.7 temporal coherence sweet spot (prevents character drift/morphing!)
         const segDur = Math.min(4.0, Math.max(3.1, targetDur / segCount + 0.25));
         const segPaths = [];
         const shotT0 = Date.now();
+        let gpuSegsOk = false;
 
         try {
           for (let i = 0; i < segCount; i++) {
             const kf = kfs[Math.min(i, kfs.length - 1)];
             const kfAbs = path.join(DATA_DIR, kf.imagePath);
             const kfB64 = fs.readFileSync(kfAbs).toString("base64");
-            const segOut = path.join(TMP_SEG_DIR, `ep${EPISODE_NUM}_sh${sh.shot_number}_${sh.id}_seg${i}.mp4`);
+            const segOut = path.join(TMP_SEG_DIR, `ep${EPISODE_NUM}_sh${sh.shot_number}_${sh.id}_seg${i}_${Date.now()}.mp4`);
             const motionPrompt = `Subtle slow cinematic camera drift, gentle wind in cloaks and hair, soft flickering starlight and drifting mist, characters remain completely stable and consistent with natural micro-expressions. ${kf.prompt}`;
             const t0 = Date.now();
             const gpuSec = await renderRemoteBinary(
@@ -418,45 +522,51 @@ async function main() {
             );
           }
 
+          gpuSegsOk = true;
+          const jobSegs = [...segPaths];
+          const jobWavs = [...wavPaths];
           const outVideoRel = path.join("projects", PROJECT_ID, "videos", `shot_${sh.id}.mp4`);
           const outProxyRel = path.join("projects", PROJECT_ID, "proxies", `proxy_${sh.id}.mp4`);
           const outVideoAbs = path.join(DATA_DIR, outVideoRel);
           const outProxyAbs = path.join(DATA_DIR, outProxyRel);
-
-          await stitchAndMuxShot({ segPaths, wavPaths, targetDur, outVideoAbs, outProxyAbs });
-          const finalDur = await probeDuration(outVideoAbs);
-
-          await pool.query(
-            "UPDATE shots SET video_path = $1, proxy_path = $2, duration_sec = $3, status = 'ready', error = NULL WHERE id = $4",
-            [outVideoRel, outProxyRel, Number((finalDur || targetDur).toFixed(2)), sh.id]
-          );
           processedShots++;
-          const shotWall = (Date.now() - shotT0) / 1000;
-          console.log(
-            `  [SHOT OK] Part ${EPISODE_NUM} Sh${sh.shot_number} (${segCount} segs -> ${finalDur.toFixed(1)}s video) finished in ${shotWall.toFixed(1)}s! (total done=${processedShots})`
-          );
+          const shotIdx = processedShots;
+          enqueueCpuTask(`Shot ${sh.shot_number} stitch`, async () => {
+            try {
+              await stitchAndMuxShot({ segPaths: jobSegs, wavPaths: jobWavs, targetDur, outVideoAbs, outProxyAbs });
+              const finalDur = await probeDuration(outVideoAbs);
+              await pool.query(
+                "UPDATE shots SET video_path = $1, proxy_path = $2, duration_sec = $3, status = 'ready', error = NULL WHERE id = $4",
+                [outVideoRel, outProxyRel, Number((finalDur || targetDur).toFixed(2)), sh.id]
+              );
+              const shotWall = (Date.now() - shotT0) / 1000;
+              console.log(
+                `  [SHOT OK] Part ${EPISODE_NUM} Sh${sh.shot_number} (${segCount} segs -> ${finalDur.toFixed(1)}s video) stitched async (${shotWall.toFixed(1)}s total, done=${shotIdx})`
+              );
+            } finally {
+              for (const p of jobSegs) {
+                try { if (fs.existsSync(p)) fs.unlinkSync(p); } catch {}
+              }
+            }
+          });
         } finally {
-          for (const p of segPaths) {
-            try { if (fs.existsSync(p)) fs.unlinkSync(p); } catch {}
+          if (!gpuSegsOk) {
+            for (const p of segPaths) {
+              try { if (fs.existsSync(p)) fs.unlinkSync(p); } catch {}
+            }
           }
         }
       }
+    }
 
-      // Update NLE timeline after each mini-batch!
-      try {
-        await curlJson(`http://localhost:3100/api/projects/${PROJECT_ID}/timeline`, {
-          action: "auto_assemble",
-          episodeId: ep.id,
-        }, 120);
-        console.log(`  [Timeline Updated] Scene ${sc.scene_number} batch live on Part ${EPISODE_NUM} NLE!`);
-      } catch (e) {
-        console.warn(`  [Timeline Warn] ${e.message}`);
-      }
+    if (ONLY_SHOT_NUM === 0) {
+      enqueueCpuTask(`Scene ${sc.scene_number} master`, () => assembleSceneMaster(ep, sc));
     }
 
     if (LIMIT_SHOTS > 0 && processedShots >= LIMIT_SHOTS) break;
   }
 
+  await cpuTail;
   const totalRunSec = (Date.now() - runT0) / 1000;
   console.log("\n========================================================");
   console.log(`RTX 3090 BENCHMARK / RUN SUMMARY (Part ${EPISODE_NUM})`);

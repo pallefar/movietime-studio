@@ -1,5 +1,9 @@
 # MovieTime GPU Companion — Release Notes
 
+## v2.10.36 — Warm Apple MLX Engine & Async CPU Per-Scene Video Assembly
+- **Persistent Warm Apple Silicon MLX Worker (`mlx_warm_worker.py`):** Eliminates cold Python startup and model weight reload overhead between video segments, skips redundant audio generation (`--no-audio`), and automatically disables `--low-ram` disk streaming on 32 GB+ Macs while keeping `low_memory=True` below 48 GB for macOS Jetsam safety.
+- **Async CPU Per-Scene Video Assembly (`/scenes/assemble`, Mac + Windows RTX 3090):** Background CPU `ThreadPoolExecutor` + FFmpeg concat builds complete `ep{N}_scene_{XX}.mp4` scene masters asynchronously as each scene finishes with zero GPU/VRAM stall.
+
 ## v2.10.35 — Apple Silicon MLX Non-Clobber Temp Dir Fix
 - **Fixed 0-Byte MLX Outputs on macOS (`/render/image` & `/render/video`):** Replaced `tempfile.NamedTemporaryFile` (which pre-created empty 0-byte files and caused `mflux-generate-z-image-turbo` / `ltx-2-mlx` to write `_1` copies or leave the target path empty) with isolated `tempfile.mkdtemp()` directories and non-existent target filenames, added size validation (`> 10 KB`) plus `node_modules/ffmpeg-static/ffmpeg` fallback for audio stripping.
 
