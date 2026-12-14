@@ -15,6 +15,7 @@ import {
   X,
 } from "lucide-react";
 import { ProviderSettingsModal } from "@/components/settings/ProviderSettingsModal";
+import { StudioUpdateButton } from "@/components/ui/StudioUpdateButton";
 import { mediaUrl } from "@/lib/media-url";
 import type {
   AnalyzedCharacterProfile,
@@ -286,6 +287,7 @@ export default function DashboardPage() {
               <Plug className="h-3.5 w-3.5 text-[#C84B31]" />
               MCP &amp; Models
             </button>
+            <StudioUpdateButton />
           </div>
         </div>
       </header>

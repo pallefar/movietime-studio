@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import { ProviderSettingsModal } from "@/components/settings/ProviderSettingsModal";
 import { GpuWorkersBadge } from "@/components/ui/GpuWorkersBadge";
+import { StudioUpdateButton } from "@/components/ui/StudioUpdateButton";
 import { ImageLightbox } from "@/components/ui/ImageLightbox";
 import { BookIngestStage } from "@/components/stages/BookIngestStage";
 import { ContinuityBibleStage } from "@/components/stages/ContinuityBibleStage";
@@ -280,6 +281,7 @@ export default function ProjectStudioPage() {
               Sync
             </button>
             <GpuWorkersBadge />
+            <StudioUpdateButton />
             <button
               onClick={() => setSettingsOpen(true)}
               className="flex items-center gap-1.5 rounded-md border border-[#E5E2DA] bg-white px-3 py-1.5 text-xs font-medium text-[#161614] hover:border-[#CBC7BC]"

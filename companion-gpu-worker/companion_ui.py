@@ -624,7 +624,7 @@ PRO_DASHBOARD_HTML = r"""<!doctype html>
     <div class="topbar-left">
       <h2 id="viewHeading">Command Overview</h2>
       <span class="tag ok" id="stateBadge">ONLINE · READY</span>
-      <span class="tag gold" id="featurePill" style="font-size:10.5px">v2.10.34 · Dual-GPU Co-Render · Turbo 8-Step · Silent-I2V</span>
+      <span class="tag gold" id="featurePill" style="font-size:10.5px">v2.10.36 · Dual-GPU Co-Render · Cloud Studio Sync · Silent-I2V</span>
     </div>
     <div class="row">
       <a href="https://studio.chroniclesofarda.com/#director" target="_blank" class="btn ghost sm" title="Open Cloud Studio Higgsfield Shot Director">🎥 Shot Director ↗</a>

@@ -48,7 +48,7 @@ try:
 except Exception:
     _fc_mod = None
 
-APP_VERSION = "2.10.35"
+APP_VERSION = "2.10.36"
 _UI_MTIME: float = 0.0
 _UI_HTML_CACHE: str = PRO_DASHBOARD_HTML
 
@@ -7410,6 +7410,19 @@ def _execute_remote_debug_command(cmd_obj: dict):
             res_ls = _ensure_local_studio_running()
             res_sync = _run_studio_to_cloud_sync(force=bool(params.get("force", False))) if params.get("sync", True) else {}
             result = {"ok": True, "localStudio": res_ls, "sync": res_sync}
+        elif cmd == "update_local_studio":
+            ws_dir = Path(__file__).resolve().parent.parent
+            p_fetch = subprocess.run(["git", "fetch", "origin", "main"], cwd=str(ws_dir), capture_output=True, text=True, timeout=30)
+            p_pull = subprocess.run(["git", "pull", "--rebase", "--autostash", "origin", "main"], cwd=str(ws_dir), capture_output=True, text=True, timeout=60)
+            res_ls = _ensure_local_studio_running()
+            res_sync = _run_studio_to_cloud_sync(force=True)
+            result = {
+                "ok": p_pull.returncode == 0,
+                "fetchRc": p_fetch.returncode,
+                "pullOut": (p_pull.stdout or p_pull.stderr).strip()[:400],
+                "localStudio": res_ls,
+                "sync": res_sync,
+            }
         elif cmd == "sync_studio_to_cloud":
             result = _run_studio_to_cloud_sync(force=bool(params.get("force", False)))
         else:

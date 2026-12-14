@@ -14,6 +14,7 @@ import {
   Sparkles,
   Zap,
 } from "lucide-react";
+import { StudioUpdateButton } from "@/components/ui/StudioUpdateButton";
 
 type FleetWorker = {
   workerId: string;
@@ -299,6 +300,7 @@ export default function FleetWizardPage() {
           </div>
 
           <div className="flex items-center gap-2">
+            <StudioUpdateButton variant="dark" />
             <a
               href="https://studio.chroniclesofarda.com"
               target="_blank"
