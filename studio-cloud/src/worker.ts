@@ -56,6 +56,135 @@ function inferKind(contentType: string, key: string): string {
   return "export";
 }
 
+let mediaCategoryColReady = false;
+async function ensureMediaCategoryColumn(db: D1Database): Promise<void> {
+  if (mediaCategoryColReady) return;
+  await db.prepare("ALTER TABLE media_assets ADD COLUMN category TEXT").run().catch(() => null);
+  mediaCategoryColReady = true;
+}
+
+function classifyMediaAsset(row: Record<string, unknown>, projectId: string): Record<string, unknown> {
+  const r2Key = String(row.r2_key || "");
+  const title = String(row.title || "");
+  const ctype = String(row.content_type || "");
+  const isVid = ctype.startsWith("video/") || r2Key.toLowerCase().endsWith(".mp4");
+  const isAud = ctype.startsWith("audio/") || /\.(mp3|wav|m4a)$/i.test(r2Key);
+  const explicit = String(row.category || "").trim();
+  const validCats = new Set(["book_animation", "explainers", "shorts", "labs", "assets"]);
+
+  let suggestedThumb = "";
+  const lowKey = r2Key.toLowerCase();
+  const lowTitle = title.toLowerCase();
+  if (lowKey.includes("01_morgoth") || lowTitle.includes("morgoth: the dark lord") || lowTitle.includes("meet his terrifying master")) {
+    suggestedThumb = `projects/${projectId}/youtube_release/explainers/thumbnails/01_morgoth_thumb_A_saurons_true_master.jpg`;
+  } else if (lowKey.includes("02_beings") || lowTitle.includes("7 ancient beings") || lowTitle.includes("7 beings older")) {
+    suggestedThumb = `projects/${projectId}/youtube_release/explainers/thumbnails/02_beings_thumb_A_7_beings_older.jpg`;
+  } else if (lowKey.includes("03_untold") || lowTitle.includes("galadriel")) {
+    suggestedThumb = `projects/${projectId}/youtube_release/explainers/thumbnails/03_galadriel_thumb_A_why_sauron_feared.jpg`;
+  } else if (lowKey.includes("part6") || lowTitle.includes("part vi") || lowTitle.includes("túrin") || lowTitle.includes("turin")) {
+    suggestedThumb = `projects/${projectId}/youtube_release/part6/thumbnails/part6_thumb_A_slayer_of_glaurung.jpg`;
+  }
+
+  let cat = "assets";
+  let sub = "other";
+  let launchReady = false;
+  let aspectHint = "16:9";
+
+  if (validCats.has(explicit)) {
+    cat = explicit;
+    if (cat === "shorts") {
+      aspectHint = "9:16";
+      launchReady = isVid;
+      if (lowKey.includes("/shorts/es/") || /^\[es\]/i.test(title)) sub = "es";
+      else if (lowKey.includes("/shorts/pt/") || /^\[pt/i.test(title)) sub = "pt";
+      else if (lowKey.includes("/youtube_release/")) sub = "hooks";
+      else sub = "en";
+    } else if (cat === "explainers") {
+      sub = lowKey.includes("/beats/") ? "raw_beats" : "masters";
+      launchReady = isVid && sub === "masters";
+    } else if (cat === "book_animation") {
+      sub = lowKey.includes("/videos/shot_") ? "shots" : "masters";
+      launchReady = isVid && sub === "masters";
+    } else if (cat === "labs") {
+      sub = (lowKey.includes("/cloud_renders/") || lowKey.includes("/beats/")) && !/showdown|60s movie|movie\s*·\s*shot|qa fix|cloud studio\s*·|test/i.test(lowTitle)
+        ? "raw_beats"
+        : "experiments";
+      launchReady = false;
+    } else {
+      sub = "curated";
+    }
+  } else if (isVid) {
+    const isShort =
+      lowKey.includes("/shorts/") ||
+      lowKey.startsWith("promotion/shorts/") ||
+      /_short[_0-9.]/i.test(lowKey) ||
+      /#shorts\b/i.test(title);
+    const isBeat = lowKey.includes("/explainers_h3/") && lowKey.includes("/beats/");
+    const isExplainer =
+      !isShort &&
+      !isBeat &&
+      (lowKey.includes("/explainers/") || lowKey.includes("/explainers_master/"));
+    const isMuxedShot = lowKey.includes("/videos/shot_");
+    const isBookMaster =
+      !isShort &&
+      !isExplainer &&
+      !isMuxedShot &&
+      (lowKey.includes("/youtube_release/") || lowKey.includes("/book_animations/"));
+    const isLabExperiment =
+      lowKey.includes("/ab_lab/") ||
+      lowKey.startsWith("showdowns/") ||
+      lowKey.includes("/labs/") ||
+      lowKey.startsWith("uploads/") ||
+      (lowKey.includes("/cloud_renders/") && /showdown|60s movie|movie\s*·\s*shot|qa fix|cloud studio\s*·|test/i.test(lowTitle));
+
+    if (isShort) {
+      cat = "shorts";
+      aspectHint = "9:16";
+      launchReady = true;
+      if (lowKey.includes("/shorts/es/") || /^\[es\]/i.test(title)) sub = "es";
+      else if (lowKey.includes("/shorts/pt/") || /^\[pt/i.test(title)) sub = "pt";
+      else if (lowKey.includes("/youtube_release/")) sub = "hooks";
+      else sub = "en";
+    } else if (isExplainer) {
+      cat = "explainers";
+      sub = "masters";
+      launchReady = true;
+    } else if (isBookMaster) {
+      cat = "book_animation";
+      sub = "masters";
+      launchReady = true;
+    } else if (isMuxedShot) {
+      cat = "book_animation";
+      sub = "shots";
+      launchReady = false;
+    } else if (isLabExperiment) {
+      cat = "labs";
+      sub = "experiments";
+      launchReady = false;
+    } else {
+      cat = "labs";
+      sub = "raw_beats";
+      launchReady = false;
+    }
+  } else {
+    cat = "assets";
+    if (lowKey.includes("/thumbnails/")) sub = "thumbnails";
+    else if (lowKey.includes("/plates/") || lowKey.startsWith("branding/")) sub = "plates";
+    else if (lowKey.includes("/characters/") || lowKey.includes("/continuity/")) sub = "cast";
+    else if (lowKey.startsWith("podcast/") || isAud) sub = "podcast";
+    else sub = "raw_frames";
+  }
+
+  return {
+    ...row,
+    gallery_category: cat,
+    gallery_sub: sub,
+    launch_ready: launchReady,
+    suggested_thumb_r2_key: suggestedThumb,
+    aspect_hint: aspectHint,
+  };
+}
+
 async function signKlingJwt(accessKey: string, secretKey: string): Promise<string> {
   const b64u = (s: string) => btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
   const now = Math.floor(Date.now() / 1000);
@@ -1947,10 +2076,13 @@ ${itemsXml}
       if (!key) return json({ ok: false, error: "Invalid or missing ?key=" }, 400);
       if (!request.body) return json({ ok: false, error: "Empty request body" }, 400);
 
+      await ensureMediaCategoryColumn(env.DB);
       const contentType = request.headers.get("Content-Type") || "application/octet-stream";
       const title = (url.searchParams.get("title") || key.split("/").pop() || key).slice(0, 180);
       const projectId = url.searchParams.get("projectId") || "5c5af5a5-878c-466f-b648-4421502771f7";
       const episodeId = url.searchParams.get("episodeId") || null;
+      const reqCategory = (url.searchParams.get("category") || "").trim();
+      const explicitCategory = ["book_animation", "explainers", "shorts", "labs", "assets"].includes(reqCategory) ? reqCategory : null;
 
       const obj = await env.MEDIA.put(key, request.body, {
         httpMetadata: { contentType },
@@ -1958,17 +2090,18 @@ ${itemsXml}
 
       const sizeBytes = obj?.size || Number(request.headers.get("Content-Length") || 0);
       await env.DB.prepare(
-        `INSERT INTO media_assets (id, project_id, episode_id, kind, title, r2_key, content_type, size_bytes)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        `INSERT INTO media_assets (id, project_id, episode_id, kind, title, r2_key, content_type, size_bytes, category)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(r2_key) DO UPDATE SET
            title = excluded.title,
            content_type = excluded.content_type,
-           size_bytes = excluded.size_bytes`
+           size_bytes = excluded.size_bytes,
+           category = COALESCE(excluded.category, media_assets.category)`
       )
-        .bind(crypto.randomUUID(), projectId, episodeId, inferKind(contentType, key), title, key, contentType, sizeBytes)
+        .bind(crypto.randomUUID(), projectId, episodeId, inferKind(contentType, key), title, key, contentType, sizeBytes, explicitCategory)
         .run();
 
-      return json({ ok: true, r2Key: key, sizeBytes, url: `/api/r2/object/${key}` });
+      return json({ ok: true, r2Key: key, sizeBytes, category: explicitCategory, url: `/api/r2/object/${key}` });
     }
 
     // 9b. Cloudflare R2 Native Multipart Upload (supports 500MB-5TB feature-film & explainer masters!)
@@ -2005,28 +2138,33 @@ ${itemsXml}
         title?: string;
         projectId?: string;
         episodeId?: string | null;
+        category?: string | null;
       };
       const key = sanitizeR2Key(b.key || "");
       if (!key || !b.uploadId || !Array.isArray(b.parts) || b.parts.length === 0) {
         return json({ ok: false, error: "Missing key, uploadId, or parts" }, 400);
       }
+      await ensureMediaCategoryColumn(env.DB);
       const mpu = env.MEDIA.resumeMultipartUpload(key, b.uploadId);
       const obj = await mpu.complete(b.parts);
       const contentType = b.contentType || "video/mp4";
       const title = (b.title || key.split("/").pop() || key).slice(0, 180);
       const projectId = b.projectId || "5c5af5a5-878c-466f-b648-4421502771f7";
       const sizeBytes = obj?.size || 0;
+      const reqCat = String(b.category || "").trim();
+      const explicitCategory = ["book_animation", "explainers", "shorts", "labs", "assets"].includes(reqCat) ? reqCat : null;
       await env.DB.prepare(
-        `INSERT INTO media_assets (id, project_id, episode_id, kind, title, r2_key, content_type, size_bytes)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        `INSERT INTO media_assets (id, project_id, episode_id, kind, title, r2_key, content_type, size_bytes, category)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(r2_key) DO UPDATE SET
            title = excluded.title,
            content_type = excluded.content_type,
-           size_bytes = excluded.size_bytes`
+           size_bytes = excluded.size_bytes,
+           category = COALESCE(excluded.category, media_assets.category)`
       )
-        .bind(crypto.randomUUID(), projectId, b.episodeId || null, inferKind(contentType, key), title, key, contentType, sizeBytes)
+        .bind(crypto.randomUUID(), projectId, b.episodeId || null, inferKind(contentType, key), title, key, contentType, sizeBytes, explicitCategory)
         .run();
-      return json({ ok: true, r2Key: key, sizeBytes, url: `/api/r2/object/${key}` });
+      return json({ ok: true, r2Key: key, sizeBytes, category: explicitCategory, url: `/api/r2/object/${key}` });
     }
 
     // 10. Cloudflare R2 Streaming Read with HTTP Range (206 Partial Content for instant <video> scrubbing!)
@@ -2619,38 +2757,130 @@ ${itemsXml}
 
     // 11. Brand-Aware Dashboard Overview Data (?brand=<brandId>)
     if (pathname === "/api/dashboard" && request.method === "GET") {
+      await ensureMediaCategoryColumn(env.DB);
       const activeBrand = await resolveBrand(env, url.searchParams.get("brand"));
       const pid = activeBrand.project_id;
-      const [allBrands, projects, episodes, workers, jobs, media, comp, podcastEps, syndItems, castRows, linkRows, aiCfg, chatRows, wfProfs, provRows, socialProfs, paidCamps] =
-        await Promise.all([
-          env.DB.prepare("SELECT * FROM brands ORDER BY created_at ASC").all<BrandRecord>(),
-          env.DB.prepare("SELECT * FROM projects WHERE id = ? ORDER BY updated_at DESC").bind(pid).all(),
-          env.DB.prepare("SELECT * FROM episodes WHERE project_id = ? ORDER BY episode_number ASC").bind(pid).all(),
-          env.DB.prepare("SELECT * FROM gpu_workers ORDER BY last_seen_at DESC").all(),
-          env.DB.prepare("SELECT * FROM render_jobs ORDER BY created_at DESC LIMIT 60").all(),
-          env.DB.prepare("SELECT * FROM media_assets WHERE project_id = ? ORDER BY created_at DESC LIMIT 200").bind(pid).all(),
-          env.DB.prepare("SELECT version, updated_at FROM companion_releases WHERE id = 'latest'").first<{
-            version: string;
-            updated_at: string;
-          }>(),
-          env.DB.prepare("SELECT * FROM podcast_episodes ORDER BY episode_number DESC").all(),
-          env.DB.prepare("SELECT * FROM syndication_queue ORDER BY created_at DESC LIMIT 180").all(),
-          env.DB.prepare("SELECT * FROM cast_profiles WHERE project_id = ? ORDER BY collection ASC, name ASC").bind(pid).all(),
-          env.DB.prepare("SELECT * FROM published_links WHERE project_id = ? ORDER BY category ASC, views DESC, title ASC LIMIT 200").bind(pid).all(),
-          env.DB.prepare("SELECT provider, model, base_url, api_key FROM ai_settings WHERE id = 'default'").first<{
-            provider: string;
-            model: string;
-            base_url: string;
-            api_key: string;
-          }>(),
-          env.DB.prepare("SELECT * FROM ai_chat_messages ORDER BY created_at ASC LIMIT 50").all(),
-          env.DB.prepare("SELECT * FROM workflow_profiles WHERE brand_id IN ('global', ?) ORDER BY is_default DESC, category ASC, updated_at DESC")
-            .bind(activeBrand.id)
-            .all(),
-          env.DB.prepare("SELECT * FROM api_providers ORDER BY category ASC, display_name ASC").all<Record<string, unknown>>(),
-          env.DB.prepare("SELECT * FROM social_profiles WHERE brand_id = ? ORDER BY platform ASC").bind(activeBrand.id).all(),
-          env.DB.prepare("SELECT * FROM paid_campaigns WHERE brand_id = ? ORDER BY daily_budget_usd DESC, platform ASC").bind(activeBrand.id).all(),
-        ]);
+      const [
+        allBrands,
+        projects,
+        episodes,
+        workers,
+        jobs,
+        mediaMastersAndShorts,
+        mediaLabCloud,
+        mediaExplicitCat,
+        mediaShots,
+        mediaCuratedAssets,
+        mediaRawBeats,
+        mediaAggStats,
+        comp,
+        podcastEps,
+        syndItems,
+        castRows,
+        linkRows,
+        aiCfg,
+        chatRows,
+        wfProfs,
+        provRows,
+        socialProfs,
+        paidCamps,
+      ] = await Promise.all([
+        env.DB.prepare("SELECT * FROM brands ORDER BY created_at ASC").all<BrandRecord>(),
+        env.DB.prepare("SELECT * FROM projects WHERE id = ? ORDER BY updated_at DESC").bind(pid).all(),
+        env.DB.prepare("SELECT * FROM episodes WHERE project_id = ? ORDER BY episode_number ASC").bind(pid).all(),
+        env.DB.prepare("SELECT * FROM gpu_workers ORDER BY last_seen_at DESC").all(),
+        env.DB.prepare("SELECT * FROM render_jobs ORDER BY created_at DESC LIMIT 60").all(),
+        env.DB.prepare(
+          `SELECT * FROM media_assets
+           WHERE project_id = ? AND content_type LIKE 'video/%'
+             AND r2_key NOT LIKE '%/cloud_renders/%'
+             AND r2_key NOT LIKE '%/explainers_h3/%/beats/%'
+             AND r2_key NOT LIKE '%/videos/shot_%'
+           ORDER BY created_at DESC LIMIT 260`
+        ).bind(pid).all<Record<string, unknown>>(),
+        env.DB.prepare(
+          `SELECT * FROM media_assets
+           WHERE project_id = ? AND content_type LIKE 'video/%'
+             AND r2_key LIKE '%/cloud_renders/%'
+             AND (title LIKE '%Showdown%' OR title LIKE '%60s Movie%' OR title LIKE '%Movie%' OR title LIKE '%QA Fix%' OR title LIKE 'Cloud Studio%')
+           ORDER BY created_at DESC LIMIT 60`
+        ).bind(pid).all<Record<string, unknown>>(),
+        env.DB.prepare(
+          `SELECT * FROM media_assets WHERE project_id = ? AND category IS NOT NULL ORDER BY created_at DESC LIMIT 120`
+        ).bind(pid).all<Record<string, unknown>>().catch(() => ({ results: [] as Record<string, unknown>[] })),
+        env.DB.prepare(
+          `SELECT * FROM media_assets WHERE project_id = ? AND r2_key LIKE '%/videos/shot_%' ORDER BY created_at DESC LIMIT 72`
+        ).bind(pid).all<Record<string, unknown>>(),
+        env.DB.prepare(
+          `SELECT * FROM media_assets
+           WHERE project_id = ?
+             AND (r2_key LIKE '%/thumbnails/%' OR r2_key LIKE '%/plates/%' OR r2_key LIKE '%/continuity/%' OR r2_key LIKE '%/characters/%' OR r2_key LIKE 'podcast/%' OR r2_key LIKE 'branding/%' OR content_type = 'audio/mpeg')
+           ORDER BY created_at DESC LIMIT 140`
+        ).bind(pid).all<Record<string, unknown>>(),
+        env.DB.prepare(
+          `SELECT * FROM media_assets
+           WHERE project_id = ? AND content_type LIKE 'video/%'
+             AND (r2_key LIKE '%/cloud_renders/%' OR r2_key LIKE '%/explainers_h3/%/beats/%')
+           ORDER BY created_at DESC LIMIT 48`
+        ).bind(pid).all<Record<string, unknown>>(),
+        env.DB.prepare(
+          `SELECT COUNT(*) AS totalAssets,
+                  SUM(CASE WHEN r2_key LIKE '%/videos/shot_%' THEN 1 ELSE 0 END) AS totalShots,
+                  SUM(CASE WHEN content_type LIKE 'video/%' AND (r2_key LIKE '%/cloud_renders/%' OR r2_key LIKE '%/explainers_h3/%/beats/%') THEN 1 ELSE 0 END) AS totalMicroBeats
+           FROM media_assets WHERE project_id = ?`
+        ).bind(pid).first<{ totalAssets: number; totalShots: number; totalMicroBeats: number }>().catch(() => null),
+        env.DB.prepare("SELECT version, updated_at FROM companion_releases WHERE id = 'latest'").first<{
+          version: string;
+          updated_at: string;
+        }>(),
+        env.DB.prepare("SELECT * FROM podcast_episodes ORDER BY episode_number DESC").all(),
+        env.DB.prepare("SELECT * FROM syndication_queue ORDER BY created_at DESC LIMIT 180").all(),
+        env.DB.prepare("SELECT * FROM cast_profiles WHERE project_id = ? ORDER BY collection ASC, name ASC").bind(pid).all(),
+        env.DB.prepare("SELECT * FROM published_links WHERE project_id = ? ORDER BY category ASC, views DESC, title ASC LIMIT 200").bind(pid).all(),
+        env.DB.prepare("SELECT provider, model, base_url, api_key FROM ai_settings WHERE id = 'default'").first<{
+          provider: string;
+          model: string;
+          base_url: string;
+          api_key: string;
+        }>(),
+        env.DB.prepare("SELECT * FROM ai_chat_messages ORDER BY created_at ASC LIMIT 50").all(),
+        env.DB.prepare("SELECT * FROM workflow_profiles WHERE brand_id IN ('global', ?) ORDER BY is_default DESC, category ASC, updated_at DESC")
+          .bind(activeBrand.id)
+          .all(),
+        env.DB.prepare("SELECT * FROM api_providers ORDER BY category ASC, display_name ASC").all<Record<string, unknown>>(),
+        env.DB.prepare("SELECT * FROM social_profiles WHERE brand_id = ? ORDER BY platform ASC").bind(activeBrand.id).all(),
+        env.DB.prepare("SELECT * FROM paid_campaigns WHERE brand_id = ? ORDER BY daily_budget_usd DESC, platform ASC").bind(activeBrand.id).all(),
+      ]);
+
+      const seenMediaKeys = new Set<string>();
+      const mergedMedia: Array<Record<string, unknown>> = [];
+      for (const batch of [
+        mediaExplicitCat.results || [],
+        mediaMastersAndShorts.results || [],
+        mediaLabCloud.results || [],
+        mediaShots.results || [],
+        mediaCuratedAssets.results || [],
+        mediaRawBeats.results || [],
+      ]) {
+        for (const row of batch) {
+          const k = String(row.r2_key || "");
+          if (!k || seenMediaKeys.has(k)) continue;
+          seenMediaKeys.add(k);
+          mergedMedia.push(classifyMediaAsset(row, pid));
+        }
+      }
+      const mediaCounts = {
+        totalAssets: Number(mediaAggStats?.totalAssets || mergedMedia.length),
+        launchReady: mergedMedia.filter((x) => Boolean(x.launch_ready)).length,
+        bookMasters: mergedMedia.filter((x) => x.gallery_category === "book_animation" && x.gallery_sub === "masters").length,
+        bookShots: Number(mediaAggStats?.totalShots || mergedMedia.filter((x) => x.gallery_category === "book_animation" && x.gallery_sub === "shots").length),
+        explainers: mergedMedia.filter((x) => x.gallery_category === "explainers" && x.gallery_sub === "masters").length,
+        shorts: mergedMedia.filter((x) => x.gallery_category === "shorts").length,
+        labExperiments: mergedMedia.filter((x) => x.gallery_category === "labs" && x.gallery_sub === "experiments").length,
+        rawBeats: Number(mediaAggStats?.totalMicroBeats || mergedMedia.filter((x) => x.gallery_category === "labs" && x.gallery_sub === "raw_beats").length),
+        curatedAssets: mergedMedia.filter((x) => x.gallery_category === "assets").length,
+      };
+
       const parsedWorkers = (workers.results || []).map((w: Record<string, unknown>) => {
         let meta: Record<string, unknown> = {};
         try {
@@ -2729,7 +2959,8 @@ ${itemsXml}
         episodes: episodes.results,
         workers: parsedWorkers,
         jobs: jobs.results,
-        media: media.results,
+        media: mergedMedia,
+        mediaCounts,
         podcastEpisodes: podcastEps.results,
         syndicationQueue: syndItems.results,
         socialProfiles: socialProfs.results || [],
@@ -2755,6 +2986,81 @@ ${itemsXml}
         podcastFeedUrl: activeBrand.id === "chronicles_of_arda" ? `${url.origin}/podcast/feed.xml` : `${url.origin}/podcast/${activeBrand.id}/feed.xml`,
         companionVersion: comp?.version || "2.3.0",
       });
+    }
+
+    // 11a. Categorized Cinema Gallery API (?brand=...&category=launch|book_animation|explainers|shorts|labs|assets&sub=...&q=...&limit=240)
+    if (pathname === "/api/gallery" && request.method === "GET") {
+      await ensureMediaCategoryColumn(env.DB);
+      const activeBrand = await resolveBrand(env, url.searchParams.get("brand"));
+      const pid = activeBrand.project_id;
+      const catFilter = (url.searchParams.get("category") || "all").trim();
+      const subFilter = (url.searchParams.get("sub") || "all").trim();
+      const searchQ = (url.searchParams.get("q") || "").trim().toLowerCase();
+      const lim = Math.min(400, Math.max(20, Number(url.searchParams.get("limit") || "240")));
+
+      let sql = "SELECT * FROM media_assets WHERE project_id = ?";
+      const binds: unknown[] = [pid];
+      if (catFilter === "book_animation" && subFilter === "shots") {
+        sql += " AND r2_key LIKE '%/videos/shot_%'";
+      } else if (catFilter === "book_animation") {
+        sql += " AND content_type LIKE 'video/%' AND (category = 'book_animation' OR (r2_key NOT LIKE '%/cloud_renders/%' AND r2_key NOT LIKE '%/explainers_h3/%/beats/%'" + (subFilter === "masters" ? " AND r2_key NOT LIKE '%/videos/shot_%'" : "") + "))";
+      } else if (catFilter === "explainers") {
+        sql += " AND content_type LIKE 'video/%' AND (category = 'explainers' OR (r2_key NOT LIKE '%/explainers_h3/%/beats/%' AND (lower(r2_key) LIKE '%/explainers/%' OR lower(r2_key) LIKE '%/explainers_master/%')))";
+      } else if (catFilter === "shorts") {
+        sql += " AND content_type LIKE 'video/%' AND (category = 'shorts' OR lower(r2_key) LIKE '%/shorts/%' OR lower(r2_key) LIKE 'promotion/shorts/%' OR lower(r2_key) LIKE '%_short%' OR lower(title) LIKE '%#shorts%')";
+      } else if (catFilter === "launch") {
+        sql += " AND content_type LIKE 'video/%' AND (category IN ('book_animation', 'explainers', 'shorts') OR (r2_key NOT LIKE '%/videos/shot_%' AND r2_key NOT LIKE '%/cloud_renders/%' AND r2_key NOT LIKE '%/explainers_h3/%/beats/%'))";
+      } else if (catFilter === "labs" && subFilter === "raw_beats") {
+        sql += " AND content_type LIKE 'video/%' AND (r2_key LIKE '%/cloud_renders/%' OR r2_key LIKE '%/explainers_h3/%/beats/%')";
+      } else if (catFilter === "labs") {
+        sql += " AND (category = 'labs' OR (content_type LIKE 'video/%' AND (r2_key LIKE '%/ab_lab/%' OR r2_key LIKE 'showdowns/%' OR r2_key LIKE '%/labs/%' OR r2_key LIKE 'uploads/%' OR (r2_key LIKE '%/cloud_renders/%' AND (lower(title) LIKE '%showdown%' OR lower(title) LIKE '%60s movie%' OR lower(title) LIKE '%movie%' OR lower(title) LIKE '%qa fix%' OR lower(title) LIKE 'cloud studio%' OR lower(title) LIKE '%test%')))))";
+      } else if (catFilter === "assets") {
+        sql += " AND content_type NOT LIKE 'video/%'";
+      } else {
+        sql += " AND (category IS NOT NULL OR (r2_key NOT LIKE '%/cloud_renders/%' AND r2_key NOT LIKE '%/explainers_h3/%/beats/%') OR (title LIKE '%Showdown%' OR title LIKE '%60s Movie%' OR title LIKE '%Movie%' OR title LIKE '%QA Fix%' OR title LIKE 'Cloud Studio%'))";
+      }
+      if (searchQ) {
+        sql += " AND (lower(title) LIKE ? OR lower(r2_key) LIKE ?)";
+        binds.push(`%${searchQ}%`, `%${searchQ}%`);
+      }
+      sql += " ORDER BY created_at DESC LIMIT ?";
+      binds.push(lim);
+
+      const rows = (await env.DB.prepare(sql).bind(...binds).all<Record<string, unknown>>()).results || [];
+      const classified = rows.map((r) => classifyMediaAsset(r, pid));
+      const filtered = classified.filter((it) => {
+        if (catFilter === "launch") return Boolean(it.launch_ready);
+        if (catFilter !== "all" && it.gallery_category !== catFilter) return false;
+        if (subFilter !== "all" && it.gallery_sub !== subFilter) return false;
+        return true;
+      });
+      return json({
+        ok: true,
+        projectId: pid,
+        category: catFilter,
+        sub: subFilter,
+        count: filtered.length,
+        items: filtered,
+      });
+    }
+
+    // 11a2. Move or Re-categorize an R2 Media Asset (e.g. promote Labs test -> Ready for Launch!)
+    if (pathname === "/api/media/category" && request.method === "PATCH") {
+      await ensureMediaCategoryColumn(env.DB);
+      const b = (await request.json().catch(() => ({}))) as { r2Key?: string; category?: string };
+      const r2Key = sanitizeR2Key(b.r2Key || "");
+      const cat = String(b.category || "").trim();
+      const allowed = new Set(["", "auto", "book_animation", "explainers", "shorts", "labs", "assets"]);
+      if (!r2Key || !allowed.has(cat)) {
+        return json({ ok: false, error: "Valid r2Key and category required" }, 400);
+      }
+      const nextCat = cat === "" || cat === "auto" ? null : cat;
+      await env.DB.prepare("UPDATE media_assets SET category = ? WHERE r2_key = ?")
+        .bind(nextCat, r2Key)
+        .run();
+      const row = await env.DB.prepare("SELECT * FROM media_assets WHERE r2_key = ?").bind(r2Key).first<Record<string, unknown>>();
+      if (!row) return json({ ok: false, error: "Media asset not found" }, 404);
+      return json({ ok: true, item: classifyMediaAsset(row, String(row.project_id || "5c5af5a5-878c-466f-b648-4421502771f7")) });
     }
 
     // 11b. Register / Update Podcast Episode & 9-Platform Syndication Queue

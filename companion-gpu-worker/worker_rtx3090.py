@@ -48,7 +48,7 @@ try:
 except Exception:
     _fc_mod = None
 
-APP_VERSION = "2.10.30"
+APP_VERSION = "2.10.33"
 _UI_MTIME: float = 0.0
 _UI_HTML_CACHE: str = PRO_DASHBOARD_HTML
 
@@ -6519,6 +6519,21 @@ def render_video(req: RenderVideoRequest):
                     cmd.extend(["--image", kf_path, "0", "1.0", "guide"])
                 cmd.extend(["-o", out_path])
                 subprocess.check_call(cmd, env=build_safe_subprocess_env(str(Path(mlx["ltxMlxBin"]).parent), repo))
+                # Strip distorted/hallucinated native LTX-2.3 MLX AI audio from raw storyboard clips (narration + studio score added during assembly)
+                ffmpeg_bin = shutil.which("ffmpeg") or str(Path(mlx["ltxMlxBin"]).parent / "ffmpeg")
+                if ffmpeg_bin and os.path.exists(ffmpeg_bin) and not bool(getattr(req, "keepNativeAudio", False)):
+                    clean_path = out_path + ".silent.mp4"
+                    try:
+                        subprocess.check_call(
+                            [ffmpeg_bin, "-y", "-v", "error", "-i", out_path, "-c:v", "copy", "-an", "-movflags", "+faststart", clean_path],
+                            stdout=subprocess.DEVNULL,
+                            stderr=subprocess.DEVNULL,
+                        )
+                        if os.path.exists(clean_path) and os.path.getsize(clean_path) > 10_000:
+                            os.replace(clean_path, out_path)
+                    except Exception:
+                        if os.path.exists(clean_path):
+                            os.remove(clean_path)
                 mp4_bytes = Path(out_path).read_bytes()
             finally:
                 for p in (kf_path, out_path):
@@ -6946,6 +6961,9 @@ def get_media_slots() -> dict[str, Path]:
     proj = ws / "data/projects/5c5af5a5-878c-466f-b648-4421502771f7"
     return {
         "companion": OUTPUTS_DIR,
+        "releases": proj / "youtube_release",
+        "exports_part6": ws / "exports/part6_turin_turambar",
+        "exports_explainers": ws / "exports/explainers_h3",
         "explainers": proj / "youtube_release/explainers",
         "shorts": proj / "youtube_release/global_shorts_kit",
         "thumbs": proj / "youtube_release/viral_thumbnails_wave2",
@@ -6974,24 +6992,51 @@ def list_generated_gallery():
     cloud_base = (CONFIG.get("cloud_studio_url") or "https://studio.chroniclesofarda.com").rstrip("/")
     proj_id = "5c5af5a5-878c-466f-b648-4421502771f7"
     items = []
+    seen_names: set[str] = set()
 
-    def add_dir(slot_key: str, category: str, globs: list[str], limit: int = 24, r2_prefix: str = ""):
+    def add_dir(
+        slot_key: str,
+        category: str,
+        globs: list[str],
+        limit: int = 24,
+        r2_prefix: str = "",
+        recursive: bool = False,
+        exclude_substrs: tuple[str, ...] = (),
+        include_substrs: tuple[str, ...] = (),
+    ):
         base = slots.get(slot_key)
         if not base or not base.exists():
             return
         found = []
         for g in globs:
-            found.extend(base.rglob(g) if slot_key == "shorts" else base.glob(g))
-        found = [p for p in found if p.is_file() and not p.name.startswith("_") and p.stat().st_size > 5000]
+            found.extend(base.rglob(g) if recursive else base.glob(g))
+        found = [
+            p for p in found
+            if p.is_file()
+            and not p.name.startswith("_")
+            and p.stat().st_size > 15000
+            and not any(ex in str(p).replace("\\", "/") for ex in exclude_substrs)
+            and (not include_substrs or any(inc in p.name for inc in include_substrs))
+        ]
         found.sort(key=lambda p: p.stat().st_mtime, reverse=True)
         for p in found[:limit]:
             rel = str(p.relative_to(base)).replace("\\", "/")
+            if p.name in seen_names and category in ("book_animation", "explainer", "short"):
+                continue
+            seen_names.add(p.name)
             st = p.stat()
-            r2_key = f"projects/{proj_id}/{r2_prefix}/{rel}" if r2_prefix else ""
+            if slot_key == "exports_explainers" and category == "explainer":
+                r2_key = f"projects/{proj_id}/youtube_release/explainers/{p.name}"
+            elif slot_key == "exports_explainers" and category == "short":
+                r2_key = f"projects/{proj_id}/youtube_release/explainers/shorts/{p.name}"
+            else:
+                r2_key = f"projects/{proj_id}/{r2_prefix}/{rel}" if r2_prefix else ""
             cloud_url = f"{cloud_base}/api/r2/object/{urllib.parse.quote(r2_key)}" if (r2_key and r2_key in synced) else ""
             items.append({
                 "slot": slot_key,
                 "category": category,
+                "launchReady": category in ("book_animation", "explainer", "short"),
+                "aspectHint": "9:16" if category == "short" else "16:9",
                 "filename": p.name,
                 "title": p.stem.replace("_", " "),
                 "isVideo": p.suffix.lower() == ".mp4",
@@ -7002,16 +7047,27 @@ def list_generated_gallery():
                 "cloudUrl": cloud_url,
             })
 
-    add_dir("companion", "companion", ["*.mp4", "*.png", "*.jpg"], limit=24)
-    add_dir("explainers", "explainer", ["*.mp4"], limit=16, r2_prefix="explainers")
+    # 1. Book Animations (Full 1080p Masters only — separated from shots & labs)
+    add_dir("exports_part6", "book_animation", ["part6_*.mp4"], limit=6, r2_prefix="youtube_release/part6")
+    add_dir("releases", "book_animation", ["*.mp4"], limit=16, r2_prefix="youtube_release", recursive=True, exclude_substrs=("/explainers/", "/shorts/", "/global_shorts_kit/", "/part6_"))
+    # 2. Explainers & Documentaries
+    add_dir("exports_explainers", "explainer", ["*_master.mp4"], limit=12, r2_prefix="youtube_release/explainers", recursive=True, exclude_substrs=("/beats/",))
+    add_dir("explainers", "explainer", ["*.mp4"], limit=12, r2_prefix="youtube_release/explainers")
+    # 3. 9:16 Vertical Shorts
+    add_dir("exports_part6", "short", ["shorts/*.mp4"], limit=12, r2_prefix="youtube_release/part6")
+    add_dir("exports_explainers", "short", ["*short*.mp4"], limit=12, recursive=True, exclude_substrs=("/beats/",))
+    add_dir("shorts", "short", ["*.mp4"], limit=24, r2_prefix="shorts", recursive=True)
+    # 4. Workflow Labs & Test Renders
+    add_dir("companion", "labs", ["*.mp4", "*.png", "*.jpg"], limit=24)
+    # 5. Storyboard Shots & Curated Art
+    add_dir("videos", "shot", ["shot_*.mp4"], limit=18, r2_prefix="videos")
+    add_dir("exports_part6", "image", ["thumbnails/*.jpg"], limit=8, r2_prefix="youtube_release/part6")
     add_dir("thumbs", "image", ["*.jpg", "*.png"], limit=16, r2_prefix="thumbnails")
     add_dir("plates", "image", ["*.jpg", "*.png"], limit=16, r2_prefix="plates")
-    add_dir("shorts", "short", ["*.mp4"], limit=18, r2_prefix="shorts")
-    add_dir("videos", "shot", ["shot_*.mp4"], limit=18, r2_prefix="videos")
-    add_dir("keyframes", "image", ["kf_*.png"], limit=16)
+    add_dir("keyframes", "image", ["kf_*.png"], limit=12)
 
     items.sort(key=lambda x: x["mtime"], reverse=True)
-    return {"ok": True, "count": len(items), "items": items[:80]}
+    return {"ok": True, "count": len(items), "items": items[:110]}
 
 
 @app.get("/media-file")

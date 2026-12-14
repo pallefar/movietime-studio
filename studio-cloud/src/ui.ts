@@ -423,12 +423,43 @@ export function renderStudioDashboardHtml(adminEmail: string, mustChangePassword
 
   .media-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(275px,1fr)); gap:16px; }
   .media-card {
-    border:1px solid var(--border); border-radius:13px; overflow:hidden; background:#0D1017;
-    transition:transform 0.16s, border-color 0.16s, box-shadow 0.16s;
+    border:1px solid var(--border); border-radius:13px; overflow:hidden; background:#0D1017; position:relative;
+    display:flex; flex-direction:column; transition:transform 0.16s, border-color 0.16s, box-shadow 0.16s;
   }
   .media-card:hover { transform:translateY(-2px); border-color:var(--border-hi); box-shadow:0 14px 34px rgba(0,0,0,0.45); }
-  .media-card img, .media-card video { width:100%; height:164px; object-fit:cover; background:#050608; display:block; }
-  .media-body { padding:11px 13px; }
+  .media-thumb { position:relative; background:#050608; }
+  .media-card img, .media-card video { width:100%; height:168px; object-fit:cover; background:#050608; display:block; }
+  .media-card.vertical .media-thumb video, .media-card.vertical .media-thumb img { height:310px; object-fit:contain; background:#050608; }
+  .media-body { padding:11px 13px; display:flex; flex-direction:column; flex:1; justify-content:space-between; }
+  .gal-cat-bar { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:12px; }
+  .gal-pill {
+    display:inline-flex; align-items:center; gap:7px; padding:8px 13px; border-radius:10px;
+    border:1px solid var(--border); background:rgba(255,255,255,0.03); color:var(--ink-soft);
+    font-size:12.4px; font-weight:600; cursor:pointer; transition:all 0.14s;
+  }
+  .gal-pill:hover { border-color:var(--border-hi); color:#FFF; }
+  .gal-pill.active {
+    background:linear-gradient(135deg, rgba(226,190,120,0.22), rgba(224,90,63,0.14));
+    border-color:rgba(226,190,120,0.55); color:#F4DFB0;
+  }
+  .gal-pill .cnt {
+    font-family:ui-monospace,Consolas,monospace; font-size:10.5px; padding:1px 6px; border-radius:999px;
+    background:rgba(255,255,255,0.08); color:var(--ink-soft);
+  }
+  .gal-pill.active .cnt { background:rgba(226,190,120,0.24); color:#FFF; }
+  .gal-subbar { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px; margin-bottom:14px; padding:10px 12px; border-radius:11px; background:rgba(7,8,11,0.45); border:1px solid var(--border); }
+  .gal-subpills { display:flex; flex-wrap:wrap; gap:6px; align-items:center; }
+  .gal-subpill { padding:5px 11px; border-radius:8px; border:1px solid transparent; background:transparent; color:var(--ink-muted); font-size:11.6px; font-weight:600; cursor:pointer; }
+  .gal-subpill:hover { color:#FFF; background:rgba(255,255,255,0.05); }
+  .gal-subpill.active { background:rgba(226,190,120,0.16); border-color:rgba(226,190,120,0.38); color:#E2BE78; }
+  .gal-sec-hdr { display:flex; align-items:center; justify-content:space-between; gap:10px; margin:16px 0 10px; padding-bottom:6px; border-bottom:1px solid var(--border); }
+  .gal-sec-hdr h3 { margin:0; font-size:14px; color:#FFF; display:flex; align-items:center; gap:8px; }
+  .media-chip { position:absolute; top:8px; left:8px; padding:2px 8px; border-radius:999px; font-size:9.8px; font-weight:700; letter-spacing:0.04em; background:rgba(7,9,13,0.82); color:#E2BE78; border:1px solid rgba(226,190,120,0.4); pointer-events:none; }
+  .media-status-chip { position:absolute; top:8px; right:8px; padding:2px 8px; border-radius:999px; font-size:9.8px; font-weight:700; pointer-events:none; }
+  .media-status-chip.live { background:rgba(16,185,129,0.88); color:#052E16; }
+  .media-status-chip.ready { background:rgba(226,190,120,0.92); color:#1A1205; }
+  .media-status-chip.lab { background:rgba(56,189,248,0.86); color:#082F49; }
+  .media-cat-move { width:auto !important; padding:3px 7px !important; font-size:10.5px !important; border-radius:7px !important; }
   code { background:rgba(255,255,255,0.07); border:1px solid rgba(255,255,255,0.08); padding:2px 6px; border-radius:5px; font-size:11.2px; color:var(--gold); font-family:ui-monospace,Consolas,monospace; }
   .notice { padding:12px 16px; border-radius:11px; font-size:12.8px; display:none; font-weight:500; }
   .notice.ok { background:rgba(34,197,94,0.14); border:1px solid rgba(34,197,94,0.34); color:#86EFAC; }
@@ -509,11 +540,22 @@ export function renderStudioDashboardHtml(adminEmail: string, mustChangePassword
     background: rgba(180,120,20,0.14); border-color: rgba(180,120,20,0.34); color: #0F172A;
   }
   html[data-theme="light"] .card,
-  html[data-theme="light"] .stat {
+  html[data-theme="light"] .stat,
+  html[data-theme="light"] .media-card {
     background: #FFFFFF !important;
     border-color: rgba(15, 23, 42, 0.10) !important;
     box-shadow: 0 4px 18px rgba(15, 23, 42, 0.045) !important;
   }
+  html[data-theme="light"] .gal-pill { background:#FFFFFF; color:#334155; border-color:rgba(15,23,42,0.12); }
+  html[data-theme="light"] .gal-pill:hover { color:#0F172A; }
+  html[data-theme="light"] .gal-pill.active { background:rgba(180,120,20,0.14); border-color:rgba(180,120,20,0.42); color:#7C4D00; }
+  html[data-theme="light"] .gal-pill .cnt { background:rgba(15,23,42,0.07); color:#475569; }
+  html[data-theme="light"] .gal-pill.active .cnt { background:rgba(180,120,20,0.20); color:#7C4D00; }
+  html[data-theme="light"] .gal-subbar { background:#F8FAFC; border-color:rgba(15,23,42,0.10); }
+  html[data-theme="light"] .gal-subpill { color:#475569; }
+  html[data-theme="light"] .gal-subpill:hover { color:#0F172A; background:rgba(15,23,42,0.05); }
+  html[data-theme="light"] .gal-subpill.active { background:rgba(180,120,20,0.15); border-color:rgba(180,120,20,0.35); color:#7C4D00; }
+  html[data-theme="light"] .gal-sec-hdr h3 { color:#0F172A; }
   html[data-theme="light"] .sub-box {
     background: #F8FAFC !important;
     border-color: rgba(15, 23, 42, 0.09) !important;
@@ -578,7 +620,7 @@ export function renderStudioDashboardHtml(adminEmail: string, mustChangePassword
       <button onclick="showTab('wizard', this)">API Hub &amp; Mix-Match</button>
       <button onclick="showTab('fleet', this)">GPU Fleet &amp; Models</button>
       <button onclick="showTab('queue', this)">Render Queue</button>
-      <button onclick="showTab('media', this)">R2 Vault</button>
+      <button onclick="showTab('media', this)">🎬 Gallery &amp; Launch</button>
       <button onclick="showTab('syndication', this)">Growth, Social &amp; Paid Ads</button>
       <button onclick="showTab('admin', this)">Admin</button>
       <button onclick="showTab('debug', this)">Debug Hub</button>
@@ -1501,24 +1543,69 @@ export function renderStudioDashboardHtml(adminEmail: string, mustChangePassword
     </div>
   </section>
 
-  <!-- TAB 4: R2 MEDIA VAULT -->
+  <!-- TAB 4: CATEGORIZED CINEMA GALLERY & LAUNCH VAULT -->
   <section id="tab-media" class="tab">
     <div class="card">
       <h2>
-        <span>Cloudflare R2 Cinema Vault (<code>movietime-studio-media</code> · $0 Egress)</span>
+        <span>Cinema Gallery &amp; Content Launch Vault (<code>movietime-studio-media</code> · $0 Egress)</span>
         <div class="row">
-          <select id="mediaFilter" onchange="renderMedia()" style="width:auto;padding:6px 12px;font-size:12px">
-            <option value="all">All Assets</option>
-            <option value="video">Videos &amp; Explainers</option>
-            <option value="image">Images, Plates &amp; Cast</option>
-            <option value="short">Global Shorts</option>
+          <button class="btn ghost sm" onclick="loadFullGalleryCategory()">Load Full Archive</button>
+          <select id="r2UploadCat" style="width:auto;padding:5px 10px;font-size:11.5px" title="Category for uploaded file">
+            <option value="book_animation">Upload → Book Animation</option>
+            <option value="explainers">Upload → Explainers</option>
+            <option value="shorts">Upload → Shorts (9:16)</option>
+            <option value="labs">Upload → Workflow Labs</option>
           </select>
           <label class="btn sm accent" style="cursor:pointer">
-            Upload File to R2
+            Upload to Category
             <input id="r2FileInput" type="file" style="display:none" onchange="uploadToR2(this)" />
           </label>
         </div>
       </h2>
+
+      <div class="gal-cat-bar" id="galCatBar">
+        <button class="gal-pill active" data-cat="launch" onclick="setGalCat('launch')">🚀 Ready for Launch <span class="cnt" id="galCntLaunch">0</span></button>
+        <button class="gal-pill" data-cat="book_animation" onclick="setGalCat('book_animation')">📖 Book Animations <span class="cnt" id="galCntBook">0</span></button>
+        <button class="gal-pill" data-cat="explainers" onclick="setGalCat('explainers')">🎙️ Explainers &amp; Docs <span class="cnt" id="galCntExp">0</span></button>
+        <button class="gal-pill" data-cat="shorts" onclick="setGalCat('shorts')">⚡ Shorts (9:16) <span class="cnt" id="galCntShorts">0</span></button>
+        <button class="gal-pill" data-cat="labs" onclick="setGalCat('labs')">🧪 Workflow Labs <span class="cnt" id="galCntLabs">0</span></button>
+        <button class="gal-pill" data-cat="assets" onclick="setGalCat('assets')">🎨 Thumbnails, Plates &amp; Audio <span class="cnt" id="galCntAssets">0</span></button>
+      </div>
+
+      <div class="gal-subbar">
+        <div class="gal-subpills" id="galSubPills"></div>
+        <div class="row" style="gap:8px">
+          <input id="mediaSearch" oninput="renderMedia(true)" placeholder="Search title, part, language, lab..." style="width:220px;padding:6px 10px;font-size:12px" />
+          <select id="mediaStatusFilter" onchange="renderMedia(true)" style="width:auto;padding:6px 10px;font-size:12px">
+            <option value="all">All Statuses</option>
+            <option value="ready">Ready to Launch (Unpublished)</option>
+            <option value="live">Live on YouTube</option>
+          </select>
+        </div>
+      </div>
+
+      <div id="galContextBanner" class="sub-box" style="margin-bottom:14px"></div>
+
+      <div id="mediaLaunchSections" style="display:none">
+        <div class="gal-sec-hdr">
+          <h3>📖 Book Animations — Masters Ready to Launch <span class="tag gold" id="launchBookCnt">0</span></h3>
+          <button class="btn ghost sm" onclick="setGalCat('book_animation')">Open All Book Animations ↗</button>
+        </div>
+        <div id="launchBookGrid" class="media-grid"></div>
+
+        <div class="gal-sec-hdr">
+          <h3>🎙️ Feature Explainers &amp; Documentaries <span class="tag gold" id="launchExpCnt">0</span></h3>
+          <button class="btn ghost sm" onclick="setGalCat('explainers')">Open All Explainers ↗</button>
+        </div>
+        <div id="launchExpGrid" class="media-grid"></div>
+
+        <div class="gal-sec-hdr">
+          <h3>⚡ 9:16 Vertical Shorts Ready for Launch <span class="tag gold" id="launchShortCnt">0</span></h3>
+          <button class="btn ghost sm" onclick="setGalCat('shorts')">Open All Shorts ↗</button>
+        </div>
+        <div id="launchShortGrid" class="media-grid"></div>
+      </div>
+
       <div id="mediaGrid" class="media-grid"></div>
     </div>
   </section>
@@ -2554,6 +2641,7 @@ async function loadAll() {
 
   // R2 Media Grid (PER-CARD SURGICAL PATCHING — NEVER reloads videos you are watching!)
   window.__allMedia = d.media || [];
+  window.__mediaCounts = d.mediaCounts || {};
   renderMedia(false);
 
   // Podcast RSS & 9-Platform Syndication (NEVER kills playing <audio> tags!)
@@ -2915,43 +3003,199 @@ async function markSyndPosted(id) {
   loadAll();
 }
 
+window.__galCat = window.__galCat || 'launch';
+window.__galSub = window.__galSub || { book_animation: 'masters', explainers: 'all', shorts: 'all', labs: 'experiments', assets: 'thumbnails', launch: 'all' };
+
+function escHtmlStr(s) {
+  return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+function findMatchingYtLink(m) {
+  const links = (window.__links || []).filter(l => (l.category === 'youtube_long' || l.category === 'youtube_short') && l.url);
+  const tLow = String(m.title || '').toLowerCase();
+  const kLow = String(m.r2_key || '').toLowerCase();
+  for (const lk of links) {
+    const lt = String(lk.title || '').toLowerCase();
+    if (lt && tLow && (lt === tLow || (tLow.length > 16 && lt.includes(tLow.slice(0, 22))) || (lt.length > 16 && tLow.includes(lt.slice(0, 22))))) {
+      return lk;
+    }
+    if ((kLow.includes('01_morgoth') || tLow.includes('morgoth: the dark')) && lt.includes('morgoth')) return lk;
+    if ((kLow.includes('02_beings') || tLow.includes('7 ancient beings')) && lt.includes('older than sauron')) return lk;
+    if ((kLow.includes('03_untold') || tLow.includes('8,000-year')) && lt.includes('galadriel')) return lk;
+  }
+  return null;
+}
+
+function setGalCat(cat) {
+  window.__galCat = cat;
+  window.__galArchive = null;
+  document.querySelectorAll('#galCatBar .gal-pill').forEach(btn => {
+    btn.classList.toggle('active', btn.dataset.cat === cat);
+  });
+  const sub = window.__galSub[cat] || 'all';
+  if ((cat === 'book_animation' && sub === 'shots') || (cat === 'labs' && sub === 'raw_beats')) {
+    loadFullGalleryCategory();
+  } else {
+    renderMedia(true);
+  }
+}
+
+function setGalSub(cat, sub) {
+  window.__galSub[cat] = sub;
+  window.__galArchive = null;
+  if ((cat === 'book_animation' && sub === 'shots') || (cat === 'labs' && sub === 'raw_beats')) {
+    loadFullGalleryCategory();
+  } else {
+    renderMedia(true);
+  }
+}
+
+async function loadFullGalleryCategory() {
+  const cat = window.__galCat || 'launch';
+  const sub = (window.__galSub && window.__galSub[cat]) || 'all';
+  const q = (document.getElementById('mediaSearch')?.value || '').trim();
+  try {
+    const r = await fetch(
+      '/api/gallery?brand=' + encodeURIComponent(getActiveBrandId()) +
+      '&category=' + encodeURIComponent(cat) +
+      '&sub=' + encodeURIComponent(sub) +
+      '&q=' + encodeURIComponent(q) +
+      '&limit=300',
+      { cache: 'no-store' }
+    );
+    const d = await r.json();
+    if (r.ok && d.ok) {
+      window.__galArchive = d.items || [];
+      renderMedia(true);
+      showBanner('Loaded ' + (d.items || []).length + ' archive item(s) for ' + cat + ' (' + sub + ').');
+    }
+  } catch (e) {
+    showBanner('Could not load full archive: ' + e, false);
+  }
+}
+
+async function moveMediaCategory(r2Key, category) {
+  try {
+    const r = await fetch('/api/media/category', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ r2Key, category }),
+    });
+    const d = await r.json();
+    if (!r.ok) { showBanner(d.error || 'Could not update category', false); return; }
+    if (d.item) {
+      window.__allMedia = (window.__allMedia || []).map(x => x.r2_key === r2Key ? d.item : x);
+      if (window.__galArchive) {
+        window.__galArchive = window.__galArchive.map(x => x.r2_key === r2Key ? d.item : x);
+      }
+    }
+    showBanner('Moved item to: ' + (category === 'auto' ? 'Auto-Detected' : category.replace('_', ' ').toUpperCase()));
+    renderMedia(true);
+    loadAll();
+  } catch (e) {
+    showBanner('Category move failed: ' + e, false);
+  }
+}
+
+async function pushAssetToSocials(r2Key, title) {
+  const br = getActiveBrand();
+  const cleanTitle = String(title || br.name || 'Chronicles of Arda').replace(/\.mp4$/i, '');
+  const baseUrl = br.website_url || 'https://chroniclesofarda.com';
+  const items = [
+    { platform: 'TikTok', lang: 'en', title: cleanTitle, caption: cleanTitle + '\\n\\nExplore the Legendarium & Free Art Book: ' + baseUrl + '/giveaway', hashtags: '#TheSilmarillion #TolkienLore #LordOfTheRings', r2Key, status: 'ready' },
+    { platform: 'Instagram Reels', lang: 'en', title: cleanTitle, caption: cleanTitle + '\\n\\nSave & grab the First Age Art Book in bio! ' + baseUrl, hashtags: '#Silmarillion #Tolkien #MiddleEarth', r2Key, status: 'ready' },
+    { platform: 'X (Twitter)', lang: 'en', title: cleanTitle, caption: cleanTitle + '\\n\\nFull story on YouTube & ' + baseUrl, hashtags: '#Tolkien #Silmarillion #LOTR', r2Key, status: 'ready' },
+    { platform: 'Bluesky', lang: 'en', title: cleanTitle, caption: cleanTitle + '\\n\\nWatch at ' + baseUrl, hashtags: '#Tolkien #Silmarillion', r2Key, status: 'ready' },
+    { platform: 'Facebook Reels', lang: 'en', title: cleanTitle, caption: cleanTitle + '\\n\\nInteractive Timeline & Series: ' + baseUrl, hashtags: '#LordOfTheRings #TolkienLore', r2Key, status: 'ready' },
+    { platform: 'Pinterest', lang: 'en', title: cleanTitle, caption: cleanTitle + ' — Chronicles of Arda (' + baseUrl + ')', hashtags: '#TolkienArt #FantasyLore', r2Key, status: 'ready', externalUrl: baseUrl },
+  ];
+  const r = await fetch('/api/syndication/queue', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ items }),
+  });
+  const d = await r.json();
+  if (!r.ok) { showBanner(d.error || 'Could not queue socials', false); return; }
+  showBanner('Queued 6 social launch drafts (TikTok, IG Reels, X, Bluesky, FB, Pinterest) in Growth & Social!');
+}
+
 function buildMediaCardEl(m, flash) {
   const card = document.createElement('div');
-  card.className = 'media-card' + (flash ? ' fresh-flash' : '');
+  const isShort = m.aspect_hint === '9:16' || m.gallery_category === 'shorts';
+  card.className = 'media-card' + (isShort ? ' vertical' : '') + (flash ? ' fresh-flash' : '');
   card.dataset.r2Key = m.r2_key;
   card.dataset.size = String(m.size_bytes || 0);
+  card.dataset.cat = String(m.gallery_category || '');
   const url = '/api/r2/object/' + encodeURI(m.r2_key);
-  const isVid = m.content_type.startsWith('video/');
+  const isVid = String(m.content_type || '').startsWith('video/');
+  const isImg = String(m.content_type || '').startsWith('image/');
+  const posterAttr = m.suggested_thumb_r2_key ? ' poster="/api/r2/object/' + encodeURI(m.suggested_thumb_r2_key) + '"' : '';
   const preview = isVid
-    ? '<video controls preload="none" src="' + url + '"></video>'
-    : (m.content_type.startsWith('image/')
+    ? '<video controls preload="none"' + posterAttr + ' src="' + url + '"></video>'
+    : (isImg
       ? '<img src="' + url + '" loading="lazy" alt="" />'
-      : '<div style="height:164px;display:flex;align-items:center;justify-content:center;background:#090B10;color:#E2BE78;font-family:monospace;font-size:12px">' + m.kind.toUpperCase() + '</div>');
-  const mb = ((m.size_bytes || 0) / (1024 * 1024)).toFixed(2);
-  const ytBtn = isVid ? '<button class="btn accent sm" data-yt-pub="1">Publish YT ↗</button>' : '';
-  card.innerHTML = preview +
-    '<div class="media-body"><strong style="font-size:12.5px;color:#FFF;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + m.title + '</strong>' +
-    '<div class="row" style="justify-content:space-between;margin-top:7px"><span class="meta">' + mb + ' MB</span>' +
-    '<div class="row" style="gap:6px">' + ytBtn + '<a href="' + url + '" target="_blank" class="btn ghost sm">Open ↗</a></div></div></div>';
+      : '<div style="height:168px;display:flex;align-items:center;justify-content:center;background:#090B10;color:#E2BE78;font-family:monospace;font-size:12px">' + escHtmlStr(String(m.kind || 'MEDIA').toUpperCase()) + '</div>');
+
+  const badgeLabels = {
+    book_animation: m.gallery_sub === 'shots' ? '1080P SHOT' : 'BOOK MASTER',
+    explainers: 'EXPLAINER DOC',
+    shorts: 'SHORT ' + String(m.gallery_sub || '9:16').toUpperCase(),
+    labs: m.gallery_sub === 'raw_beats' ? 'MICRO-BEAT' : 'WORKFLOW LAB',
+    assets: String(m.gallery_sub || 'ASSET').toUpperCase(),
+  };
+  const chipLabel = badgeLabels[m.gallery_category] || 'MEDIA';
+  const liveLink = isVid ? findMatchingYtLink(m) : null;
+  let statusBadge = '';
+  if (liveLink) {
+    statusBadge = '<span class="media-status-chip live">✓ LIVE ON YT</span>';
+  } else if (m.launch_ready) {
+    statusBadge = '<span class="media-status-chip ready">🚀 READY</span>';
+  } else if (m.gallery_category === 'labs') {
+    statusBadge = '<span class="media-status-chip lab">🧪 LAB</span>';
+  }
+
+  const mbNum = Number(m.size_bytes || 0) / (1024 * 1024);
+  const mb = mbNum >= 100 ? mbNum.toFixed(0) : mbNum.toFixed(2);
+  const ytBtn = isVid ? '<button class="btn accent sm" data-yt-pub="1">' + (liveLink ? 'Re-Push YT' : '🚀 Publish YT') + '</button>' : '';
+  const socBtn = (isVid && m.launch_ready) ? '<button class="btn ghost sm" data-soc-pub="1" title="Queue across TikTok, IG, X, Bluesky, FB & Pinterest">📲 Socials</button>' : '';
+  const liveBtn = liveLink ? '<a href="' + escHtmlStr(liveLink.url) + '" target="_blank" class="btn ghost sm" style="color:#4ADE80;border-color:rgba(74,222,128,0.4)">Watch YT ↗</a>' : '';
+  const curExplicit = String(m.category || 'auto');
+
+  card.innerHTML =
+    '<div class="media-thumb">' + preview + '<span class="media-chip">' + escHtmlStr(chipLabel) + '</span>' + statusBadge + '</div>' +
+    '<div class="media-body">' +
+      '<div>' +
+        '<strong style="font-size:12.6px;color:#FFF;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="' + escHtmlStr(m.title) + '">' + escHtmlStr(m.title) + '</strong>' +
+        '<div class="meta" style="font-size:10.5px;margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + escHtmlStr(mb) + ' MB · <code>' + escHtmlStr(String(m.r2_key || '').split('/').slice(-2).join('/')) + '</code></div>' +
+      '</div>' +
+      '<div class="row" style="justify-content:space-between;margin-top:9px;gap:6px">' +
+        '<div class="row" style="gap:5px">' + ytBtn + socBtn + liveBtn + '<a href="' + url + '" target="_blank" class="btn ghost sm">Open ↗</a></div>' +
+        '<select class="media-cat-move" data-cat-sel="1" title="Move item category">' +
+          '<option value="auto"' + (curExplicit === 'auto' ? ' selected' : '') + '>Auto</option>' +
+          '<option value="book_animation"' + (curExplicit === 'book_animation' ? ' selected' : '') + '>Book</option>' +
+          '<option value="explainers"' + (curExplicit === 'explainers' ? ' selected' : '') + '>Explainer</option>' +
+          '<option value="shorts"' + (curExplicit === 'shorts' ? ' selected' : '') + '>Short</option>' +
+          '<option value="labs"' + (curExplicit === 'labs' ? ' selected' : '') + '>Labs</option>' +
+        '</select>' +
+      '</div>' +
+    '</div>';
+
   const pb = card.querySelector('[data-yt-pub]');
-  if (pb) pb.addEventListener('click', () => openYtPubModal(m.r2_key, m.title));
+  if (pb) pb.addEventListener('click', () => openYtPubModal(m.r2_key, m.title, m.suggested_thumb_r2_key || '', m.gallery_category || ''));
+  const sb = card.querySelector('[data-soc-pub]');
+  if (sb) sb.addEventListener('click', () => pushAssetToSocials(m.r2_key, m.title));
+  const cs = card.querySelector('[data-cat-sel]');
+  if (cs) cs.addEventListener('change', (e) => moveMediaCategory(m.r2_key, e.target.value));
   return card;
 }
 
-function renderMedia(forceRebuild = true) {
-  const mg = document.getElementById('mediaGrid');
-  const flt = document.getElementById('mediaFilter')?.value || 'all';
-  const items = (window.__allMedia || []).filter(m => {
-    if (flt === 'video') return m.content_type.startsWith('video/') && !m.r2_key.includes('/shorts/');
-    if (flt === 'short') return m.r2_key.includes('/shorts/');
-    if (flt === 'image') return m.content_type.startsWith('image/');
-    return true;
-  });
-  if (forceRebuild || mg.dataset.filter !== flt || !mg.querySelector('.media-card')) {
-    mg.dataset.filter = flt;
+function patchMediaContainer(mg, items, stateKey, forceRebuild, emptyHtml) {
+  if (!mg) return;
+  if (forceRebuild || mg.dataset.filter !== stateKey || !mg.querySelector('.media-card')) {
+    mg.dataset.filter = stateKey;
     mg.innerHTML = '';
     if (!items.length) {
-      mg.innerHTML = '<div class="meta">No R2 assets match this filter yet.</div>';
+      mg.innerHTML = emptyHtml || '<div class="meta">No R2 assets match this filter yet.</div>';
       return;
     }
     const frag = document.createDocumentFragment();
@@ -2969,11 +3213,124 @@ function renderMedia(forceRebuild = true) {
     const cur = existing.get(m.r2_key);
     if (!cur) {
       mg.insertBefore(buildMediaCardEl(m, true), mg.firstChild);
-    } else if (cur.dataset.size !== String(m.size_bytes || 0)) {
+    } else if (cur.dataset.size !== String(m.size_bytes || 0) || cur.dataset.cat !== String(m.gallery_category || '')) {
       const fresh = buildMediaCardEl(m, true);
       cur.replaceWith(fresh);
     }
   }
+}
+
+function renderMedia(forceRebuild = true) {
+  const cat = window.__galCat || 'launch';
+  const sub = (window.__galSub && window.__galSub[cat]) || 'all';
+  const q = (document.getElementById('mediaSearch')?.value || '').trim().toLowerCase();
+  const stFlt = document.getElementById('mediaStatusFilter')?.value || 'all';
+  const baseList = window.__galArchive || window.__allMedia || [];
+  const counts = window.__mediaCounts || {};
+
+  // Update category count badges
+  const allSrc = window.__allMedia || [];
+  const cntLaunch = counts.launchReady ?? allSrc.filter(x => x.launch_ready).length;
+  const cntBook = (counts.bookMasters ?? allSrc.filter(x => x.gallery_category === 'book_animation' && x.gallery_sub === 'masters').length) + ' · ' + (counts.bookShots ?? 0) + ' shots';
+  const cntExp = counts.explainers ?? allSrc.filter(x => x.gallery_category === 'explainers').length;
+  const cntShorts = counts.shorts ?? allSrc.filter(x => x.gallery_category === 'shorts').length;
+  const cntLabs = (counts.labExperiments ?? allSrc.filter(x => x.gallery_category === 'labs' && x.gallery_sub === 'experiments').length) + ' · ' + (counts.rawBeats ?? 0) + ' beats';
+  const cntAssets = counts.curatedAssets ?? allSrc.filter(x => x.gallery_category === 'assets').length;
+  const setTxt = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = String(v); };
+  setTxt('galCntLaunch', cntLaunch);
+  setTxt('galCntBook', cntBook);
+  setTxt('galCntExp', cntExp);
+  setTxt('galCntShorts', cntShorts);
+  setTxt('galCntLabs', cntLabs);
+  setTxt('galCntAssets', cntAssets);
+
+  // Sync active pill class
+  document.querySelectorAll('#galCatBar .gal-pill').forEach(btn => {
+    btn.classList.toggle('active', btn.dataset.cat === cat);
+  });
+
+  // Render sub-filter pills for active category
+  const subDefs = {
+    launch: [['all', '🚀 All Ready to Launch']],
+    book_animation: [['masters', '🎬 Full Episode Masters'], ['shots', '🎞️ 1080p Storyboard Shots'], ['all', 'All Book Animation Video']],
+    explainers: [['masters', '🎙️ 22-Min Masters'], ['all', 'All Explainer Assets']],
+    shorts: [['all', 'All 9:16 Shorts'], ['hooks', 'Book & Explainer Hooks'], ['en', 'English (EN)'], ['es', 'Español (ES)'], ['pt', 'Português (PT-BR)']],
+    labs: [['experiments', '🧪 Showdowns & 60s Workflow Tests'], ['raw_beats', '⚙️ Raw Pipeline Micro-Beats'], ['all', 'All Lab Renders']],
+    assets: [['thumbnails', 'High-CTR Thumbnails'], ['plates', 'Oil Plates & Brand Art'], ['cast', 'Cast Portraits'], ['podcast', 'Podcast MP3s'], ['all', 'All Curated Assets']],
+  };
+  const subEl = document.getElementById('galSubPills');
+  if (subEl) {
+    const pills = subDefs[cat] || [['all', 'All']];
+    subEl.innerHTML = pills.map(([sVal, sLbl]) =>
+      '<button class="gal-subpill' + (sub === sVal ? ' active' : '') + '" onclick="setGalSub(\\'' + cat + '\\', \\'' + sVal + '\\')">' + sLbl + '</button>'
+    ).join('');
+  }
+
+  // Render contextual banner (Series status in Book Animations, Lab launchers in Workflow Labs, etc.)
+  const cb = document.getElementById('galContextBanner');
+  if (cb) {
+    const ytEpLinks = (window.__links || []).filter(l => l.category === 'youtube_long' && /part\s*[1-6]|part\s*[ivx]+/i.test(l.title || ''));
+    if (cat === 'book_animation') {
+      const epBadges = ytEpLinks.map(l => '<a href="' + escHtmlStr(l.url) + '" target="_blank" class="btn ghost sm" style="font-size:11px">▶ ' + escHtmlStr(l.title.slice(0, 42)) + '</a>').join(' ');
+      cb.innerHTML = '<div class="row" style="justify-content:space-between"><div><strong style="color:#E2BE78">📖 Book Animations (The Silmarillion Illustrated Series)</strong><div class="meta" style="margin-top:3px">Completed 1080p episode masters stay cleanly separated from micro-beats and Workflow Lab experiments. Parts I–IV are live on YouTube (boot your other Mac to sync historical MP4 files to R2); Part V is rendering on RTX 3090; Part VI is ready.</div></div>' + (epBadges ? '<div class="row">' + epBadges + '</div>' : '') + '</div>';
+    } else if (cat === 'labs') {
+      cb.innerHTML = '<div class="row" style="justify-content:space-between"><div><strong style="color:#38BDF8">🧪 Workflow Labs &amp; Raw Render Isolation</strong><div class="meta" style="margin-top:3px">All A/B showdowns, 60s test movies, QA fixes, and 1,180+ raw 3–4s micro-beats live safely here so your launch pipeline stays clutter-free. Use the dropdown on any card to promote a winning lab video straight into Launch!</div></div><div class="row"><button class="btn ghost sm" onclick="showTab(\\'lab\\', document.querySelectorAll(\\'#tabs button\\')[5])">Open Workflow Lab</button><a href="/showdown" target="_blank" class="btn accent sm">⚔️ Showdown Lab ↗</a></div></div>';
+    } else if (cat === 'explainers') {
+      cb.innerHTML = '<div><strong style="color:#E2BE78">🎙️ Deep-Dive Explainers &amp; Documentaries</strong><div class="meta" style="margin-top:3px">22-minute 1080p single-voice broadcast masters auto-paired with their High-CTR thumbnails and 9:16 teaser hooks.</div></div>';
+    } else if (cat === 'shorts') {
+      cb.innerHTML = '<div><strong style="color:#E2BE78">⚡ Multi-Language 9:16 Vertical Shorts</strong><div class="meta" style="margin-top:3px">Filter by Book/Explainer Hooks, EN, ES, or PT-BR, preview in vertical framing, and push in 1 click to YouTube Shorts + 6 social channels.</div></div>';
+    } else if (cat === 'assets') {
+      cb.innerHTML = '<div><strong style="color:#E2BE78">🎨 Thumbnails, First Age Oil Plates, Cast &amp; Podcast Masters</strong><div class="meta" style="margin-top:3px">High-CTR A/B thumbnails, painted world plates, character continuity portraits, and podcast episodes.</div></div>';
+    } else {
+      cb.innerHTML = '<div><strong style="color:#E2BE78">🚀 Content Launchpad (Zero Raw Beats · Zero Lab Clutter)</strong><div class="meta" style="margin-top:3px">Shows only finished Book Animation masters, Explainers, and 9:16 Shorts ready for YouTube &amp; cross-platform social distribution. Use the category pills above to inspect Workflow Labs or raw shots anytime.</div></div>';
+    }
+  }
+
+  const filterItem = (m) => {
+    if (q && !(String(m.title || '').toLowerCase().includes(q) || String(m.r2_key || '').toLowerCase().includes(q))) return false;
+    if (stFlt !== 'all') {
+      const live = Boolean(findMatchingYtLink(m));
+      if (stFlt === 'live' && !live) return false;
+      if (stFlt === 'ready' && live) return false;
+    }
+    return true;
+  };
+
+  const launchWrap = document.getElementById('mediaLaunchSections');
+  const gridEl = document.getElementById('mediaGrid');
+
+  if (cat === 'launch') {
+    if (launchWrap) launchWrap.style.display = 'block';
+    if (gridEl) gridEl.style.display = 'none';
+    const launchPool = baseList.filter(m => m.launch_ready && filterItem(m));
+    const bookItems = launchPool.filter(m => m.gallery_category === 'book_animation');
+    const expItems = launchPool.filter(m => m.gallery_category === 'explainers');
+    const shortItems = launchPool.filter(m => m.gallery_category === 'shorts');
+    setTxt('launchBookCnt', bookItems.length);
+    setTxt('launchExpCnt', expItems.length);
+    setTxt('launchShortCnt', shortItems.length);
+    const sKey = 'launch:' + stFlt + ':' + q;
+    patchMediaContainer(document.getElementById('launchBookGrid'), bookItems, sKey + ':book', forceRebuild, '<div class="meta">No standalone Book Animation MP4 synced to R2 yet (check Part VI once sync finishes or click Book Animations above).</div>');
+    patchMediaContainer(document.getElementById('launchExpGrid'), expItems, sKey + ':exp', forceRebuild, '<div class="meta">No Explainer masters match the current search/status filter.</div>');
+    patchMediaContainer(document.getElementById('launchShortGrid'), shortItems, sKey + ':short', forceRebuild, '<div class="meta">No 9:16 Shorts match the current search/status filter.</div>');
+    return;
+  }
+
+  if (launchWrap) launchWrap.style.display = 'none';
+  if (gridEl) gridEl.style.display = 'grid';
+
+  const items = baseList.filter(m => {
+    if (m.gallery_category !== cat) return false;
+    if (sub !== 'all' && m.gallery_sub !== sub) return false;
+    return filterItem(m);
+  });
+  patchMediaContainer(
+    gridEl,
+    items,
+    cat + ':' + sub + ':' + stFlt + ':' + q,
+    forceRebuild,
+    '<div class="meta">No items in this category match yet — try clicking <strong>Load Full Archive</strong> or switching sub-filter.</div>'
+  );
 }
 
 async function enqueueJob() {
@@ -3013,9 +3370,13 @@ async function toggleWorkerPause(workerId, paused) {
 async function uploadToR2(input) {
   const f = input.files?.[0];
   if (!f) return;
-  const key = 'uploads/' + Date.now() + '_' + f.name.replace(/[^a-zA-Z0-9._-]/g, '_');
-  showBanner('Streaming ' + f.name + ' directly to Cloudflare R2...');
-  const r = await fetch('/api/r2/upload?key=' + encodeURIComponent(key) + '&title=' + encodeURIComponent(f.name), {
+  const cat = document.getElementById('r2UploadCat')?.value || 'book_animation';
+  const pid = (getActiveBrand && getActiveBrand().project_id) || '5c5af5a5-878c-466f-b648-4421502771f7';
+  const cleanName = Date.now() + '_' + f.name.replace(/[^a-zA-Z0-9._-]/g, '_');
+  const prefix = cat === 'labs' ? 'projects/' + pid + '/labs/' : (cat === 'explainers' ? 'projects/' + pid + '/youtube_release/explainers/' : (cat === 'shorts' ? 'projects/' + pid + '/shorts/custom/' : 'projects/' + pid + '/youtube_release/custom/'));
+  const key = prefix + cleanName;
+  showBanner('Streaming ' + f.name + ' into ' + cat.toUpperCase() + '...');
+  const r = await fetch('/api/r2/upload?key=' + encodeURIComponent(key) + '&title=' + encodeURIComponent(f.name) + '&category=' + encodeURIComponent(cat) + '&projectId=' + encodeURIComponent(pid), {
     method: 'PUT',
     headers: { 'Content-Type': f.type || 'application/octet-stream' },
     body: f,
@@ -3023,7 +3384,7 @@ async function uploadToR2(input) {
   const d = await r.json();
   input.value = '';
   if (!r.ok) { showBanner(d.error || 'Upload failed', false); return; }
-  showBanner('Uploaded to Cloudflare R2: ' + d.r2Key);
+  showBanner('Uploaded to ' + cat + ': ' + d.r2Key);
   loadAll();
 }
 
@@ -3628,13 +3989,22 @@ function copyChatGptBridgePrompt() {
 }
 
 // 1-Click Publish to YouTube Modal
-function openYtPubModal(r2Key, title) {
+function openYtPubModal(r2Key, title, thumbKey, galCat) {
   window.__ytPubR2Key = r2Key;
   document.getElementById('ytPubKey').textContent = r2Key;
   const br = getActiveBrand();
-  document.getElementById('ytPubTitle').value = (title || br.name || 'MovieTime Video').replace(/\.mp4$/i, '').slice(0, 100);
-  document.getElementById('ytPubDesc').value = (title || '') + '\\n\\n' + (br.footer_template || br.website_url || '');
-  document.getElementById('ytPubDebate').value = 'What moment in this chronicle surprised you most? Tell us below!';
+  const cleanTitle = (title || br.name || 'MovieTime Video').replace(/\.mp4$/i, '');
+  document.getElementById('ytPubTitle').value = cleanTitle.slice(0, 100);
+  const webUrl = br.website_url || 'https://chroniclesofarda.com';
+  const shopUrl = br.shopify_url || 'https://shop.chroniclesofarda.com';
+  const footer = br.footer_template || ('Explore Interactive Map & 26 Books: ' + webUrl + '\\nElvish Academy: ' + webUrl + '/languages\\nFree 17-Page Art Book Giveaway: ' + webUrl + '/giveaway\\nOfficial Merch (ARDA15): ' + shopUrl);
+  document.getElementById('ytPubDesc').value = cleanTitle + '\\n\\n' + footer;
+  document.getElementById('ytPubThumb').value = thumbKey || '';
+  document.getElementById('ytPubDebate').value = galCat === 'explainers'
+    ? 'Which First Age figure or reveal surprised you most in this deep dive? Debate below!'
+    : (galCat === 'book_animation'
+      ? 'Who bears the greatest blame in this tragic chapter of the First Age? Tell us below!'
+      : 'What moment in this chronicle surprised you most? Tell us below!');
   document.getElementById('ytPubModal').style.display = 'flex';
 }
 function closeYtPubModal() {
@@ -4272,7 +4642,7 @@ function getCloudCommands() {
     { label: 'Storyboard & Vision QA Grid', tag: 'QA', fn: () => showTab('storyboard', document.querySelectorAll('#tabs button')[3]) },
     { label: 'Explainer & Documentary Builder', tag: 'EXP', fn: () => showTab('explainers', document.querySelectorAll('#tabs button')[4]) },
     { label: 'AI Director Chat', tag: 'AI', fn: () => showTab('ai', document.querySelectorAll('#tabs button')[1]) },
-    { label: 'R2 Cinema Vault & 1-Click YouTube Publish', tag: 'R2', fn: () => showTab('media', document.querySelectorAll('#tabs button')[9]) },
+    { label: 'Categorized Cinema Gallery & Launch Vault (Book · Explainers · Shorts · Labs)', tag: 'GAL', fn: () => showTab('media', document.querySelectorAll('#tabs button')[9]) },
     { label: 'Growth, Social Profiles & Paid Ads Command Center', tag: 'GROWTH', fn: () => showTab('syndication', document.querySelectorAll('#tabs button')[10]) },
     { label: 'Repurpose & Queue All Existing Shorts -> 6 Social Platforms', tag: 'PROMO', fn: () => triggerRepurposeShorts() },
     { label: 'Open Live Fleet Downloads Modal', tag: 'DL', fn: () => openCloudDlModal() },

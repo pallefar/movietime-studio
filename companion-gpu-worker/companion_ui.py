@@ -794,15 +794,17 @@ PRO_DASHBOARD_HTML = r"""<!doctype html>
     <section id="view-gallery" class="view">
       <div class="card">
         <h2>
-          <span>Cinema Media Gallery (Direct Local &amp; Cloudflare R2 Streams)</span>
+          <span>Cinema Media Gallery (Launchpad &amp; Workflow Labs)</span>
           <div class="row">
             <select id="galFilter" onchange="renderGallery()" style="padding:6px 11px;font-size:12px">
+              <option value="launch">🚀 Ready for Launch (Book + Explainers + Shorts)</option>
+              <option value="book_animation">📖 Book Animations (Full Masters)</option>
+              <option value="explainer">🎙️ Explainers &amp; Documentaries</option>
+              <option value="short">⚡ 9:16 Vertical Shorts</option>
+              <option value="labs">🧪 Workflow Labs &amp; Test Outputs</option>
+              <option value="shot">🎞️ 1080p Storyboard Shots</option>
+              <option value="image">🎨 Thumbnails, Oil Plates &amp; Keyframes</option>
               <option value="all">All Generated Media</option>
-              <option value="explainer">Explainers &amp; Documentaries</option>
-              <option value="short">Global Viral Shorts</option>
-              <option value="shot">Series Motion Shots</option>
-              <option value="image">Keyframes, Plates &amp; Thumbnails</option>
-              <option value="companion">Companion Session Outputs</option>
             </select>
             <button class="btn ghost sm" onclick="loadGallery()">Refresh Vault</button>
           </div>
@@ -1753,19 +1755,25 @@ async function loadGallery() {
 
 function renderGallery() {
   const flt = document.getElementById('galFilter').value;
-  const items = allGallery.filter(it => flt === 'all' || it.category === flt);
+  const items = allGallery.filter(it => {
+    if (flt === 'all') return true;
+    if (flt === 'launch') return Boolean(it.launchReady);
+    return it.category === flt;
+  });
   const grid = document.getElementById('galleryGrid');
   if (!items.length) {
-    grid.innerHTML = '<div class="meta">No generated items match this filter yet.</div>';
+    grid.innerHTML = '<div class="meta">No generated items match this category yet.</div>';
     return;
   }
+  const catNames = { book_animation: 'BOOK MASTER', explainer: 'EXPLAINER', short: 'SHORT 9:16', labs: 'WORKFLOW LAB', shot: '1080P SHOT', image: 'ART / THUMB' };
   grid.innerHTML = items.map((it, gi) => {
     const mediaEl = it.isVideo
-      ? `<video controls preload="none" src="${it.localUrl}"></video>`
+      ? `<video controls preload="none" src="${it.localUrl}" style="${it.aspectHint === '9:16' ? 'object-fit:contain;background:#050608' : ''}"></video>`
       : `<img loading="lazy" style="cursor:zoom-in" onclick="openLightbox(${gi})" src="${it.localUrl}" alt="" />`;
     const cloudBtn = it.cloudUrl ? `<a class="btn accent sm" href="${it.cloudUrl}" target="_blank">Cloud R2 ↗</a>` : '';
+    const badgeTxt = catNames[it.category] || it.category;
     return `<div class="media-card">
-      <div class="media-thumb">${mediaEl}<span class="media-badge">${escHtml(it.category)}</span></div>
+      <div class="media-thumb">${mediaEl}<span class="media-badge">${escHtml(badgeTxt)}</span></div>
       <div class="media-body">
         <div class="media-title" title="${escHtml(it.title)}">${escHtml(it.title)}</div>
         <div class="meta">${it.sizeMb} MB · ${escHtml(it.modifiedAt)}</div>
@@ -2143,7 +2151,7 @@ updateThemeBtn();
 
 function openLightbox(idx) {
   const flt = document.getElementById('galFilter').value;
-  const items = allGallery.filter(it => flt === 'all' || it.category === flt);
+  const items = allGallery.filter(it => flt === 'all' || (flt === 'launch' ? Boolean(it.launchReady) : it.category === flt));
   const it = items[idx];
   if (!it) return;
   document.getElementById('lbTitle').textContent = it.title + ' (' + it.sizeMb + ' MB)';

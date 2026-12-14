@@ -367,6 +367,17 @@ def sync_once(token: str, max_uploads_per_pass: int = 35):
                 for p in sorted(list(beats_dir.glob("b*_flux.png")) + list(beats_dir.glob("b*_narr.wav")) + list(beats_dir.glob("b*_h3_raw.mp4"))):
                     candidates.append((p, f"projects/{PROJ_ID}/explainers_h3/{slug_dir.name}/beats/{p.name}", f"Explainer {slug_dir.name} — {p.name}", PROJ_ID))
 
+    # I. Part VI (Túrin Turambar) Master, 9:16 Shorts & High-CTR Thumbnails
+    p6_root = ROOT / "exports/part6_turin_turambar"
+    if p6_root.exists():
+        for p in sorted(p6_root.glob("part6_*.mp4")):
+            candidates.append((p, f"projects/{PROJ_ID}/youtube_release/part6/{p.name}", f"Part VI Master — {p.stem.replace('_', ' ')}", PROJ_ID))
+        for sub, r2_sub, lbl in (("shorts", "youtube_release/part6/shorts", "Part VI Short"), ("thumbnails", "youtube_release/part6/thumbnails", "Part VI Thumbnail")):
+            sd = p6_root / sub
+            if sd.exists():
+                for p in sorted(list(sd.glob("*.mp4")) + list(sd.glob("*.jpg"))):
+                    candidates.append((p, f"projects/{PROJ_ID}/{r2_sub}/{p.name}", f"{lbl} — {p.stem.replace('_', ' ')}", PROJ_ID))
+
     state = load_state()
     uploaded_map = state.setdefault("uploaded", {})
     sent = 0
