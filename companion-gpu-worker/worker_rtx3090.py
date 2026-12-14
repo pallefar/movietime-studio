@@ -48,7 +48,7 @@ try:
 except Exception:
     _fc_mod = None
 
-APP_VERSION = "2.10.34"
+APP_VERSION = "2.10.35"
 _UI_MTIME: float = 0.0
 _UI_HTML_CACHE: str = PRO_DASHBOARD_HTML
 
@@ -6188,8 +6188,8 @@ def render_image(req: RenderImageRequest):
         mlx = detect_mac_mlx_engines() if IS_APPLE_SILICON else {}
         if IS_APPLE_SILICON and mlx.get("mfluxBin"):
             STATE["activeJobPhase"] = "Rendering on Apple MLX (mflux)..."
-            with tempfile.NamedTemporaryFile(suffix=".png", delete=False) as tmp:
-                out_png = tmp.name
+            tmp_dir = tempfile.mkdtemp(prefix="mflux_img_")
+            out_png = str(Path(tmp_dir) / "out.png")
             try:
                 cmd = [
                     mlx["mfluxBin"],
@@ -6205,10 +6205,19 @@ def render_image(req: RenderImageRequest):
                 if req.seed is not None:
                     cmd.extend(["--seed", str(req.seed)])
                 subprocess.check_call(cmd, env=build_safe_subprocess_env(str(Path(mlx["mfluxBin"]).parent)))
-                png_bytes = Path(out_png).read_bytes()
+                if not os.path.exists(out_png) or os.path.getsize(out_png) == 0:
+                    candidates = sorted(
+                        (p for p in Path(tmp_dir).glob("*.png") if p.stat().st_size > 0),
+                        key=lambda p: p.stat().st_size,
+                        reverse=True,
+                    )
+                    if candidates:
+                        out_png = str(candidates[0])
+                png_bytes = Path(out_png).read_bytes() if os.path.exists(out_png) else b""
+                if len(png_bytes) < 10_000:
+                    raise RuntimeError(f"Apple MLX mflux produced empty/invalid PNG ({len(png_bytes)} bytes)")
             finally:
-                if os.path.exists(out_png):
-                    os.remove(out_png)
+                shutil.rmtree(tmp_dir, ignore_errors=True)
         else:
             import torch
             dev = active_torch_device(require_gpu=True)
@@ -6598,15 +6607,16 @@ def render_video(req: RenderVideoRequest):
 
         if IS_APPLE_SILICON and mlx.get("ltxMlxBin"):
             STATE["activeJobPhase"] = f"Generating {num_frames} frames on Apple MLX..."
+            tmp_dir = tempfile.mkdtemp(prefix="mlx_vid_")
+            out_path = str(Path(tmp_dir) / "out.mp4")
             kf_path = ""
-            with tempfile.NamedTemporaryFile(suffix=".mp4", delete=False) as tf_out:
-                out_path = tf_out.name
             if has_kf:
-                with tempfile.NamedTemporaryFile(suffix=".png", delete=False) as tf_img:
-                    kf_path = tf_img.name
-                    Path(kf_path).write_bytes(img_bytes)
+                kf_path = str(Path(tmp_dir) / "init.png")
+                Path(kf_path).write_bytes(img_bytes)
             try:
-                repo = CONFIG.get("video_model") or "dgrauet/ltx-2.3-mlx-q4"
+                req_m = (req.model or "").strip()
+                cfg_m = str(CONFIG.get("video_model") or "").strip()
+                repo = req_m if (req_m and "mlx" in req_m.lower()) else (cfg_m if (cfg_m and "mlx" in cfg_m.lower()) else "dgrauet/ltx-2.3-mlx-q4")
                 cmd = [
                     mlx["ltxMlxBin"], "generate",
                     "--prompt", req.prompt[:1500],
@@ -6619,9 +6629,22 @@ def render_video(req: RenderVideoRequest):
                     cmd.extend(["--image", kf_path, "0", "1.0", "guide"])
                 cmd.extend(["-o", out_path])
                 subprocess.check_call(cmd, env=build_safe_subprocess_env(str(Path(mlx["ltxMlxBin"]).parent), repo))
+                if not os.path.exists(out_path) or os.path.getsize(out_path) == 0:
+                    candidates = sorted(
+                        (p for p in Path(tmp_dir).glob("*.mp4") if p.stat().st_size > 0),
+                        key=lambda p: p.stat().st_size,
+                        reverse=True,
+                    )
+                    if candidates:
+                        out_path = str(candidates[0])
                 # Strip distorted/hallucinated native LTX-2.3 MLX AI audio from raw storyboard clips (narration + studio score added during assembly)
-                ffmpeg_bin = shutil.which("ffmpeg") or str(Path(mlx["ltxMlxBin"]).parent / "ffmpeg")
-                if ffmpeg_bin and os.path.exists(ffmpeg_bin) and not bool(getattr(req, "keepNativeAudio", False)):
+                ffmpeg_candidates = [
+                    shutil.which("ffmpeg"),
+                    str(Path(mlx["ltxMlxBin"]).parent / "ffmpeg"),
+                    str(Path(__file__).resolve().parent.parent / "node_modules/ffmpeg-static/ffmpeg"),
+                ]
+                ffmpeg_bin = next((p for p in ffmpeg_candidates if p and os.path.exists(p) and os.access(p, os.X_OK)), None)
+                if ffmpeg_bin and not bool(getattr(req, "keepNativeAudio", False)):
                     clean_path = out_path + ".silent.mp4"
                     try:
                         subprocess.check_call(
@@ -6634,11 +6657,11 @@ def render_video(req: RenderVideoRequest):
                     except Exception:
                         if os.path.exists(clean_path):
                             os.remove(clean_path)
-                mp4_bytes = Path(out_path).read_bytes()
+                mp4_bytes = Path(out_path).read_bytes() if os.path.exists(out_path) else b""
+                if len(mp4_bytes) < 10_000:
+                    raise RuntimeError(f"Apple MLX ltx-2-mlx produced empty/invalid MP4 ({len(mp4_bytes)} bytes)")
             finally:
-                for p in (kf_path, out_path):
-                    if p and os.path.exists(p):
-                        os.remove(p)
+                shutil.rmtree(tmp_dir, ignore_errors=True)
         elif ("minimax" in active_vid_model.lower() and "gguf" in active_vid_model.lower()):
             mp4_bytes, h3_prev = _render_minimax_h3_gguf(req, active_vid_model, img_bytes, label)
             if h3_prev:

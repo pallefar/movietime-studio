@@ -1,5 +1,8 @@
 # MovieTime GPU Companion — Release Notes
 
+## v2.10.35 — Apple Silicon MLX Non-Clobber Temp Dir Fix
+- **Fixed 0-Byte MLX Outputs on macOS (`/render/image` & `/render/video`):** Replaced `tempfile.NamedTemporaryFile` (which pre-created empty 0-byte files and caused `mflux-generate-z-image-turbo` / `ltx-2-mlx` to write `_1` copies or leave the target path empty) with isolated `tempfile.mkdtemp()` directories and non-existent target filenames, added size validation (`> 10 KB`) plus `node_modules/ffmpeg-static/ffmpeg` fallback for audio stripping.
+
 ## v2.10.26 — Auto-Start Local MovieTime Studio & Continuous Cloud Sync
 - **Auto-Start Local Studio (`:3100` + Embedded `/studio`):** Companion automatically ensures Local MovieTime Studio (`http://127.0.0.1:3100`) is running on every host with the Next.js repo installed (both Windows and macOS), and keeps Embedded Studio (`http://127.0.0.1:8789/studio`) live on lightweight GPU nodes — synced 100% to `https://studio.chroniclesofarda.com`.
 - **Continuous Studio-to-Cloud Sync:** `always_in_sync_loop()` now runs both `scripts/sync_studio_to_cloud.py` (metadata + R2 media) and multi-episode Canon + YouTube OAuth sync (`Part V` + `Part VI`) on boot and every 15 minutes, plus remote `start_local_studio` and `sync_studio_to_cloud` fleet commands.
