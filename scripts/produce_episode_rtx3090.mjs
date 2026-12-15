@@ -605,9 +605,14 @@ async function main() {
               ? EXPLICIT_SEED + i * 17
               : 42 + sh.shot_number * 100 + i * 17;
 
+      const visualOnlyPrompt = String(kf.prompt || "")
+        .replace(/Illustrating:\s*.*?(?=Setting:|Subjects:|$)/i, "")
+        .trim();
       const motionPrompt =
         `Subtle slow cinematic camera drift, gentle wind in cloaks and hair, soft flickering starlight and drifting mist, ` +
-        `characters remain completely stable and consistent with natural micro-expressions, zero morphing. ${kf.prompt}`;
+        `characters remain completely stable and consistent with natural micro-expressions, zero morphing. ` +
+        `Pure wordless silent live-action cinematography, strictly no text, no subtitles, no captions, no letters, no signs, no watermarks. ` +
+        `${visualOnlyPrompt}`;
 
       const t0 = Date.now();
       const gpuSec = await clientRenderRemoteBinary(
