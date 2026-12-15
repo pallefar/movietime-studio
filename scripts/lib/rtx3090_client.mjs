@@ -215,7 +215,8 @@ export async function renderRemoteBinary(workerUrl, endpoint, payload, outAbsPat
 
     while (true) {
       let errToHandle = null;
-      if (shouldPreferDirectFetch(workerUrl)) {
+      const preferFetch = shouldPreferDirectFetch(workerUrl) && timeoutSec <= 240 && !endpoint.includes("video");
+      if (preferFetch) {
         try {
           const res = await fetch(`${workerUrl}${endpoint}`, {
             method: "POST",

@@ -48,7 +48,7 @@ try:
 except Exception:
     _fc_mod = None
 
-APP_VERSION = "2.10.39"
+APP_VERSION = "2.10.40"
 _UI_MTIME: float = 0.0
 _UI_HTML_CACHE: str = PRO_DASHBOARD_HTML
 
@@ -3426,6 +3426,16 @@ def _get_system_ram_gb() -> float:
     return 0.0
 
 
+def _get_available_ram_gb() -> float:
+    """Return currently available RAM in GB (including purgeable/reclaimable if psutil unavailable)."""
+    try:
+        import psutil
+        return round(psutil.virtual_memory().available / (1024 ** 3), 1)
+    except Exception:
+        ram = _get_system_ram_gb()
+        return round(ram * 0.5, 1) if ram > 0 else 0.0
+
+
 class _MfluxWarmManager:
     """Keeps Z-Image-Turbo / FLUX (mflux) resident across keyframes on Apple Silicon."""
 
@@ -3702,11 +3712,11 @@ class _MlxWarmManager:
                 import select
                 proc.stdin.write(json.dumps(payload) + "\n")
                 proc.stdin.flush()
-                deadline = time.time() + 300.0
+                deadline = time.time() + 540.0
                 while True:
                     rem = deadline - time.time()
                     if rem <= 0:
-                        raise RuntimeError("Warm MLX worker timed out (>300s) — recycling worker cleanly")
+                        raise RuntimeError("Warm MLX worker timed out (>540s) — recycling worker cleanly")
                     if os.name != "nt":
                         ready, _, _ = select.select([proc.stdout], [], [], min(5.0, rem))
                         if not ready:
@@ -7123,15 +7133,16 @@ def render_video(req: RenderVideoRequest):
 
         if IS_APPLE_SILICON and mlx.get("ltxMlxBin"):
             ram_gb = _get_system_ram_gb()
+            avail_gb = _get_available_ram_gb()
             if ram_gb == 0 or ram_gb < 48:
                 _MFLUX_WARM.stop()
-            use_low_ram = (ram_gb > 0 and ram_gb < 32)
+            use_low_ram = (ram_gb > 0 and ram_gb < 32) or (avail_gb > 0 and avail_gb < 18.0)
             use_low_memory = (ram_gb == 0 or ram_gb < 48)
             keep_audio = bool(getattr(req, "keepNativeAudio", False))
             STATE["mlxLowRamStreaming"] = use_low_ram
             STATE["activeJobPhase"] = (
                 f"Generating {num_frames} frames on Apple MLX "
-                f"({'stream' if use_low_ram else 'resident'} · {'audio' if keep_audio else 'no-audio'})..."
+                f"({'stream' if use_low_ram else 'resident'} · avail {avail_gb:.1f}GB · {'audio' if keep_audio else 'no-audio'})..."
             )
             tmp_dir = tempfile.mkdtemp(prefix="mlx_vid_")
             out_path = str(Path(tmp_dir) / "out.mp4")

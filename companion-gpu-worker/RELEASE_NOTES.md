@@ -1,5 +1,9 @@
 # MovieTime GPU Companion — Release Notes
 
+## v2.10.40 — Dynamic Available-RAM Swap Guard & 540s Warm MLX Watchdog
+- **Dynamic Available-RAM Swap Guard (`_get_available_ram_gb`):** Automatically switches Apple MLX `ltx-2.3` to memory-safe streaming (`--low-ram` / `low_ram_streaming=True`) whenever free + reclaimable host RAM drops below `18 GB` (preventing macOS swap thrashing alongside desktop apps) and switches back to fast resident mode whenever `>= 18 GB` is free.
+- **540s Warm MLX Watchdog + Long-Render `curl` Path:** Raises `_MlxWarmManager` deadline from `300s → 540s` for heavy Start→End dual-frame conditioning and bypasses Node `undici`'s hardcoded 300s `headersTimeout` on video requests via `curl --noproxy "*"` in `rtx3090_client.mjs`.
+
 ## v2.10.39 — Warm MLX Watchdog Timeout & Periodic Metal Recycle
 - **Warm MLX 300s Deadline Watchdog & 25-Beat Recycle (`worker_rtx3090.py`):** Adds a non-blocking `select()` timeout around `mlx_warm_worker.py` reads so stalled Metal calls self-recover instead of hanging `RENDER_LOCK`, plus clean worker recycles every 25 beats to prevent long-run Metal buffer fragmentation.
 - **Resilient Producer Backoff (`rtx3090_client.mjs`):** Retries `HTTP 429` (`Worker is currently busy`) / `HTTP 503` cleanly with 10s waits and handles transient 500s without aborting overnight episode runs.
