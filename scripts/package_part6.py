@@ -120,6 +120,7 @@ def build_srt_chunks(dialogue, start_t: float, shot_dur: float, start_idx: int) 
 
 
 def probe_dur(mp4_path: str, fallback: float) -> float:
+    """Return actual media duration in seconds via ffprobe or ffmpeg stderr fallback."""
     try:
         out = subprocess.check_output(
             [FFPROBE, "-v", "error", "-show_entries", "format=duration", "-of", "default=nw=1:nk=1", mp4_path],
@@ -127,9 +128,26 @@ def probe_dur(mp4_path: str, fallback: float) -> float:
             timeout=15,
         ).strip()
         v = float(out)
-        return v if v > 40 else fallback
+        if v > 40:
+            return v
     except Exception:
-        return fallback
+        pass
+    try:
+        res = subprocess.run(
+            [FFMPEG, "-i", mp4_path],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            timeout=15,
+        )
+        m = re.search(r"Duration:\s*(\d+):(\d+):([\d.]+)", res.stderr or "")
+        if m:
+            v = int(m.group(1)) * 3600 + int(m.group(2)) * 60 + float(m.group(3))
+            if v > 40:
+                return v
+    except Exception:
+        pass
+    return fallback
 
 
 def is_shot_fresh(s: dict) -> bool:
@@ -146,6 +164,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--only", choices=["6a", "6b", "6c", "all"], default="all")
     ap.add_argument("--workers", type=int, default=4)
+    ap.add_argument("--force", action="store_true", help="Re-package and overwrite existing outputs")
     ap.add_argument("--no-score", action="store_true", help="Disable orchestral/foley bed layering")
     ap.add_argument("--skip-shorts", action="store_true", help="Skip 9:16 vertical Shorts rendering")
     ap.add_argument("--thumb-6a", default="")
@@ -253,7 +272,8 @@ def main():
         final_mp4 = str(out_dir / sp["mp4"])
         meta_path = out_dir / "youtube_metadata.json"
         if (
-            os.path.exists(final_mp4)
+            not args.force
+            and os.path.exists(final_mp4)
             and os.path.getsize(final_mp4) > 50_000_000
             and meta_path.exists()
             and (out_dir / "subtitles_en.srt").exists()
@@ -262,8 +282,10 @@ def main():
             try:
                 m_prev = json.loads(meta_path.read_text(encoding="utf-8"))
                 split_durations[sp["key"]] = float(m_prev.get("runtimeMinutes") or 27.0) * 60.0
+                split_durations[sp["tag"]] = split_durations[sp["key"]]
             except Exception:
                 split_durations[sp["key"]] = 1620.0
+                split_durations[sp["tag"]] = 1620.0
             qa_targets.append(final_mp4)
             print(f"SKIP ALREADY PACKAGED {sp['key']}: {final_mp4} ({os.path.getsize(final_mp4)//(1024*1024)} MB)", flush=True)
             continue
@@ -347,6 +369,7 @@ def main():
         meta_path.write_text(json.dumps(meta, indent=2), encoding="utf-8")
         qa_targets.append(final_mp4)
         split_durations[sp["key"]] = cur_t
+        split_durations[sp["tag"]] = cur_t
         print(f"PACKAGED {sp['key']}: {final_mp4} ({cur_t/60:.1f} min, {os.path.getsize(final_mp4)//(1024*1024)} MB)", flush=True)
 
     # === STRATEGY-TAGGED VIRAL SHORTS FOR PART VI (RENDERED WHENEVER SOURCE ACT EXISTS) ===
@@ -392,12 +415,13 @@ def main():
             fn, tag, strat, src_mp4, frac, h1, h2 = spec
             st = pct_ts(tag, frac)
             out_s = str(shorts_dir / fn)
-            if not os.path.exists(out_s) or os.path.getsize(out_s) < 500_000:
+            if args.force or not os.path.exists(out_s) or os.path.getsize(out_s) < 500_000:
                 ov = Image.new("RGBA", (1080, 1920), (0, 0, 0, 0))
                 d = ImageDraw.Draw(ov)
-                d.rectangle([0, 0, 1080, 340], fill=(11, 12, 16, 225))
-                d.rectangle([0, 1620, 1080, 1920], fill=(11, 12, 16, 215))
+                d.rectangle([0, 0, 1080, 340], fill=(11, 12, 16, 255))
+                d.rectangle([0, 1620, 1080, 1920], fill=(11, 12, 16, 255))
                 d.line([(100, 340), (980, 340)], fill=(200, 162, 83, 255), width=4)
+                d.line([(100, 1620), (980, 1620)], fill=(200, 162, 83, 255), width=3)
                 b1 = d.textbbox((0, 0), h1, font=p5.fnt(56, impact=True))
                 d.text(((1080 - (b1[2] - b1[0])) // 2, 108), h1, fill=(232, 201, 122, 255), font=p5.fnt(56, impact=True))
                 b2 = d.textbbox((0, 0), h2, font=p5.fnt(40, impact=True))
@@ -411,7 +435,7 @@ def main():
                 try:
                     subprocess.run([
                         FFMPEG, "-y", "-ss", str(st), "-t", "29", "-i", src_mp4, "-i", ov_png,
-                        "-filter_complex", "[0:v]scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920[bg];[bg][1:v]overlay=0:0[v]",
+                        "-filter_complex", "[0:v]scale=1080:1280:force_original_aspect_ratio=increase,crop=1080:1280:(iw-1080)/2:0,pad=1080:1920:0:340:#0b0c10[bg];[bg][1:v]overlay=0:0[v]",
                         "-map", "[v]", "-map", "0:a",
                         "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p",
                         "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", tmp_s,

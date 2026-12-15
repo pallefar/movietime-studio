@@ -1,4 +1,4 @@
-import { execFile } from "node:child_process";
+import { execFile, execFileSync } from "node:child_process";
 import fs from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
@@ -22,7 +22,7 @@ const { Pool } = require("pg");
 //     [--worker http://192.168.1.206:8789 | cloud] [--workers http://127.0.0.1:8789,http://192.168.1.206:8789]
 //     [--image-model Tongyi-MAI/Z-Image-Turbo] [--video-model Lightricks/LTX-Video-0.9.7-distilled]
 //     [--img-steps 8] [--vid-steps 8] [--width 896] [--height 512] [--fps 24]
-//     [--limit 0] [--shot-number 0] [--reroll-beat -1] [--seed 0]
+//     [--limit 0] [--shot-number 0] [--reroll-beat -1] [--reroll-beats 1,4] [--reroll-kfs 7] [--seed 0]
 //     [--batch-size 0] [--all-keyframes-first | --per-scene-batches] [--force]
 const argv = process.argv.slice(2);
 function getArg(name, fallback) {
@@ -45,13 +45,31 @@ const VID_FPS = Number(getArg("fps", "24"));
 const LIMIT_SHOTS = Number(getArg("limit", "0")); // 0 = all remaining shots
 const ONLY_SHOT_NUM = Number(getArg("shot-number", "0")); // 0 = all
 const REROLL_BEAT = Number(getArg("reroll-beat", "-1")); // >=0 (with --shot-number) rerolls ONLY that beat
+const REROLL_BEAT_SET = new Set(
+  [
+    ...(REROLL_BEAT >= 0 ? [REROLL_BEAT] : []),
+    ...String(getArg("reroll-beats", ""))
+      .split(",")
+      .map((s) => s.trim())
+      .filter((s) => s.length > 0 && Number.isInteger(Number(s)) && Number(s) >= 0)
+      .map(Number),
+  ]
+);
+const REROLL_KF_SET = new Set(
+  String(getArg("reroll-kfs", ""))
+    .split(",")
+    .map((s) => s.trim())
+    .filter((s) => s.length > 0 && Number.isInteger(Number(s)) && Number(s) >= 0)
+    .map(Number)
+);
+const HAS_SURGICAL_REROLL = REROLL_BEAT_SET.size > 0 || REROLL_KF_SET.size > 0;
 const EXPLICIT_SEED = argv.includes("--seed") ? Number(getArg("seed", "0")) : null;
 const BATCH_SIZE = Math.max(0, Number(getArg("batch-size", "0"))); // 0 = full scene / two-pass sweep
 const ALL_KEYFRAMES_FIRST =
   (hasFlag("all-keyframes-first") || (!hasFlag("per-scene-batches") && BATCH_SIZE === 0)) &&
   ONLY_SHOT_NUM === 0 &&
   LIMIT_SHOTS === 0 &&
-  REROLL_BEAT < 0;
+  !HAS_SURGICAL_REROLL;
 const NO_END_FRAME = hasFlag("no-end-frame");
 const FORCE_RERENDER = hasFlag("force");
 
@@ -393,7 +411,15 @@ async function main() {
     const prof = getWorkerVideoProfile(w);
     console.log(`Worker: ${w.url} | v${w.diag.version} | backend=${w.isMacMlx ? "Apple Silicon MLX" : `CUDA (${w.diag.cudaVersion})`} | Video=${prof.videoModel} (${prof.width}x${prof.height})`);
   }
-  console.log(`Sweep Mode: ${ALL_KEYFRAMES_FIRST ? "Two-Pass Episode Sweep (--all-keyframes-first: ZERO model swaps!)" : REROLL_BEAT >= 0 ? `Surgical Beat Reroll (beat #${REROLL_BEAT})` : `Per-Scene Batches (batchSize=${BATCH_SIZE || "scene"})`}`);
+  console.log(
+    `Sweep Mode: ${
+      ALL_KEYFRAMES_FIRST
+        ? "Two-Pass Episode Sweep (--all-keyframes-first: ZERO model swaps!)"
+        : HAS_SURGICAL_REROLL
+          ? `Surgical Reroll (beats=[${[...REROLL_BEAT_SET].join(",")}], kfs=[${[...REROLL_KF_SET].join(",")}])`
+          : `Per-Scene Batches (batchSize=${BATCH_SIZE || "scene"})`
+    }`
+  );
 
   const epRes = await pool.query(
     "SELECT id, episode_number, title FROM episodes WHERE project_id = $1 AND episode_number = $2",
@@ -432,7 +458,7 @@ async function main() {
       const vp = sh.video_path ? path.join(DATA_DIR, sh.video_path) : "";
       const alreadyUpgraded =
         !FORCE_RERENDER &&
-        REROLL_BEAT < 0 &&
+        !HAS_SURGICAL_REROLL &&
         vp &&
         fs.existsSync(vp) &&
         fs.statSync(vp).mtimeMs >= AI_CUTOFF_MS &&
@@ -443,7 +469,7 @@ async function main() {
     }
 
     if (pendingShots.length === 0) {
-      if (ONLY_SHOT_NUM === 0 && REROLL_BEAT < 0) {
+      if (ONLY_SHOT_NUM === 0 && !HAS_SURGICAL_REROLL) {
         enqueueCpuTask(`Scene ${sc.scene_number} assemble`, () => assembleSceneMaster(ep, sc));
       }
       continue;
@@ -478,23 +504,38 @@ async function main() {
         .map((id) => charMap.get(id))
         .filter(Boolean)
         .slice(0, 4)
-        .map((c) => `${c.name}: ${cleanPromptText(c.prompt_dna)}${c.wardrobe ? ` (${cleanPromptText(c.wardrobe)})` : ""}`)
+        .map((c) => `${cleanPromptText(c.prompt_dna)}${c.wardrobe ? `, wearing ${cleanPromptText(c.wardrobe)}` : ""}`)
+        .filter(Boolean)
         .join("; ");
       const locContext = loc
-        ? `${loc.name} (${cleanPromptText(loc.description)}, ${cleanPromptText(loc.lighting_mood)})`
-        : "Mythic First Age Middle-earth realm";
+        ? `${cleanPromptText(loc.description)}, ${cleanPromptText(loc.lighting_mood)}`
+        : "Mythic First Age Middle-earth wilderness";
 
       const mc = sh.motion_control_json && typeof sh.motion_control_json === "object" ? sh.motion_control_json : {};
       const camVec = mc.cameraPath && CAMERA_PATH_VECTORS[mc.cameraPath] ? CAMERA_PATH_VECTORS[mc.cameraPath] : null;
       const lensMm = Number(mc.lensFocalMm || (sh.shot_type === "Close-Up" ? 85 : sh.shot_type === "Wide" ? 24 : 50));
       const motionIntensity = Number(mc.motionIntensity || 4);
 
+      const stripTextTriggers = (s) =>
+        String(s || "")
+          .replace(/Cinematic live-action sequence from[^:]*:\s*/gi, "")
+          .replace(/["“”][^"“”]{1,260}["“”]/g, " ")
+          .replace(/‘[^’]{1,260}’/g, " ")
+          .replace(/\b(said|spoke|cried|answered|whispered|saying|replied)\b[^.,;!?]{0,60}/gi, " ")
+          .replace(/\s+/g, " ")
+          .trim();
+
       for (let i = 0; i < kfs.length; i++) {
-        const beatText = cleanPromptText(beats[i] || kfs[i].prompt || sh.action_prompt || sc.heading);
+        const rawBeat = stripTextTriggers(cleanPromptText(beats[i] || kfs[i].prompt || sh.action_prompt || sc.heading));
+        const fallbackBeat = stripTextTriggers(cleanPromptText(sh.action_prompt || sc.heading));
+        const beatText = rawBeat.length >= 12 ? rawBeat : fallbackBeat;
         const angle = camVec || CAMERA_BEATS[(i + sh.shot_number) % CAMERA_BEATS.length];
-        kfs[i].prompt = `${lensMm}mm cinema framing · ${angle}. Illustrating: ${beatText.slice(0, 260)}. Setting: ${locContext.slice(0, 220)}. ${
-          charContext ? `Subjects: ${charContext.slice(0, 380)}.` : ""
-        }`;
+        const pureVisual = `${lensMm}mm cinema framing, ${angle}. ${locContext.slice(0, 220)}. ${
+          charContext ? `${charContext.slice(0, 380)}.` : ""
+        }`.trim();
+        kfs[i].angle = angle;
+        kfs[i].pureVisualPrompt = pureVisual;
+        kfs[i].prompt = `${pureVisual}${beatText ? ` ${beatText.slice(0, 150)}.` : ""}`.trim();
       }
       preparedAll.push({ sc, sh, kfs, wavPaths, targetDur, segCount, motionIntensity, lensMm });
     }
@@ -507,34 +548,52 @@ async function main() {
     let updatedKf = false;
     for (let i = 0; i < kfs.length; i++) {
       const kf = kfs[i];
+      const isTargetKf = REROLL_KF_SET.has(i);
       const hasPng =
         !FORCE_RERENDER &&
+        !isTargetKf &&
         kf.imagePath &&
         !String(kf.imagePath).endsWith(".svg") &&
         fs.existsSync(path.join(DATA_DIR, kf.imagePath));
       if (hasPng) continue;
 
-      const fullPrompt = `Epic live-action mythic fantasy film still (${item.lensMm}mm anamorphic lens), ${kf.prompt} ${ERA_GUARDRAIL}.`;
       const fn = `kf_${sh.id}_${i}_rtx_${Date.now()}.png`;
       const outAbs = path.join(KF_DIR, fn);
       const rel = path.join("projects", PROJECT_ID, "keyframes", fn);
       const t0 = Date.now();
-      const gpuSec = await clientRenderRemoteBinary(
-        workerUrl,
-        "/render/image",
-        {
-          prompt: fullPrompt,
-          width: 1024,
-          height: 576,
-          steps: IMG_STEPS,
-          seed: 42 + sh.shot_number * 100 + i * 13,
-          jobLabel: `Part ${EPISODE_NUM} · Sc${sc.scene_number} Sh${sh.shot_number} · Keyframe ${i + 1}/${kfs.length}`,
-          model: IMAGE_MODEL,
-          syncTarget: "Local Studio (:3100) → Cloud Studio (R2)",
-        },
-        outAbs,
-        300
-      );
+      let gpuSec = null;
+      for (let attempt = 0; attempt < 3; attempt++) {
+        const basePrompt = attempt === 0 ? kf.prompt : (kf.pureVisualPrompt || kf.prompt);
+        const fullPrompt = `Epic live-action mythic fantasy film still (${item.lensMm}mm anamorphic lens), ${basePrompt} ${ERA_GUARDRAIL}. Strictly wordless pure live-action photography with zero text, no letters, no titles, no signs, no carved runes, no subtitles, no watermarks.`;
+        const kfSeed = (42 + sh.shot_number * 100 + i * 13) + attempt * 7919 + (isTargetKf ? 31337 : 0);
+        gpuSec = await clientRenderRemoteBinary(
+          workerUrl,
+          "/render/image",
+          {
+            prompt: fullPrompt,
+            width: 1024,
+            height: 576,
+            steps: IMG_STEPS,
+            seed: kfSeed,
+            jobLabel: `Part ${EPISODE_NUM} · Sc${sc.scene_number} Sh${sh.shot_number} · Keyframe ${i + 1}/${kfs.length}${attempt > 0 ? ` (OCR retry ${attempt})` : ""}`,
+            model: IMAGE_MODEL,
+            syncTarget: "Local Studio (:3100) → Cloud Studio (R2)",
+          },
+          outAbs,
+          300
+        );
+        if (!fs.existsSync("/tmp/vision_ocr_scan") || !fs.existsSync(outAbs)) break;
+        try {
+          const ocrRaw = execFileSync("/tmp/vision_ocr_scan", [outAbs], { encoding: "utf8" });
+          const ocrHits = JSON.parse(ocrRaw).filter((h) => (h.confidence || 0) >= 0.45 && /[A-Za-z]{3,}/.test(h.text || ""));
+          if (ocrHits.length === 0) break;
+          console.log(
+            `    [KF-OCR-RETRY] Sh${sh.shot_number} kf ${i + 1}/${kfs.length} attempt ${attempt + 1}/3 detected text: ${ocrHits.map((h) => h.text).join(" | ")}`
+          );
+        } catch {
+          break;
+        }
+      }
       const wallSec = (Date.now() - t0) / 1000;
       totalKfCount++;
       totalKfSec += wallSec;
@@ -566,7 +625,7 @@ async function main() {
 
     for (let i = 0; i < segCount; i++) {
       const beatPath = path.join(shotBeatDir, `beat_${i}.mp4`);
-      const isTargetReroll = REROLL_BEAT >= 0 && REROLL_BEAT === i;
+      const isTargetReroll = REROLL_BEAT_SET.has(i);
       const beatCached =
         !FORCE_RERENDER &&
         !isTargetReroll &&
@@ -576,7 +635,7 @@ async function main() {
 
       if (beatCached) {
         segPaths.push(beatPath);
-        if (REROLL_BEAT >= 0) {
+        if (HAS_SURGICAL_REROLL) {
           console.log(`    [REUSE] Sh${sh.shot_number} beat ${i + 1}/${segCount} cached (${path.basename(beatPath)})`);
         }
         continue;
@@ -598,21 +657,18 @@ async function main() {
       const tmpBeatOut = path.join(shotBeatDir, `beat_${i}.tmp.${process.pid}.${Date.now()}.mp4`);
       const seedVal =
         isTargetReroll && EXPLICIT_SEED !== null
-          ? EXPLICIT_SEED
+          ? EXPLICIT_SEED + i * 17
           : isTargetReroll
-            ? ((Date.now() % 90000) + 1000)
+            ? ((Date.now() % 90000) + 1000 + i * 31)
             : EXPLICIT_SEED !== null
               ? EXPLICIT_SEED + i * 17
               : 42 + sh.shot_number * 100 + i * 17;
 
-      const visualOnlyPrompt = String(kf.prompt || "")
-        .replace(/Illustrating:\s*.*?(?=Setting:|Subjects:|$)/i, "")
-        .trim();
+      const beatAngle = kf.angle || "slow cinematic camera push";
       const motionPrompt =
-        `Subtle slow cinematic camera drift, gentle wind in cloaks and hair, soft flickering starlight and drifting mist, ` +
-        `characters remain completely stable and consistent with natural micro-expressions, zero morphing. ` +
-        `Pure wordless silent live-action cinematography, strictly no text, no subtitles, no captions, no letters, no signs, no watermarks. ` +
-        `${visualOnlyPrompt}`;
+        `${item.lensMm}mm live-action film shot, ${beatAngle}. Subtle slow cinematic camera drift, gentle natural wind in cloaks, hair, mist, and embers, ` +
+        `subtle breathing and natural eye movement, characters, faces, and armor remain completely stable and consistent with zero morphing. ` +
+        `Completely silent wordless live-action photography, strictly clean frame with no text, no subtitles, no captions, no titles, no letters, no runes, no signs, no watermarks.`;
 
       const t0 = Date.now();
       const gpuSec = await clientRenderRemoteBinary(
@@ -669,7 +725,7 @@ async function main() {
 
       const rem = (sceneRemainingCount.get(sc.id) || 1) - 1;
       sceneRemainingCount.set(sc.id, rem);
-      if (rem <= 0 && ONLY_SHOT_NUM === 0 && REROLL_BEAT < 0) {
+      if (rem <= 0 && ONLY_SHOT_NUM === 0 && !HAS_SURGICAL_REROLL) {
         await assembleSceneMaster(ep, sc);
       }
     });
