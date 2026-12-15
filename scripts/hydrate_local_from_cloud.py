@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """
-Hydrate a fresh Local MovieTime Studio PostgreSQL database from Cloud Studio (studio.chroniclesofarda.com).
+Hydrate a fresh or active Local MovieTime Studio PostgreSQL database from Cloud Studio (studio.chroniclesofarda.com).
 
-Pulls project metadata, all 9 episodes, and cast profiles via Bearer WORKER_API_TOKEN
-so a new machine (or cloud devbox) immediately mirrors the Chronicles of Arda workspace.
+Pulls project metadata, all episodes, non-locked cast profiles (never overwriting `locked = TRUE` characters),
+and Launch Kit `uploaded_ledger.json` via Bearer WORKER_API_TOKEN.
 
 Usage:
   WORKER_API_TOKEN=... python3 scripts/hydrate_local_from_cloud.py
@@ -17,12 +17,13 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 CLOUD_URL = os.environ.get("STUDIO_CLOUD_URL", "https://studio.chroniclesofarda.com").rstrip("/")
-UA = "MovieTime-Studio-Hydrate/1.0"
+PROJ_ID = "5c5af5a5-878c-466f-b648-4421502771f7"
+UA = "MovieTime-Studio-Hydrate/2.10.38"
 
 
-def fetch_dashboard(token: str) -> dict:
+def fetch_json(url: str, token: str) -> dict:
     req = urllib.request.Request(
-        f"{CLOUD_URL}/api/dashboard",
+        url,
         headers={"Authorization": f"Bearer {token}", "User-Agent": UA},
         method="GET",
     )
@@ -30,9 +31,36 @@ def fetch_dashboard(token: str) -> dict:
         return json.loads(resp.read().decode("utf-8"))
 
 
+def download_launch_ledger(token: str):
+    ledger_url = f"{CLOUD_URL}/api/r2/object/projects/{PROJ_ID}/launch_bundle/uploaded_ledger.json"
+    local_ledger = ROOT / "data/projects" / PROJ_ID / "youtube_release/uploaded_ledger.json"
+    try:
+        cloud_data = fetch_json(ledger_url, token)
+        if not isinstance(cloud_data, dict):
+            return
+        local_ledger.parent.mkdir(parents=True, exist_ok=True)
+        existing = {}
+        if local_ledger.exists():
+            try:
+                existing = json.loads(local_ledger.read_text(encoding="utf-8"))
+            except Exception:
+                existing = {}
+        merged_uploaded = {
+            **(existing.get("uploaded") if isinstance(existing.get("uploaded"), dict) else {}),
+            **(cloud_data.get("uploaded") if isinstance(cloud_data.get("uploaded"), dict) else {}),
+        }
+        if merged_uploaded:
+            merged = {**existing, **cloud_data, "uploaded": merged_uploaded}
+            local_ledger.write_text(json.dumps(merged, indent=2), encoding="utf-8")
+            print(f"Synced launch uploaded_ledger.json ({len(merged_uploaded)} published entries).")
+    except Exception as exc:
+        print(f"Notice: Could not sync launch_bundle/uploaded_ledger.json ({exc}).")
+
+
 def upsert_into_postgres(dash: dict):
     js = r"""
     const fs = require('fs');
+    const crypto = require('crypto');
     const { Pool } = require('pg');
     const data = JSON.parse(fs.readFileSync(0, 'utf-8'));
     const pool = new Pool({ connectionString: process.env.DATABASE_URL || 'postgresql://movietime:movietime@localhost:5432/movietime' });
@@ -65,7 +93,42 @@ def upsert_into_postgres(dash: dict):
           [e.id, e.project_id, Number(e.episode_number || 1), e.title || '', e.logline || '', e.status || 'draft']
         );
       }
-      console.log(`Hydrated ${projects.length} project(s) and ${episodes.length} episode(s) into local PostgreSQL.`);
+
+      const castProfiles = data.castProfiles || [];
+      let castUpdated = 0;
+      for (const c of castProfiles) {
+        const name = String(c.name || '').trim();
+        if (!name) continue;
+        const pid = String(c.project_id || '5c5af5a5-878c-466f-b648-4421502771f7');
+        const existing = await pool.query(
+          'SELECT id, locked FROM characters WHERE project_id = $1 AND LOWER(name) = LOWER($2) LIMIT 1',
+          [pid, name]
+        );
+        if (existing.rows.length > 0) {
+          if (existing.rows[0].locked) continue;
+          await pool.query(
+            `UPDATE characters
+             SET role = COALESCE(NULLIF($2, ''), role),
+                 bio = COALESCE(NULLIF($3, ''), bio),
+                 prompt_dna = COALESCE(NULLIF($4, ''), prompt_dna),
+                 wardrobe = COALESCE(NULLIF($5, ''), wardrobe)
+             WHERE id = $1`,
+            [existing.rows[0].id, c.role || '', c.bio || '', c.prompt_dna || '', c.wardrobe || '']
+          );
+          castUpdated++;
+        } else {
+          const cid = c.id || crypto.randomUUID();
+          await pool.query(
+            `INSERT INTO characters (id, project_id, name, role, bio, prompt_dna, wardrobe, locked)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, FALSE)
+             ON CONFLICT (id) DO NOTHING`,
+            [cid, pid, name, c.role || 'Supporting', c.bio || '', c.prompt_dna || '', c.wardrobe || '']
+          );
+          castUpdated++;
+        }
+      }
+
+      console.log(`Hydrated ${projects.length} project(s), ${episodes.length} episode(s), and ${castUpdated} unlocked cast profile(s) into local PostgreSQL.`);
       await pool.end();
     })().catch((err) => {
       console.error(err);
@@ -80,8 +143,9 @@ def main():
     if not token:
         print("ERROR: Set WORKER_API_TOKEN in the environment before running hydrate_local_from_cloud.py.", file=sys.stderr)
         sys.exit(1)
-    dash = fetch_dashboard(token)
+    dash = fetch_json(f"{CLOUD_URL}/api/dashboard", token)
     upsert_into_postgres(dash)
+    download_launch_ledger(token)
     workers = dash.get("workers") or []
     print(f"Cloud workers visible: {len(workers)}")
     for w in workers:

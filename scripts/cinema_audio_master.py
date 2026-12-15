@@ -8,13 +8,19 @@ Generates 100% original copyright-free, lush studio-reverbed atmospheric soundsc
 
 Plus true FFmpeg dynamic sidechain ducking (`sidechaincompress`) + YouTube/Spotify `-14 LUFS` mastering!
 """
+from __future__ import annotations
+
 import argparse
 import os
 import subprocess
 from pathlib import Path
 
-import numpy as np
-import soundfile as sf
+try:
+    import numpy as np
+    import soundfile as sf
+except ImportError:  # pragma: no cover - optional for --list-presets / --match-text / --dry-run
+    np = None  # type: ignore[assignment]
+    sf = None  # type: ignore[assignment]
 
 ROOT = Path(__file__).resolve().parent.parent
 FFMPEG = str(ROOT / "node_modules/ffmpeg-static/ffmpeg")
@@ -107,81 +113,203 @@ def _karplus_strong_pluck(freq: float, dur_sec: float, rng: np.random.Generator,
     return (out / mx) * 0.28
 
 
+ALL_PRESETS: tuple[str, ...] = (
+    "rain_hearth",
+    "valinor_harp",
+    "battle_wind",
+    "doriath_starlight",
+    "angband_iron_dread",
+    "dragon_fire_doom",
+    "gondolin_marble_majesty",
+    "numenor_sea_tempest",
+    "forging_rings_mithril",
+    "elven_lament_elegy",
+)
+
+
+def match_scene_audio_preset(text: str, default_preset: str = "valinor_harp") -> str:
+    """Classify scene heading/dialogue mood to the best matching cinema audio stem."""
+    t = str(text or "").lower()
+    if any(k in t for k in ("numenor", "sea", "ship", "tempest", "wave", "harbor", "ocean", "sail", "akallab")):
+        return "numenor_sea_tempest"
+    if any(k in t for k in ("glaurung", "ancalagon", "dragon", "smaug", "flame", "fire", "breathe", "roar")):
+        return "dragon_fire_doom"
+    if any(k in t for k in ("ring", "forge", "eregion", "mithril", "celebrimbor", "anvil", "hammer", "craft")):
+        return "forging_rings_mithril"
+    if any(k in t for k in ("angband", "morgoth", "sauron", "thangorodrim", "throne", "iron", "dungeon", "tol-in-gaurhoth", "orc", "barad")):
+        return "angband_iron_dread"
+    if any(k in t for k in ("gondolin", "turgon", "echor", "marble", "citadel", "glorfindel", "gates", "brass")):
+        return "gondolin_marble_majesty"
+    if any(k in t for k in ("doriath", "melian", "thingol", "menegroth", "nightingale", "starlight", "silmaril", "luthien")):
+        return "doriath_starlight"
+    if any(k in t for k in ("lament", "grief", "tears", "nirnaeth", "death", "fall", "grave", "farewell", "sorrow", "turin", "nienor")):
+        return "elven_lament_elegy"
+    if any(k in t for k in ("battle", "war", "siege", "sword", "charge", "wrath", "army", "host", "clash")):
+        return "battle_wind"
+    if any(k in t for k in ("hearth", "rain", "cabin", "hall", "firelight", "council", "tavern", "night", "winter")):
+        return "rain_hearth"
+    return default_preset if default_preset in ALL_PRESETS else "valinor_harp"
+
+
 def generate_foley_bed(preset: str, duration_sec: float, out_wav: str):
     """Synthesize a lush, studio-reverbed stereo cinema score/foley bed (100% original IP, pure CPU)."""
-    tile_sec = min(max(16.0, duration_sec), 32.0)
+    if np is None or sf is None:
+        raise RuntimeError("numpy and soundfile are required to synthesize cinema foley/score WAV beds")
+    tile_sec = min(max(16.0, duration_sec), 72.0)
     n = int(tile_sec * SR)
     t = np.linspace(0.0, tile_sec, n, endpoint=False, dtype=np.float32)
-    rng = np.random.default_rng(77)
+    rng = np.random.default_rng(sum(ord(c) for c in preset) + 77)
+
+    def _string_bars(chords: list[list[float]], amp: float = 0.56) -> tuple[np.ndarray, np.ndarray]:
+        bar_n = max(SR, n // len(chords))
+        sl_tot = np.zeros(n, dtype=np.float32)
+        sr_tot = np.zeros(n, dtype=np.float32)
+        xf_n = int(SR * 1.4)
+        for idx, ch in enumerate(chords):
+            st = idx * bar_n
+            if st >= n:
+                break
+            en = n if idx == len(chords) - 1 else min(n, (idx + 1) * bar_n)
+            seg_t = np.linspace(0.0, (en - st) / SR, en - st, endpoint=False, dtype=np.float32)
+            sl, sr_ = _bowed_string_chord(seg_t, ch, rng)
+            env = np.ones(en - st, dtype=np.float32)
+            f = min(xf_n, (en - st) // 3)
+            if f > 0:
+                env[:f] *= np.linspace(0.0, 1.0, f, dtype=np.float32)
+                env[-f:] *= np.linspace(1.0, 0.0, f, dtype=np.float32)
+            sl_tot[st:en] += sl * env * amp
+            sr_tot[st:en] += sr_ * env * amp
+        return sl_tot, sr_tot
+
+    def _harp_layer(notes: list[float], interval_sec: float = 1.9, gain: float = 0.40) -> tuple[np.ndarray, np.ndarray]:
+        hl = np.zeros(n, dtype=np.float32)
+        hr = np.zeros(n, dtype=np.float32)
+        step = max(SR // 2, int(SR * interval_sec))
+        for idx, start in enumerate(range(int(SR * 0.7), n - int(SR * 2.2), step)):
+            freq = notes[idx % len(notes)]
+            pluck = _karplus_strong_pluck(freq, 2.8, rng)
+            plen = min(len(pluck), n - start)
+            pan = 0.28 if idx % 2 == 0 else 0.72
+            hl[start : start + plen] += pluck[:plen] * (1.0 - pan * 0.45) * gain
+            hr[start : start + plen] += pluck[:plen] * (0.55 + pan * 0.45) * gain
+        return hl, hr
 
     if preset == "rain_hearth":
-        # Natural stereo Beleriand rain (filtered pink noise) + warm hearth rumble + soft wooden crackles + dark D-minor cello
         rain_l = _bandpass(_pink_noise(n, rng), 350.0, 3200.0) * 0.16
         rain_r = _bandpass(_pink_noise(n, rng), 350.0, 3200.0) * 0.16
         hearth = _bandpass(_pink_noise(n, rng), 45.0, 220.0) * 0.22
         crackles = np.zeros(n, dtype=np.float32)
-        for pos in rng.integers(800, n - 800, size=int(tile_sec * 3.0)):
+        for pos in rng.integers(800, max(900, n - 800), size=int(tile_sec * 3.0)):
             plen = int(rng.integers(50, 150))
             env = np.exp(-np.linspace(0, 7, plen, dtype=np.float32))
             crackles[pos : pos + plen] += rng.standard_normal(plen).astype(np.float32) * env * float(rng.uniform(0.04, 0.11))
         crackles = _bandpass(crackles, 500.0, 3500.0)
-        str_l, str_r = _bowed_string_chord(t, [73.42, 110.0, 174.61, 220.0], rng)  # Warm Dm cello chord
+        str_l, str_r = _bowed_string_chord(t, [73.42, 110.0, 174.61, 220.0], rng)
         left = rain_l + hearth + crackles * 0.6 + str_l * 0.34
         right = rain_r + hearth * 0.96 + np.roll(crackles, 240) * 0.6 + str_r * 0.34
         reverb_af = "aecho=0.8:0.78:45|90:0.25|0.18,lowpass=f=3600"
 
     elif preset == "valinor_harp":
-        # Lush 4-bar Tolkien D-minor orchestral string progression + Karplus-Strong wooden Celtic harp arpeggios
         chords = [
-            [73.42, 110.0, 146.83, 174.61, 220.0],  # Dm
-            [58.27, 116.54, 146.83, 174.61, 220.0], # Bbmaj7
-            [98.00, 146.83, 174.61, 233.08],        # Gm7
-            [110.0, 146.83, 164.81, 220.0],         # Asus4 -> A
+            [73.42, 110.0, 146.83, 174.61, 220.0],
+            [58.27, 116.54, 146.83, 174.61, 220.0],
+            [98.00, 146.83, 174.61, 233.08],
+            [110.0, 146.83, 164.81, 220.0],
         ]
-        bar_n = n // 4
-        str_l = np.zeros(n, dtype=np.float32)
-        str_r = np.zeros(n, dtype=np.float32)
-        xf_n = int(SR * 1.4)
-        for idx, ch in enumerate(chords):
-            st = idx * bar_n
-            en = n if idx == 3 else (idx + 1) * bar_n
-            seg_t = np.linspace(0.0, (en - st) / SR, en - st, endpoint=False, dtype=np.float32)
-            sl, sr_ = _bowed_string_chord(seg_t, ch, rng)
-            env = np.ones(en - st, dtype=np.float32)
-            f = min(xf_n, (en - st) // 3)
-            env[:f] *= np.linspace(0.0, 1.0, f, dtype=np.float32)
-            env[-f:] *= np.linspace(1.0, 0.0, f, dtype=np.float32)
-            str_l[st:en] += sl * env
-            str_r[st:en] += sr_ * env
-
-        # Gentle acoustic Celtic harp plucks (sparse, unhurried, deeply atmospheric)
-        harp_notes = [293.66, 349.23, 440.0, 523.25, 440.0, 329.63, 293.66, 261.63]
-        harp_l = np.zeros(n, dtype=np.float32)
-        harp_r = np.zeros(n, dtype=np.float32)
-        step = int(SR * 1.9)
-        for idx, start in enumerate(range(int(SR * 0.8), n - int(SR * 2.5), step)):
-            freq = harp_notes[idx % len(harp_notes)]
-            pluck = _karplus_strong_pluck(freq, 2.8, rng)
-            plen = min(len(pluck), n - start)
-            pan = 0.30 if idx % 2 == 0 else 0.70
-            harp_l[start : start + plen] += pluck[:plen] * (1.0 - pan * 0.45) * 0.42
-            harp_r[start : start + plen] += pluck[:plen] * (0.55 + pan * 0.45) * 0.42
-
-        left = str_l * 0.62 + harp_l
-        right = str_r * 0.62 + harp_r
+        str_l, str_r = _string_bars(chords, amp=0.62)
+        harp_l, harp_r = _harp_layer([293.66, 349.23, 440.0, 523.25, 440.0, 329.63, 293.66, 261.63], 1.9, 0.42)
+        left, right = str_l + harp_l, str_r + harp_r
         reverb_af = "aecho=0.8:0.86:65|140|230:0.35|0.24|0.14,lowpass=f=3400"
 
+    elif preset == "doriath_starlight":
+        chords = [
+            [82.41, 123.47, 164.81, 246.94],
+            [65.41, 130.81, 164.81, 246.94],
+            [73.42, 146.83, 185.00, 220.0],
+            [61.74, 123.47, 164.81, 196.0],
+        ]
+        str_l, str_r = _string_bars(chords, amp=0.52)
+        harp_l, harp_r = _harp_layer([329.63, 493.88, 659.25, 587.33, 493.88, 392.00], 1.6, 0.45)
+        mist = _bandpass(_pink_noise(n, rng), 260.0, 1800.0) * 0.08
+        left, right = str_l + harp_l + mist, str_r + harp_r + np.roll(mist, 180)
+        reverb_af = "aecho=0.82:0.88:80|175|290:0.38|0.25|0.15,lowpass=f=3600"
+
+    elif preset == "angband_iron_dread":
+        rumble = _bandpass(_pink_noise(n, rng), 28.0, 95.0) * 0.34
+        breath = _bandpass(_pink_noise(n, rng), 110.0, 620.0) * (0.14 + 0.12 * np.sin(2 * np.pi * 0.07 * t))
+        chords = [
+            [49.00, 73.42, 98.00, 103.83],
+            [46.25, 69.30, 92.50, 110.00],
+            [43.65, 65.41, 87.31, 98.00],
+            [49.00, 73.42, 92.50, 116.54],
+        ]
+        str_l, str_r = _string_bars(chords, amp=0.60)
+        left, right = rumble + breath + str_l, rumble * 0.95 + breath + str_r
+        reverb_af = "aecho=0.85:0.88:95|210:0.36|0.22,lowpass=f=2200"
+
+    elif preset == "dragon_fire_doom":
+        fire_l = _bandpass(_pink_noise(n, rng), 70.0, 780.0) * (0.20 + 0.16 * np.sin(2 * np.pi * 0.13 * t))
+        fire_r = _bandpass(_pink_noise(n, rng), 70.0, 780.0) * (0.20 + 0.16 * np.sin(2 * np.pi * 0.13 * t + 1.2))
+        rumble = _bandpass(_pink_noise(n, rng), 30.0, 120.0) * 0.30
+        str_l, str_r = _string_bars([[55.0, 82.41, 116.54, 164.81], [51.91, 77.78, 103.83, 155.56]], amp=0.58)
+        left, right = fire_l + rumble + str_l, fire_r + rumble + str_r
+        reverb_af = "aecho=0.82:0.84:65|145:0.32|0.20,lowpass=f=2600"
+
+    elif preset == "gondolin_marble_majesty":
+        chords = [
+            [65.41, 98.00, 130.81, 196.00, 261.63],
+            [73.42, 110.00, 146.83, 220.00, 293.66],
+            [58.27, 87.31, 116.54, 174.61, 233.08],
+            [65.41, 98.00, 146.83, 196.00, 246.94],
+        ]
+        str_l, str_r = _string_bars(chords, amp=0.64)
+        harp_l, harp_r = _harp_layer([392.0, 523.25, 659.25, 587.33, 440.0, 392.0], 1.7, 0.36)
+        left, right = str_l + harp_l, str_r + harp_r
+        reverb_af = "aecho=0.8:0.86:70|160|260:0.36|0.24|0.14,lowpass=f=3800"
+
+    elif preset == "numenor_sea_tempest":
+        swell_l = _bandpass(_pink_noise(n, rng), 110.0, 1600.0) * (0.20 + 0.18 * np.sin(2 * np.pi * 0.11 * t))
+        swell_r = _bandpass(_pink_noise(n, rng), 110.0, 1600.0) * (0.20 + 0.18 * np.sin(2 * np.pi * 0.11 * t + 0.9))
+        deep_surf = _bandpass(_pink_noise(n, rng), 35.0, 130.0) * 0.25
+        str_l, str_r = _string_bars([[61.74, 92.50, 123.47, 185.00], [55.00, 82.41, 110.00, 164.81]], amp=0.50)
+        left, right = swell_l + deep_surf + str_l, swell_r + deep_surf + str_r
+        reverb_af = "aecho=0.82:0.84:75|165:0.30|0.18,lowpass=f=3200"
+
+    elif preset == "forging_rings_mithril":
+        chords = [
+            [73.42, 110.00, 146.83, 220.00],
+            [69.30, 103.83, 138.59, 207.65],
+            [65.41, 98.00, 130.81, 196.00],
+            [73.42, 110.00, 164.81, 220.00],
+        ]
+        str_l, str_r = _string_bars(chords, amp=0.52)
+        bell_l, bell_r = _harp_layer([440.0, 587.33, 659.25, 880.0, 523.25], 2.2, 0.34)
+        ember = _bandpass(_pink_noise(n, rng), 80.0, 420.0) * 0.14
+        left, right = str_l + bell_l + ember, str_r + bell_r + np.roll(ember, 140)
+        reverb_af = "aecho=0.84:0.88:85|190|310:0.38|0.26|0.15,lowpass=f=3500"
+
+    elif preset == "elven_lament_elegy":
+        chords = [
+            [65.41, 98.00, 130.81, 155.56],
+            [58.27, 87.31, 116.54, 146.83],
+            [51.91, 77.78, 103.83, 130.81],
+            [49.00, 73.42, 98.00, 123.47],
+        ]
+        str_l, str_r = _string_bars(chords, amp=0.64)
+        harp_l, harp_r = _harp_layer([261.63, 311.13, 392.00, 349.23, 293.66], 2.4, 0.30)
+        left, right = str_l + harp_l, str_r + harp_r
+        reverb_af = "aecho=0.82:0.86:75|165|260:0.35|0.24|0.14,lowpass=f=3100"
+
     else:
-        # battle_wind: Sweeping stereo highland wind + dark Tolkien bowed cello/contrabass drone + subtle low rumble
+        # battle_wind
         wind_l = _bandpass(_pink_noise(n, rng), 90.0, 950.0) * (0.18 + 0.14 * np.sin(2 * np.pi * 0.09 * t))
         wind_r = _bandpass(_pink_noise(n, rng), 90.0, 950.0) * (0.18 + 0.14 * np.sin(2 * np.pi * 0.09 * t + 1.5))
         rumble = _bandpass(_pink_noise(n, rng), 35.0, 110.0) * 0.24
-        str_l, str_r = _bowed_string_chord(t, [55.0, 82.41, 110.0, 130.81], rng)  # Deep A-minor tragic contrabass/cello
+        str_l, str_r = _bowed_string_chord(t, [55.0, 82.41, 110.0, 130.81], rng)
         left = wind_l + rumble + str_l * 0.48
         right = wind_r + rumble * 0.95 + str_r * 0.48
         reverb_af = "aecho=0.8:0.82:70|155:0.30|0.18,lowpass=f=2800"
 
-    # Normalize cleanly & fade tile edges so looping is click-free
     mx = max(float(np.max(np.abs(left))), float(np.max(np.abs(right))), 1e-6)
     left = (left / mx) * 0.78
     right = (right / mx) * 0.78
@@ -196,7 +324,6 @@ def generate_foley_bed(preset: str, duration_sec: float, out_wav: str):
     raw_wav = out_wav.replace(".wav", "_raw_tile.wav")
     sf.write(raw_wav, stereo, SR, subtype="PCM_16")
 
-    # Apply lush cathedral hall reverb & loop to exact duration via FFmpeg
     subprocess.run(
         [
             FFMPEG, "-y", "-v", "error",
@@ -254,13 +381,25 @@ def master_cinema_audio(voice_wav: str, score_wav: str | None, foley_wav: str | 
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--preset", choices=["rain_hearth", "valinor_harp", "battle_wind"], default="valinor_harp")
+    ap.add_argument("--preset", choices=list(ALL_PRESETS), default="valinor_harp")
     ap.add_argument("--duration", type=float, default=30.0)
-    ap.add_argument("--out", required=True)
+    ap.add_argument("--out", default="")
+    ap.add_argument("--list-presets", action="store_true")
+    ap.add_argument("--match-text", default="")
     args = ap.parse_args()
+    if args.list_presets:
+        for p in ALL_PRESETS:
+            print(p)
+        return
+    if args.match_text:
+        print(match_scene_audio_preset(args.match_text, args.preset))
+        return
+    if not args.out:
+        ap.error("--out is required when generating an audio bed")
     generate_foley_bed(args.preset, args.duration, args.out)
     print(f"Generated studio {args.preset} bed -> {args.out}")
 
 
 if __name__ == "__main__":
     main()
+

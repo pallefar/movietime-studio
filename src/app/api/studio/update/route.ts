@@ -190,12 +190,45 @@ export async function GET(req: Request) {
 
 export async function POST(req: Request) {
   const body = (await req.json().catch(() => ({}))) as {
-    action?: "update_studio" | "update_companions" | "sync_cloud";
+    action?: "update_studio" | "update_companions" | "sync_cloud" | "hydrate_from_cloud";
     includeCompanions?: boolean;
   };
   const action = body.action || "update_studio";
   const token = loadWorkerToken();
   const logs: string[] = [];
+
+  if (action === "hydrate_from_cloud") {
+    if (!token) {
+      return NextResponse.json(
+        { ok: false, action, error: "WORKER_API_TOKEN is required to pull Cloud Studio state." },
+        { status: 400 }
+      );
+    }
+    const py = process.platform === "win32" ? "python" : "python3";
+    try {
+      const { stdout } = await execFileAsync(
+        py,
+        [path.join(process.cwd(), "scripts", "hydrate_local_from_cloud.py")],
+        {
+          cwd: process.cwd(),
+          env: { ...process.env, WORKER_API_TOKEN: token, STUDIO_CLOUD_URL: CLOUD_URL },
+          timeout: 60000,
+        }
+      );
+      return NextResponse.json({
+        ok: true,
+        action,
+        message: stdout.trim().split(/\r?\n/).slice(0, 2).join(" · ") || "Pulled latest Cloud Studio state into local PostgreSQL.",
+        log: stdout.slice(-1500),
+      });
+    } catch (e: unknown) {
+      const err = e as { stderr?: string; message?: string };
+      return NextResponse.json(
+        { ok: false, action, error: (err.stderr || err.message || "Cloud hydration failed").slice(0, 600) },
+        { status: 500 }
+      );
+    }
+  }
 
   if (action === "update_companions") {
     const dash = await fetchCloudJson<{ companionVersion?: string; workers?: Array<Record<string, unknown>> }>(

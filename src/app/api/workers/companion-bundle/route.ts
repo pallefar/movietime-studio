@@ -7,6 +7,7 @@ export const runtime = "nodejs";
 const BUNDLE_FILES = [
   "worker_rtx3090.py",
   "mlx_warm_worker.py",
+  "mflux_warm_worker.py",
   "companion_ui.py",
   "companion_launcher.py",
   "fleet_coordinator.py",

@@ -77,7 +77,9 @@ export function StudioUpdateButton({ variant = "light" }: { variant?: "light" | 
     return () => window.clearInterval(id);
   }, [checkUpdates]);
 
-  const runAction = async (action: "update_studio" | "update_companions" | "sync_cloud") => {
+  const runAction = async (
+    action: "update_studio" | "update_companions" | "sync_cloud" | "hydrate_from_cloud"
+  ) => {
     setBusyAction(action);
     setFeedback(null);
     try {
@@ -92,7 +94,7 @@ export function StudioUpdateButton({ variant = "light" }: { variant?: "light" | 
       } else {
         setFeedback({ ok: true, text: data.message || "Done!" });
         await checkUpdates(true);
-        if (action === "update_studio" && data.updated) {
+        if ((action === "update_studio" && data.updated) || action === "hydrate_from_cloud") {
           window.setTimeout(() => window.location.reload(), 1800);
         }
       }
@@ -356,19 +358,35 @@ export function StudioUpdateButton({ variant = "light" }: { variant?: "light" | 
 
               {/* Footer Actions */}
               <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#E5E2DA] pt-3">
-                <button
-                  type="button"
-                  disabled={Boolean(busyAction)}
-                  onClick={() => runAction("sync_cloud")}
-                  className="flex items-center gap-1.5 rounded-md border border-[#E5E2DA] bg-white px-3 py-1.5 text-[11px] font-semibold text-[#161614] hover:border-[#161614] disabled:opacity-50"
-                >
-                  {busyAction === "sync_cloud" ? (
-                    <Loader2 className="h-3 w-3 animate-spin" />
-                  ) : (
-                    <Cloud className="h-3 w-3 text-[#C84B31]" />
-                  )}
-                  Sync Local → Cloud Studio
-                </button>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={Boolean(busyAction)}
+                    onClick={() => runAction("sync_cloud")}
+                    className="flex items-center gap-1.5 rounded-md border border-[#E5E2DA] bg-white px-3 py-1.5 text-[11px] font-semibold text-[#161614] hover:border-[#161614] disabled:opacity-50"
+                  >
+                    {busyAction === "sync_cloud" ? (
+                      <Loader2 className="h-3 w-3 animate-spin" />
+                    ) : (
+                      <Cloud className="h-3 w-3 text-[#C84B31]" />
+                    )}
+                    Sync Local → Cloud Studio
+                  </button>
+                  <button
+                    type="button"
+                    disabled={Boolean(busyAction) || !status?.cloudConnected}
+                    onClick={() => runAction("hydrate_from_cloud")}
+                    className="flex items-center gap-1.5 rounded-md border border-[#E5E2DA] bg-white px-3 py-1.5 text-[11px] font-semibold text-[#161614] hover:border-[#C8A15A] disabled:opacity-50"
+                    title="Pull latest projects, episodes, unlocked cast & launch ledger from Cloud Studio"
+                  >
+                    {busyAction === "hydrate_from_cloud" ? (
+                      <Loader2 className="h-3 w-3 animate-spin" />
+                    ) : (
+                      <ArrowDownCircle className="h-3 w-3 text-emerald-600" />
+                    )}
+                    Pull Cloud State → Local DB
+                  </button>
+                </div>
                 <a
                   href={status?.cloudUrl || "https://studio.chroniclesofarda.com"}
                   target="_blank"

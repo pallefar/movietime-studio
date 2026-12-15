@@ -48,7 +48,7 @@ try:
 except Exception:
     _fc_mod = None
 
-APP_VERSION = "2.10.37"
+APP_VERSION = "2.10.38"
 _UI_MTIME: float = 0.0
 _UI_HTML_CACHE: str = PRO_DASHBOARD_HTML
 
@@ -3353,6 +3353,7 @@ STATE = {
     "pendingRestartUpdate": None,
     "hotReloadedModules": None,
     "mlxWarmActive": False,
+    "mfluxWarmActive": False,
     "mlxLowRamStreaming": True,
     "systemRamGb": 0.0,
     "sceneQueueDepth": 0,
@@ -3364,7 +3365,44 @@ _video_pipe_key = None
 _image_pipe = None
 _image_pipe_key = None
 _SCENE_CPU_EXEC = ThreadPoolExecutor(max_workers=1, thread_name_prefix="scene-cpu")
+_ARCHIVE_IO_POOL = ThreadPoolExecutor(max_workers=2, thread_name_prefix="archive-io")
 _SCENE_STATE_LOCK = threading.Lock()
+
+
+def _resolve_mflux_python(mflux_bin: str) -> str:
+    """Resolve the Python interpreter behind mflux-generate-z-image-turbo (including uv/pipx shebangs)."""
+    if not mflux_bin:
+        return ""
+    try:
+        resolved = Path(mflux_bin).resolve()
+        sib_py = resolved.parent / "python3"
+        if not sib_py.exists():
+            sib_py = resolved.parent / "python"
+        if sib_py.exists():
+            return str(sib_py)
+        with open(resolved, "rb") as f:
+            first_line = f.readline(512).decode("utf-8", errors="ignore").strip()
+        if first_line.startswith("#!"):
+            shebang = first_line[2:].strip().split()
+            if shebang and "env" in Path(shebang[0]).name and len(shebang) > 1:
+                cand = shutil.which(shebang[1])
+                if cand:
+                    return cand
+            elif shebang and os.path.exists(shebang[0]):
+                return shebang[0]
+    except Exception:
+        pass
+    return ""
+
+
+def _write_archive_async(path: Path, data: bytes) -> None:
+    def _task():
+        try:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(data)
+        except Exception as exc:
+            log(f"[Archive IO Warn] Failed saving {path.name}: {exc}")
+    _ARCHIVE_IO_POOL.submit(_task)
 
 
 def _get_system_ram_gb() -> float:
@@ -3386,6 +3424,142 @@ def _get_system_ram_gb() -> float:
     except Exception:
         pass
     return 0.0
+
+
+class _MfluxWarmManager:
+    """Keeps Z-Image-Turbo / FLUX (mflux) resident across keyframes on Apple Silicon."""
+
+    def __init__(self):
+        self._lock = threading.Lock()
+        self._proc: Optional[subprocess.Popen] = None
+        self._python_bin: str = ""
+        self._model_path: str = ""
+
+    def stop(self) -> None:
+        with self._lock:
+            proc = self._proc
+            self._proc = None
+            self._python_bin = ""
+            self._model_path = ""
+        STATE["mfluxWarmActive"] = False
+        if proc is not None:
+            try:
+                if proc.poll() is None and proc.stdin:
+                    proc.stdin.write(json.dumps({"cmd": "shutdown"}) + "\n")
+                    proc.stdin.flush()
+                    proc.wait(timeout=3)
+            except Exception:
+                pass
+            if proc.poll() is None:
+                try:
+                    proc.terminate()
+                    proc.wait(timeout=2)
+                except Exception:
+                    try:
+                        proc.kill()
+                    except Exception:
+                        pass
+
+    def _ensure_started(self, python_bin: str, venv_dir: str, model_path: str, timeout_s: float = 35.0) -> subprocess.Popen:
+        if self._proc is not None and self._proc.poll() is None and self._python_bin == python_bin and self._model_path == model_path:
+            return self._proc
+        if self._proc is not None:
+            try:
+                self._proc.terminate()
+            except Exception:
+                pass
+            self._proc = None
+        worker_script = str(Path(__file__).resolve().parent / "mflux_warm_worker.py")
+        if not os.path.exists(worker_script):
+            raise RuntimeError(f"Warm mflux worker script missing: {worker_script}")
+        env = build_safe_subprocess_env(venv_dir, "")
+        proc = subprocess.Popen(
+            [python_bin, "-u", worker_script],
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=None,
+            text=True,
+            bufsize=1,
+            env=env,
+        )
+        t0 = time.time()
+        while time.time() - t0 < timeout_s:
+            line = proc.stdout.readline()
+            if not line:
+                if proc.poll() is not None:
+                    raise RuntimeError(f"Warm mflux worker exited during startup (rc={proc.returncode})")
+                continue
+            s = line.strip()
+            if s.startswith("MFLUX_JSON:"):
+                msg = json.loads(s[len("MFLUX_JSON:"):])
+                if msg.get("ok") and msg.get("ready"):
+                    self._proc = proc
+                    self._python_bin = python_bin
+                    self._model_path = model_path
+                    STATE["mfluxWarmActive"] = True
+                    return proc
+                raise RuntimeError(f"Warm mflux worker failed handshake: {msg}")
+        proc.kill()
+        raise RuntimeError("Timed out starting Warm mflux worker")
+
+    def generate(
+        self,
+        *,
+        python_bin: str,
+        venv_dir: str,
+        model_path: str,
+        prompt: str,
+        output_path: str,
+        width: int,
+        height: int,
+        steps: int,
+        seed: Optional[int],
+        quantize: int = 4,
+        low_ram: bool = False,
+        cache_limit_gb: int = 20,
+    ) -> dict:
+        with self._lock:
+            proc = self._ensure_started(python_bin, venv_dir, model_path)
+            payload = {
+                "cmd": "generate",
+                "model_path": model_path,
+                "prompt": prompt,
+                "output_path": output_path,
+                "width": int(width),
+                "height": int(height),
+                "steps": int(steps),
+                "seed": int(seed if seed is not None else 42),
+                "quantize": int(quantize),
+                "low_ram": bool(low_ram),
+                "cache_limit_gb": int(cache_limit_gb),
+            }
+            try:
+                proc.stdin.write(json.dumps(payload) + "\n")
+                proc.stdin.flush()
+                while True:
+                    line = proc.stdout.readline()
+                    if not line:
+                        rc = proc.poll()
+                        raise RuntimeError(f"Warm mflux worker terminated mid-job (rc={rc})")
+                    s = line.strip()
+                    if s.startswith("MFLUX_JSON:"):
+                        msg = json.loads(s[len("MFLUX_JSON:"):])
+                        if not msg.get("ok"):
+                            err = msg.get("error") or "Warm mflux worker error"
+                            if msg.get("fallback_cli"):
+                                raise RuntimeError(f"fallback_cli: {err}")
+                            raise RuntimeError(err)
+                        return msg
+            except Exception:
+                try:
+                    proc.kill()
+                except Exception:
+                    pass
+                self._proc = None
+                self._python_bin = ""
+                self._model_path = ""
+                STATE["mfluxWarmActive"] = False
+                raise
 
 
 class _MlxWarmManager:
@@ -3478,6 +3652,8 @@ class _MlxWarmManager:
         fps: int,
         seed: int,
         kf_path: str,
+        end_kf_path: str = "",
+        end_kf_strength: float = 0.82,
         keep_native_audio: bool,
         low_memory: bool,
         low_ram_streaming: bool,
@@ -3495,6 +3671,8 @@ class _MlxWarmManager:
                 "fps": int(fps),
                 "seed": int(seed),
                 "kf_path": kf_path,
+                "end_kf_path": end_kf_path,
+                "end_kf_strength": float(end_kf_strength),
                 "keep_native_audio": bool(keep_native_audio),
                 "low_memory": bool(low_memory),
                 "low_ram_streaming": bool(low_ram_streaming),
@@ -3526,6 +3704,7 @@ class _MlxWarmManager:
 
 
 _MLX_WARM = _MlxWarmManager()
+_MFLUX_WARM = _MfluxWarmManager()
 CUDA_REPAIR_PENDING_PATH = Path(__file__).parent / ".cuda_repair_pending.json"
 CUDA_REPAIR_RESULT_PATH = Path(__file__).parent / ".cuda_repair_result.json"
 
@@ -3989,6 +4168,9 @@ class RenderImageRequest(BaseModel):
 class RenderVideoRequest(BaseModel):
     prompt: str
     keyframeBase64: str = ""
+    endKeyframeBase64: str = ""
+    endKeyframeStrength: float = 0.82
+    keepNativeAudio: bool = False
     mode: Optional[str] = None  # "i2v" or "t2v" (auto-detected if keyframeBase64 is empty)
     durationSec: float = 5.0
     width: int = 768
@@ -4000,6 +4182,10 @@ class RenderVideoRequest(BaseModel):
     model: Optional[str] = None
     guidanceScale: Optional[float] = None
     syncTarget: Optional[str] = None
+
+
+class BatchRenderImagesRequest(BaseModel):
+    items: list[RenderImageRequest]
 
 
 def run_startup_preflight_check() -> dict:
@@ -4327,6 +4513,7 @@ def build_health_payload() -> dict:
         "pendingRestartUpdate": STATE.get("pendingRestartUpdate"),
         "hotReloadedModules": STATE.get("hotReloadedModules"),
         "mlxWarmActive": bool(STATE.get("mlxWarmActive")),
+        "mfluxWarmActive": bool(STATE.get("mfluxWarmActive")),
         "mlxLowRamStreaming": bool(STATE.get("mlxLowRamStreaming")),
         "systemRamGb": float(STATE.get("systemRamGb") or _get_system_ram_gb()),
         "sceneQueueDepth": int(STATE.get("sceneQueueDepth") or 0),
@@ -4478,7 +4665,7 @@ def upload_bytes_to_cloud_r2(studio_url: str, r2_key: str, data: bytes, content_
 
 
 def compute_clip_motion_qa(mp4_bytes: bytes) -> dict:
-    """Automated per-clip temporal anti-morphing QA using FFmpeg tblend difference signalstats."""
+    """Automated per-clip temporal anti-morphing QA using FFmpeg tblend difference signalstats, strobe check & end-frame sharpness."""
     ffmpeg_bin = resolve_ffmpeg_binary(auto_shim=True)
     if not ffmpeg_bin or not mp4_bytes:
         return {"pass": True, "score": 8.0, "yavg": 0.0, "issues": []}
@@ -4519,7 +4706,51 @@ def compute_clip_motion_qa(mp4_bytes: bytes) -> dict:
                     pass
         avg_diff = sum(yavgs[1:]) / max(1, len(yavgs[1:])) if len(yavgs) > 1 else (yavgs[0] if yavgs else 2.5)
         max_luma = max(ymaxs) if ymaxs else 200.0
-        return _classify_clip_motion(avg_diff, max_luma=max_luma)
+        res = _classify_clip_motion(avg_diff, max_luma=max_luma)
+        issues = list(res.get("issues") or [])
+        score = float(res.get("score", 8.5))
+
+        # 1. Detect sudden flash / strobe flicker spikes across frames
+        if len(yavgs) >= 4:
+            sorted_y = sorted(yavgs[1:] if len(yavgs) > 2 else yavgs)
+            median_y = sorted_y[len(sorted_y) // 2]
+            max_y = max(sorted_y)
+            if max_y > 24.0 and (max_y / max(0.5, median_y)) > 5.5:
+                issues.append(f"flash_or_strobe_spike(max={max_y:.1f},med={median_y:.1f})")
+                score -= 3.0
+
+        # 2. Sample first vs late frame sharpness via Laplacian variance to catch blurry/melted tail collapse
+        try:
+            import numpy as np
+            from PIL import Image
+            f0_jpg = tmp_dir / "f0.jpg"
+            f_end_jpg = tmp_dir / "f_end.jpg"
+            subprocess.run(
+                [ffmpeg_bin, "-y", "-hide_banner", "-loglevel", "error", "-i", str(mp4_p), "-frames:v", "1", "-q:v", "3", str(f0_jpg)],
+                timeout=15, check=False,
+            )
+            subprocess.run(
+                [ffmpeg_bin, "-y", "-hide_banner", "-loglevel", "error", "-sseof", "-0.25", "-i", str(mp4_p), "-frames:v", "1", "-q:v", "3", str(f_end_jpg)],
+                timeout=15, check=False,
+            )
+            if f0_jpg.exists() and f_end_jpg.exists() and f0_jpg.stat().st_size > 1000 and f_end_jpg.stat().st_size > 1000:
+                def _lap_var(img_p: Path) -> float:
+                    arr = np.asarray(Image.open(img_p).convert("L"), dtype=np.float32)
+                    lap = -4.0 * arr[1:-1, 1:-1] + arr[:-2, 1:-1] + arr[2:, 1:-1] + arr[1:-1, :-2] + arr[1:-1, 2:]
+                    return float(np.var(lap))
+                first_var = _lap_var(f0_jpg)
+                last_var = _lap_var(f_end_jpg)
+                if first_var > 45.0 and (last_var / first_var) < 0.30:
+                    issues.append(f"end_frame_blur_collapse({first_var:.1f}->{last_var:.1f})")
+                    score -= 3.0
+        except Exception:
+            pass
+
+        score = round(max(0.0, score), 1)
+        res["score"] = score
+        res["issues"] = issues
+        res["pass"] = bool(score >= 6.5 and not any(i.startswith("black_or_blank") for i in issues))
+        return res
     except Exception:
         return {"pass": True, "score": 8.0, "yavg": 0.0, "issues": []}
     finally:
@@ -4611,6 +4842,15 @@ def run_fast_qa_on_png_bytes(png_bytes: bytes) -> dict:
             if left_luma < 6.0 or right_luma < 6.0:
                 issues.append("blank_half_frame")
                 score -= 3.5
+            # Detect localized high-contrast gibberish text stripes in upper/lower center thirds
+            gx = np.abs(np.diff(gray, axis=1))
+            row_energy = np.mean(gx, axis=1)
+            global_med = float(np.median(row_energy)) + 1.0
+            band_mask = (row_energy / global_med) > 4.2
+            band_rows = int(np.sum(band_mask))
+            if 6 <= band_rows <= max(8, int(h * 0.14)) and float(np.max(row_energy) / global_med) > 5.2:
+                issues.append("center_text_artifact_watch")
+                score -= 2.0
         except Exception:
             pass
         final_score = round(max(0.0, score), 1)
@@ -6332,12 +6572,8 @@ def apply_companion_update(force: bool = False):
     return _perform_smart_companion_update(force_restart=bool(force))
 
 
-@app.post("/render/image")
-def render_image(req: RenderImageRequest):
-    if STATE["paused"]:
-        raise HTTPException(status_code=503, detail="Worker is paused")
-    if not RENDER_LOCK.acquire(blocking=False):
-        raise HTTPException(status_code=429, detail="Worker is currently busy")
+def _render_image_unlocked(req: RenderImageRequest) -> tuple[bytes, float]:
+    """Core single-image renderer (caller must hold RENDER_LOCK)."""
     t0 = time.time()
     label = req.jobLabel or "Keyframe Image"
     active_img_model = (req.model or "").strip() or str(CONFIG.get("image_model") or "Tongyi-MAI/Z-Image-Turbo")
@@ -6360,29 +6596,57 @@ def render_image(req: RenderImageRequest):
     try:
         mlx = detect_mac_mlx_engines() if IS_APPLE_SILICON else {}
         if IS_APPLE_SILICON and mlx.get("mfluxBin"):
-            _MLX_WARM.stop()
             ram_gb = _get_system_ram_gb()
+            # Keep LTX + mflux co-resident on 48 GB+ unified memory Macs; only evict LTX below 48 GB
+            if ram_gb == 0 or ram_gb < 48:
+                _MLX_WARM.stop()
             STATE["activeJobPhase"] = f"Rendering on Apple MLX (mflux{' · high-cache' if ram_gb >= 32 else ''})..."
             tmp_dir = tempfile.mkdtemp(prefix="mflux_img_")
             out_png = str(Path(tmp_dir) / "out.png")
             try:
-                cmd = [
-                    mlx["mfluxBin"],
-                    "--width", str(req.width), "--height", str(req.height),
-                    "--steps", str(req.steps),
-                    "--prompt", req.prompt, "--output", out_png,
-                ]
-                if ram_gb < 32:
-                    cmd[1:1] = ["--low-ram", "--mlx-cache-limit-gb", "12"]
-                else:
-                    cmd[1:1] = ["--mlx-cache-limit-gb", "20"]
-                if mlx.get("zImageQ4Dir"):
-                    cmd[1:1] = ["--model", mlx["zImageQ4Dir"]]
-                else:
-                    cmd[1:1] = ["--quantize", "4"]
-                if req.seed is not None:
-                    cmd.extend(["--seed", str(req.seed)])
-                subprocess.check_call(cmd, env=build_safe_subprocess_env(str(Path(mlx["mfluxBin"]).parent)))
+                mflux_bin_dir = str(Path(mlx["mfluxBin"]).parent)
+                mflux_py = _resolve_mflux_python(mlx["mfluxBin"])
+                warm_used = False
+                if mflux_py and os.path.exists(str(Path(__file__).resolve().parent / "mflux_warm_worker.py")):
+                    try:
+                        STATE["activeJobPhase"] = "Rendering on Warm Apple MLX (mflux resident)..."
+                        _MFLUX_WARM.generate(
+                            python_bin=mflux_py,
+                            venv_dir=mflux_bin_dir,
+                            model_path=mlx.get("zImageQ4Dir") or active_img_model,
+                            prompt=req.prompt,
+                            output_path=out_png,
+                            width=int(req.width),
+                            height=int(req.height),
+                            steps=int(req.steps),
+                            seed=req.seed,
+                            quantize=4,
+                            low_ram=(ram_gb > 0 and ram_gb < 32),
+                            cache_limit_gb=(12 if ram_gb < 32 else 20),
+                        )
+                        if os.path.exists(out_png) and os.path.getsize(out_png) >= 10_000:
+                            warm_used = True
+                    except Exception as mw_err:
+                        log(f"[mflux Warm WARN] Falling back to CLI for {label}: {mw_err}")
+
+                if not warm_used:
+                    cmd = [
+                        mlx["mfluxBin"],
+                        "--width", str(req.width), "--height", str(req.height),
+                        "--steps", str(req.steps),
+                        "--prompt", req.prompt, "--output", out_png,
+                    ]
+                    if ram_gb > 0 and ram_gb < 32:
+                        cmd[1:1] = ["--low-ram", "--mlx-cache-limit-gb", "12"]
+                    else:
+                        cmd[1:1] = ["--mlx-cache-limit-gb", "20"]
+                    if mlx.get("zImageQ4Dir"):
+                        cmd[1:1] = ["--model", mlx["zImageQ4Dir"]]
+                    else:
+                        cmd[1:1] = ["--quantize", "4"]
+                    if req.seed is not None:
+                        cmd.extend(["--seed", str(req.seed)])
+                    subprocess.check_call(cmd, env=build_safe_subprocess_env(mflux_bin_dir))
                 if not os.path.exists(out_png) or os.path.getsize(out_png) == 0:
                     candidates = sorted(
                         (p for p in Path(tmp_dir).glob("*.png") if p.stat().st_size > 0),
@@ -6444,9 +6708,7 @@ def render_image(req: RenderImageRequest):
                         img = pipe(**filtered).images[0]
                 else:
                     raise
-            if dev == "cuda":
-                torch.cuda.empty_cache()
-            STATE["activeJobPhase"] = "Encoding PNG & saving..."
+            STATE["activeJobPhase"] = "Encoding PNG..."
             STATE["activeJobPct"] = 98.0
             buf = io.BytesIO()
             img.save(buf, format="PNG")
@@ -6454,7 +6716,7 @@ def render_image(req: RenderImageRequest):
         elapsed = time.time() - t0
         preview_url = _make_preview_data_url(png_bytes)
         safe_fn = f"{int(time.time())}_{''.join(c if c.isalnum() else '_' for c in label[:36])}.png"
-        (OUTPUTS_DIR / safe_fn).write_bytes(png_bytes)
+        _write_archive_async(OUTPUTS_DIR / safe_fn, png_bytes)
         local_url = f"/media-file?slot=companion&name={safe_fn}"
         STATE["jobsCompleted"] += 1
         STATE["totalRenderSec"] += elapsed
@@ -6462,7 +6724,7 @@ def render_image(req: RenderImageRequest):
         STATE["lastError"] = None
         record_job(label, "Image", elapsed, "OK", f"{req.width}x{req.height} · {active_img_model.split('/')[-1]}", local_url=local_url, preview=preview_url, model=active_img_model, sync_target=sync_target)
         log(f"Finished Image job: {label} ({elapsed:.1f}s)")
-        return Response(content=png_bytes, media_type="image/png", headers={"X-Render-Seconds": f"{elapsed:.2f}"})
+        return png_bytes, elapsed
     except Exception as e:
         elapsed = time.time() - t0
         STATE["lastError"] = str(e)
@@ -6471,6 +6733,46 @@ def render_image(req: RenderImageRequest):
         if any(k in str(e).lower() for k in ("out of memory", "cuda", "alloc", "memory")):
             _release_pipeline("image")
             _release_pipeline("video")
+        raise
+
+
+@app.post("/render/image")
+def render_image(req: RenderImageRequest):
+    if STATE["paused"]:
+        raise HTTPException(status_code=503, detail="Worker is paused")
+    if not RENDER_LOCK.acquire(blocking=False):
+        raise HTTPException(status_code=429, detail="Worker is currently busy")
+    try:
+        png_bytes, elapsed = _render_image_unlocked(req)
+        return Response(content=png_bytes, media_type="image/png", headers={"X-Render-Seconds": f"{elapsed:.2f}"})
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+    finally:
+        _clear_active_render_state()
+        RENDER_LOCK.release()
+
+
+@app.post("/render/images-batch")
+def render_images_batch(req: BatchRenderImagesRequest):
+    if STATE["paused"]:
+        raise HTTPException(status_code=503, detail="Worker is paused")
+    if not req.items:
+        return {"ok": True, "count": 0, "results": []}
+    if not RENDER_LOCK.acquire(blocking=False):
+        raise HTTPException(status_code=429, detail="Worker is currently busy")
+    results: list[dict] = []
+    try:
+        for idx, item in enumerate(req.items):
+            png_bytes, elapsed = _render_image_unlocked(item)
+            results.append({
+                "index": idx,
+                "imageBase64": base64.b64encode(png_bytes).decode("ascii"),
+                "renderSec": round(elapsed, 2),
+            })
+        return {"ok": True, "count": len(results), "results": results}
+    except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
     finally:
         _clear_active_render_state()
@@ -6760,6 +7062,8 @@ def render_video(req: RenderVideoRequest):
     sync_target = (req.syncTarget or "").strip() or "Local Studio (:3100) → Cloud Studio (R2)"
     has_kf = bool((req.keyframeBase64 or "").strip()) and (req.mode or "").lower() != "t2v"
     img_bytes = base64.b64decode(req.keyframeBase64) if has_kf else b""
+    has_end_kf = bool((req.endKeyframeBase64 or "").strip()) and has_kf
+    end_img_bytes = base64.b64decode(req.endKeyframeBase64) if has_end_kf else b""
     input_preview = _make_preview_data_url(img_bytes) if img_bytes else None
     STATE["busy"] = True
     STATE["activeJob"] = label
@@ -6775,7 +7079,7 @@ def render_video(req: RenderVideoRequest):
     STATE["activeJobEtaSec"] = None
     STATE["activeJobPreview"] = input_preview
     STATE["activeJobSyncTarget"] = sync_target
-    log(f"Starting Video job: {label} ({req.durationSec:.1f}s @ {req.width}x{req.height} · {active_vid_model})")
+    log(f"Starting Video job: {label} ({req.durationSec:.1f}s @ {req.width}x{req.height} · {active_vid_model}{' · Start→End' if has_end_kf else ''})")
     try:
         num_frames = max(25, int(round(req.durationSec * req.fps)))
         num_frames = ((num_frames - 1) // 8) * 8 + 1
@@ -6785,6 +7089,8 @@ def render_video(req: RenderVideoRequest):
 
         if IS_APPLE_SILICON and mlx.get("ltxMlxBin"):
             ram_gb = _get_system_ram_gb()
+            if ram_gb == 0 or ram_gb < 48:
+                _MFLUX_WARM.stop()
             use_low_ram = (ram_gb > 0 and ram_gb < 32)
             use_low_memory = (ram_gb == 0 or ram_gb < 48)
             keep_audio = bool(getattr(req, "keepNativeAudio", False))
@@ -6796,9 +7102,13 @@ def render_video(req: RenderVideoRequest):
             tmp_dir = tempfile.mkdtemp(prefix="mlx_vid_")
             out_path = str(Path(tmp_dir) / "out.mp4")
             kf_path = ""
+            end_kf_path = ""
             if has_kf:
                 kf_path = str(Path(tmp_dir) / "init.png")
                 Path(kf_path).write_bytes(img_bytes)
+            if has_end_kf:
+                end_kf_path = str(Path(tmp_dir) / "end.png")
+                Path(end_kf_path).write_bytes(end_img_bytes)
             try:
                 req_m = (req.model or "").strip()
                 cfg_m = str(CONFIG.get("video_model") or "").strip()
@@ -6820,6 +7130,8 @@ def render_video(req: RenderVideoRequest):
                             fps=int(req.fps),
                             seed=int(req.seed if req.seed is not None else 42),
                             kf_path=kf_path,
+                            end_kf_path=end_kf_path,
+                            end_kf_strength=float(req.endKeyframeStrength or 0.82),
                             keep_native_audio=keep_audio,
                             low_memory=use_low_memory,
                             low_ram_streaming=use_low_ram,
@@ -6853,7 +7165,6 @@ def render_video(req: RenderVideoRequest):
                     )
                     if candidates:
                         out_path = str(candidates[0])
-                # Skip redundant audio strip when --no-audio was respected, unless CLI emitted an audio stream anyway
                 mp4_bytes = Path(out_path).read_bytes() if os.path.exists(out_path) else b""
                 if len(mp4_bytes) < 10_000:
                     raise RuntimeError(f"Apple MLX ltx-2-mlx produced empty/invalid MP4 ({len(mp4_bytes)} bytes)")
@@ -6876,6 +7187,7 @@ def render_video(req: RenderVideoRequest):
             w_adj = (max(256, int(req.width)) // 32) * 32 if "ltx" in vid_low else int(req.width)
             h_adj = (max(256, int(req.height)) // 32) * 32 if "ltx" in vid_low else int(req.height)
             init_img = Image.open(io.BytesIO(img_bytes)).convert("RGB").resize((w_adj, h_adj)) if has_kf else None
+            end_img = Image.open(io.BytesIO(end_img_bytes)).convert("RGB").resize((w_adj, h_adj)) if has_end_kf else None
             gen = _make_torch_generator(dev, req.seed)
             nf = num_frames
             if "cogvideo" in vid_low:
@@ -6895,7 +7207,6 @@ def render_video(req: RenderVideoRequest):
             }
             sig_params = inspect.signature(pipe.__call__).parameters
             if "ltx" in vid_low:
-                # Official Lightricks / Diffusers anti-morphing & timestep-aware VAE settings
                 call_kwargs["frame_rate"] = int(req.fps)
                 call_kwargs["decode_timestep"] = 0.05
                 call_kwargs["decode_noise_scale"] = 0.025
@@ -6919,10 +7230,20 @@ def render_video(req: RenderVideoRequest):
             elif req.guidanceScale is not None:
                 call_kwargs["guidance_scale"] = req.guidanceScale
 
+            single_cond = None
+            using_dual_cond = False
             if init_img is not None:
                 if "conditions" in sig_params:
                     from diffusers.pipelines.ltx.pipeline_ltx_condition import LTXVideoCondition
-                    call_kwargs["conditions"] = [LTXVideoCondition(image=init_img, frame_index=0)]
+                    single_cond = [LTXVideoCondition(image=init_img, frame_index=0)]
+                    if end_img is not None and nf >= 25:
+                        call_kwargs["conditions"] = [
+                            LTXVideoCondition(image=init_img, frame_index=0),
+                            LTXVideoCondition(image=end_img, frame_index=nf - 1),
+                        ]
+                        using_dual_cond = True
+                    else:
+                        call_kwargs["conditions"] = single_cond
                 else:
                     call_kwargs["image"] = init_img
 
@@ -6951,11 +7272,22 @@ def render_video(req: RenderVideoRequest):
                     filtered["generator"] = torch.Generator(device="cpu").manual_seed(int(req.seed))
                     with torch.inference_mode():
                         frames = pipe(**filtered).frames[0]
+                elif using_dual_cond and single_cond is not None:
+                    log(f"[LTX Dual-Condition Fallback] Retrying single frame guide ({ge})")
+                    filtered["conditions"] = single_cond
+                    with torch.inference_mode():
+                        frames = pipe(**filtered).frames[0]
                 else:
                     raise
-            if dev == "cuda":
-                torch.cuda.empty_cache()
-            STATE["activeJobPhase"] = f"Encoding {len(frames)} frames to MP4 & syncing..."
+            except ValueError as ve:
+                if using_dual_cond and single_cond is not None:
+                    log(f"[LTX Dual-Condition Fallback] Retrying single frame guide ({ve})")
+                    filtered["conditions"] = single_cond
+                    with torch.inference_mode():
+                        frames = pipe(**filtered).frames[0]
+                else:
+                    raise
+            STATE["activeJobPhase"] = f"Encoding {len(frames)} frames to MP4..."
             STATE["activeJobPct"] = 96.0
             if frames:
                 mid_frame = frames[min(len(frames) - 1, len(frames) // 2)]
@@ -6971,7 +7303,7 @@ def render_video(req: RenderVideoRequest):
                     os.remove(out_path)
         elapsed = time.time() - t0
         safe_fn = f"{int(time.time())}_{''.join(c if c.isalnum() else '_' for c in label[:36])}.mp4"
-        (OUTPUTS_DIR / safe_fn).write_bytes(mp4_bytes)
+        _write_archive_async(OUTPUTS_DIR / safe_fn, mp4_bytes)
         local_url = f"/media-file?slot=companion&name={safe_fn}"
         STATE["jobsCompleted"] += 1
         STATE["totalRenderSec"] += elapsed
@@ -6993,287 +7325,6 @@ def render_video(req: RenderVideoRequest):
         _clear_active_render_state()
         RENDER_LOCK.release()
 
-
-DASHBOARD_HTML = """<!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8" />
-<meta name="viewport" content="width=device-width,initial-scale=1" />
-<title>MovieTime GPU Companion</title>
-<style>
-  body { font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif; background:#F6F5F1; color:#161614; margin:0; padding:28px; }
-  .wrap { max-width:940px; margin:0 auto; display:flex; flex-direction:column; gap:16px; }
-  .card { background:#FFFFFF; border:1px solid #E5E2DA; border-radius:16px; padding:22px 24px; box-shadow:0 6px 24px rgba(0,0,0,0.03); }
-  .top { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; }
-  h1 { font-size:20px; margin:0; letter-spacing:-0.02em; display:flex; align-items:center; gap:8px; }
-  .ver { font-size:11px; font-weight:700; padding:3px 8px; border-radius:999px; background:#F0EEE8; color:#5E5C55; font-family:ui-monospace,Consolas,monospace; }
-  h2 { font-size:13px; text-transform:uppercase; letter-spacing:0.06em; color:#6B6960; margin:0 0 12px; }
-  .pill { display:inline-flex; align-items:center; gap:8px; padding:7px 14px; border-radius:999px; font-size:13px; font-weight:600; border:1px solid #E5E2DA; background:#FAF9F6; }
-  .dot { width:9px; height:9px; border-radius:50%; background:#9CA3AF; }
-  .dot.ok { background:#16A34A; box-shadow:0 0 0 3px rgba(22,163,74,0.18); }
-  .dot.busy { background:#C84B31; box-shadow:0 0 0 3px rgba(200,75,49,0.22); }
-  .grid4 { display:grid; grid-template-columns:repeat(4,1fr); gap:12px; margin-top:16px; }
-  .stat { background:#F6F5F1; border:1px solid #E5E2DA; border-radius:12px; padding:12px 14px; }
-  .stat label { display:block; font-size:11px; text-transform:uppercase; letter-spacing:0.05em; color:#6B6960; margin-bottom:5px; }
-  .stat strong { font-size:15px; }
-  .row { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
-  input { flex:1; min-width:200px; padding:9px 12px; border-radius:10px; border:1px solid #D6D2C6; font-size:13px; background:#FAF9F6; }
-  button { padding:9px 15px; border-radius:10px; border:none; font-weight:600; cursor:pointer; font-size:13px; background:#161614; color:#FFF; }
-  button.accent { background:#C84B31; }
-  button.ghost { background:#F6F5F1; color:#161614; border:1px solid #D6D2C6; }
-  .meta { font-size:12px; color:#6B6960; }
-  code { background:#F0EEE8; padding:2px 6px; border-radius:6px; font-size:12px; }
-  .active-box { background:#FAF9F6; border:1px solid #E5E2DA; border-radius:12px; padding:14px; }
-  .active-box.running { border-color:#E7B7AE; background:#FDF6F4; }
-  .update-banner { display:none; margin-top:12px; padding:12px 14px; border-radius:12px; background:#FDF6F4; border:1px solid #E7B7AE; font-size:13px; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; }
-  table { width:100%; border-collapse:collapse; font-size:12.5px; }
-  th { text-align:left; font-size:11px; text-transform:uppercase; color:#6B6960; border-bottom:1px solid #E5E2DA; padding:6px 8px; }
-  td { padding:8px; border-bottom:1px solid #F0EEE8; }
-  .tag { display:inline-block; padding:2px 8px; border-radius:999px; font-size:11px; font-weight:600; }
-  .tag.ok { background:#DCFCE7; color:#15803D; }
-  .tag.err { background:#FEE2E2; color:#B91C1C; }
-  .tag.wait { background:#ECE9E1; color:#5E5C55; }
-  .logs { background:#161614; color:#E7E5DF; font-family:ui-monospace,Consolas,monospace; font-size:11.5px; line-height:1.5; height:170px; overflow-y:auto; padding:12px; border-radius:10px; white-space:pre-wrap; }
-</style>
-</head>
-<body>
-<div class="wrap">
-  <div class="card">
-    <div class="top">
-      <div>
-        <h1>MovieTime GPU Companion <span class="ver" id="appVer">v1.4.0</span></h1>
-        <div class="meta" style="margin-top:4px" id="gpuName">Detecting local GPU...</div>
-      </div>
-      <div class="row">
-        <button class="ghost" id="updateBtn" onclick="checkAndPromptUpdate()">Check &amp; Update</button>
-        <div class="pill"><span class="dot" id="studioDot"></span><span id="studioStatus">Local: Connecting...</span></div>
-        <div class="pill"><span class="dot" id="cloudDot"></span><span id="cloudStatus">Cloud: Connecting...</span></div>
-      </div>
-    </div>
-
-    <div class="update-banner" id="updateBanner">
-      <span id="updateText">Checking for updates...</span>
-      <button class="accent" id="applyUpdateBtn" onclick="applyUpdateNow()" style="display:none">Update &amp; Restart Now</button>
-    </div>
-
-    <div class="grid4">
-      <div class="stat"><label id="memLabel">VRAM Usage</label><strong id="vram">—</strong></div>
-      <div class="stat"><label id="tempLabel">GPU Temp / Load</label><strong id="temp">—</strong></div>
-      <div class="stat"><label>Jobs Completed</label><strong id="jobs">0</strong></div>
-      <div class="stat"><label>Worker URL</label><strong id="workerUrl" style="font-size:12.5px">—</strong></div>
-    </div>
-
-    <div class="row" style="margin-top:16px">
-      <input id="studioUrl" placeholder="Local LAN Studio (http://192.168.x.x:3100)" />
-      <input id="cloudStudioUrl" placeholder="Cloud Studio (https://studio.chroniclesofarda.com)" />
-      <input id="workerToken" type="password" placeholder="Cloud Worker Token" style="max-width:190px" />
-      <button class="accent" onclick="scanStudio()">Scan LAN</button>
-      <button class="ghost" onclick="saveStudio()">Connect Both</button>
-    </div>
-    <div class="row" style="margin-top:10px">
-      <button class="ghost" id="pauseBtn" onclick="togglePause()">Pause GPU</button>
-      <button class="ghost" onclick="analyzeSystem()">Analyze &amp; Optimize System</button>
-      <button class="ghost" onclick="preloadModels()">Pre-Download AI Models</button>
-    </div>
-    <div class="meta" id="profileBox" style="margin-top:10px;padding:10px 12px;border-radius:10px;background:#F6F5F1;border:1px solid #E5E2DA;display:none"></div>
-    <div class="meta" id="errBox" style="color:#C84B31;margin-top:8px"></div>
-  </div>
-
-  <div class="card">
-    <h2>Models &amp; Active Job</h2>
-    <div class="row" style="margin-bottom:12px">
-      <span class="meta">Video Model: <code id="vidModel">—</code> <span id="vidStatus" class="tag wait">not_loaded</span></span>
-      <span class="meta">Image Model: <code id="imgModel">—</code> <span id="imgStatus" class="tag wait">not_loaded</span></span>
-    </div>
-    <div class="active-box" id="activeBox">
-      <div style="font-weight:600;font-size:14px" id="activity">Idle — waiting for MovieTime Studio jobs</div>
-      <div class="meta" style="margin-top:4px" id="activePrompt"></div>
-    </div>
-  </div>
-
-  <div class="card">
-    <h2>Recent Jobs</h2>
-    <table>
-      <thead><tr><th>Time</th><th>Job</th><th>Type</th><th>Duration</th><th>Status</th></tr></thead>
-      <tbody id="jobsTable"><tr><td colspan="5" class="meta">No jobs rendered yet in this session.</td></tr></tbody>
-    </table>
-  </div>
-
-  <div class="card">
-    <h2>Live Activity &amp; Install Log</h2>
-    <div class="logs" id="logs">Waiting for events...</div>
-  </div>
-</div>
-<script>
-let paused = false;
-function badgeClass(s) {
-  if (s === 'ready' || s === 'mlx_ready' || s === 'OK') return 'tag ok';
-  if (s === 'Error') return 'tag err';
-  return 'tag wait';
-}
-async function refresh() {
-  try {
-    const r = await fetch('/health', { cache: 'no-store' });
-    const d = await r.json();
-    paused = d.paused;
-    document.getElementById('appVer').textContent = 'v' + (d.version || '1.4.0');
-    const backendLabel = d.isAppleSilicon
-      ? (d.mlxReady ? ' · Apple MLX Ready' : (d.mpsAvailable ? ' · Metal MPS Ready' : ' · macOS CPU'))
-      : (d.cudaAvailable ? ' · CUDA Ready' : ' · CUDA Not Detected');
-    document.getElementById('gpuName').textContent = (d.gpuName || 'Local GPU') + backendLabel;
-    document.getElementById('memLabel').textContent = d.isAppleSilicon ? 'Unified Memory' : 'VRAM Usage';
-    document.getElementById('tempLabel').textContent = d.isAppleSilicon ? 'Engine Backend' : 'GPU Temp / Load';
-    document.getElementById('vram').textContent = d.vramTotalMb ? `${(d.vramUsedMb/1024).toFixed(1)} / ${(d.vramTotalMb/1024).toFixed(1)} GB` : '—';
-    document.getElementById('temp').textContent = d.isAppleSilicon
-      ? (d.mlxReady ? 'Native MLX' : 'PyTorch MPS')
-      : (d.vramTotalMb ? `${d.tempC}°C · ${d.gpuUtilPct}%` : '—');
-    document.getElementById('jobs').textContent = d.jobsCompleted + (d.avgRenderSec ? ` (${d.avgRenderSec}s avg)` : '');
-    document.getElementById('workerUrl').textContent = d.workerUrl;
-    if (!document.getElementById('studioUrl').value && d.studioUrl) document.getElementById('studioUrl').value = d.studioUrl;
-    if (!document.getElementById('cloudStudioUrl').value && d.cloudStudioUrl) document.getElementById('cloudStudioUrl').value = d.cloudStudioUrl;
-
-    const dot = document.getElementById('studioDot');
-    const st = document.getElementById('studioStatus');
-    if (d.busy) {
-      dot.className = 'dot busy';
-      st.textContent = `Local · Rendering (${d.activeJobElapsedSec}s)`;
-    } else if (d.studioConnected) {
-      dot.className = 'dot ok';
-      st.textContent = `Local Studio · Synced (${d.lastHeartbeat})`;
-    } else {
-      dot.className = 'dot';
-      st.textContent = d.studioUrl ? 'Local Studio · Waiting...' : 'Local · Off';
-    }
-
-    const cdot = document.getElementById('cloudDot');
-    const cst = document.getElementById('cloudStatus');
-    if (d.cloudConnected) {
-      cdot.className = d.busy ? 'dot busy' : 'dot ok';
-      cst.textContent = `Cloud Studio · Synced (${d.lastCloudHeartbeat})`;
-    } else {
-      cdot.className = 'dot';
-      cst.textContent = d.hasWorkerToken ? 'Cloud Studio · Waiting...' : 'Cloud · Token Needed';
-    }
-
-    document.getElementById('vidModel').textContent = d.videoModel || '—';
-    const vs = document.getElementById('vidStatus');
-    vs.textContent = d.videoModelStatus;
-    vs.className = badgeClass(d.videoModelStatus);
-
-    document.getElementById('imgModel').textContent = d.imageModel || '—';
-    const ims = document.getElementById('imgStatus');
-    ims.textContent = d.imageModelStatus;
-    ims.className = badgeClass(d.imageModelStatus);
-
-    const ab = document.getElementById('activeBox');
-    ab.className = d.busy ? 'active-box running' : 'active-box';
-    document.getElementById('activity').textContent = d.paused
-      ? 'Paused — not accepting new jobs'
-      : (d.busy ? `[${d.activeJobType || 'Job'}] ${d.activeJob} — running (${d.activeJobElapsedSec}s)` : 'Idle — connected and ready for MovieTime Studio jobs');
-    document.getElementById('activePrompt').textContent = d.activeJobPrompt || '';
-    document.getElementById('pauseBtn').textContent = d.paused ? 'Resume GPU' : 'Pause GPU';
-    document.getElementById('errBox').textContent = [d.lastError, d.cloudError].filter(Boolean).join(' · ');
-    const pb = document.getElementById('profileBox');
-    if (d.systemProfile) {
-      const p = d.systemProfile;
-      pb.style.display = 'block';
-      pb.innerHTML = `<strong>Auto-Optimized Profile:</strong> ${p.tierLabel} · <code>${p.precision.toUpperCase()}</code> · Offload: <code>${p.recommendedOffloadMode}</code> · RAM: <strong>${p.ramTotalGb} GB</strong> · Cache: <code>${p.modelCacheDir}</code> (${p.bestDriveFreeGb} GB free${p.ssdWriteMbPerSec ? ', ' + p.ssdWriteMbPerSec + ' MB/s' : ''}) · Cinema pick: <code>${p.recommendedCinemaVideo}</code>`;
-    }
-
-    const tb = document.getElementById('jobsTable');
-    if (d.recentJobs && d.recentJobs.length) {
-      tb.innerHTML = d.recentJobs.map(j =>
-        `<tr><td>${j.time}</td><td><strong>${j.label}</strong><div class="meta">${j.detail || ''}</div></td><td>${j.type}</td><td>${j.durationSec}s</td><td><span class="${badgeClass(j.status)}">${j.status}</span></td></tr>`
-      ).join('');
-    }
-    const lb = document.getElementById('logs');
-    lb.textContent = (d.logs || []).join('\\n') || 'Worker online — ready.';
-    lb.scrollTop = lb.scrollHeight;
-  } catch {
-    // Companion restarting after self-update
-  }
-}
-async function checkAndPromptUpdate() {
-  const banner = document.getElementById('updateBanner');
-  const txt = document.getElementById('updateText');
-  const btn = document.getElementById('applyUpdateBtn');
-  banner.style.display = 'flex';
-  txt.textContent = 'Checking MovieTime Studio & GitHub for updates...';
-  btn.style.display = 'none';
-  try {
-    const r = await fetch('/update/check', { cache: 'no-store' });
-    const d = await r.json();
-    if (d.updateAvailable) {
-      txt.innerHTML = `<strong>Update available: v${d.latestVersion}</strong> (installed: v${d.currentVersion} · source: ${d.source})`;
-      btn.textContent = `Update to v${d.latestVersion} & Restart`;
-      btn.style.display = 'inline-block';
-    } else if (d.ok) {
-      txt.innerHTML = `Up to date (<strong>v${d.currentVersion}</strong> via ${d.source}). You can still force re-sync files.`;
-      btn.textContent = 'Re-Sync Latest & Restart';
-      btn.style.display = 'inline-block';
-    } else {
-      txt.textContent = d.error || 'Could not check updates.';
-    }
-  } catch (e) {
-    txt.textContent = 'Update check failed: ' + e;
-  }
-}
-async function applyUpdateNow() {
-  const txt = document.getElementById('updateText');
-  const btn = document.getElementById('applyUpdateBtn');
-  btn.disabled = true;
-  txt.textContent = 'Downloading update & preserving config/models...';
-  try {
-    const r = await fetch('/update/apply', { method: 'POST' });
-    const d = await r.json();
-    if (d.ok) {
-      txt.innerHTML = `<strong>Updated to v${d.newVersion}!</strong> Restarting Companion — page will reload in 3s...`;
-      setTimeout(() => location.reload(), 3200);
-    } else {
-      txt.textContent = d.error || 'Update failed.';
-      btn.disabled = false;
-    }
-  } catch {
-    txt.textContent = 'Restarting Companion...';
-    setTimeout(() => location.reload(), 3000);
-  }
-}
-async function scanStudio() {
-  document.getElementById('studioStatus').textContent = 'Scanning LAN...';
-  const r = await fetch('/discover', { method:'POST' });
-  const d = await r.json();
-  if (d.studioUrl) document.getElementById('studioUrl').value = d.studioUrl;
-  refresh();
-}
-async function saveStudio() {
-  const studioUrl = document.getElementById('studioUrl').value.trim();
-  const cloudStudioUrl = document.getElementById('cloudStudioUrl').value.trim();
-  const workerToken = document.getElementById('workerToken').value.trim();
-  const body = { studioUrl, cloudStudioUrl };
-  if (workerToken) body.workerToken = workerToken;
-  await fetch('/config', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body) });
-  refresh();
-}
-async function togglePause() {
-  await fetch(paused ? '/resume' : '/pause', { method:'POST' });
-  refresh();
-}
-async function preloadModels() {
-  await fetch('/preload', { method:'POST' });
-  refresh();
-}
-async function analyzeSystem() {
-  document.getElementById('profileBox').style.display = 'block';
-  document.getElementById('profileBox').textContent = 'Analyzing GPU, Unified/System RAM, CPU cores & SSD speed...';
-  await fetch('/analyze', { method:'POST' });
-  refresh();
-}
-refresh();
-setInterval(refresh, 2000);
-</script>
-</body>
-</html>
-"""
 
 
 def get_media_slots() -> dict[str, Path]:

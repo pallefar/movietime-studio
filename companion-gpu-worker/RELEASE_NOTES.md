@@ -1,5 +1,11 @@
 # MovieTime GPU Companion — Release Notes
 
+## v2.10.38 — Warm MLX Image Daemon, Start→End Frame Continuity & Off-Lock CUDA Throughput
+- **Persistent Warm Apple Silicon Image Worker (`mflux_warm_worker.py` + `/render/images-batch`):** Eliminates cold `mflux` Python/safetensors reloads between keyframes (`~11s → ~4s`/plate) with automatic CLI fallback, and keeps warm LTX + `mflux` co-resident on 48 GB+ Macs.
+- **Start→End Frame Conditioning (`endKeyframeBase64`):** Both `mlx_warm_worker.py` (dual `ImageConditioningInput.guide`) and CUDA `LTXConditionPipeline` support smooth start-to-end keyframe guidance across multi-beat shots to eliminate mid-shot jump cuts and character drift.
+- **CUDA Allocator Retention & Async Archive I/O (`_ARCHIVE_IO_POOL`):** Removes redundant per-beat `torch.cuda.empty_cache()` stalls between warm beats and offloads disk output writes onto background threads so `RENDER_LOCK` releases immediately.
+- **Upgraded Temporal & Vision QA Gates:** Detects flash/strobe frame spikes, end-frame Laplacian blur collapse, and center-band text artifacts automatically before saving.
+
 ## v2.10.37 — Warm Apple MLX Engine & Async CPU Per-Scene Video Assembly
 - **Persistent Warm Apple Silicon MLX Worker (`mlx_warm_worker.py`):** Eliminates cold Python startup and model weight reload overhead between video segments, skips redundant audio generation (`--no-audio`), and automatically disables `--low-ram` disk streaming on 32 GB+ Macs while keeping `low_memory=True` below 48 GB for macOS Jetsam safety.
 - **Async CPU Per-Scene Video Assembly (`/scenes/assemble`, Mac + Windows RTX 3090):** Background CPU `ThreadPoolExecutor` + FFmpeg concat builds complete `ep{N}_scene_{XX}.mp4` scene masters asynchronously as each scene finishes with zero GPU/VRAM stall.

@@ -64,20 +64,47 @@ def _handle_generate(req: dict) -> dict:
     pipe.verbose = bool(req.get("verbose", False))
     pipe.generate_audio = keep_native_audio
 
+    num_frames = int(req.get("num_frames", 73))
     kf_path = str(req.get("kf_path") or "").strip()
-    images = [ImageConditioningInput.guide(kf_path, 0, 1.0)] if (kf_path and Path(kf_path).exists()) else []
+    end_kf_path = str(req.get("end_kf_path") or "").strip()
+    end_kf_strength = float(req.get("end_kf_strength", 0.82))
+
+    single_images = [ImageConditioningInput.guide(kf_path, 0, 1.0)] if (kf_path and Path(kf_path).exists()) else []
+    dual_images = list(single_images)
+    use_end_guide = bool(
+        single_images
+        and end_kf_path
+        and Path(end_kf_path).exists()
+        and num_frames >= 25
+        and Path(end_kf_path).resolve() != Path(kf_path).resolve()
+    )
+    if use_end_guide:
+        dual_images.append(ImageConditioningInput.guide(end_kf_path, num_frames - 1, end_kf_strength))
 
     out_path = str(req["output_path"])
-    pipe.generate_and_save(
-        prompt=str(req.get("prompt") or ""),
-        output_path=out_path,
-        height=int(req.get("height", 448)),
-        width=int(req.get("width", 768)),
-        num_frames=int(req.get("num_frames", 73)),
-        frame_rate=int(req.get("fps", 24)),
-        seed=int(req.get("seed", 42)),
-        images=images,
-    )
+    gen_kwargs = {
+        "prompt": str(req.get("prompt") or ""),
+        "output_path": out_path,
+        "height": int(req.get("height", 448)),
+        "width": int(req.get("width", 768)),
+        "num_frames": num_frames,
+        "frame_rate": int(req.get("fps", 24)),
+        "seed": int(req.get("seed", 42)),
+        "images": dual_images,
+    }
+    try:
+        pipe.generate_and_save(**gen_kwargs)
+    except Exception as dual_err:
+        if use_end_guide:
+            print(
+                f"[mlx_warm_worker] Multi-frame guide fallback ({dual_err}); retrying single start guide...",
+                file=sys.stderr,
+                flush=True,
+            )
+            gen_kwargs["images"] = single_images
+            pipe.generate_and_save(**gen_kwargs)
+        else:
+            raise
     try:
         mx.clear_cache()
     except Exception:

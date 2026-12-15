@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { execFile } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import { promisify } from "node:util";
 import { NextResponse } from "next/server";
 import { DATA_ROOT } from "@/lib/paths";
@@ -86,7 +86,7 @@ export async function POST(
 ) {
   const { id: projectId } = await context.params;
   const body = (await request.json().catch(() => ({}))) as {
-    mode?: "shot_preview" | "episode_plan" | "episode_batch" | "enable_dual_gpu";
+    mode?: "shot_preview" | "episode_plan" | "episode_batch" | "enable_dual_gpu" | "package_plan" | "package_episode";
     prompt?: string;
     cameraPreset?: string;
     focalMm?: number;
@@ -94,6 +94,9 @@ export async function POST(
     profile?: string;
     jobType?: "image" | "video" | "t2v";
     episodeNumber?: number;
+    splits?: "auto" | "1" | "2" | "3";
+    shorts?: number;
+    score?: string;
     characterNames?: string[];
     voiceMode?: string;
     scorePreset?: string;
@@ -101,6 +104,55 @@ export async function POST(
   };
 
   const token = resolveWorkerToken();
+
+  if (body.mode === "package_plan" || body.mode === "package_episode") {
+    const ep = Math.max(1, Math.min(20, Number(body.episodeNumber || 6)));
+    const splits = String(body.splits || "auto");
+    const score = String(body.score || "auto");
+    const shorts = typeof body.shorts === "number" ? String(body.shorts) : "-1";
+    const pyBin = [
+      path.join(WORKSPACE_ROOT, "local_engines/kokoro-venv/bin/python3"),
+      "python3",
+    ].find((p) => p === "python3" || fs.existsSync(p)) || "python3";
+
+    const dryArgs = [
+      path.join(WORKSPACE_ROOT, "scripts", "package_episode.py"),
+      "--episode", String(ep),
+      "--splits", splits,
+      "--score", score,
+      "--shorts", shorts,
+      "--dry-run",
+    ];
+    const { stdout } = await execFileAsync(pyBin, dryArgs, { cwd: WORKSPACE_ROOT, timeout: 15_000 });
+    const plan = JSON.parse(stdout) as Record<string, unknown>;
+
+    if (body.mode === "package_plan") {
+      return NextResponse.json(plan);
+    }
+
+    const logDir = path.join(WORKSPACE_ROOT, "exports", "logs");
+    fs.mkdirSync(logDir, { recursive: true });
+    const logPath = path.join(logDir, `package_ep${ep}_${Date.now()}.log`);
+    const outFd = fs.openSync(logPath, "a");
+    const fullArgs = dryArgs.filter((a) => a !== "--dry-run");
+    fullArgs.push("--check");
+    const child = spawn(pyBin, fullArgs, {
+      cwd: WORKSPACE_ROOT,
+      detached: true,
+      stdio: ["ignore", outFd, outFd],
+    });
+    child.unref();
+    fs.closeSync(outFd);
+
+    return NextResponse.json({
+      ok: true,
+      started: true,
+      pid: child.pid,
+      logPath: path.relative(WORKSPACE_ROOT, logPath),
+      plan,
+      message: `Started universal packaging for Part ${ep} (${plan.readyShots}/${plan.totalShots} shots ready · ${Array.isArray(plan.splits) ? plan.splits.length : 1} split(s)).`,
+    });
+  }
 
   if (body.mode === "enable_dual_gpu") {
     if (!token) {

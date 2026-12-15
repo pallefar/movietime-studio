@@ -347,6 +347,17 @@ export function renderStudioDashboardHtml(adminEmail: string, mustChangePassword
     background:linear-gradient(135deg, rgba(226,190,120,0.2), rgba(226,190,120,0.06));
     border-color:rgba(226,190,120,0.34); color:#FFF;
   }
+  .nav-stack { display:flex; flex-direction:column; gap:6px; flex:1; min-width:280px; }
+  .ws-bar { display:flex; gap:6px; flex-wrap:wrap; align-items:center; }
+  .ws-pill {
+    border:1px solid var(--border); background:rgba(255,255,255,0.03); color:var(--ink-soft);
+    font-size:11px; font-weight:700; padding:4px 10px; border-radius:999px; cursor:pointer;
+    letter-spacing:0.02em; transition:all 0.15s ease;
+  }
+  .ws-pill:hover { color:#FFF; border-color:rgba(226,190,120,0.4); }
+  .ws-pill.active {
+    background:rgba(226,190,120,0.16); color:var(--gold); border-color:rgba(226,190,120,0.45);
+  }
 
   .main { max-width:1420px; margin:0 auto; padding:26px 26px 52px; display:flex; flex-direction:column; gap:20px; }
   .grid4 { display:grid; grid-template-columns:repeat(auto-fit,minmax(230px,1fr)); gap:14px; }
@@ -643,23 +654,33 @@ export function renderStudioDashboardHtml(adminEmail: string, mustChangePassword
       <h1>MovieTime Studio</h1>
       <span class="pill">Cloud Edge · R2 Cinema Vault</span>
     </div>
-    <nav id="tabs">
-      <button class="active" onclick="showTab('overview', this)" style="order:-2">Overview &amp; Links</button>
-      <a href="#director" id="tabBtnDirector" onclick="event.preventDefault(); showTab('director', this)" class="dir-nav-cta" style="order:-1">🎥 Shot Director</a>
-      <button onclick="showTab('ai', this)">AI Director Chat</button>
-      <button onclick="showTab('cast', this)">Cast &amp; Characters</button>
-      <button onclick="showTab('storyboard', this)">Storyboard &amp; QA</button>
-      <button onclick="showTab('explainers', this)">Explainer Studio</button>
-      <button onclick="showTab('lab', this)">Workflow Lab &amp; AI Council</button>
-      <a href="/showdown" target="_blank" style="padding:7px 12px;border-radius:9px;text-decoration:none;font-size:12px;font-weight:700;background:rgba(226,190,120,0.16);color:#E2BE78;border:1px solid rgba(226,190,120,0.4);display:inline-flex;align-items:center;gap:5px">⚔️ Showdown Lab ↗</a>
-      <button onclick="showTab('wizard', this)">API Hub &amp; Mix-Match</button>
-      <button onclick="showTab('fleet', this)">GPU Fleet &amp; Models</button>
-      <button onclick="showTab('queue', this)">Render Queue</button>
-      <button onclick="showTab('media', this)">🎬 Gallery &amp; Launch</button>
-      <button onclick="showTab('syndication', this)">Growth, Social &amp; Paid Ads</button>
-      <button onclick="showTab('admin', this)">Admin</button>
-      <button onclick="showTab('debug', this)">Debug Hub</button>
-    </nav>
+    <div class="nav-stack">
+      <div id="wsFilterBar" class="ws-bar">
+        <button type="button" class="ws-pill active" onclick="filterCloudWorkspace('all', this)">All Workspaces</button>
+        <button type="button" class="ws-pill" onclick="filterCloudWorkspace('story', this)">1 · Story &amp; World</button>
+        <button type="button" class="ws-pill" onclick="filterCloudWorkspace('director', this)">2 · Director &amp; Storyboard</button>
+        <button type="button" class="ws-pill" onclick="filterCloudWorkspace('labs', this)">3 · Labs &amp; QA</button>
+        <button type="button" class="ws-pill" onclick="filterCloudWorkspace('release', this)">4 · Release &amp; Growth</button>
+        <button type="button" class="ws-pill" onclick="filterCloudWorkspace('fleet', this)">5 · Fleet &amp; Admin</button>
+      </div>
+      <nav id="tabs">
+        <button class="active" data-ws="story fleet" onclick="showTab('overview', this)" style="order:-2">Overview &amp; Links</button>
+        <a href="#director" id="tabBtnDirector" data-ws="director" onclick="event.preventDefault(); showTab('director', this)" class="dir-nav-cta" style="order:-1">🎥 Shot Director</a>
+        <button data-ws="story director" onclick="showTab('ai', this)">AI Director Chat</button>
+        <button data-ws="story" onclick="showTab('cast', this)">Cast &amp; Characters</button>
+        <button data-ws="director labs" onclick="showTab('storyboard', this)">Storyboard &amp; QA</button>
+        <button data-ws="release" onclick="showTab('explainers', this)">Explainer Studio</button>
+        <button data-ws="labs" onclick="showTab('lab', this)">Workflow Lab &amp; AI Council</button>
+        <a href="/showdown" target="_blank" data-ws="labs" style="padding:7px 12px;border-radius:9px;text-decoration:none;font-size:12px;font-weight:700;background:rgba(226,190,120,0.16);color:#E2BE78;border:1px solid rgba(226,190,120,0.4);display:inline-flex;align-items:center;gap:5px">⚔️ Showdown Lab ↗</a>
+        <button data-ws="director fleet" onclick="showTab('wizard', this)">API Hub &amp; Mix-Match</button>
+        <button data-ws="fleet" onclick="showTab('fleet', this)">GPU Fleet &amp; Models</button>
+        <button data-ws="director fleet" onclick="showTab('queue', this)">Render Queue</button>
+        <button data-ws="release" onclick="showTab('media', this)">🎬 Gallery &amp; Launch</button>
+        <button data-ws="release" onclick="showTab('syndication', this)">Growth, Social &amp; Paid Ads</button>
+        <button data-ws="fleet" onclick="showTab('admin', this)">Admin</button>
+        <button data-ws="labs fleet" onclick="showTab('debug', this)">Debug Hub</button>
+      </nav>
+    </div>
     <div class="row">
       <div class="row" style="gap:6px;background:rgba(226,190,120,0.08);border:1px solid rgba(226,190,120,0.3);padding:3px 7px;border-radius:10px">
         <select id="brandSelect" onchange="switchBrand(this.value)" style="width:auto;min-width:155px;padding:4px 8px;font-size:12px;border:none;background:transparent;color:#E2BE78;font-weight:700"></select>
@@ -1955,6 +1976,22 @@ function showTab(name, btn) {
   if (name === 'lab' && !window.__labLoaded) loadWorkflowLab();
   if (name === 'admin') loadSiteAdminOverview(false);
   if (name === 'debug') loadDebugHub(true);
+}
+
+function filterCloudWorkspace(ws, btn) {
+  document.querySelectorAll('#wsFilterBar .ws-pill').forEach(p => p.classList.remove('active'));
+  if (btn) btn.classList.add('active');
+  const items = Array.from(document.querySelectorAll('#tabs > [data-ws]'));
+  items.forEach(el => {
+    const spaces = (el.getAttribute('data-ws') || '').split(/\s+/);
+    const show = ws === 'all' || spaces.includes(ws);
+    el.style.display = show ? (el.tagName === 'A' ? 'inline-flex' : '') : 'none';
+  });
+  const activeEl = document.querySelector('#tabs .active');
+  if (!activeEl || activeEl.style.display === 'none') {
+    const firstVisible = items.find(el => el.style.display !== 'none' && (el.tagName === 'BUTTON' || el.id === 'tabBtnDirector'));
+    if (firstVisible) firstVisible.click();
+  }
 }
 
 function esc(s) {

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import {
   ArrowLeft,
@@ -11,10 +11,13 @@ import {
   Flame,
   Globe,
   Loader2,
+  Moon,
   Plug,
   RefreshCw,
   Scissors,
+  Server,
   Sparkles,
+  Sun,
   Users,
 } from "lucide-react";
 import { ProviderSettingsModal } from "@/components/settings/ProviderSettingsModal";
@@ -30,7 +33,17 @@ import { ReleaseHubStage } from "@/components/stages/ReleaseHubStage";
 import { SeriesBibleStage } from "@/components/stages/SeriesBibleStage";
 import { StoryboardStage } from "@/components/stages/StoryboardStage";
 import { TimelineEditorStage } from "@/components/stages/TimelineEditorStage";
-import type { ProjectBundle, Shot, StudioStage, TimelineState } from "@/lib/types";
+import type {
+  CharacterAsset,
+  Episode,
+  LocationAsset,
+  Project,
+  ProjectBundle,
+  PropAsset,
+  Shot,
+  StudioStage,
+  TimelineState,
+} from "@/lib/types";
 
 const STAGES: Array<{
   id: StudioStage;
@@ -49,6 +62,45 @@ const STAGES: Array<{
   { id: "explainers", num: "09", label: "Explainers", icon: Flame },
 ];
 
+type WorkspaceId = "story" | "director" | "timeline" | "release";
+
+const WORKSPACES: Array<{
+  id: WorkspaceId;
+  label: string;
+  shortcut: string;
+  icon: typeof BookOpen;
+  stages: StudioStage[];
+}> = [
+  {
+    id: "story",
+    label: "Story & World",
+    shortcut: "Alt+1",
+    icon: BookOpen,
+    stages: ["ingest", "bible", "continuity"],
+  },
+  {
+    id: "director",
+    label: "Director & Storyboard",
+    shortcut: "Alt+2",
+    icon: Clapperboard,
+    stages: ["storyboard", "generator", "production"],
+  },
+  {
+    id: "timeline",
+    label: "Timeline & Audio",
+    shortcut: "Alt+3",
+    icon: Scissors,
+    stages: ["timeline"],
+  },
+  {
+    id: "release",
+    label: "Release & Growth",
+    shortcut: "Alt+4",
+    icon: Globe,
+    stages: ["release", "explainers"],
+  },
+];
+
 export default function ProjectStudioPage() {
   const params = useParams<{ id: string }>();
   const router = useRouter();
@@ -61,41 +113,286 @@ export default function ProjectStudioPage() {
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [theme, setTheme] = useState<"light" | "dark">("light");
 
-  const loadBundle = useCallback(async () => {
-    const res = await fetch(`/api/projects/${projectId}`);
-    if (!res.ok) {
-      setError("Project not found.");
-      return;
+  const loadedEpisodesRef = useRef<Set<string>>(new Set());
+  const manuscriptLoadedRef = useRef(false);
+
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem("movietime_theme");
+      if (saved === "dark" || saved === "light") setTheme(saved);
+    } catch {
+      // ignore storage errors
     }
-    const data = (await res.json()) as ProjectBundle;
-    setBundle(data);
-    setActiveStage((prev) => (prev ? data.project.stage || prev : "ingest"));
-    if (data.episodes[0]?.id) {
-      setSelectedEpisodeId((prev) => prev || data.episodes[0].id);
-    }
-  }, [projectId]);
+  }, []);
+
+  const toggleTheme = useCallback(() => {
+    setTheme((prev) => {
+      const next = prev === "dark" ? "light" : "dark";
+      try {
+        window.localStorage.setItem("movietime_theme", next);
+      } catch {
+        // ignore
+      }
+      return next;
+    });
+  }, []);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!e.altKey || e.ctrlKey || e.metaKey) return;
+      if (e.code === "Digit1" || e.key === "1") {
+        e.preventDefault();
+        setActiveStage("ingest");
+      } else if (e.code === "Digit2" || e.key === "2") {
+        e.preventDefault();
+        setActiveStage("storyboard");
+      } else if (e.code === "Digit3" || e.key === "3") {
+        e.preventDefault();
+        setActiveStage("timeline");
+      } else if (e.code === "Digit4" || e.key === "4") {
+        e.preventDefault();
+        setActiveStage("release");
+      } else if (e.code === "Digit5" || e.key === "5") {
+        e.preventDefault();
+        window.open("/fleet", "_blank", "noopener,noreferrer");
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  const loadBundle = useCallback(
+    async (opts?: { episodeId?: string; includeManuscript?: boolean }) => {
+      const sp = new URLSearchParams({ slim: "1" });
+      if (opts?.episodeId) sp.set("episodeId", opts.episodeId);
+      if (opts?.includeManuscript || activeStage === "ingest") {
+        sp.set("includeManuscript", "1");
+      }
+      const res = await fetch(`/api/projects/${projectId}?${sp.toString()}`);
+      if (!res.ok) {
+        setError("Project not found.");
+        return;
+      }
+      const data = (await res.json()) as ProjectBundle;
+      setBundle(data);
+      const nextEp = opts?.episodeId || data.episodes[0]?.id || "";
+      if (nextEp) {
+        loadedEpisodesRef.current = new Set([nextEp]);
+      } else {
+        loadedEpisodesRef.current.clear();
+      }
+      if (sp.get("includeManuscript") === "1") {
+        manuscriptLoadedRef.current = true;
+      } else {
+        manuscriptLoadedRef.current = data.chapters.some((c) => Boolean(c.content));
+      }
+      setActiveStage((prev) => (prev ? data.project.stage || prev : "ingest"));
+      if (data.episodes[0]?.id) {
+        setSelectedEpisodeId((prev) => prev || data.episodes[0].id);
+      }
+    },
+    [projectId, activeStage]
+  );
 
   useEffect(() => {
     loadBundle();
-  }, [loadBundle]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [projectId]);
+
+  const hydrateEpisodeSlice = useCallback(
+    async (epId: string) => {
+      if (!epId || loadedEpisodesRef.current.has(epId)) return;
+      loadedEpisodesRef.current.add(epId);
+      try {
+        const res = await fetch(
+          `/api/projects/${projectId}?slim=1&episodeId=${encodeURIComponent(epId)}`
+        );
+        if (!res.ok) return;
+        const slice = (await res.json()) as ProjectBundle;
+        const shotById = new Map(
+          slice.shots.filter((s) => s.episodeId === epId).map((s) => [s.id, s])
+        );
+        setBundle((prev) => {
+          if (!prev) return slice;
+          return {
+            ...prev,
+            shots: prev.shots.map((s) => shotById.get(s.id) || s),
+            timelines: { ...prev.timelines, ...slice.timelines },
+          };
+        });
+      } catch {
+        loadedEpisodesRef.current.delete(epId);
+      }
+    },
+    [projectId]
+  );
+
+  const handleSelectEpisode = useCallback(
+    (epId: string) => {
+      setSelectedEpisodeId(epId);
+      void hydrateEpisodeSlice(epId);
+    },
+    [hydrateEpisodeSlice]
+  );
+
+  // Lazy-load manuscript text when navigating to Manuscript stage, and episode timeline when opening Timeline
+  useEffect(() => {
+    if (!bundle) return;
+    if (
+      activeStage === "ingest" &&
+      !manuscriptLoadedRef.current &&
+      bundle.chapters.some((c) => c.wordCount > 0 && !c.content)
+    ) {
+      manuscriptLoadedRef.current = true;
+      fetch(`/api/projects/${projectId}?slim=1&includeManuscript=1`)
+        .then((r) => (r.ok ? r.json() : null))
+        .then((data: ProjectBundle | null) => {
+          if (data?.chapters) {
+            setBundle((prev) => (prev ? { ...prev, chapters: data.chapters } : prev));
+          }
+        })
+        .catch(() => {
+          manuscriptLoadedRef.current = false;
+        });
+    }
+    const ep = selectedEpisodeId || bundle.episodes[0]?.id;
+    if (ep && activeStage === "timeline" && !bundle.timelines[ep]) {
+      loadedEpisodesRef.current.delete(ep);
+      void hydrateEpisodeSlice(ep);
+    }
+  }, [activeStage, bundle, projectId, selectedEpisodeId, hydrateEpisodeSlice]);
 
   const handlePatchEntity = async (
     entity: "project" | "episode" | "character" | "location" | "prop" | "shot",
     data: Record<string, unknown>
   ) => {
     setError(null);
-    const res = await fetch(`/api/projects/${projectId}`, {
+    let prevSnapshot: ProjectBundle | null = null;
+    setBundle((prev) => {
+      if (!prev) return prev;
+      prevSnapshot = prev;
+      const itemId = typeof data.id === "string" ? data.id : "";
+      if (entity === "project") {
+        return { ...prev, project: { ...prev.project, ...(data as Partial<Project>) } };
+      }
+      if (entity === "episode" && itemId) {
+        return {
+          ...prev,
+          episodes: prev.episodes.map((e) =>
+            e.id === itemId ? ({ ...e, ...data } as Episode) : e
+          ),
+        };
+      }
+      if (entity === "character" && itemId) {
+        return {
+          ...prev,
+          characters: prev.characters.map((c) =>
+            c.id === itemId ? ({ ...c, ...data } as CharacterAsset) : c
+          ),
+        };
+      }
+      if (entity === "location" && itemId) {
+        return {
+          ...prev,
+          locations: prev.locations.map((l) =>
+            l.id === itemId ? ({ ...l, ...data } as LocationAsset) : l
+          ),
+        };
+      }
+      if (entity === "prop" && itemId) {
+        return {
+          ...prev,
+          props: prev.props.map((p) =>
+            p.id === itemId ? ({ ...p, ...data } as PropAsset) : p
+          ),
+        };
+      }
+      if (entity === "shot" && itemId) {
+        return {
+          ...prev,
+          shots: prev.shots.map((s) =>
+            s.id === itemId ? ({ ...s, ...data } as Shot) : s
+          ),
+        };
+      }
+      return prev;
+    });
+
+    const res = await fetch(`/api/projects/${projectId}?returnEntityOnly=1`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ entity, data }),
     });
     const updated = await res.json();
     if (!res.ok) {
+      if (prevSnapshot) setBundle(prevSnapshot);
       setError(updated.error || "Update failed");
       return;
     }
-    setBundle(updated);
+
+    if (updated.item) {
+      setBundle((prev) => {
+        if (!prev) return prev;
+        if (entity === "project") {
+          return { ...prev, project: updated.item as Project };
+        }
+        if (entity === "episode") {
+          const ep = updated.item as Episode;
+          const exists = prev.episodes.some((e) => e.id === ep.id);
+          return {
+            ...prev,
+            episodes: exists
+              ? prev.episodes.map((e) => (e.id === ep.id ? ep : e))
+              : [...prev.episodes, ep],
+          };
+        }
+        if (entity === "character") {
+          const ch = updated.item as CharacterAsset;
+          const exists = prev.characters.some((c) => c.id === ch.id);
+          return {
+            ...prev,
+            characters: exists
+              ? prev.characters.map((c) => (c.id === ch.id ? ch : c))
+              : [...prev.characters, ch],
+          };
+        }
+        if (entity === "location") {
+          const loc = updated.item as LocationAsset;
+          const exists = prev.locations.some((l) => l.id === loc.id);
+          return {
+            ...prev,
+            locations: exists
+              ? prev.locations.map((l) => (l.id === loc.id ? loc : l))
+              : [...prev.locations, loc],
+          };
+        }
+        if (entity === "prop") {
+          const pr = updated.item as PropAsset;
+          const exists = prev.props.some((p) => p.id === pr.id);
+          return {
+            ...prev,
+            props: exists
+              ? prev.props.map((p) => (p.id === pr.id ? pr : p))
+              : [...prev.props, pr],
+          };
+        }
+        if (entity === "shot") {
+          const sh = updated.item as Shot;
+          const exists = prev.shots.some((s) => s.id === sh.id);
+          return {
+            ...prev,
+            shots: exists
+              ? prev.shots.map((s) => (s.id === sh.id ? sh : s))
+              : [...prev.shots, sh],
+          };
+        }
+        return prev;
+      });
+    } else if (updated.project) {
+      setBundle(updated as ProjectBundle);
+    }
   };
 
   const handleRunPipeline = async (
@@ -161,7 +458,7 @@ export default function ProjectStudioPage() {
   };
 
   const handleJumpToEpisode = (episodeId: string) => {
-    setSelectedEpisodeId(episodeId);
+    handleSelectEpisode(episodeId);
     setActiveStage("bible");
   };
 
@@ -206,12 +503,65 @@ export default function ProjectStudioPage() {
   const pendingJobs = (bundle.agentJobs || []).filter(
     (j) => j.status === "pending" || j.status === "in_progress"
   );
+  const currentWorkspace =
+    WORKSPACES.find((w) => w.stages.includes(activeStage)) || WORKSPACES[0];
+  const currentWorkspaceStages = STAGES.filter((st) =>
+    currentWorkspace.stages.includes(st.id)
+  );
 
   return (
-    <div className="flex min-h-screen flex-col bg-[#F6F5F1] text-[#161614]">
+    <div
+      data-cinema-theme={theme}
+      className={`movietime-workspace flex min-h-screen flex-col transition-colors ${
+        theme === "dark"
+          ? "bg-[#111215] text-[#F1EFEA]"
+          : "bg-[#F6F5F1] text-[#161614]"
+      }`}
+    >
+      {theme === "dark" && (
+        <style jsx global>{`
+          [data-cinema-theme="dark"] .bg-white {
+            background-color: #181a20 !important;
+            color: #f1efea;
+          }
+          [data-cinema-theme="dark"] .bg-\[\#FAF9F6\] {
+            background-color: #13151a !important;
+          }
+          [data-cinema-theme="dark"] .bg-\[\#F6F5F1\] {
+            background-color: #111215 !important;
+          }
+          [data-cinema-theme="dark"] .bg-\[\#EFECE6\] {
+            background-color: #1f222a !important;
+          }
+          [data-cinema-theme="dark"] .text-\[\#161614\] {
+            color: #f1efea !important;
+          }
+          [data-cinema-theme="dark"] .text-\[\#5E5C55\] {
+            color: #b4b1a9 !important;
+          }
+          [data-cinema-theme="dark"] .text-\[\#8A877E\] {
+            color: #8f8c84 !important;
+          }
+          [data-cinema-theme="dark"] .border-\[\#E5E2DA\],
+          [data-cinema-theme="dark"] .border-\[\#ECE9E2\],
+          [data-cinema-theme="dark"] .border-\[\#F0EEE8\] {
+            border-color: #2b2e37 !important;
+          }
+          [data-cinema-theme="dark"] .bg-\[\#161614\] {
+            background-color: #c84b31 !important;
+          }
+        `}</style>
+      )}
+
       {/* Studio Top Bar */}
-      <header className="sticky top-0 z-30 border-b border-[#E5E2DA] bg-[#F6F5F1]/95 backdrop-blur">
-        <div className="mx-auto flex max-w-[1540px] flex-wrap items-center justify-between gap-3 px-5 py-3">
+      <header
+        className={`sticky top-0 z-30 border-b backdrop-blur ${
+          theme === "dark"
+            ? "border-[#2B2E37] bg-[#14161B]/95"
+            : "border-[#E5E2DA] bg-[#F6F5F1]/95"
+        }`}
+      >
+        <div className="mx-auto flex max-w-[1540px] flex-wrap items-center justify-between gap-3 px-5 py-2.5">
           <div className="flex items-center gap-3">
             <button
               onClick={() => router.push("/")}
@@ -231,16 +581,24 @@ export default function ProjectStudioPage() {
             </div>
           </div>
 
-          {/* 6-Stage Segmented Stepper */}
-          <nav className="flex flex-wrap items-center gap-0.5 rounded-lg border border-[#E5E2DA] bg-[#EFECE6] p-0.5">
-            {STAGES.map((st) => {
-              const Icon = st.icon;
-              const isActive = activeStage === st.id;
+          {/* 5-Workspace Primary Navigation Bar */}
+          <nav
+            aria-label="Primary Workspaces"
+            className="flex flex-wrap items-center gap-1 rounded-xl border border-[#E5E2DA] bg-[#EFECE6] p-1"
+          >
+            {WORKSPACES.map((ws) => {
+              const Icon = ws.icon;
+              const isActive = currentWorkspace.id === ws.id;
               return (
                 <button
-                  key={st.id}
-                  onClick={() => setActiveStage(st.id)}
-                  className={`flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition ${
+                  key={ws.id}
+                  onClick={() => {
+                    if (!ws.stages.includes(activeStage)) {
+                      setActiveStage(ws.stages[0]);
+                    }
+                  }}
+                  title={`${ws.label} (${ws.shortcut})`}
+                  className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
                     isActive
                       ? "bg-white text-[#161614] shadow-xs"
                       : "text-[#5E5C55] hover:text-[#161614]"
@@ -251,17 +609,30 @@ export default function ProjectStudioPage() {
                       isActive ? "text-[#C84B31]" : "text-[#8A877E]"
                     }`}
                   />
-                  <span className="hidden sm:inline">{st.label}</span>
+                  <span className="hidden md:inline">{ws.label}</span>
+                  <span className="hidden lg:inline font-mono text-[10px] text-[#8A877E]">
+                    {ws.shortcut}
+                  </span>
                 </button>
               );
             })}
+            <a
+              href="/fleet"
+              target="_blank"
+              rel="noreferrer"
+              title="Fleet & Sync Dashboard (Alt+5)"
+              className="flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold text-[#5E5C55] transition hover:bg-white/60 hover:text-[#161614]"
+            >
+              <Server className="h-3.5 w-3.5 text-[#C84B31]" />
+              <span className="hidden md:inline">Fleet &amp; Sync ↗</span>
+            </a>
           </nav>
 
           <div className="flex items-center gap-2">
             {bundle.episodes.length > 0 && (
               <select
                 value={effectiveEpisodeId}
-                onChange={(e) => setSelectedEpisodeId(e.target.value)}
+                onChange={(e) => handleSelectEpisode(e.target.value)}
                 className="max-w-[210px] truncate rounded-md border border-[#E5E2DA] bg-white px-2.5 py-1.5 text-xs font-semibold text-[#161614] focus:border-[#161614] focus:outline-none"
                 title="Active Part (synced across Series Bible, Storyboard, Production & Timeline)"
               >
@@ -273,12 +644,24 @@ export default function ProjectStudioPage() {
               </select>
             )}
             <button
-              onClick={loadBundle}
+              onClick={() => loadBundle({ episodeId: effectiveEpisodeId })}
               className="flex items-center gap-1.5 rounded-md border border-[#E5E2DA] bg-white px-2.5 py-1.5 text-xs font-medium text-[#5E5C55] hover:border-[#CBC7BC] hover:text-[#161614]"
               title="Sync from PostgreSQL"
             >
               <RefreshCw className="h-3.5 w-3.5" />
               Sync
+            </button>
+            <button
+              onClick={toggleTheme}
+              className="flex items-center gap-1 rounded-md border border-[#E5E2DA] bg-white px-2.5 py-1.5 text-xs font-medium text-[#5E5C55] hover:border-[#CBC7BC] hover:text-[#161614]"
+              title={theme === "dark" ? "Switch to Daylight Studio theme" : "Switch to Dark Cinema Suite theme"}
+            >
+              {theme === "dark" ? (
+                <Sun className="h-3.5 w-3.5 text-amber-400" />
+              ) : (
+                <Moon className="h-3.5 w-3.5 text-[#5E5C55]" />
+              )}
+              <span className="hidden xl:inline">{theme === "dark" ? "Light" : "Cinema Dark"}</span>
             </button>
             <GpuWorkersBadge />
             <StudioUpdateButton />
@@ -291,6 +674,44 @@ export default function ProjectStudioPage() {
             </button>
           </div>
         </div>
+
+        {/* Contextual Sub-Stage Strip */}
+        {currentWorkspaceStages.length > 1 && (
+          <div
+            className={`border-t ${
+              theme === "dark" ? "border-[#23262F] bg-[#111215]/70" : "border-[#ECE9E2] bg-[#FAF9F6]/80"
+            }`}
+          >
+            <div className="mx-auto flex max-w-[1540px] flex-wrap items-center gap-1.5 px-5 py-1.5">
+              <span className="mr-1 font-mono text-[10px] uppercase tracking-wider text-[#8A877E]">
+                {currentWorkspace.label}:
+              </span>
+              {currentWorkspaceStages.map((st) => {
+                const Icon = st.icon;
+                const isActive = activeStage === st.id;
+                return (
+                  <button
+                    key={st.id}
+                    onClick={() => setActiveStage(st.id)}
+                    className={`flex items-center gap-1.5 rounded-full border px-3 py-1 text-[11px] font-medium transition ${
+                      isActive
+                        ? "border-[#C84B31] bg-white text-[#161614] shadow-xs"
+                        : "border-transparent text-[#5E5C55] hover:border-[#E5E2DA] hover:bg-white/60 hover:text-[#161614]"
+                    }`}
+                  >
+                    <Icon
+                      className={`h-3 w-3 ${
+                        isActive ? "text-[#C84B31]" : "text-[#8A877E]"
+                      }`}
+                    />
+                    <span className="font-mono text-[10px] text-[#8A877E]">{st.num}</span>
+                    <span>{st.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
       </header>
 
       {/* Main Stage Canvas */}
@@ -306,7 +727,7 @@ export default function ProjectStudioPage() {
               then click Sync.
             </div>
             <button
-              onClick={loadBundle}
+              onClick={() => loadBundle({ episodeId: effectiveEpisodeId })}
               className="flex items-center gap-1 rounded-md bg-[#161614] px-3 py-1.5 text-[11px] font-medium text-white hover:bg-[#2E2E2B]"
             >
               <RefreshCw className="h-3 w-3" />
@@ -335,7 +756,7 @@ export default function ProjectStudioPage() {
             bundle={bundle}
             busy={busy}
             initialEpisodeId={effectiveEpisodeId}
-            onSelectEpisode={setSelectedEpisodeId}
+            onSelectEpisode={handleSelectEpisode}
             onPatchEntity={handlePatchEntity}
             onRunPipeline={handleRunPipeline}
             onSelectCharacter={handleJumpToCharacter}
@@ -358,7 +779,7 @@ export default function ProjectStudioPage() {
           <LocalGeneratorStage
             bundle={bundle}
             selectedEpisodeId={effectiveEpisodeId}
-            onSelectEpisode={setSelectedEpisodeId}
+            onSelectEpisode={handleSelectEpisode}
             onBundleUpdate={setBundle}
             onOpenSettings={() => setSettingsOpen(true)}
           />
@@ -368,7 +789,7 @@ export default function ProjectStudioPage() {
           <StoryboardStage
             bundle={bundle}
             selectedEpisodeId={effectiveEpisodeId}
-            onSelectEpisode={setSelectedEpisodeId}
+            onSelectEpisode={handleSelectEpisode}
             busy={busy}
             onBundleUpdate={setBundle}
             onPatchShot={(shot: Shot) =>
@@ -384,7 +805,7 @@ export default function ProjectStudioPage() {
           <ProductionQueueStage
             bundle={bundle}
             selectedEpisodeId={effectiveEpisodeId}
-            onSelectEpisode={setSelectedEpisodeId}
+            onSelectEpisode={handleSelectEpisode}
             busy={busy}
             onBundleUpdate={setBundle}
             onRunPipeline={handleRunPipeline}
@@ -396,7 +817,7 @@ export default function ProjectStudioPage() {
           <TimelineEditorStage
             bundle={bundle}
             selectedEpisodeId={effectiveEpisodeId}
-            onSelectEpisode={setSelectedEpisodeId}
+            onSelectEpisode={handleSelectEpisode}
             onSaveTimeline={handleSaveTimeline}
             onAutoAssemble={handleAutoAssembleTimeline}
             onBundleUpdate={setBundle}
