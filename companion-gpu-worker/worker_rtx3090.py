@@ -48,7 +48,7 @@ try:
 except Exception:
     _fc_mod = None
 
-APP_VERSION = "2.10.38"
+APP_VERSION = "2.10.39"
 _UI_MTIME: float = 0.0
 _UI_HTML_CACHE: str = PRO_DASHBOARD_HTML
 
@@ -3570,6 +3570,7 @@ class _MlxWarmManager:
         self._proc: Optional[subprocess.Popen] = None
         self._venv_dir: str = ""
         self._repo: str = ""
+        self._jobs_since_recycle: int = 0
 
     def stop(self) -> None:
         with self._lock:
@@ -3577,6 +3578,7 @@ class _MlxWarmManager:
             self._proc = None
             self._venv_dir = ""
             self._repo = ""
+            self._jobs_since_recycle = 0
         STATE["mlxWarmActive"] = False
         if proc is not None:
             try:
@@ -3659,6 +3661,25 @@ class _MlxWarmManager:
         low_ram_streaming: bool,
     ) -> dict:
         with self._lock:
+            if self._proc is not None and self._jobs_since_recycle >= 25:
+                log(f"[MLX Warm] Recycling resident worker after {self._jobs_since_recycle} beats to keep Metal buffers crisp.")
+                old_proc = self._proc
+                self._proc = None
+                self._venv_dir = ""
+                self._repo = ""
+                self._jobs_since_recycle = 0
+                try:
+                    if old_proc.poll() is None and old_proc.stdin:
+                        old_proc.stdin.write(json.dumps({"cmd": "shutdown"}) + "\n")
+                        old_proc.stdin.flush()
+                        old_proc.wait(timeout=4)
+                except Exception:
+                    pass
+                if old_proc.poll() is None:
+                    try:
+                        old_proc.kill()
+                    except Exception:
+                        pass
             proc = self._ensure_started(python_bin, venv_dir, repo)
             payload = {
                 "cmd": "generate",
@@ -3678,9 +3699,20 @@ class _MlxWarmManager:
                 "low_ram_streaming": bool(low_ram_streaming),
             }
             try:
+                import select
                 proc.stdin.write(json.dumps(payload) + "\n")
                 proc.stdin.flush()
+                deadline = time.time() + 300.0
                 while True:
+                    rem = deadline - time.time()
+                    if rem <= 0:
+                        raise RuntimeError("Warm MLX worker timed out (>300s) — recycling worker cleanly")
+                    if os.name != "nt":
+                        ready, _, _ = select.select([proc.stdout], [], [], min(5.0, rem))
+                        if not ready:
+                            if proc.poll() is not None:
+                                raise RuntimeError(f"Warm MLX worker terminated mid-job (rc={proc.returncode})")
+                            continue
                     line = proc.stdout.readline()
                     if not line:
                         rc = proc.poll()
@@ -3690,6 +3722,7 @@ class _MlxWarmManager:
                         msg = json.loads(s[len("MLX_JSON:"):])
                         if not msg.get("ok"):
                             raise RuntimeError(msg.get("error") or "Warm MLX worker error")
+                        self._jobs_since_recycle += 1
                         return msg
             except Exception:
                 try:
@@ -3699,6 +3732,7 @@ class _MlxWarmManager:
                 self._proc = None
                 self._venv_dir = ""
                 self._repo = ""
+                self._jobs_since_recycle = 0
                 STATE["mlxWarmActive"] = False
                 raise
 

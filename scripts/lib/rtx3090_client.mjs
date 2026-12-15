@@ -209,68 +209,97 @@ export async function renderRemoteImagesBatch(workerUrl, items, timeoutSec = 900
 
 export async function renderRemoteBinary(workerUrl, endpoint, payload, outAbsPath, timeoutSec = 900) {
   if (!isCloudRelayUrl(workerUrl)) {
-    if (shouldPreferDirectFetch(workerUrl)) {
-      try {
-        const res = await fetch(`${workerUrl}${endpoint}`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(payload),
-          signal: AbortSignal.timeout(timeoutSec * 1000),
-        });
-        if (!res.ok) {
-          const errBody = (await res.text()).slice(0, 500);
-          throw new Error(`HTTP ${res.status} from ${workerUrl}${endpoint}: ${errBody}`);
+    const busyRetriesMax = 30;
+    let busyCount = 0;
+    let transientCount = 0;
+
+    while (true) {
+      let errToHandle = null;
+      if (shouldPreferDirectFetch(workerUrl)) {
+        try {
+          const res = await fetch(`${workerUrl}${endpoint}`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload),
+            signal: AbortSignal.timeout(timeoutSec * 1000),
+          });
+          if (!res.ok) {
+            const errBody = (await res.text()).slice(0, 500);
+            throw new Error(`HTTP ${res.status} from ${workerUrl}${endpoint}: ${errBody}`);
+          }
+          const buf = Buffer.from(await res.arrayBuffer());
+          if (buf.length < 10_000) {
+            throw new Error(`Empty/tiny response (${buf.length} bytes) from ${workerUrl}${endpoint}`);
+          }
+          fs.writeFileSync(outAbsPath, buf);
+          const hdr = res.headers.get("x-render-seconds");
+          return hdr ? Number(hdr) : null;
+        } catch (fetchErr) {
+          const msg = String(fetchErr?.message || "");
+          if (/^HTTP \d+|^Empty\/tiny/.test(msg) || fetchErr?.name === "TimeoutError" || fetchErr?.name === "AbortError") {
+            errToHandle = fetchErr;
+          }
+          // Otherwise fall through to curl --noproxy *
         }
-        const buf = Buffer.from(await res.arrayBuffer());
-        if (buf.length < 10_000) {
-          throw new Error(`Empty/tiny response (${buf.length} bytes) from ${workerUrl}${endpoint}`);
+      }
+
+      if (!errToHandle) {
+        const payloadFile = `${outAbsPath}.req.json`;
+        const hdrFile = `${outAbsPath}.hdr.txt`;
+        fs.writeFileSync(payloadFile, JSON.stringify(payload), "utf-8");
+        try {
+          const { stdout } = await execFileAsync(
+            "curl",
+            [
+              "--noproxy", "*",
+              "-sS",
+              "--max-time", String(timeoutSec),
+              "-D", hdrFile,
+              "-o", outAbsPath,
+              "-w", "%{http_code}",
+              "-X", "POST",
+              "-H", "Content-Type: application/json",
+              "--data-binary", `@${payloadFile}`,
+              `${workerUrl}${endpoint}`,
+            ],
+            { maxBuffer: 10 * 1024 * 1024 }
+          );
+          const httpCode = Number(stdout.trim());
+          if (httpCode < 200 || httpCode >= 300) {
+            const errBody = fs.existsSync(outAbsPath) ? fs.readFileSync(outAbsPath, "utf-8").slice(0, 500) : "";
+            if (fs.existsSync(outAbsPath)) fs.unlinkSync(outAbsPath);
+            throw new Error(`HTTP ${httpCode} from ${workerUrl}${endpoint}: ${errBody}`);
+          }
+          if (!fs.existsSync(outAbsPath) || fs.statSync(outAbsPath).size < 10_000) {
+            throw new Error(`Empty/tiny response from ${workerUrl}${endpoint}`);
+          }
+          const hdr = fs.existsSync(hdrFile) ? fs.readFileSync(hdrFile, "utf-8") : "";
+          const m = hdr.match(/x-render-seconds:\s*([0-9.]+)/i);
+          return m ? Number(m[1]) : null;
+        } catch (curlErr) {
+          errToHandle = curlErr;
+        } finally {
+          for (const f of [payloadFile, hdrFile]) {
+            try { if (fs.existsSync(f)) fs.unlinkSync(f); } catch {}
+          }
         }
-        fs.writeFileSync(outAbsPath, buf);
-        const hdr = res.headers.get("x-render-seconds");
-        return hdr ? Number(hdr) : null;
-      } catch (fetchErr) {
-        if (/^HTTP \d+|^Empty\/tiny/.test(String(fetchErr?.message || ""))) {
-          throw fetchErr;
-        }
-        // Network/proxy edge case -> fall through to curl --noproxy *
       }
-    }
-    const payloadFile = `${outAbsPath}.req.json`;
-    const hdrFile = `${outAbsPath}.hdr.txt`;
-    fs.writeFileSync(payloadFile, JSON.stringify(payload), "utf-8");
-    try {
-      const { stdout } = await execFileAsync(
-        "curl",
-        [
-          "--noproxy", "*",
-          "-sS",
-          "--max-time", String(timeoutSec),
-          "-D", hdrFile,
-          "-o", outAbsPath,
-          "-w", "%{http_code}",
-          "-X", "POST",
-          "-H", "Content-Type: application/json",
-          "--data-binary", `@${payloadFile}`,
-          `${workerUrl}${endpoint}`,
-        ],
-        { maxBuffer: 10 * 1024 * 1024 }
-      );
-      const httpCode = Number(stdout.trim());
-      if (httpCode < 200 || httpCode >= 300) {
-        const errBody = fs.existsSync(outAbsPath) ? fs.readFileSync(outAbsPath, "utf-8").slice(0, 500) : "";
-        if (fs.existsSync(outAbsPath)) fs.unlinkSync(outAbsPath);
-        throw new Error(`HTTP ${httpCode} from ${workerUrl}${endpoint}: ${errBody}`);
+
+      const msg = String(errToHandle?.message || "");
+      const isBusy = /^HTTP (429|503)\b/.test(msg);
+      if (isBusy && busyCount < busyRetriesMax) {
+        busyCount++;
+        console.log(`    [Worker Busy ${busyCount}/${busyRetriesMax}] ${workerUrl} busy — waiting 10s...`);
+        await new Promise((r) => setTimeout(r, 10_000));
+        continue;
       }
-      if (!fs.existsSync(outAbsPath) || fs.statSync(outAbsPath).size < 10_000) {
-        throw new Error(`Empty/tiny response from ${workerUrl}${endpoint}`);
+      if (!isBusy && transientCount < 2) {
+        transientCount++;
+        console.log(`    [Render Retry ${transientCount}/2] ${msg.slice(0, 140)} — waiting 5s...`);
+        await new Promise((r) => setTimeout(r, 5_000));
+        continue;
       }
-      const hdr = fs.existsSync(hdrFile) ? fs.readFileSync(hdrFile, "utf-8") : "";
-      const m = hdr.match(/x-render-seconds:\s*([0-9.]+)/i);
-      return m ? Number(m[1]) : null;
-    } finally {
-      for (const f of [payloadFile, hdrFile]) {
-        try { if (fs.existsSync(f)) fs.unlinkSync(f); } catch {}
-      }
+      throw errToHandle;
     }
   }
 

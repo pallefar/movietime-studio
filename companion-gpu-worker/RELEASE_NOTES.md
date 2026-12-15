@@ -1,5 +1,9 @@
 # MovieTime GPU Companion — Release Notes
 
+## v2.10.39 — Warm MLX Watchdog Timeout & Periodic Metal Recycle
+- **Warm MLX 300s Deadline Watchdog & 25-Beat Recycle (`worker_rtx3090.py`):** Adds a non-blocking `select()` timeout around `mlx_warm_worker.py` reads so stalled Metal calls self-recover instead of hanging `RENDER_LOCK`, plus clean worker recycles every 25 beats to prevent long-run Metal buffer fragmentation.
+- **Resilient Producer Backoff (`rtx3090_client.mjs`):** Retries `HTTP 429` (`Worker is currently busy`) / `HTTP 503` cleanly with 10s waits and handles transient 500s without aborting overnight episode runs.
+
 ## v2.10.38 — Warm MLX Image Daemon, Start→End Frame Continuity & Off-Lock CUDA Throughput
 - **Persistent Warm Apple Silicon Image Worker (`mflux_warm_worker.py` + `/render/images-batch`):** Eliminates cold `mflux` Python/safetensors reloads between keyframes (`~11s → ~4s`/plate) with automatic CLI fallback, and keeps warm LTX + `mflux` co-resident on 48 GB+ Macs.
 - **Start→End Frame Conditioning (`endKeyframeBase64`):** Both `mlx_warm_worker.py` (dual `ImageConditioningInput.guide`) and CUDA `LTXConditionPipeline` support smooth start-to-end keyframe guidance across multi-beat shots to eliminate mid-shot jump cuts and character drift.
