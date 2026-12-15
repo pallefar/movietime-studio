@@ -1,7 +1,7 @@
 # MovieTime Studio & Chronicles of Arda — Cross-Machine Continuity Handoff
 
 > **Repository:** **`pallefar/movietime-studio`** (`https://github.com/pallefar/movietime-studio`, branch `main`)
-> **Updated:** **2026-12-14 (23:10 CET)**
+> **Updated:** **2026-12-15 (06:36 UTC)**
 > Run `git pull origin main`, read this `handoff.md`, and check `docs/blueprints/` for strategic context.
 
 ---
@@ -9,10 +9,11 @@
 ## 1. Architecture, Rules & Locked Decisions
 
 1. **Dual-Host Production Fleet (`Mac M5 Max 36 GB` + `Windows RTX 3090 24 GB`):**
-   - **Companion App (`v2.10.37`, `companion-gpu-worker/`):**
-     - **Mac M5 Max (`http://127.0.0.1:8789`):** Native Apple Silicon MLX via `Tongyi-MAI/Z-Image-Turbo` (`10.7–12.6s` per `1024×576` plate) and persistent warm `mlx_warm_worker.py` (`dgrauet/ltx-2.3-mlx-q4`, resident on 32 GB+ Macs, `--no-audio`, **`50.2s` warm per 3.1s beat vs `69s` cold CLI**).
-     - **Windows RTX 3090 (`http://192.168.1.206:8789` / `--worker cloud`):** Pulls `v2.10.37` via `git pull` or `/api/workers/companion-bundle`; handles CUDA `FLUX.1-dev` + `MiniMax-H3-GGUF` + `LTX-Video-0.9.7-distilled` (`31–33s` warm per beat).
-     - **Async CPU Per-Scene Video Assembly (`v2.10.37`, Mac + Windows):** Companion `POST /scenes/assemble` + `scripts/produce_episode_rtx3090.mjs` (`--batch-size 0` full-scene sweep by default) stitch finished shots asynchronously on CPU (`ThreadPoolExecutor`) with **0 GB VRAM impact**, building `data/projects/5c5af5a5-878c-466f-b648-4421502771f7/scenes/ep{N}_scene_{XX}.mp4` immediately after each scene completes while the GPU stays busy on the next scene.
+   - **Companion App (`v2.10.38`, `companion-gpu-worker/`):**
+     - **Mac M5 Max (`http://127.0.0.1:8789`):** Native Apple Silicon MLX via persistent warm `mflux_warm_worker.py` (`Tongyi-MAI/Z-Image-Turbo` + `/render/images-batch`) and persistent warm `mlx_warm_worker.py` (`dgrauet/ltx-2.3-mlx-q4` with dual Start→End keyframe conditioning `endKeyframeBase64`, `--no-audio`, co-resident on 48 GB+ Macs).
+     - **Windows RTX 3090 (`http://192.168.1.206:8789` / `--worker cloud`):** Pulls `v2.10.38` via `git pull` or `/api/workers/companion-bundle`; handles CUDA `FLUX.1-dev` + `MiniMax-H3-GGUF` + `LTX-Video-0.9.7-distilled` with off-lock async archive I/O and warm cache retention.
+     - **Multi-Worker Parallel Render & Surgical Beat Cache (`v2.10.38`):** `scripts/produce_episode_rtx3090.mjs` supports `--workers` work-stealing across Mac + Windows simultaneously, `--all-keyframes-first`, persistent per-beat cache (`videos/beats/<shotId>/beat_<i>.mp4`) + `--reroll-beat`, `400ms` inter-speaker dialogue pauses, single-pass `1080p24` + `720p` proxy muxing, and async CPU `/scenes/assemble`.
+     - **Studio Platform (`v2.10.38`):** PostgreSQL composite indexes + `?slim=1` bundle (`73%` smaller, `4.5x` faster warm), `?returnEntityOnly=1` optimistic `PATCH`, keyboard-driven `<DirectorDailiesModal />`, Beats & 4-Frame Filmstrip Inspector, 10 stereo orchestral/foley presets (`scripts/cinema_audio_master.py`), universal `scripts/package_episode.py` (`Parts 1–9+`), 5-Workspace Local + Cloud UI, and Cinema Dark/Light theme.
 2. **Animated Book Series Canon Rule (*The Silmarillion Illustrated*, Parts 1–9):**
    - Strictly preserve locked canon narrator/character dialogue (`dlg_*.wav` untouched).
    - Series characters remain isolated to the book series (explainer/avatar characters live separately).
@@ -32,7 +33,7 @@
 | **Cloud Studio** | `https://studio.chroniclesofarda.com` (CF Worker `movietime-studio-cloud`, D1 `movietime-studio-db`, R2 `movietime-studio-media`, `youtube_oauth` synced) | `studio-cloud/` |
 | **Shopify Merch Store** | `https://shop.chroniclesofarda.com` (`15% OFF` code `ARDA15`) | Linked across site + descriptions |
 | **Local MovieTime Studio** | `http://127.0.0.1:3100` (Next.js + Postgres `movietime`, Project `5c5af5a5-878c-466f-b648-4421502771f7`, never kill port `3100`) | `src/` |
-| **Companion App** | **`v2.10.37`** (Warm Apple MLX `mlx_warm_worker.py` + Async CPU `/scenes/assemble` + Debug Hub + Auto-Start Local Studio + Always-In-Sync) | `companion-gpu-worker/` |
+| **Companion App** | **`v2.10.38`** (Warm `mflux` + Warm MLX Start→End + Multi-Worker `--workers` + Async CPU `/scenes/assemble` + Debug Hub + Auto-Start Local Studio + Always-In-Sync) | `companion-gpu-worker/` |
 
 ---
 
@@ -56,7 +57,7 @@
     - **Facebook (`ChroniclesOfArdaTV`):** 3-Photo Post https://www.facebook.com/ChroniclesOfArdaTV/posts/122104084341577172 · Reel https://www.facebook.com/reel/1843525656896318
     - **Pinterest (`@chroniclesofardatv`):** Part 5A Pin https://pl.pinterest.com/pin/661677370301337937/ · Part 5B Pin https://pl.pinterest.com/pin/661677370301337943/ · Part 5C Pin https://pl.pinterest.com/pin/661677370301337955/
 - **Part VI — *Túrin Turambar — The Children of Húrin* (Full Canonical `100.1-min` Edition, `153` shots, `150/153` locked `dlg_*.wav` audio):**
-  - **Actively rendering on Mac M5 Max (`http://127.0.0.1:8789`, `v2.10.37` Warm MLX + `--batch-size 0` Async Scene CPU Assembly).** Scene 1 + early Scene 3 shots complete; resumes cleanly with zero lost progress across restarts.
+  - `mcxv2j4fnpq_apple_silicon_mac_` updated cleanly to **`v2.10.38`** (Warm `mflux` + Warm MLX Start→End + Async Scene CPU Assembly). Resume/finish Part VI via `produce_episode_rtx3090.mjs --episode 6 --all-keyframes-first --workers ...`, then package with `scripts/package_part6.py` or universal `scripts/package_episode.py --episode 6`.
 
 ### B. Explainers + *Children of Húrin* 12-Min Visual Summary (`10/10` LIVE PUBLIC + Syndicated)
 - **Explainer 1 (*Morgoth: Sauron's Master*):** https://youtu.be/L0cgsva3dyw · Short: https://youtube.com/shorts/j7IhONh56S8 *(Deep Lore Playlist `PLXs1P-8SUDP8`)*
@@ -75,15 +76,15 @@
 ## 4. Portable Commands (Mac & Windows RTX 3090)
 
 ```bash
-# Sync latest repo & Companion v2.10.37
+# Sync latest repo & Companion v2.10.38
 git pull origin main
 
-# Run / resume Part VI (full-scene batches + async CPU per-scene master videos)
-# On Mac M5 Max (Warm MLX):
-NO_PROXY=127.0.0.1,localhost node scripts/produce_episode_rtx3090.mjs --episode 6 --worker http://127.0.0.1:8789 --video-model dgrauet/ltx-2.3-mlx-q4 --width 768 --height 448 --batch-size 0
+# Run / resume Part VI (two-pass all-keyframes-first + async CPU per-scene master videos)
+# On Mac M5 Max (Warm mflux + Warm MLX):
+NO_PROXY=127.0.0.1,localhost node scripts/produce_episode_rtx3090.mjs --episode 6 --worker http://127.0.0.1:8789 --video-model dgrauet/ltx-2.3-mlx-q4 --width 768 --height 448 --all-keyframes-first --batch-size 0
 
-# On Windows RTX 3090 (CUDA LTX-Video-0.9.7-distilled):
-node scripts/produce_episode_rtx3090.mjs --episode 6 --worker http://127.0.0.1:8789 --batch-size 0
+# Dual-host work-stealing (Mac + Windows RTX 3090 together):
+NO_PROXY=127.0.0.1,localhost,192.168.1.206 node scripts/produce_episode_rtx3090.mjs --episode 6 --workers http://127.0.0.1:8789,http://192.168.1.206:8789 --all-keyframes-first --batch-size 0
 
 # Sync all live ecosystem links & storyboard QA to Cloud Studio
 env -u HTTP_PROXY -u HTTPS_PROXY -u http_proxy -u https_proxy local_engines/kokoro-venv/bin/python3 scripts/sync_ecosystem_to_cloud.py
@@ -93,6 +94,8 @@ env -u HTTP_PROXY -u HTTPS_PROXY -u http_proxy -u https_proxy local_engines/koko
 
 ## 5. Open Follow-Up Backlog
 
-1. **Part VI Canonical `100.1-min` Trilogy Packaging & Upload:** Once Part VI finishes on Mac M5 Max (`+ Windows RTX 3090` if split), package into Part 6A / 6B / 6C (all scene masters will already be stitched under `data/projects/.../scenes/`) and publish publicly to YouTube (`PLZKDzNUQJEVY`).
-2. **Bluesky Verification (`@chroniclesofardatv.bsky.social`):** Click the 1-time email verification link sent to `karsten.haldan@gmail.com` to unlock Bluesky ATProto auto-posting.
-3. **Production Website Refresh (`chronicles-of-arda-web/`):** Sync `src/lib/content.ts` with Part 5A/5B/5C + Explainers + Children of Húrin 12-Min links and run `wrangler deploy`.
+1. **Cloudflare Production Deploys (Ready in Repo — Needs Valid Cloudflare Token):**
+   - `studio-cloud/`: Run `wrangler deploy` to publish the new 5-Workspace filter bar on `https://studio.chroniclesofarda.com`.
+   - `chronicles-of-arda-web/`: `src/lib/content.ts` + thumbnails are now synced with Part 5A/5B/5C + 3 Explainers + Children of Húrin 12-Min; run `npm run build && wrangler deploy` to publish live to `https://chroniclesofarda.com`.
+2. **Part VI Canonical `100.1-min` Trilogy Packaging & Upload:** Resume/finish Part VI on Mac M5 Max (`v2.10.38`) + Windows RTX 3090, package Part 6A / 6B / 6C + Shorts, and publish publicly to YouTube (`PLZKDzNUQJEVY`).
+3. **Bluesky Verification (`@chroniclesofardatv.bsky.social`):** Click the 1-time email verification link sent to `karsten.haldan@gmail.com` to unlock Bluesky ATProto auto-posting.
