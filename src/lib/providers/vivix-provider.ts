@@ -203,14 +203,24 @@ async function vivixFetchJson<T>(
 
   while (true) {
     attempt++;
-    const res = await fetch(url, {
-      ...init,
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-        "User-Agent": UA,
-        ...(init.headers || {}),
-      },
-    });
+    let res: Response;
+    try {
+      res = await fetch(url, {
+        ...init,
+        headers: {
+          Authorization: `Bearer ${apiKey}`,
+          "User-Agent": UA,
+          ...(init.headers || {}),
+        },
+      });
+    } catch (netErr) {
+      if (attempt <= maxRetries) {
+        const waitSec = Math.min(20, 2 ** attempt + Math.random() * 2);
+        await sleep(waitSec * 1000);
+        continue;
+      }
+      throw netErr;
+    }
     const requestId = res.headers.get("x-request-id") || undefined;
     const traceId = res.headers.get("x-trace-id") || undefined;
     const retryAfterHdr = res.headers.get("retry-after");

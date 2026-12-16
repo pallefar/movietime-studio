@@ -180,14 +180,23 @@ function sleep(ms) { return new Promise((r) => setTimeout(r, ms)); }
 async function vivixJson(cfg, endpoint, opts = {}, retries = 4) {
   const url = `${cfg.baseUrl}${endpoint}`;
   for (let attempt = 1; attempt <= retries + 1; attempt++) {
-    const res = await fetch(url, {
-      ...opts,
-      headers: {
-        Authorization: `Bearer ${cfg.apiKey}`,
-        "User-Agent": UA,
-        ...(opts.headers || {}),
-      },
-    });
+    let res;
+    try {
+      res = await fetch(url, {
+        ...opts,
+        headers: {
+          Authorization: `Bearer ${cfg.apiKey}`,
+          "User-Agent": UA,
+          ...(opts.headers || {}),
+        },
+      });
+    } catch (netErr) {
+      if (attempt <= retries) {
+        await sleep(Math.min(20, 2 ** attempt) * 1000);
+        continue;
+      }
+      throw netErr;
+    }
     const text = await res.text();
     let j = {};
     try { j = JSON.parse(text); } catch { j = { code: res.status, message: text.slice(0, 200) }; }
@@ -326,7 +335,7 @@ async function muxFinalShot(segMp4s, wavPaths, outVideo, outProxy, targetDur, au
       const vFilter = `[0:v]scale=1920:1080:flags=lanczos:force_original_aspect_ratio=increase,crop=1920:1080,fps=24,split=2[v1080][v720in];[v720in]scale='min(1280,iw)':-2[v720]`;
       const aFilter =
         audioMode === "duck"
-          ? `${concatAud};[vall]adelay=250|250,highpass=f=80,loudnorm=I=-15:TP=-1.5:LRA=9,asplit=2[vo_mix][vo_key];[0:a]aresample=48000,aformat=channel_layouts=stereo,loudnorm=I=-31:TP=-12:LRA=11,volume=0.45[sfx_in];[sfx_in][vo_key]sidechaincompress=threshold=0.015:ratio=8:attack=15:release=350:makeup=1[sfx_duck];[vo_mix][sfx_duck]amix=inputs=2:duration=longest:normalize=0,alimiter=limit=0.92,apad,asplit=2[a1080][a720]`
+          ? `${concatAud};[vall]adelay=250|250,highpass=f=80,loudnorm=I=-15:TP=-1.5:LRA=9,asplit=2[vo_mix][vo_key];[0:a]aresample=48000,aformat=channel_layouts=stereo,loudnorm=I=-31:TP=-6:LRA=11,volume=0.45[sfx_in];[sfx_in][vo_key]sidechaincompress=threshold=0.015:ratio=8:attack=15:release=350:makeup=1[sfx_duck];[vo_mix][sfx_duck]amix=inputs=2:duration=longest:normalize=0,alimiter=limit=0.92,apad,asplit=2[a1080][a720]`
           : `${concatAud};[vall]adelay=250|250,highpass=f=80,loudnorm=I=-15:TP=-1.5:LRA=9,alimiter=limit=0.92,apad,asplit=2[a1080][a720]`;
 
       args.push(
