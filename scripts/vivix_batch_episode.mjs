@@ -425,7 +425,12 @@ async function runShotVivix(cfg, sh, sc, loc, chars, kfsOnDisk, refPlates, wavPa
         const dur = plan.segs[i];
         const job = { duration: dur, aspect_ratio: cfg.aspect, resolution: cfg.res, output_format: "mp4" };
         let prefix = "One continuous cinematic shot: ";
-        if (plan.flow === "multimodal_refs" && refUrls.length > 0) {
+        if (plan.flow === "seamless_loop" && (kfUrls[0] || refUrls[0])) {
+          const loopUrl = kfUrls[0] || refUrls[0];
+          job.first_frame_image = loopUrl;
+          job.last_frame_image = loopUrl;
+          prefix = "One continuous seamless infinite loop starting from and returning smoothly to the exact opening frame, pose, and lighting: ";
+        } else if (plan.flow === "multimodal_refs" && refUrls.length > 0) {
           job.ref_images = refUrls.map((url) => ({ url }));
           prefix =
             refUrls.length === 1

@@ -337,6 +337,9 @@ def run_vivix_direct(
     out_mp4: Path,
     last_image_path: Path | None = None,
     ref_image_paths: list[Path] | None = None,
+    ref_audio_paths: list[Path] | None = None,
+    ref_video_paths: list[Path] | None = None,
+    loop_mode: bool = False,
     resolution: str = "1080p",
     aspect_ratio: str = "16:9",
     pe_mode: str = "enhanced",
@@ -354,12 +357,20 @@ def run_vivix_direct(
         "output_format": "mp4",
     }
 
-    # Vivix rule (20004): never combine first_frame_image/last_frame_image with ref_images
-    if ref_image_paths:
-        job["ref_images"] = [{"url": _vivix_upload(api_key, base, p, "image")} for p in ref_image_paths[:8]]
+    # Vivix rule (20004): never combine first_frame_image/last_frame_image with ref_*
+    if ref_image_paths or ref_audio_paths or ref_video_paths:
+        if ref_image_paths:
+            job["ref_images"] = [{"url": _vivix_upload(api_key, base, p, "image")} for p in ref_image_paths[:8]]
+        if ref_audio_paths:
+            job["ref_audios"] = [{"url": _vivix_upload(api_key, base, p, "audio")} for p in ref_audio_paths[:4]]
+        if ref_video_paths:
+            job["ref_videos"] = [{"url": _vivix_upload(api_key, base, p, "video")} for p in ref_video_paths[:4]]
     else:
-        job["first_frame_image"] = _vivix_upload(api_key, base, keyframe_path, "image")
-        if last_image_path and last_image_path.exists():
+        first_url = _vivix_upload(api_key, base, keyframe_path, "image")
+        job["first_frame_image"] = first_url
+        if loop_mode:
+            job["last_frame_image"] = first_url
+        elif last_image_path and last_image_path.exists():
             job["last_frame_image"] = _vivix_upload(api_key, base, last_image_path, "image")
 
     payload: dict = {
@@ -459,6 +470,9 @@ def main():
     ap.add_argument("--duration", type=int, default=5)
     ap.add_argument("--last-image", default="", help="Optional closing frame for Vivix W1.2 first+last interpolation")
     ap.add_argument("--ref-images", default="", help="Comma-separated reference image paths for Vivix W1.2 multimodal_refs mode")
+    ap.add_argument("--ref-audios", default="", help="Comma-separated reference audio paths (<=15s each) for Vivix W1.2")
+    ap.add_argument("--ref-videos", default="", help="Comma-separated reference video paths (<=15s each) for Vivix W1.2")
+    ap.add_argument("--loop", action="store_true", help="Pin first_frame_image === last_frame_image for seamless infinite loop")
     ap.add_argument("--audio", default="", help="Driving WAV/MP3 path for Vivix A1 lip-sync avatar mode")
     ap.add_argument("--resolution", default="1080p", help="720p | 1080p | 1440p (Vivix W1.2)")
     ap.add_argument("--aspect-ratio", default="16:9", help="16:9 | 9:16 | 1:1 | 4:3 | 3:4")
@@ -478,6 +492,8 @@ def main():
 
     if prov in ("vivix_direct", "vivix_w1", "vivix"):
         refs = [Path(p.strip()) for p in args.ref_images.split(",") if p.strip() and Path(p.strip()).exists()]
+        ref_auds = [Path(p.strip()) for p in args.ref_audios.split(",") if p.strip() and Path(p.strip()).exists()]
+        ref_vids = [Path(p.strip()) for p in args.ref_videos.split(",") if p.strip() and Path(p.strip()).exists()]
         last_img = Path(args.last_image) if args.last_image and Path(args.last_image).exists() else None
         run_vivix_direct(
             api_key,
@@ -489,6 +505,9 @@ def main():
             out_mp4,
             last_image_path=last_img,
             ref_image_paths=refs or None,
+            ref_audio_paths=ref_auds or None,
+            ref_video_paths=ref_vids or None,
+            loop_mode=bool(args.loop),
             resolution=args.resolution,
             aspect_ratio=args.aspect_ratio,
             pe_mode=args.pe_mode,

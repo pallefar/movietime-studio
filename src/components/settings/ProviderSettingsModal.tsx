@@ -506,8 +506,9 @@ export function ProviderSettingsModal({ open, onClose }: Props) {
                       <option value="auto">Auto Smart Flow (A1 Dialogue + First/Last KF + Chain)</option>
                       <option value="first_last_frame">First + Last Keyframe Interpolation ($0 ref fee)</option>
                       <option value="first_frame">First Frame Anchor + Last-Frame Chaining ($0 ref fee)</option>
-                      <option value="multimodal_refs">Multimodal Character/Location Refs (up to 5 plates)</option>
-                      <option value="avatar_a1">Force Vivix-A1 Lip-Sync Avatar (A-credits)</option>
+                      <option value="seamless_loop">Seamless Infinite Loop (first === last · Shorts &amp; TV)</option>
+                      <option value="multimodal_refs">Multimodal Character/Location/Audio/Video Refs</option>
+                      <option value="avatar_a1">Force Vivix-A1 Lip-Sync Avatar (Multi-Speaker · A-Credits)</option>
                     </select>
                   </div>
                   <div>
@@ -578,7 +579,23 @@ export function ProviderSettingsModal({ open, onClose }: Props) {
                         checked={settings.vivix?.useA1ForDialogue ?? true}
                         onChange={(e) => updateVivix({ useA1ForDialogue: e.target.checked })}
                       />
-                      Auto-route dialogue lip-sync shots to Vivix-A1 (separate A-credits)
+                      Auto-route multi-speaker dialogue to Vivix-A1 (separate A-credits)
+                    </label>
+                    <label className="flex items-center gap-2 text-xs text-[#161614]">
+                      <input
+                        type="checkbox"
+                        checked={settings.vivix?.useRefAudioPacing ?? false}
+                        onChange={(e) => updateVivix({ useRefAudioPacing: e.target.checked })}
+                      />
+                      Guide W1.2 pacing with reference audio (`ref_audios`, +1 cr/5s)
+                    </label>
+                    <label className="flex items-center gap-2 text-xs text-[#161614]">
+                      <input
+                        type="checkbox"
+                        checked={settings.vivix?.qaAutoRetry ?? true}
+                        onChange={(e) => updateVivix({ qaAutoRetry: e.target.checked })}
+                      />
+                      Auto-QA black-frame/duration gate + seed-shifted retry
                     </label>
                     <label className="flex items-center gap-2 text-xs text-[#161614]">
                       <input

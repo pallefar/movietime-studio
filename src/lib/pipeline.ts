@@ -961,6 +961,23 @@ export async function produceShotAssets(
       .filter((p): p is string => Boolean(p))
       .map(resolveMediaPath);
 
+    // Map each dialogue line to its speaker's locked character portrait for Vivix-A1 multi-speaker lip-sync
+    const charById = new Map(characters.map((c) => [c.id, c]));
+    const charByName = new Map(characters.map((c) => [c.name.toLowerCase(), c]));
+    const speakerFrameAbsPaths = updatedDialogue
+      .filter((d) => Boolean(d.audioPath))
+      .map((d) => {
+        const c =
+          (d.characterId ? charById.get(d.characterId) : undefined) ||
+          charByName.get(String(d.characterName || "").toLowerCase());
+        const rel =
+          c?.referenceImages?.front ||
+          c?.referenceImages?.threeQuarter ||
+          c?.referenceImages?.fullBody ||
+          "";
+        return rel ? resolveMediaPath(rel) : "";
+      });
+
     const videoAbsPath = path.join(videosDir, `shot_${shot.id}.mp4`);
     const videoRes = await routeVideoGeneration({
       prompt: compiled.compiledPrompt,
@@ -968,6 +985,7 @@ export async function produceShotAssets(
       durationSec: syncedDurationSec,
       aspectRatio: project.aspectRatio,
       referenceImageAbsPaths: orderedRefAbsPaths,
+      speakerFrameAbsPaths,
       storyboardImageAbsPath: shot.storyboardImagePath
         ? resolveMediaPath(shot.storyboardImagePath)
         : undefined,

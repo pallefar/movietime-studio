@@ -94,6 +94,8 @@ const ANGLES: Array<{
 const isRaster = (p?: string) =>
   Boolean(p && /\.(jpe?g|png|webp)$/i.test(p));
 
+import { VivixFlowPlannerPanel } from "./VivixFlowPlannerPanel";
+
 export function LocalGeneratorStage({
   bundle,
   selectedEpisodeId,
@@ -101,9 +103,9 @@ export function LocalGeneratorStage({
   onBundleUpdate,
   onOpenSettings,
 }: Props) {
-  const [subTab, setSubTab] = useState<"characters" | "keyframes" | "video">(
-    "characters"
-  );
+  const [subTab, setSubTab] = useState<
+    "characters" | "keyframes" | "video" | "vivix"
+  >("characters");
   const [status, setStatus] = useState<EngineStatus | null>(null);
   const [jobs, setJobs] = useState<LiveGenJob[]>([]);
   const [nowMs, setNowMs] = useState(() => Date.now());
@@ -419,6 +421,17 @@ export function LocalGeneratorStage({
           >
             <Film className="h-3.5 w-3.5 text-[#C84B31]" />
             H3 Moving Video ({heroShots.length} Hero)
+          </button>
+          <button
+            onClick={() => setSubTab("vivix")}
+            className={`flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold ${
+              subTab === "vivix"
+                ? "bg-white text-[#161614] shadow-xs"
+                : "text-[#5E5C55]"
+            }`}
+          >
+            <Video className="h-3.5 w-3.5 text-[#C84B31]" />
+            Vivix W1.2 + A1 Flows
           </button>
         </div>
 
@@ -872,6 +885,17 @@ export function LocalGeneratorStage({
             );
           })}
         </div>
+      )}
+
+      {subTab === "vivix" && (
+        <VivixFlowPlannerPanel
+          projectId={bundle.project.id}
+          episodeId={selectedEpisodeId}
+          episodeNumber={
+            bundle.episodes.find((e) => e.id === selectedEpisodeId)
+              ?.episodeNumber || 7
+          }
+        />
       )}
     </div>
   );

@@ -340,6 +340,7 @@ export type VivixConditioningMode =
   | "first_last_frame"
   | "first_frame"
   | "multimodal_refs"
+  | "seamless_loop"
   | "avatar_a1";
 
 export interface VivixSettings {
@@ -351,6 +352,8 @@ export interface VivixSettings {
   conditioningMode: VivixConditioningMode;
   chainLastFrame: boolean;
   useA1ForDialogue: boolean;
+  useRefAudioPacing?: boolean;
+  qaAutoRetry?: boolean;
   audioBlendMode: "replace_with_canon" | "duck_native_ambience" | "keep_native";
   fallbackToLocalLtx: boolean;
   maxCreditsPerRun: number;

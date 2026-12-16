@@ -279,6 +279,8 @@ export const DEFAULT_SETTINGS: StudioSettings = {
     conditioningMode: "auto",
     chainLastFrame: true,
     useA1ForDialogue: true,
+    useRefAudioPacing: false,
+    qaAutoRetry: true,
     audioBlendMode: "replace_with_canon",
     fallbackToLocalLtx: true,
     maxCreditsPerRun: 5000,

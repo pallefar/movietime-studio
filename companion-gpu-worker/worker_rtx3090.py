@@ -5316,8 +5316,20 @@ def cloud_pull_once():
                         "--out", str(out_mp4),
                         "--model", b_model,
                         "--base-url", str(creds.get("baseUrl") or ""),
-                        "--duration", str(int(round(float(params.get("durationSec", 5.0))))),
+                        "--duration", str(int(round(float(params.get("durationSec", 8.0 if resolved_prov.startswith("vivix") else 5.0))))),
                     ]
+                    if resolved_prov.startswith("vivix"):
+                        v_res = str(params.get("vivixResolution") or ("1080p" if int(w) >= 1024 else "720p"))
+                        v_aspect = "9:16" if int(h) > int(w) else "16:9"
+                        b_cmd += [
+                            "--resolution", v_res,
+                            "--aspect-ratio", str(params.get("aspectRatio") or v_aspect),
+                            "--pe-mode", str(params.get("peMode") or "enhanced"),
+                        ]
+                        if params.get("seed") is not None:
+                            b_cmd += ["--seed", str(int(params["seed"]))]
+                        if params.get("loopMode"):
+                            b_cmd += ["--last-image", str(kf_f)]
                     subprocess.check_call(b_cmd, env=b_env, timeout=540)
                     mp4_bytes = out_mp4.read_bytes()
                 r2_key = f"projects/{proj_id}/ab_lab/{job_id}.mp4"

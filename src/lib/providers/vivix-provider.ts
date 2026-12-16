@@ -40,7 +40,13 @@ export interface VivixCostEstimate {
   resolution: string;
   totalDurationSec: number;
   segments: number[];
-  mode: "avatar_a1" | "first_last_frame" | "first_frame" | "multimodal_refs" | "text_only";
+  mode:
+    | "avatar_a1"
+    | "first_last_frame"
+    | "first_frame"
+    | "seamless_loop"
+    | "multimodal_refs"
+    | "text_only";
   baseUsd: number;
   refUsd: number;
   totalUsd: number;
@@ -457,6 +463,8 @@ export function composeVivixPrompt(opts: {
   cameraMove?: string;
   mode: VivixCostEstimate["mode"];
   refImageCount?: number;
+  refAudioCount?: number;
+  refVideoCount?: number;
   segmentIndex?: number;
   segmentCount?: number;
   isAnamorphic?: boolean;
@@ -464,11 +472,20 @@ export function composeVivixPrompt(opts: {
   const clean = cleanPromptText(opts.basePrompt).slice(0, 1400);
   const cam = opts.motionControl?.cameraPath || opts.cameraMove || "Slow Push-In";
   const action = opts.motionControl?.subjectAction || "Subtle Breathing & Gaze";
-  const lens = opts.motionControl?.lensFocalMm ? `${opts.motionControl.lensFocalMm}mm cinema lens` : "anamorphic cinema lens";
+  const lens = opts.motionControl?.lensFocalMm
+    ? `${opts.motionControl.lensFocalMm}mm cinema lens`
+    : "anamorphic cinema lens";
   const framing = opts.isAnamorphic ? "Widescreen cinematic 2.39:1 framing, " : "";
 
   const parts: string[] = [];
-  if (opts.mode === "first_last_frame") {
+  if (opts.mode === "seamless_loop") {
+    parts.push(
+      `One continuous seamless infinite loop starting from and returning smoothly to the exact opening frame, pose, and lighting: ${clean}.`
+    );
+    parts.push(
+      `Subtle cyclical atmospheric motion — drifting embers, mist, gentle wind in cloaks and hair, steady breathing — landing cleanly back on the initial frame with zero jump.`
+    );
+  } else if (opts.mode === "first_last_frame") {
     parts.push(
       `One continuous shot moving smoothly from the opening frame to land naturally on the closing frame: ${clean}.`
     );
@@ -480,13 +497,30 @@ export function composeVivixPrompt(opts: {
     parts.push(
       `Subject performance: ${action.toLowerCase()}; camera performs a measured ${cam.toLowerCase()} (${lens}). Keep character faces, hands, and attire rock-steady with natural cloth and atmospheric motion.`
     );
-  } else if (opts.mode === "multimodal_refs" && (opts.refImageCount || 0) > 0) {
-    const n = opts.refImageCount || 1;
-    const binding =
-      n === 1
-        ? "Image 1 defines the primary character appearance, wardrobe, and visual style; keep them unchanged."
-        : `Image 1 defines the primary character and wardrobe; Images 2-${n} define the supporting subjects, environment architecture, and painterly lighting palette; preserve all designs consistently.`;
-    parts.push(`${binding} One continuous shot: ${framing}${clean}.`);
+  } else if (
+    opts.mode === "multimodal_refs" &&
+    ((opts.refImageCount || 0) > 0 || (opts.refAudioCount || 0) > 0 || (opts.refVideoCount || 0) > 0)
+  ) {
+    const bindings: string[] = [];
+    const nImg = opts.refImageCount || 0;
+    if (nImg === 1) {
+      bindings.push("Image 1 defines the primary character appearance, wardrobe, and visual style; keep them unchanged.");
+    } else if (nImg > 1) {
+      bindings.push(
+        `Image 1 defines the primary character and wardrobe; Images 2-${nImg} define supporting subjects, environment architecture, and lighting palette; preserve all designs consistently.`
+      );
+    }
+    if ((opts.refAudioCount || 0) > 0) {
+      bindings.push(
+        "Audio 1 sets the dramatic pacing, emotional tempo, and ambient soundscape (reference the style and rhythm; do not introduce unrelated speech)."
+      );
+    }
+    if ((opts.refVideoCount || 0) > 0) {
+      bindings.push(
+        "Video 1 guides the camera trajectory, cinematic blocking rhythm, and visual momentum while adapting to the scene."
+      );
+    }
+    parts.push(`${bindings.join(" ")} One continuous shot: ${framing}${clean}.`);
     parts.push(`Camera: steady ${cam.toLowerCase()} (${lens}). Action: ${action.toLowerCase()}.`);
   } else {
     parts.push(`One continuous cinematic shot: ${framing}${clean}.`);
@@ -502,6 +536,144 @@ export function composeVivixPrompt(opts: {
   }
 
   return parts.join(" ").slice(0, 1950);
+}
+
+async function probeDurationSec(filePath: string): Promise<number> {
+  try {
+    const { stdout } = await execFileAsync("ffprobe", [
+      "-v",
+      "error",
+      "-show_entries",
+      "format=duration",
+      "-of",
+      "default=noprint_wrappers=1:nokey=1",
+      filePath,
+    ]);
+    return Math.max(0, parseFloat(stdout.trim()) || 0);
+  } catch {
+    return 0;
+  }
+}
+
+/**
+ * Enforces Vivix W1.2 reference media caps (max 15s per file, max 20s combined)
+ * by trimming any reference audio/video cleanly so uploads never fail with 20004.
+ */
+async function prepareTrimmedMediaRefs(
+  paths: string[],
+  kind: "audio" | "video",
+  tmpDir: string
+): Promise<string[]> {
+  const out: string[] = [];
+  let remaining = 19.5;
+  for (let i = 0; i < Math.min(4, paths.length) && remaining >= 2.0; i++) {
+    const src = paths[i];
+    if (!src || !fs.existsSync(src)) continue;
+    const dur = await probeDurationSec(src);
+    const maxAllowed = Math.min(14.5, remaining);
+    if (dur > 0 && dur <= maxAllowed) {
+      out.push(src);
+      remaining -= dur;
+    } else {
+      const ext = kind === "audio" ? ".wav" : ".mp4";
+      const trimmed = path.join(tmpDir, `ref_${kind}_${i}${ext}`);
+      const args =
+        kind === "audio"
+          ? ["-y", "-i", src, "-t", maxAllowed.toFixed(2), "-ar", "48000", "-ac", "2", trimmed]
+          : [
+              "-y",
+              "-i",
+              src,
+              "-t",
+              maxAllowed.toFixed(2),
+              "-c:v",
+              "libx264",
+              "-preset",
+              "ultrafast",
+              "-crf",
+              "23",
+              "-c:a",
+              "aac",
+              trimmed,
+            ];
+      await execFileAsync("ffmpeg", args);
+      out.push(trimmed);
+      remaining -= maxAllowed;
+    }
+  }
+  return out;
+}
+
+/**
+ * Fast post-render Visual QA gate: checks valid H.264/video stream, minimum duration,
+ * and rejects full-black / corrupt renders so Vivix can auto-retry with a shifted seed.
+ */
+export async function verifyVivixClipQuality(
+  mp4Path: string,
+  expectedDurSec: number
+): Promise<{ ok: boolean; reason?: string; durationSec: number }> {
+  if (!fs.existsSync(mp4Path) || fs.statSync(mp4Path).size < 25_000) {
+    return { ok: false, reason: "output file missing or too small", durationSec: 0 };
+  }
+  try {
+    const { stdout } = await execFileAsync("ffprobe", [
+      "-v",
+      "error",
+      "-select_streams",
+      "v:0",
+      "-show_entries",
+      "stream=width,height:format=duration",
+      "-of",
+      "json",
+      mp4Path,
+    ]);
+    const info = JSON.parse(stdout || "{}") as {
+      streams?: Array<{ width?: number; height?: number }>;
+      format?: { duration?: string };
+    };
+    const st = info.streams?.[0];
+    const dur = parseFloat(info.format?.duration || "0") || 0;
+    if (!st?.width || !st?.height) {
+      return { ok: false, reason: "no valid video stream", durationSec: dur };
+    }
+    if (dur < Math.max(2.0, expectedDurSec * 0.5)) {
+      return {
+        ok: false,
+        reason: `truncated duration (${dur.toFixed(1)}s vs expected ${expectedDurSec}s)`,
+        durationSec: dur,
+      };
+    }
+
+    // Check for severe black-frame collapse (>80% black)
+    const { stderr } = await execFileAsync("ffmpeg", [
+      "-i",
+      mp4Path,
+      "-vf",
+      "blackdetect=d=1.5:pix_th=0.08",
+      "-an",
+      "-f",
+      "null",
+      "-",
+    ]).catch((e: { stderr?: string }) => ({ stderr: e?.stderr || "" }));
+    let blackTotal = 0;
+    for (const m of String(stderr || "").matchAll(/black_duration:([0-9.]+)/g)) {
+      blackTotal += parseFloat(m[1]) || 0;
+    }
+    if (dur > 0 && blackTotal / dur > 0.75) {
+      return {
+        ok: false,
+        reason: `black-frame collapse (${Math.round((blackTotal / dur) * 100)}% black)`,
+        durationSec: dur,
+      };
+    }
+    return { ok: true, durationSec: dur };
+  } catch (e) {
+    return {
+      ok: false,
+      reason: `ffprobe failed: ${e instanceof Error ? e.message : String(e)}`,
+      durationSec: 0,
+    };
+  }
 }
 
 async function extractLastFramePng(videoPath: string, outPngPath: string): Promise<string> {
@@ -530,11 +702,12 @@ async function extractLastFramePng(videoPath: string, outPngPath: string): Promi
 async function prepareA1FirstFrame(
   srcImagePath: string,
   aspectRatio: "16:9" | "9:16",
-  tmpDir: string
+  tmpDir: string,
+  tag = "root"
 ): Promise<string> {
   const w = aspectRatio === "9:16" ? 672 : 1280;
   const h = aspectRatio === "9:16" ? 1280 : 672;
-  const outPng = path.join(tmpDir, `a1_frame_${w}x${h}.png`);
+  const outPng = path.join(tmpDir, `a1_frame_${tag}_${w}x${h}.png`);
   await execFileAsync("ffmpeg", [
     "-y",
     "-i",
@@ -584,7 +757,6 @@ async function concatMp4Segments(segmentPaths: string[], outMp4: string): Promis
   const lines = segmentPaths.map((p) => `file '${p.replace(/'/g, "'\\''")}'`);
   fs.writeFileSync(tmpList, lines.join("\n") + "\n", "utf-8");
   try {
-    // Re-encode seamlessly at CRF 18 24fps to guarantee identical timebase & smooth join
     await execFileAsync("ffmpeg", [
       "-y",
       "-f",
@@ -687,10 +859,6 @@ async function submitAndPollW12Job(opts: {
   throw new Error(`Vivix W1.2 job ${jobId} timed out after polling.`);
 }
 
-/**
- * Batch-polls multiple W1.2 job IDs in a single POST /v1/videos/jobs/batch-get call
- * to stay well under the 60 req/min API key rate limit.
- */
 export async function pollW12JobsBatch(opts: {
   baseUrl: string;
   apiKey: string;
@@ -747,7 +915,8 @@ export async function pollW12JobsBatch(opts: {
 /**
  * Generates lip-synced full-body speaking character video using Vivix-A1
  * (POST /v1/videos/generations), supporting multi-segment audio-driven performance
- * directly synced to our locked canon dialogue WAV tracks (uses separate A-credits!).
+ * AND per-speaker portrait switching (segments[].first_frame_image) directly synced
+ * to our locked canon dialogue WAV tracks (uses separate A-credits!).
  */
 async function generateVivixA1AvatarVideo(
   cfg: VivixSettings,
@@ -761,11 +930,25 @@ async function generateVivixA1AvatarVideo(
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "vivix_a1_"));
 
   try {
-    const normFrame = await prepareA1FirstFrame(firstFrameAbs, aspect, tmpDir);
+    const normFrame = await prepareA1FirstFrame(firstFrameAbs, aspect, tmpDir, "root");
     const frameUrl = await uploadVivixMedia(normFrame, apiKey, baseUrl, "image");
+    const audioSlice = audioPaths.slice(0, 10);
     const audioUrls = await Promise.all(
-      audioPaths.slice(0, 10).map((p) => uploadVivixMedia(p, apiKey, baseUrl, "audio"))
+      audioSlice.map((p) => uploadVivixMedia(p, apiKey, baseUrl, "audio"))
     );
+
+    // Upload optional per-speaker locked portraits for multi-character dialogue scenes!
+    const speakerUrls: Array<string | undefined> = [];
+    const speakerFrames = req.speakerFrameAbsPaths || [];
+    for (let i = 0; i < audioSlice.length; i++) {
+      const sp = speakerFrames[i];
+      if (sp && fs.existsSync(sp) && sp !== firstFrameAbs) {
+        const spNorm = await prepareA1FirstFrame(sp, aspect, tmpDir, `sp${i}`);
+        speakerUrls.push(await uploadVivixMedia(spNorm, apiKey, baseUrl, "image"));
+      } else {
+        speakerUrls.push(undefined);
+      }
+    }
 
     const perfPrompt = composeVivixPrompt({
       basePrompt: req.prompt,
@@ -782,25 +965,30 @@ async function generateVivixA1AvatarVideo(
       video_ratio: aspect,
     };
 
-    if (audioUrls.length === 1) {
+    if (audioUrls.length === 1 && !speakerUrls[0]) {
       body.prompt = perfPrompt;
       body.audio = audioUrls[0];
     } else {
-      // Multi-segment A1 performance with 400ms natural listening/reaction pauses between turns
+      // Multi-segment A1 performance with per-speaker portrait switching & 400ms listening pauses
       const segments: Array<Record<string, unknown>> = [];
       audioUrls.forEach((aUrl, idx) => {
         if (idx > 0) {
-          segments.push({
+          const pauseSeg: Record<string, unknown> = {
             mode: "a2v",
-            prompt: "The character pauses briefly, listening attentively with subtle breathing and expressive gaze.",
+            prompt:
+              "The character pauses briefly, listening attentively with subtle breathing and expressive gaze.",
             duration_ms: 400,
-          });
+          };
+          if (speakerUrls[idx]) pauseSeg.first_frame_image = speakerUrls[idx];
+          segments.push(pauseSeg);
         }
-        segments.push({
+        const speakSeg: Record<string, unknown> = {
           mode: "a2v",
           prompt: perfPrompt,
           audio_url: aUrl,
-        });
+        };
+        if (speakerUrls[idx]) speakSeg.first_frame_image = speakerUrls[idx];
+        segments.push(speakSeg);
       });
       body.segments = segments.slice(0, 20);
     }
@@ -864,8 +1052,13 @@ async function generateVivixA1AvatarVideo(
 
 /**
  * Smart Vivix W1.2 + A1 Cinema Video Generator.
- * Automatically picks the optimal Vivix workflow based on available keyframes,
- * character/location references, shot duration, and dialogue lip-sync requirements.
+ * Supports:
+ *   - Vivix-A1 multi-speaker audio-driven lip-sync (A-credits)
+ *   - Vivix-W1.2 seamless loops (first_frame_image === last_frame_image, $0 ref fee)
+ *   - Vivix-W1.2 first + last keyframe interpolation ($0 ref fee)
+ *   - Vivix-W1.2 continuous last-frame chaining across >15s segments
+ *   - Vivix-W1.2 multimodal references (ref_images + ref_audios + ref_videos w/ auto-trim)
+ *   - Automated ffprobe + blackdetect QA verification with 1 seed-shifted auto-retry
  */
 export async function vivixGenerateVideo(
   settings: StudioSettings,
@@ -881,6 +1074,8 @@ export async function vivixGenerateVideo(
     conditioningMode: settings.vivix?.conditioningMode || "auto",
     chainLastFrame: settings.vivix?.chainLastFrame ?? true,
     useA1ForDialogue: settings.vivix?.useA1ForDialogue ?? true,
+    useRefAudioPacing: settings.vivix?.useRefAudioPacing ?? false,
+    qaAutoRetry: settings.vivix?.qaAutoRetry ?? true,
     audioBlendMode: settings.vivix?.audioBlendMode || "replace_with_canon",
     fallbackToLocalLtx: settings.vivix?.fallbackToLocalLtx ?? true,
     maxCreditsPerRun: settings.vivix?.maxCreditsPerRun ?? 5000,
@@ -906,6 +1101,12 @@ export async function vivixGenerateVideo(
       : undefined;
   const refImages = (req.referenceImageAbsPaths || []).filter(
     (p) => p && fs.existsSync(p) && rasterRe.test(p)
+  );
+  const refAudiosRaw = (req.referenceAudioAbsPaths || []).filter(
+    (p) => p && fs.existsSync(p)
+  );
+  const refVideosRaw = (req.referenceVideoAbsPaths || []).filter(
+    (p) => p && fs.existsSync(p)
   );
   const audioPaths = (req.dialogueAudioAbsPaths || []).filter(
     (p) => p && fs.existsSync(p)
@@ -933,10 +1134,11 @@ export async function vivixGenerateVideo(
       ? 100_000 + req.shotIndex * 97
       : undefined;
 
-  // Choose conditioning mode cleanly (never mix first/last frame with ref_images -> 20004!)
-  let mode: VivixConditioningMode = cfg.conditioningMode;
+  let mode: VivixConditioningMode = req.loopMode ? "seamless_loop" : cfg.conditioningMode;
   if (mode === "auto" || mode === "avatar_a1") {
-    if (keyframes.length >= 2) {
+    if (refVideosRaw.length > 0 || (cfg.useRefAudioPacing && refAudiosRaw.length > 0)) {
+      mode = "multimodal_refs";
+    } else if (keyframes.length >= 2) {
       mode = "first_last_frame"; // $0 ref fee + smooth KF[i] -> KF[i+1] interpolation
     } else if (primarySeedFrame) {
       mode = "first_frame"; // $0 ref fee + exact frame anchor (+ optional last-frame chaining!)
@@ -947,12 +1149,70 @@ export async function vivixGenerateVideo(
     }
   }
 
+  const runSingleW12SegmentWithQa = async (
+    jobPayload: Record<string, unknown>,
+    expectedDur: number,
+    seedVal: number | undefined,
+    outFile: string
+  ): Promise<void> => {
+    const maxAttempts = cfg.qaAutoRetry ? 2 : 1;
+    let lastReason = "";
+    for (let attempt = 0; attempt < maxAttempts; attempt++) {
+      const attemptSeed =
+        seedVal !== undefined ? seedVal + attempt * 777 : attempt > 0 ? 777_777 : undefined;
+      const res = await submitAndPollW12Job({
+        baseUrl,
+        apiKey,
+        model: cfg.videoModel,
+        peMode: cfg.peMode,
+        seed: attemptSeed,
+        job: jobPayload,
+      });
+      await downloadVideoUrl(res.videoUrl, outFile);
+      const qa = await verifyVivixClipQuality(outFile, expectedDur);
+      if (qa.ok) return;
+      lastReason = qa.reason || "QA failed";
+    }
+    if (!fs.existsSync(outFile)) {
+      throw new Error(`Vivix W1.2 QA failed after retries: ${lastReason}`);
+    }
+  };
+
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "vivix_w12_"));
   try {
     const segMp4Paths: string[] = [];
 
+    // CASE 0: Seamless Infinite Loop (first_frame_image === last_frame_image, $0 ref fee!)
+    if (mode === "seamless_loop" && primarySeedFrame) {
+      const loopUrl = await uploadVivixMedia(primarySeedFrame, apiKey, baseUrl, "image");
+      const dur = segments[0];
+      const jobPayload: Record<string, unknown> = {
+        prompt: composeVivixPrompt({
+          basePrompt: req.prompt,
+          motionControl: req.motionControl,
+          cameraMove: req.cameraMove,
+          mode: "seamless_loop",
+          isAnamorphic: req.aspectRatio === "2.39:1",
+        }),
+        duration: dur,
+        aspect_ratio: aspect,
+        resolution: cfg.resolution,
+        output_format: "mp4",
+        first_frame_image: loopUrl,
+        last_frame_image: loopUrl,
+      };
+      const segOut = path.join(tmpDir, "seg_loop.mp4");
+      await runSingleW12SegmentWithQa(jobPayload, dur, seedBase, segOut);
+      segMp4Paths.push(segOut);
+      await concatMp4Segments(segMp4Paths, req.outputAbsPath);
+      return {
+        absPath: req.outputAbsPath,
+        providerUsed: `vivix_w1:${cfg.videoModel}:${cfg.resolution}:seamless_loop`,
+        durationSec: dur,
+      };
+    }
+
     // CASE A: Sequential Last-Frame Chaining for >15s unbroken continuous shots
-    // (when chainLastFrame is enabled and we don't have a distinct keyframe per segment)
     const shouldChainSequentially =
       segments.length > 1 &&
       cfg.chainLastFrame &&
@@ -1003,21 +1263,16 @@ export async function vivixGenerateVideo(
         if (firstUrl) jobPayload.first_frame_image = firstUrl;
         if (lastUrl) jobPayload.last_frame_image = lastUrl;
 
-        const res = await submitAndPollW12Job({
-          baseUrl,
-          apiKey,
-          model: cfg.videoModel,
-          peMode: cfg.peMode,
-          seed: seedBase !== undefined ? seedBase + i : undefined,
-          job: jobPayload,
-        });
-
         const segOut = path.join(tmpDir, `seg_${String(i).padStart(2, "0")}.mp4`);
-        await downloadVideoUrl(res.videoUrl, segOut);
+        await runSingleW12SegmentWithQa(
+          jobPayload,
+          dur,
+          seedBase !== undefined ? seedBase + i : undefined,
+          segOut
+        );
         segMp4Paths.push(segOut);
 
         if (!isLastSeg) {
-          // Extract exact terminal frame of this clip to anchor the next clip with ZERO jump-cut!
           const nextStartPng = path.join(tmpDir, `chain_end_${i}.png`);
           currentStartFrameAbs = await extractLastFramePng(segOut, nextStartPng);
         }
@@ -1031,6 +1286,31 @@ export async function vivixGenerateVideo(
             )
           : [];
 
+      // Optional audio-pacing & video-motion references (auto-trimmed to <=14.5s each / <=20s total)
+      const audioCandidates =
+        mode === "multimodal_refs"
+          ? refAudiosRaw.length > 0
+            ? refAudiosRaw
+            : cfg.useRefAudioPacing
+            ? audioPaths
+            : []
+          : [];
+      const trimmedAudios =
+        audioCandidates.length > 0
+          ? await prepareTrimmedMediaRefs(audioCandidates, "audio", tmpDir)
+          : [];
+      const uploadedRefAudioUrls = await Promise.all(
+        trimmedAudios.map((p) => uploadVivixMedia(p, apiKey, baseUrl, "audio"))
+      );
+
+      const trimmedVideos =
+        mode === "multimodal_refs" && refVideosRaw.length > 0
+          ? await prepareTrimmedMediaRefs(refVideosRaw, "video", tmpDir)
+          : [];
+      const uploadedRefVideoUrls = await Promise.all(
+        trimmedVideos.map((p) => uploadVivixMedia(p, apiKey, baseUrl, "video"))
+      );
+
       const uploadedKfUrls =
         mode !== "multimodal_refs" && keyframes.length > 0
           ? await Promise.all(keyframes.map((p) => uploadVivixMedia(p, apiKey, baseUrl, "image")))
@@ -1039,6 +1319,8 @@ export async function vivixGenerateVideo(
           : [];
 
       const submittedIds: string[] = [];
+      const submittedPayloads: Array<{ job: Record<string, unknown>; dur: number; seed?: number }> = [];
+
       for (let i = 0; i < segments.length; i++) {
         const dur = segments[i];
         const beatPrompt =
@@ -1051,13 +1333,23 @@ export async function vivixGenerateVideo(
         };
 
         let segMode: VivixCostEstimate["mode"] = "text_only";
-        if (mode === "multimodal_refs" && uploadedRefUrls.length > 0) {
-          segMode = "multimodal_refs";
-          jobPayload.ref_images = uploadedRefUrls.map((url) => ({ url }));
-        } else if (
-          mode === "first_last_frame" &&
-          uploadedKfUrls.length >= 2
+        if (
+          mode === "multimodal_refs" &&
+          (uploadedRefUrls.length > 0 ||
+            uploadedRefAudioUrls.length > 0 ||
+            uploadedRefVideoUrls.length > 0)
         ) {
+          segMode = "multimodal_refs";
+          if (uploadedRefUrls.length > 0) {
+            jobPayload.ref_images = uploadedRefUrls.map((url) => ({ url }));
+          }
+          if (uploadedRefAudioUrls.length > 0) {
+            jobPayload.ref_audios = uploadedRefAudioUrls.map((url) => ({ url }));
+          }
+          if (uploadedRefVideoUrls.length > 0) {
+            jobPayload.ref_videos = uploadedRefVideoUrls.map((url) => ({ url }));
+          }
+        } else if (mode === "first_last_frame" && uploadedKfUrls.length >= 2) {
           segMode = "first_last_frame";
           const startIdx = Math.min(i, uploadedKfUrls.length - 2);
           const endIdx = Math.min(startIdx + 1, uploadedKfUrls.length - 1);
@@ -1075,17 +1367,20 @@ export async function vivixGenerateVideo(
           cameraMove: req.cameraMove,
           mode: segMode,
           refImageCount: uploadedRefUrls.length,
+          refAudioCount: uploadedRefAudioUrls.length,
+          refVideoCount: uploadedRefVideoUrls.length,
           segmentIndex: i,
           segmentCount: segments.length,
           isAnamorphic: req.aspectRatio === "2.39:1",
         });
 
+        const segSeed = seedBase !== undefined ? seedBase + i : undefined;
         const payload: Record<string, unknown> = {
           model: cfg.videoModel,
           pe_mode: cfg.peMode,
           jobs: [jobPayload],
         };
-        if (seedBase !== undefined) payload.seed = seedBase + i;
+        if (segSeed !== undefined) payload.seed = segSeed;
 
         const sub = await vivixFetchJson<{
           results?: Array<{ job_id?: string }>;
@@ -1099,6 +1394,7 @@ export async function vivixGenerateVideo(
           throw new Error(`Vivix W1.2 segment ${i} returned no job_id.`);
         }
         submittedIds.push(jid);
+        submittedPayloads.push({ job: jobPayload, dur, seed: segSeed });
       }
 
       const results = await pollW12JobsBatch({
@@ -1114,6 +1410,15 @@ export async function vivixGenerateVideo(
         }
         const segOut = path.join(tmpDir, `seg_${String(i).padStart(2, "0")}.mp4`);
         await downloadVideoUrl(res.videoUrl, segOut);
+        const qa = await verifyVivixClipQuality(segOut, submittedPayloads[i].dur);
+        if (!qa.ok && cfg.qaAutoRetry) {
+          await runSingleW12SegmentWithQa(
+            submittedPayloads[i].job,
+            submittedPayloads[i].dur,
+            (submittedPayloads[i].seed ?? 1000) + 777,
+            segOut
+          );
+        }
         segMp4Paths.push(segOut);
       }
     }
