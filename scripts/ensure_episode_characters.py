@@ -253,6 +253,87 @@ PART_CHARACTER_ARCS: dict[int, list[dict[str, str]]] = {
                 "Silmaril circlet burning softly upon his brow, dark tempestuous sea-mist behind him"
             ),
         },
+        {
+            "slug": "dior_eluchil_doriath",
+            "name": "King Dior Eluchíl (Heir of Thingol & Beren)",
+            "kind": "new_character",
+            "reason": "Part VII Ruin of Doriath: son of Beren and Lúthien wearing the Nauglamír with the Silmaril",
+            "prompt": (
+                "Regal tragic portrait of King Dior Eluchíl of Doriath, handsome dark-haired Half-Elven king with grey-starlight eyes "
+                "wearing emerald-and-silver Sindarin robes and the gleaming golden Nauglamír necklace set with a radiant Silmaril, "
+                "carved silver stone arches of Menegroth behind him"
+            ),
+        },
+        {
+            "slug": "ecthelion_fountain_gondolin",
+            "name": "Ecthelion of the Fountain (Lord of Gondolin)",
+            "kind": "new_character",
+            "reason": "Part VII Fall of Gondolin: silver-helmed guardian who slays Gothmog at the King's Fountain",
+            "prompt": (
+                "Heroic cinematic portrait of Ecthelion of the Fountain, tall dark-haired Noldorin Elf lord in gleaming silver-and-diamond "
+                "fluted armor with tall silver-spiked helm and long bright sword, glowing marble fountain square of Gondolin in firelight behind him"
+            ),
+        },
+        {
+            "slug": "glorfindel_golden_flower",
+            "name": "Glorfindel of Gondolin (Lord of the Golden Flower)",
+            "kind": "new_character",
+            "reason": "Part VII Fall of Gondolin: golden-haired champion defending Cirith Thoronath against the Balrog",
+            "prompt": (
+                "Radiant heroic portrait of Glorfindel of Gondolin, tall golden-haired Noldorin Elf warrior in burnished gold-and-ivory "
+                "plate armor embossed with golden sun-flowers, wind-swept snowy mountain pass of Cirith Thoronath glowing behind him"
+            ),
+        },
+        {
+            "slug": "ancalagon_the_black_dragon",
+            "name": "Ancalagon the Black (Greatest of the Winged Dragons)",
+            "kind": "new_character",
+            "reason": "Part VII War of Wrath climax: colossal winged black dragon emerging from Thangorodrim",
+            "prompt": (
+                "Apocalyptic mythic portrait of Ancalagon the Black, colossal winged First Age obsidian-scaled dragon blotting out storm clouds, "
+                "molten crimson-orange fire glowing between jagged black horns and jaws, volcanic spires of Thangorodrim shattered beneath lightning"
+            ),
+        },
+        {
+            "slug": "maeglin_betrayer_gondolin",
+            "name": "Maeglin (Lord of the House of the Mole)",
+            "kind": "returning_evolved",
+            "reason": "Part VII Fall of Gondolin: dark-haired Elf lord corrupted by Morgoth's interrogation",
+            "prompt": (
+                "Brooding shadowed portrait of Maeglin of Gondolin, sharp-featured pale dark-haired Noldorin Elf lord in black-enameled "
+                "armor trimmed with pale silver, haunted bitter dark eyes, smoky iron shadows of Angband and white spires behind him"
+            ),
+        },
+        {
+            "slug": "voronwe_steadfast_mariner",
+            "name": "Voronwë the Steadfast (Guide to Gondolin)",
+            "kind": "new_character",
+            "reason": "Part VII hero: sea-weathered Gondolin Elf mariner who guides Tuor through the Seven Gates",
+            "prompt": (
+                "Resolute cinematic portrait of Voronwë the Steadfast, weathered sea-cloak Noldorin Elf mariner with windblown dark-gold hair "
+                "and storm-grey eyes, salt-stained blue-grey tunic and silver Gondolin clasp, misty western cliffs of Nevrast behind him"
+            ),
+        },
+        {
+            "slug": "eonwe_herald_of_manwe",
+            "name": "Eönwë (Banner-bearer & Herald of Manwë)",
+            "kind": "new_character",
+            "reason": "Part VII War of Wrath: mightiest in arms of the Maiar leading the Host of the Valar",
+            "prompt": (
+                "Radiant angelic warrior portrait of Eönwë Herald of Manwë, luminous white-gold armored Maia commander with wind-swept pale gold hair "
+                "and blazing azure eyes, towering white-and-gold standards of Valinor gleaming under thunderclouds behind him"
+            ),
+        },
+        {
+            "slug": "maglor_last_son_of_feanor",
+            "name": "Maglor, Son of Fëanor (The Wandering Singer)",
+            "kind": "returning_evolved",
+            "reason": "Part VII finale: grief-stricken scarred survivor of Fëanor's Oath wandering the shores",
+            "prompt": (
+                "Tragic oil portrait of Maglor Son of Fëanor, tall sorrowful dark-haired Noldorin Elf lord with burn-scarred hand "
+                "and haunted silver-grey eyes in tattered crimson-and-ash cloak, storm-swept twilight ocean waves breaking behind him"
+            ),
+        },
     ],
     8: [
         {
@@ -285,6 +366,46 @@ PART_CHARACTER_ARCS: dict[int, list[dict[str, str]]] = {
                 "cloak and iron brigandine, storm-tossed ocean horizon behind him"
             ),
         },
+        {
+            "slug": "tar_miriel_numenor",
+            "name": "Queen Tar-Míriel of Númenor",
+            "kind": "new_character",
+            "reason": "Part VIII tragic queen ascending the Meneltarma as the great wave rises",
+            "prompt": (
+                "Poignant royal portrait of Queen Tar-Míriel of Númenor, dignified dark-haired Númenórean queen in pearl-white "
+                "and sea-blue silk gown with silver star-diadem, stormy dusk sky and marble steps of Armenelos behind her"
+            ),
+        },
+        {
+            "slug": "isildur_andunie_white_tree",
+            "name": "Isildur of Andúnië (Savior of Nimloth's Fruit)",
+            "kind": "new_character",
+            "reason": "Part VIII Faithful hero sneaking into the King's Court to rescue a fruit of the White Tree",
+            "prompt": (
+                "Dramatic nocturnal portrait of young Isildur of Númenor, dark-haired resolute prince in hooded midnight-blue cloak "
+                "cradling a luminous silver-white fruit of Nimloth, moonlit white blossoms and marble courtyard shadows behind him"
+            ),
+        },
+        {
+            "slug": "amandil_lord_of_andunie",
+            "name": "Amandil, Last Lord of Andúnië",
+            "kind": "new_character",
+            "reason": "Part VIII Faithful elder sailing west alone to plead with the Valar",
+            "prompt": (
+                "Dignified solemn portrait of Amandil Lord of Andúnië, noble silver-bearded Númenórean elder in dark sea-blue velvet cloak "
+                "and silver star brooch, misty sunset horizon of the Western Sea behind him"
+            ),
+        },
+        {
+            "slug": "anarion_prince_of_gondor",
+            "name": "Anárion, Son of Elendil",
+            "kind": "new_character",
+            "reason": "Part VIII & IX co-founder of Gondor and defender of Minas Anor",
+            "prompt": (
+                "Heroic cinematic portrait of Anárion son of Elendil, stalwart dark-haired Númenórean warrior prince in gleaming steel "
+                "and white-tree surcoat with silver sea-wing helm tucked under arm, towering white river walls of Osgiliath behind him"
+            ),
+        },
     ],
     9: [
         {
@@ -315,6 +436,47 @@ PART_CHARACTER_ARCS: dict[int, list[dict[str, str]]] = {
             "prompt": (
                 "Dramatic battle portrait of Isildur, rugged dark-haired King of Gondor in ash-streaked Númenórean steel armor "
                 "and crimson cloak, volcanic embers of Mount Doom glowing behind him"
+            ),
+        },
+        {
+            "slug": "gil_galad_high_king",
+            "name": "High King Gil-galad (Last High King of the Noldor)",
+            "kind": "new_character",
+            "reason": "Part IX Last Alliance commander wielding the silver spear Aeglos",
+            "prompt": (
+                "Majestic heroic portrait of High King Gil-galad of Lindon, tall dark-haired Noldorin Elf king in gleaming "
+                "sapphire-and-silver starred armor holding the bright silver spear Aeglos, twilight banners of the Last Alliance behind him"
+            ),
+        },
+        {
+            "slug": "sauron_dark_lord_mordor",
+            "name": "Sauron, Dark Lord of Mordor (Bearer of the One Ring)",
+            "kind": "returning_evolved",
+            "reason": "Part IX War of the Last Alliance: towering blackened-steel Dark Lord upon the slopes of Orodruin",
+            "prompt": (
+                "Terrifying mythic portrait of Sauron Dark Lord of Mordor, towering spiked blackened-iron armored figure with "
+                "jagged obsidian helm and blazing fiery slit eyes, a single molten gold ring gleaming on his gauntleted hand, "
+                "volcanic red ash skies of Mount Doom behind him"
+            ),
+        },
+        {
+            "slug": "cirdan_shipwright_havens",
+            "name": "Círdan the Shipwright (Lord of the Grey Havens)",
+            "kind": "new_character",
+            "reason": "Part IX keeper of Narya and master of Mithlond welcoming the Istari and Last Ship",
+            "prompt": (
+                "Ancient wise portrait of Círdan the Shipwright, tall silver-bearded eldest Elf of Middle-earth with deep luminous grey eyes "
+                "wearing pale sea-grey cloak and faint ruby ring on his hand, misty white swan-ships at the Grey Havens behind him"
+            ),
+        },
+        {
+            "slug": "gandalf_olorin_istari",
+            "name": "Gandalf the Grey (Olórin of the Istari)",
+            "kind": "new_character",
+            "reason": "Part IX Third Age: arrival of the Grey Pilgrim receiving Narya from Círdan",
+            "prompt": (
+                "Iconic cinematic portrait of Gandalf the Grey, weathered wise silver-bearded wizard with twinkling deep eyes beneath "
+                "a tall travel-worn grey cloak and wooden staff, misty harbor lanterns of Mithlond glowing softly behind him"
             ),
         },
     ],
