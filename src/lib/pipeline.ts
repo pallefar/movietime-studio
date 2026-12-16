@@ -5,6 +5,7 @@ import {
   clearEpisodeScenes,
   clearEpisodes,
   getProject,
+  getSettings,
   getShot,
   listChapters,
   listCharacters,
@@ -981,26 +982,35 @@ export async function produceShotAssets(
       cameraMove: shot.cameraMove,
     });
 
-    // Clean Audio/Video Sync for Native-Audio AI Video Engines (MiniMax H3 / Veo 3):
-    // - If lipSyncMode === "dialogue", keep H3/Veo's native lip-synced character speech intact.
-    // - If lipSyncMode === "narrator_offscreen" (default for narration), duck native ambient audio to 20%
-    //   and mix our locked Narrator WAV cleanly on top with zero voice clash.
+    // Clean Audio/Video Sync for Native-Audio AI Video Engines (Vivix W1.2 / MiniMax H3 / Veo 3):
+    // - Vivix A1 already lip-syncs directly to our locked canon WAVs -> keep audio intact!
+    // - If lipSyncMode === "dialogue", keep native lip-synced character speech intact.
+    // - For Vivix W1.2 narration, honor vivix.audioBlendMode ("replace_with_canon" strips native speech
+    //   completely so zero double-narrator clash can occur; "duck_native_ambience" ducks SFX to -31 LUFS).
+    const studioSettings = await getSettings();
+    const isVivixW1 = videoRes.providerUsed.startsWith("vivix_w1:");
+    const isVivixA1 = videoRes.providerUsed.startsWith("vivix_a1:");
     const isNativeAudioVideo =
+      isVivixW1 ||
       videoRes.providerUsed.startsWith("local_ltx:") ||
       videoRes.providerUsed.startsWith("local_h3:") ||
       videoRes.providerUsed.startsWith("minimax_h3:") ||
       videoRes.providerUsed.startsWith("gemini:");
     const isOffscreenNarration =
       (shot.motionControl?.lipSyncMode || "narrator_offscreen") !== "dialogue";
+    const vivixBlend = studioSettings.vivix?.audioBlendMode || "replace_with_canon";
     if (
+      !isVivixA1 &&
       isNativeAudioVideo &&
       isOffscreenNarration &&
-      dialogueAudioAbsPaths.length > 0
+      dialogueAudioAbsPaths.length > 0 &&
+      !(isVivixW1 && vivixBlend === "keep_native")
     ) {
       await mixNarrationOverNativeVideo({
         videoAbsPath: videoRes.absPath,
         dialogueWavAbsPaths: dialogueAudioAbsPaths,
         outputAbsPath: videoRes.absPath,
+        replaceNativeAudio: isVivixW1 && vivixBlend === "replace_with_canon",
       }).catch(() => {
         // If native clip had no audio stream, keep video as-is
       });

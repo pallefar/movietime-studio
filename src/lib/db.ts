@@ -270,6 +270,19 @@ export const DEFAULT_SETTINGS: StudioSettings = {
     videoModel: "MiniMax-H3",
     resolution: "768P",
   },
+  vivix: {
+    apiKey: process.env.VIVIX_API_KEY || "",
+    baseUrl: "https://api.vivix.ai",
+    videoModel: "vivix-w1.2",
+    resolution: "1080p",
+    peMode: "enhanced",
+    conditioningMode: "auto",
+    chainLastFrame: true,
+    useA1ForDialogue: true,
+    audioBlendMode: "replace_with_canon",
+    fallbackToLocalLtx: true,
+    maxCreditsPerRun: 5000,
+  },
   localMedia: {
     mfluxBin: "/Users/te451223/.local/bin/mflux-generate",
     mfluxModel: "z-image-turbo",
@@ -303,6 +316,7 @@ export async function getSettings(): Promise<StudioSettings> {
   return {
     gemini: { ...DEFAULT_SETTINGS.gemini, ...(saved.gemini || {}) },
     minimax: { ...DEFAULT_SETTINGS.minimax!, ...(saved.minimax || {}) },
+    vivix: { ...DEFAULT_SETTINGS.vivix!, ...(saved.vivix || {}) },
     localMedia: { ...DEFAULT_SETTINGS.localMedia!, ...(saved.localMedia || {}) },
     mcpServers: saved.mcpServers || [],
     capabilityMap: {

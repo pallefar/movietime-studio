@@ -111,6 +111,7 @@ export async function mixNarrationOverNativeVideo(opts: {
   videoAbsPath: string;
   dialogueWavAbsPaths: string[];
   outputAbsPath: string;
+  replaceNativeAudio?: boolean;
 }): Promise<void> {
   const validWavs = opts.dialogueWavAbsPaths.filter((p) => fs.existsSync(p));
   if (validWavs.length === 0) return;
@@ -123,7 +124,13 @@ export async function mixNarrationOverNativeVideo(opts: {
   validWavs.forEach((wav, i) => {
     const idx = i + 1;
     args.push("-i", wav);
-    subFilters.push(`[${idx}:a]aresample=48000,aformat=channel_layouts=stereo[v${i}]`);
+    if (i > 0) {
+      subFilters.push(
+        `[${idx}:a]aresample=48000,aformat=channel_layouts=stereo,adelay=400|400[v${i}]`
+      );
+    } else {
+      subFilters.push(`[${idx}:a]aresample=48000,aformat=channel_layouts=stereo[v${i}]`);
+    }
     voiceLabels.push(`[v${i}]`);
   });
 
@@ -132,12 +139,39 @@ export async function mixNarrationOverNativeVideo(opts: {
       ? `${voiceLabels.join("")}concat=n=${voiceLabels.length}:v=0:a=1[vall]`
       : `${voiceLabels[0]}anull[vall]`;
 
+  if (opts.replaceNativeAudio) {
+    const filter = [
+      ...subFilters,
+      concatPart,
+      `[vall]adelay=250|250,highpass=f=80,loudnorm=I=-15:TP=-1.5:LRA=9,alimiter=limit=0.92[aout]`,
+    ].join(";");
+    args.push(
+      "-filter_complex",
+      filter,
+      "-map", "0:v",
+      "-map", "[aout]",
+      "-c:v", "copy",
+      "-c:a", "aac",
+      "-ar", "48000",
+      "-ac", "2",
+      "-b:a", "192k",
+      "-metadata:s:a:0", "title=Locked Canon Dialogue Master",
+      "-disposition:a:0", "default",
+      "-shortest",
+      "-movflags", "+faststart",
+      tmpOut
+    );
+    await runFfmpeg(args);
+    fs.renameSync(tmpOut, opts.outputAbsPath);
+    return;
+  }
+
   const filter = [
     ...subFilters,
     concatPart,
     // Track 1: Broadcast-leveled crisp narration (-15 LUFS) split for sidechain key + mix + isolated stem
     `[vall]adelay=250|250,highpass=f=80,loudnorm=I=-15:TP=-1.5:LRA=9,asplit=3[vo_mix][vo_key][vo_stem]`,
-    // Track 2: Cap native H3 SFX strictly to -31 LUFS, carve 2.2kHz speech pocket, split for ducking + isolated stem
+    // Track 2: Cap native SFX strictly to -31 LUFS, carve 2.2kHz speech pocket, split for ducking + isolated stem
     `[0:a]aresample=48000,aformat=channel_layouts=stereo,highpass=f=50,equalizer=f=2200:t=q:w=1.2:g=-4,loudnorm=I=-31:TP=-12:LRA=11,volume=0.55,asplit=2[sfx_in][sfx_stem]`,
     // Sidechain-duck Track 2 by an extra ~10dB whenever narrator speaks!
     `[sfx_in][vo_key]sidechaincompress=threshold=0.015:ratio=8:attack=15:release=350:makeup=1[sfx_duck]`,
@@ -159,7 +193,7 @@ export async function mixNarrationOverNativeVideo(opts: {
     "-b:a", "192k",
     "-metadata:s:a:0", "title=Broadcast Master (Narration + Ducked SFX)",
     "-metadata:s:a:1", "title=Track 1: Narration Only",
-    "-metadata:s:a:2", "title=Track 2: H3 Ambient SFX Only (Capped)",
+    "-metadata:s:a:2", "title=Track 2: Native Ambient SFX Only (Capped)",
     "-disposition:a:0", "default",
     "-disposition:a:1", "0",
     "-disposition:a:2", "0",

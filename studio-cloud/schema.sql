@@ -349,6 +349,7 @@ INSERT OR IGNORE INTO api_providers (
   provider_id, category, display_name, base_url, default_model, default_voice_or_avatar, cost_per_unit, docs_url, enabled
 ) VALUES
   ('fal_gateway', 'gateway', 'fal.ai Unified Cinema Gateway (Kling + Seedance + Veo + FLUX Pro)', 'https://queue.fal.run', 'fal-ai/kling-video/v2.1/pro/image-to-video', '', '~$0.25–$0.50 / 5s clip', 'https://fal.ai/dashboard/keys', 0),
+  ('vivix_direct', 'video', 'Vivix W1.2 + A1 Cinema API (5–15s · 1080p/2K · First+Last Frame · Lip-Sync)', 'https://api.vivix.ai', 'vivix-w1.2', 'vivix-a1', '$0.005–$0.015 / sec', 'https://docs.vivix.ai', 0),
   ('kling_direct', 'video', 'Kling AI Direct API (Kling 2.1 / 1.6 Pro Cinema I2V)', 'https://api.klingai.com', 'kling-v2-1-master', '', '~$0.35 / 5s clip', 'https://app.klingai.com/global/dev/api-key', 0),
   ('seedance_direct', 'video', 'ByteDance Seedance 2.5 / 1.5 Pro (BytePlus Ark / fal.ai)', 'https://ark.ap-southeast.bytepluses.com/api/v3', 'seedance-2-5-pro', '', '~$0.30–$0.45 / 5s clip', 'https://console.byteplus.com', 0),
   ('veo_gemini', 'video', 'Google Veo 3.1 & Imagen 4 (Gemini / Vertex API)', 'https://generativelanguage.googleapis.com/v1beta', 'veo-3.1-generate-preview', '', '~$0.40–$0.75 / 5s clip', 'https://aistudio.google.com/apikey', 0),

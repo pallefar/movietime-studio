@@ -43,6 +43,16 @@ interface EngineStatus {
   h3ModelDir: string;
   minimaxKeyReady: boolean;
   minimaxResolution: string;
+  vivixKeyReady?: boolean;
+  vivixModel?: string;
+  vivixResolution?: string;
+  vivixMode?: string;
+  vivixBalance?: {
+    wCredits: number;
+    aCredits: number;
+    wUsdApprox: number;
+    aUsdApprox: number;
+  } | null;
   imageProvider: string;
   videoProvider: string;
 }
@@ -316,6 +326,35 @@ export function LocalGeneratorStage({
               {status?.ltxModelRepo || "gajesh/LTX-2.3-mlx-q4"}
             </strong>{" "}
             · 4-bit MLX · Start/End Keyframes + Native Audio.
+          </p>
+        </div>
+
+        <div className="rounded-xl border border-[#E5E2DA] bg-white p-4">
+          <div className="flex items-center justify-between">
+            <span className="flex items-center gap-1.5 text-xs font-semibold text-[#161614]">
+              <Video className="h-3.5 w-3.5 text-[#C84B31]" />
+              Vivix W1.2 + A1 Cinema API
+            </span>
+            <button
+              onClick={onOpenSettings}
+              className={`rounded-full border px-2 py-0.5 font-mono text-[10px] font-semibold ${
+                status?.vivixKeyReady
+                  ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                  : "border-[#E5E2DA] bg-[#FAF9F6] text-[#161614] hover:border-[#161614]"
+              }`}
+            >
+              {status?.vivixKeyReady ? "API READY" : "CONFIGURE"}
+            </button>
+          </div>
+          <p className="mt-1.5 text-[11px] text-[#5E5C55]">
+            <strong className="font-mono text-[#161614]">
+              {status?.vivixModel || "vivix-w1.2"}
+            </strong>{" "}
+            · {status?.vivixResolution || "1080p"} ·{" "}
+            <span className="font-mono">{status?.vivixMode || "auto"}</span>
+            {status?.vivixBalance
+              ? ` · ${status.vivixBalance.wCredits.toLocaleString()} W / ${status.vivixBalance.aCredits.toLocaleString()} A cr`
+              : " · 5–15s · First+Last Frame · A1 Lip-Sync"}
           </p>
         </div>
 

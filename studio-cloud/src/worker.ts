@@ -2686,11 +2686,15 @@ ${itemsXml}
       });
     }
 
-    // 10d. External Mix-and-Match Cloud API Providers Vault (Kling, Seedance 2.5, ElevenLabs, HeyGen, Veo 3.1, Runway, fal.ai, YouTube OAuth)
+    // 10d. External Mix-and-Match Cloud API Providers Vault (Vivix W1.2/A1, Kling, Seedance 2.5, ElevenLabs, HeyGen, Veo 3.1, Runway, fal.ai, YouTube OAuth)
     if (pathname === "/api/providers" && request.method === "GET") {
       await env.DB.prepare(
         `INSERT OR IGNORE INTO api_providers (provider_id, category, display_name, base_url, default_model, default_voice_or_avatar, cost_per_unit, docs_url, enabled)
          VALUES ('youtube_oauth', 'social', 'YouTube Data API v3 (Synced OAuth JSON — Paste youtube_token.json)', 'https://www.googleapis.com/youtube/v3', 'videos.insert', '@ChroniclesOfArdaTV', '$0.00 FREE API', 'https://console.cloud.google.com/apis/credentials', 0)`
+      ).run().catch(() => {});
+      await env.DB.prepare(
+        `INSERT OR IGNORE INTO api_providers (provider_id, category, display_name, base_url, default_model, default_voice_or_avatar, cost_per_unit, docs_url, enabled)
+         VALUES ('vivix_direct', 'video', 'Vivix W1.2 + A1 Cinema API (5–15s · 1080p/2K · First+Last Frame · Lip-Sync)', 'https://api.vivix.ai', 'vivix-w1.2', 'vivix-a1', '$0.005–$0.015 / sec', 'https://docs.vivix.ai', 0)`
       ).run().catch(() => {});
       const rows = await env.DB.prepare("SELECT * FROM api_providers ORDER BY category ASC, display_name ASC").all<Record<string, unknown>>();
       const providers = (rows.results || []).map((p) => ({
@@ -2725,6 +2729,12 @@ ${itemsXml}
       };
       const pid = (b.providerId || "").trim();
       if (!pid) return json({ ok: false, error: "providerId required" }, 400);
+      if (pid === "vivix_direct") {
+        await env.DB.prepare(
+          `INSERT OR IGNORE INTO api_providers (provider_id, category, display_name, base_url, default_model, default_voice_or_avatar, cost_per_unit, docs_url, enabled)
+           VALUES ('vivix_direct', 'video', 'Vivix W1.2 + A1 Cinema API (5–15s · 1080p/2K · First+Last Frame · Lip-Sync)', 'https://api.vivix.ai', 'vivix-w1.2', 'vivix-a1', '$0.005–$0.015 / sec', 'https://docs.vivix.ai', 0)`
+        ).run().catch(() => {});
+      }
       const cur = await env.DB.prepare("SELECT * FROM api_providers WHERE provider_id = ?").bind(pid).first<Record<string, unknown>>();
       if (!cur) return json({ ok: false, error: "Unknown provider" }, 404);
       const nextKey = b.apiKey && b.apiKey.trim() ? b.apiKey.trim() : String(cur.api_key || "");
@@ -2761,7 +2771,26 @@ ${itemsXml}
       let ok = false;
       let msg = "";
       try {
-        if (pid === "elevenlabs") {
+        if (pid === "vivix_direct") {
+          const vBase = base || "https://api.vivix.ai";
+          const hdrs = { Authorization: `Bearer ${key}`, "User-Agent": "MovieTime-Studio-Cloud/2.11" };
+          const [mr, br] = await Promise.all([
+            fetch(`${vBase}/v1/models`, { headers: hdrs }),
+            fetch(`${vBase}/v1/balance`, { headers: hdrs }),
+          ]);
+          const mj = (await mr.json().catch(() => ({}))) as { code?: number; message?: string; data?: { models?: Array<{ name?: string }> } };
+          const bj = (await br.json().catch(() => ({}))) as { code?: number; data?: { balances?: Array<{ scope?: string; available?: number }> } };
+          ok = mr.ok && mj.code === 0;
+          if (ok) {
+            const models = mj.data?.models || [];
+            const bals = bj.data?.balances || [];
+            const wCr = Number(bals.find((x) => x.scope === "W")?.available || 0);
+            const aCr = Number(bals.find((x) => x.scope === "A")?.available || 0);
+            msg = `Connected to Vivix (${models.length} models · ${wCr.toLocaleString()} W cr ~$${(wCr * 0.003).toFixed(2)} · ${aCr.toLocaleString()} A cr)`;
+          } else {
+            msg = `HTTP ${mr.status} (code=${mj.code ?? "?"}) — ${mj.message || "verify Vivix API key"}`;
+          }
+        } else if (pid === "elevenlabs") {
           const r = await fetch(`${base || "https://api.elevenlabs.io/v1"}/user`, { headers: { "xi-api-key": key } });
           ok = r.ok;
           if (r.ok) {

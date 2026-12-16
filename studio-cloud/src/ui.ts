@@ -1009,6 +1009,9 @@ export function renderStudioDashboardHtml(adminEmail: string, mustChangePassword
             <option value="local_gpu|THUDM/CogVideoX-5b-I2V|0|nvidia_cuda">RTX 3090 · CogVideoX 5B I2V ($0 Local)</option>
             <option value="local_gpu|hunyuanvideo-community/HunyuanVideo|0|nvidia_cuda">RTX 3090 · HunyuanVideo 13B T2V ($0 Local)</option>
             <option value="local_gpu|dgrauet/ltx-2.3-mlx-q4|0|apple_mlx_mps">Mac M5 Max · LTX-2.3 MLX ($0 Local)</option>
+            <option value="vivix_direct|vivix-w1.2|0.08|nvidia_cuda">Vivix W1.2 Standard 1080p (~$0.01/s · 5–15s · First+Last Frame)</option>
+            <option value="vivix_direct|vivix-w1.2-auto|0.15|nvidia_cuda">Vivix W1.2 Auto-Fastest 1080p (~$0.019/s · 5–15s)</option>
+            <option value="vivix_direct|vivix-w1.2-fast|0.24|nvidia_cuda">Vivix W1.2 Fast 1080p (~$0.03/s · 5–15s)</option>
             <option value="fal_kling|fal-ai/kling-video/v2.1/pro/image-to-video|0.35|nvidia_cuda">Kling 2.1 Pro via fal.ai (~$0.35 / 5s)</option>
             <option value="kling_direct|kling-v2-1-master|0.35|nvidia_cuda">Kling AI Direct API (~$0.35 / 5s)</option>
             <option value="fal_seedance|fal-ai/bytedance/seedance/v1/pro/image-to-video|0.38|nvidia_cuda">ByteDance Seedance Pro via fal.ai (~$0.38 / 5s)</option>
@@ -1031,6 +1034,7 @@ export function renderStudioDashboardHtml(adminEmail: string, mustChangePassword
           <select id="mmAvatar" onchange="updateMixMatchCost()">
             <option value="none|0">Pure Illustrated Cinema ($0)</option>
             <option value="local_portrait|0">Local Chronicler PiP ($0)</option>
+            <option value="vivix_a1|0.09">Vivix A1 Audio-Driven Lip-Sync Avatar (A-Credits · Multi-Segment)</option>
             <option value="heygen|0.75">HeyGen API v2 Presenter (~$0.75/min)</option>
             <option value="hedra|0.30">Hedra Character-3 Talking Portrait (~$0.30/min)</option>
           </select>
@@ -4562,6 +4566,7 @@ const AB_PRESET_COMBOS = [
   { id: 'c_rtx_h3', checked: false, label: 'RTX 3090 Feature Cinema ($0): FLUX.1-dev + MiniMax H3', targetBackend: 'nvidia_cuda', imageModel: 'black-forest-labs/FLUX.1-dev', videoModel: 'MiniMaxAI/MiniMax-H3', videoProvider: 'local_gpu', estCostUsd: 0, steps: 24 },
   { id: 'c_rtx_cog', checked: false, label: 'RTX 3090 Atmospheric ($0): SDXL 1.0 + CogVideoX 5B', targetBackend: 'nvidia_cuda', imageModel: 'stabilityai/stable-diffusion-xl-base-1.0', videoModel: 'THUDM/CogVideoX-5b-I2V', videoProvider: 'local_gpu', estCostUsd: 0, steps: 24 },
   { id: 'c_rtx_hy', checked: false, label: 'RTX 3090 VFX Lighting ($0): FLUX.1-dev + HunyuanVideo 13B', targetBackend: 'nvidia_cuda', imageModel: 'black-forest-labs/FLUX.1-dev', videoModel: 'hunyuanvideo-community/HunyuanVideo', videoProvider: 'local_gpu', estCostUsd: 0, steps: 26 },
+  { id: 'c_hyb_vivix', checked: false, label: 'Hybrid Mix-Match (~$0.08): RTX Z-Image ($0) + Vivix W1.2 1080p (8s)', targetBackend: 'nvidia_cuda', imageModel: 'Tongyi-MAI/Z-Image-Turbo', videoModel: 'vivix-w1.2', videoProvider: 'vivix_direct', estCostUsd: 0.08, steps: 20 },
   { id: 'c_hyb_kling', checked: false, label: 'Hybrid Mix-Match (~$0.35): RTX FLUX.1-dev ($0) + Kling 2.1 Pro', targetBackend: 'nvidia_cuda', imageModel: 'black-forest-labs/FLUX.1-dev', videoModel: 'fal-ai/kling-video/v2.1/pro/image-to-video', videoProvider: 'fal_kling', estCostUsd: 0.35, steps: 24 },
   { id: 'c_hyb_seedance', checked: false, label: 'Hybrid Mix-Match (~$0.40): RTX FLUX.1-dev ($0) + Seedance 2.5 Pro', targetBackend: 'nvidia_cuda', imageModel: 'black-forest-labs/FLUX.1-dev', videoModel: 'seedance-2-5-pro', videoProvider: 'seedance_direct', estCostUsd: 0.40, steps: 24 },
   { id: 'c_hyb_veo', checked: false, label: 'Hybrid Mix-Match (~$0.50): RTX FLUX.1-dev ($0) + Google Veo 3.1', targetBackend: 'nvidia_cuda', imageModel: 'black-forest-labs/FLUX.1-dev', videoModel: 'fal-ai/veo3/image-to-video', videoProvider: 'fal_veo', estCostUsd: 0.50, steps: 24 },

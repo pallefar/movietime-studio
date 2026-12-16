@@ -329,6 +329,33 @@ export interface McpServerConfig {
   discoveredTools?: McpToolInfo[];
 }
 
+export type VivixModelId =
+  | "vivix-w1.2"
+  | "vivix-w1.2-auto"
+  | "vivix-w1.2-fast"
+  | "vivix-w1.2-ultrafast";
+
+export type VivixConditioningMode =
+  | "auto"
+  | "first_last_frame"
+  | "first_frame"
+  | "multimodal_refs"
+  | "avatar_a1";
+
+export interface VivixSettings {
+  apiKey: string;
+  baseUrl: string;
+  videoModel: VivixModelId;
+  resolution: "720p" | "1080p" | "1440p";
+  peMode: "standard" | "enhanced";
+  conditioningMode: VivixConditioningMode;
+  chainLastFrame: boolean;
+  useA1ForDialogue: boolean;
+  audioBlendMode: "replace_with_canon" | "duck_native_ambience" | "keep_native";
+  fallbackToLocalLtx: boolean;
+  maxCreditsPerRun: number;
+}
+
 export interface ProviderTarget {
   provider:
     | "mock"
@@ -338,7 +365,9 @@ export interface ProviderTarget {
     | "local_mlx"
     | "local_ltx"
     | "local_h3"
-    | "minimax_h3";
+    | "minimax_h3"
+    | "vivix_w1"
+    | "vivix_a1";
   mcpServerId?: string;
   mcpToolName?: string;
 }
@@ -382,6 +411,7 @@ export interface StudioSettings {
     videoModel: string;
     resolution: "768P" | "1080P" | "2K";
   };
+  vivix?: VivixSettings;
   localMedia?: {
     mfluxBin: string;
     mfluxModel: string;

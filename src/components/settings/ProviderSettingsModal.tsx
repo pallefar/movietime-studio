@@ -11,7 +11,28 @@ import {
   Trash2,
   X,
 } from "lucide-react";
-import type { McpServerConfig, ProviderTarget, StudioSettings } from "@/lib/types";
+import type {
+  McpServerConfig,
+  ProviderTarget,
+  StudioSettings,
+  VivixConditioningMode,
+  VivixModelId,
+  VivixSettings,
+} from "@/lib/types";
+
+const DEFAULT_VIVIX: VivixSettings = {
+  apiKey: "",
+  baseUrl: "https://api.vivix.ai",
+  videoModel: "vivix-w1.2",
+  resolution: "1080p",
+  peMode: "enhanced",
+  conditioningMode: "auto",
+  chainLastFrame: true,
+  useA1ForDialogue: true,
+  audioBlendMode: "replace_with_canon",
+  fallbackToLocalLtx: true,
+  maxCreditsPerRun: 5000,
+};
 
 interface Props {
   open: boolean;
@@ -21,6 +42,8 @@ interface Props {
 export function ProviderSettingsModal({ open, onClose }: Props) {
   const [settings, setSettings] = useState<StudioSettings | null>(null);
   const [saving, setSaving] = useState(false);
+  const [testingVivix, setTestingVivix] = useState(false);
+  const [vivixBalanceMsg, setVivixBalanceMsg] = useState<string | null>(null);
   const [discoveringId, setDiscoveringId] = useState<string | null>(null);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -104,6 +127,44 @@ export function ProviderSettingsModal({ open, onClose }: Props) {
       setErrorMsg(err instanceof Error ? err.message : "Discovery failed");
     } finally {
       setDiscoveringId(null);
+    }
+  };
+
+  const updateVivix = (patch: Partial<VivixSettings>) => {
+    if (!settings) return;
+    setSettings({
+      ...settings,
+      vivix: {
+        ...DEFAULT_VIVIX,
+        ...(settings.vivix || {}),
+        ...patch,
+      },
+    });
+  };
+
+  const handleTestVivix = async () => {
+    if (!settings) return;
+    setTestingVivix(true);
+    setErrorMsg(null);
+    setVivixBalanceMsg(null);
+    try {
+      const res = await fetch("/api/providers", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "test_vivix",
+          apiKey: settings.vivix?.apiKey || "",
+          baseUrl: settings.vivix?.baseUrl || "https://api.vivix.ai",
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Vivix test failed");
+      setVivixBalanceMsg(data.message || "Connected to Vivix API!");
+      setStatusMsg(data.message || "Connected to Vivix API!");
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "Vivix test failed");
+    } finally {
+      setTestingVivix(false);
     }
   };
 
@@ -240,6 +301,12 @@ export function ProviderSettingsModal({ open, onClose }: Props) {
                             )}
                             {cap === "video" && (
                               <>
+                                <option value="vivix_w1">
+                                  Vivix W1.2 + A1 Cinema API ($0.005–$0.015/s · 5–15s · 1080p/2K)
+                                </option>
+                                <option value="vivix_a1">
+                                  Vivix A1 Avatar Lip-Sync (Audio-Driven Dialogue · A-Credits)
+                                </option>
                                 <option value="local_ltx">
                                   Local LTX-2.3 4-bit MLX (Video + Audio · $0/s)
                                 </option>
@@ -351,6 +418,177 @@ export function ProviderSettingsModal({ open, onClose }: Props) {
                       />
                     </div>
                   ))}
+                </div>
+              </section>
+
+              {/* Vivix W1.2 + A1 Cinema Flow API */}
+              <section className="space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="text-xs font-semibold uppercase tracking-wider text-[#5E5C55]">
+                    Vivix W1.2 + A1 Cinema Flow API (5–15s · 1080p/2K · Lip-Sync)
+                  </h3>
+                  <button
+                    type="button"
+                    onClick={handleTestVivix}
+                    disabled={testingVivix}
+                    className="flex items-center gap-1 rounded-md border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-800 hover:bg-emerald-100 disabled:opacity-50"
+                  >
+                    <RefreshCw className={`h-3 w-3 ${testingVivix ? "animate-spin" : ""}`} />
+                    {testingVivix ? "Checking..." : "Test & Check W/A Balance"}
+                  </button>
+                </div>
+                <div className="grid gap-3 rounded-lg border border-[#E5E2DA] bg-[#FAF9F6] p-4 md:grid-cols-2">
+                  {vivixBalanceMsg && (
+                    <div className="rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-[11px] font-medium text-emerald-800 md:col-span-2">
+                      {vivixBalanceMsg}
+                    </div>
+                  )}
+                  <div className="md:col-span-2">
+                    <label className="mb-1 block text-[11px] font-medium text-[#5E5C55]">
+                      Vivix API Key
+                    </label>
+                    <input
+                      type="password"
+                      value={settings.vivix?.apiKey || ""}
+                      onChange={(e) => updateVivix({ apiKey: e.target.value })}
+                      placeholder="vivix_... (falls back to VIVIX_API_KEY in .env)"
+                      className="w-full rounded-md border border-[#DDD9CE] bg-white px-3 py-1.5 font-mono text-xs text-[#161614] focus:border-[#161614] focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-[11px] font-medium text-[#5E5C55]">
+                      W1.2 Model &amp; Speed Tier
+                    </label>
+                    <select
+                      value={settings.vivix?.videoModel || "vivix-w1.2"}
+                      onChange={(e) =>
+                        updateVivix({ videoModel: e.target.value as VivixModelId })
+                      }
+                      className="w-full rounded-md border border-[#DDD9CE] bg-white px-2.5 py-1.5 text-xs text-[#161614]"
+                    >
+                      <option value="vivix-w1.2">vivix-w1.2 (Standard · Lowest Cost $0.005–$0.015/s)</option>
+                      <option value="vivix-w1.2-auto">vivix-w1.2-auto (Auto Fastest · $0.009–$0.0285/s)</option>
+                      <option value="vivix-w1.2-fast">vivix-w1.2-fast (Fast · $0.016–$0.045/s)</option>
+                      <option value="vivix-w1.2-ultrafast">vivix-w1.2-ultrafast (Ultra Fast · $0.028–$0.06/s)</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-[11px] font-medium text-[#5E5C55]">
+                      Output Resolution
+                    </label>
+                    <select
+                      value={settings.vivix?.resolution || "1080p"}
+                      onChange={(e) =>
+                        updateVivix({
+                          resolution: e.target.value as "720p" | "1080p" | "1440p",
+                        })
+                      }
+                      className="w-full rounded-md border border-[#DDD9CE] bg-white px-2.5 py-1.5 text-xs text-[#161614]"
+                    >
+                      <option value="720p">720p ($0.005/s · ~1.7 W cr/s)</option>
+                      <option value="1080p">1080p Full HD ($0.010/s · ~3.3 W cr/s)</option>
+                      <option value="1440p">1440p 2K Cinema ($0.015/s · 5.0 W cr/s)</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-[11px] font-medium text-[#5E5C55]">
+                      Conditioning Flow Strategy
+                    </label>
+                    <select
+                      value={settings.vivix?.conditioningMode || "auto"}
+                      onChange={(e) =>
+                        updateVivix({
+                          conditioningMode: e.target.value as VivixConditioningMode,
+                        })
+                      }
+                      className="w-full rounded-md border border-[#DDD9CE] bg-white px-2.5 py-1.5 text-xs text-[#161614]"
+                    >
+                      <option value="auto">Auto Smart Flow (A1 Dialogue + First/Last KF + Chain)</option>
+                      <option value="first_last_frame">First + Last Keyframe Interpolation ($0 ref fee)</option>
+                      <option value="first_frame">First Frame Anchor + Last-Frame Chaining ($0 ref fee)</option>
+                      <option value="multimodal_refs">Multimodal Character/Location Refs (up to 5 plates)</option>
+                      <option value="avatar_a1">Force Vivix-A1 Lip-Sync Avatar (A-credits)</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-[11px] font-medium text-[#5E5C55]">
+                      Prompt Enhancement (`pe_mode`)
+                    </label>
+                    <select
+                      value={settings.vivix?.peMode || "enhanced"}
+                      onChange={(e) =>
+                        updateVivix({
+                          peMode: e.target.value as "standard" | "enhanced",
+                        })
+                      }
+                      className="w-full rounded-md border border-[#DDD9CE] bg-white px-2.5 py-1.5 text-xs text-[#161614]"
+                    >
+                      <option value="enhanced">Enhanced (Separate Media Analysis + Shot Planning)</option>
+                      <option value="standard">Standard (Single Multimodal Call)</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-[11px] font-medium text-[#5E5C55]">
+                      Canon Audio Mixing Mode
+                    </label>
+                    <select
+                      value={settings.vivix?.audioBlendMode || "replace_with_canon"}
+                      onChange={(e) =>
+                        updateVivix({
+                          audioBlendMode: e.target.value as
+                            | "replace_with_canon"
+                            | "duck_native_ambience"
+                            | "keep_native",
+                        })
+                      }
+                      className="w-full rounded-md border border-[#DDD9CE] bg-white px-2.5 py-1.5 text-xs text-[#161614]"
+                    >
+                      <option value="replace_with_canon">Replace w/ Locked Canon Voices (Zero Double-Voice)</option>
+                      <option value="duck_native_ambience">Blend Ducked Native Ambience (-31 LUFS) + Canon Voices</option>
+                      <option value="keep_native">Keep Vivix Native Audio Track As-Is</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-[11px] font-medium text-[#5E5C55]">
+                      Safety Credit Cap / Run
+                    </label>
+                    <input
+                      type="number"
+                      min={100}
+                      max={100000}
+                      value={settings.vivix?.maxCreditsPerRun ?? 5000}
+                      onChange={(e) =>
+                        updateVivix({ maxCreditsPerRun: Number(e.target.value) || 5000 })
+                      }
+                      className="w-full rounded-md border border-[#DDD9CE] bg-white px-2.5 py-1.5 font-mono text-xs text-[#161614]"
+                    />
+                  </div>
+                  <div className="flex flex-wrap gap-4 pt-1 md:col-span-2">
+                    <label className="flex items-center gap-2 text-xs text-[#161614]">
+                      <input
+                        type="checkbox"
+                        checked={settings.vivix?.chainLastFrame ?? true}
+                        onChange={(e) => updateVivix({ chainLastFrame: e.target.checked })}
+                      />
+                      Chain exact last PNG frame across &gt;15s segments (zero seam cuts)
+                    </label>
+                    <label className="flex items-center gap-2 text-xs text-[#161614]">
+                      <input
+                        type="checkbox"
+                        checked={settings.vivix?.useA1ForDialogue ?? true}
+                        onChange={(e) => updateVivix({ useA1ForDialogue: e.target.checked })}
+                      />
+                      Auto-route dialogue lip-sync shots to Vivix-A1 (separate A-credits)
+                    </label>
+                    <label className="flex items-center gap-2 text-xs text-[#161614]">
+                      <input
+                        type="checkbox"
+                        checked={settings.vivix?.fallbackToLocalLtx ?? true}
+                        onChange={(e) => updateVivix({ fallbackToLocalLtx: e.target.checked })}
+                      />
+                      Auto-fallback to Local LTX if balance runs low or moderation triggers
+                    </label>
+                  </div>
                 </div>
               </section>
 
