@@ -650,78 +650,88 @@ async function processEpisode(epNum, basePriorityOffset = 0) {
     });
   }
 
-  // Step 4: Enqueue Keyframes (higher priority than videos so RTX 3090 sweeps all KFs warm first, zero model thrashing!)
+  // Step 4: Enqueue Keyframes in 10-way parallel with incremental atomic manifest saves (higher priority than videos!)
   const inFlightKf = Object.values(manifest.kfJobs || {}).filter((x) => !x.done).length;
   const kfSlots = Math.max(0, MAX_KF_ENQUEUE - inFlightKf);
   let enqueuedKf = 0;
-  for (const item of missingKfs.slice(0, kfSlots)) {
-    const fullPrompt = `Epic live-action mythic fantasy film still, ${item.prompt} Authentic ${eraSetting}, photorealistic natural lighting, completely wordless pure photography with zero text, zero letters, zero runes, zero banners, zero watermarks, and zero modern architecture.`;
-    const label = `Part ${epNum} · Sc${item.sc.scene_number} Sh${item.sh.shot_number} · KF ${item.beatIdx + 1}/${item.segCount}`;
-    if (DRY_RUN) {
-      enqueuedKf++;
-      continue;
-    }
-    const res = await apiJson("/api/jobs", {
-      method: "POST",
-      body: {
-        projectId: PROJECT_ID,
-        jobType: "image",
-        targetBackend: TARGET_BACKEND,
-        priority: 24 - basePriorityOffset,
-        label,
-        prompt: fullPrompt,
-        params: {
-          width: 1024,
-          height: 576,
-          steps: 8,
-          seed: 100 * epNum + item.sh.shot_number * 100 + item.beatIdx * 13,
-          modelOverride: IMAGE_MODEL,
-          autoQa: true,
+  const kfBatch = missingKfs.slice(0, kfSlots);
+  if (DRY_RUN) {
+    enqueuedKf = kfBatch.length;
+  } else if (kfBatch.length > 0) {
+    await runPool(kfBatch, 10, async (item) => {
+      const fullPrompt = `Epic live-action mythic fantasy film still, ${item.prompt} Authentic ${eraSetting}, photorealistic natural lighting, completely wordless pure photography with zero text, zero letters, zero runes, zero banners, zero watermarks, and zero modern architecture.`;
+      const label = `Part ${epNum} · Sc${item.sc.scene_number} Sh${item.sh.shot_number} · KF ${item.beatIdx + 1}/${item.segCount}`;
+      const res = await apiJson("/api/jobs", {
+        method: "POST",
+        body: {
+          projectId: PROJECT_ID,
+          episodeId: epId,
+          shotId: item.sh.id,
+          jobType: "image",
+          targetBackend: TARGET_BACKEND,
+          priority: 36 - basePriorityOffset,
+          label,
+          prompt: fullPrompt,
+          params: {
+            width: 1024,
+            height: 576,
+            steps: 8,
+            seed: 100 * epNum + item.sh.shot_number * 100 + item.beatIdx * 13,
+            modelOverride: IMAGE_MODEL,
+            autoQa: true,
+          },
         },
-      },
+      });
+      manifest.kfJobs[item.kKey] = { jobId: res.id, outAbs: item.outAbs, relPath: item.relPath, label, done: false };
+      enqueuedKf++;
+      if (enqueuedKf % 25 === 0) saveManifest(epNum, manifest);
     });
-    manifest.kfJobs[item.kKey] = { jobId: res.id, outAbs: item.outAbs, relPath: item.relPath, label, done: false };
-    enqueuedKf++;
+    saveManifest(epNum, manifest);
   }
 
-  // Step 5: Enqueue Anti-Morphing Wordless LTX Videos (priority below KFs so model stays resident on RTX 3090!)
+  // Step 5: Enqueue Anti-Morphing Wordless LTX Videos (priority just below same-part KFs, strictly above later parts!)
   const inFlightVid = Object.values(manifest.vidJobs || {}).filter((x) => !x.done).length;
   const vidSlots = Math.max(0, MAX_VID_ENQUEUE - inFlightVid);
   let enqueuedVid = 0;
-  for (const item of missingVids.slice(0, vidSlots)) {
-    const label = `Part ${epNum} · Sc${item.sc.scene_number} Sh${item.sh.shot_number} · LTX ${item.segIdx + 1}/${item.segCount}`;
-    if (DRY_RUN) {
-      enqueuedVid++;
-      continue;
-    }
-    const r2InKey = `projects/${PROJECT_ID}/cloud_inputs/p${epNum}_sh${item.sh.shot_number}_seg${item.segIdx}_${crypto.randomUUID().slice(0, 8)}.png`;
-    await uploadR2(r2InKey, item.kfAbs, "image/png", `Part${epNum} Sh${item.sh.shot_number} seg${item.segIdx}`);
-    const res = await apiJson("/api/jobs", {
-      method: "POST",
-      body: {
-        projectId: PROJECT_ID,
-        jobType: "video",
-        targetBackend: TARGET_BACKEND,
-        priority: 16 - basePriorityOffset,
-        label,
-        prompt: item.prompt,
-        inputR2Key: r2InKey,
-        params: {
-          durationSec: item.segDur,
-          width: 896,
-          height: 512,
-          fps: 24,
-          steps: 8,
-          seed: 100 * epNum + item.sh.shot_number * 100 + item.segIdx * 17,
-          model: VIDEO_MODEL,
-          modelOverride: VIDEO_MODEL,
-          allowMlxCoRender: TARGET_BACKEND === "any",
-          autoQa: true,
+  const vidBatch = missingVids.slice(0, vidSlots);
+  if (DRY_RUN) {
+    enqueuedVid = vidBatch.length;
+  } else if (vidBatch.length > 0) {
+    await runPool(vidBatch, 8, async (item) => {
+      const label = `Part ${epNum} · Sc${item.sc.scene_number} Sh${item.sh.shot_number} · LTX ${item.segIdx + 1}/${item.segCount}`;
+      const r2InKey = `projects/${PROJECT_ID}/cloud_inputs/p${epNum}_sh${item.sh.shot_number}_seg${item.segIdx}_${crypto.randomUUID().slice(0, 8)}.png`;
+      await uploadR2(r2InKey, item.kfAbs, "image/png", `Part${epNum} Sh${item.sh.shot_number} seg${item.segIdx}`);
+      const res = await apiJson("/api/jobs", {
+        method: "POST",
+        body: {
+          projectId: PROJECT_ID,
+          episodeId: epId,
+          shotId: item.sh.id,
+          jobType: "video",
+          targetBackend: TARGET_BACKEND,
+          priority: 35 - basePriorityOffset,
+          label,
+          prompt: item.prompt,
+          inputR2Key: r2InKey,
+          params: {
+            durationSec: item.segDur,
+            width: 896,
+            height: 512,
+            fps: 24,
+            steps: 8,
+            seed: 100 * epNum + item.sh.shot_number * 100 + item.segIdx * 17,
+            model: VIDEO_MODEL,
+            modelOverride: VIDEO_MODEL,
+            allowMlxCoRender: TARGET_BACKEND === "any",
+            autoQa: true,
+          },
         },
-      },
+      });
+      manifest.vidJobs[item.vKey] = { jobId: res.id, outAbs: item.outAbs, label, done: false };
+      enqueuedVid++;
+      if (enqueuedVid % 20 === 0) saveManifest(epNum, manifest);
     });
-    manifest.vidJobs[item.vKey] = { jobId: res.id, outAbs: item.outAbs, label, done: false };
-    enqueuedVid++;
+    saveManifest(epNum, manifest);
   }
 
   if (!DRY_RUN) saveManifest(epNum, manifest);
@@ -739,11 +749,11 @@ async function processEpisode(epNum, basePriorityOffset = 0) {
 }
 
 async function runPass() {
+  const queueAllKfs = argv.includes("--all-kfs");
   for (let i = 0; i < EPISODES.length; i++) {
     const epNum = EPISODES[i];
-    const res = await processEpisode(epNum, i * 2);
-    // Keep GPU focused on earlier parts first until its queue is well-fed
-    if (res.totalShots > 0 && res.shotsDone < res.totalShots && res.pendingCloud >= 40) {
+    const res = await processEpisode(epNum, i * 4);
+    if (!queueAllKfs && res.totalShots > 0 && res.shotsDone < res.totalShots && res.pendingCloud >= 40) {
       break;
     }
   }
