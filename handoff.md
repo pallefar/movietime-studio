@@ -1,7 +1,7 @@
 # MovieTime Studio & Chronicles of Arda — Cross-Machine Continuity Handoff
 
 > **Repository:** **`pallefar/movietime-studio`** (`https://github.com/pallefar/movietime-studio`, branch `main`)
-> **Updated:** **2026-12-15 (22:58 UTC)**
+> **Updated:** **2026-12-16 (04:41 UTC)**
 > Run `git pull origin main`, read this `handoff.md`, and check `docs/blueprints/` for strategic context.
 
 ---
@@ -56,11 +56,17 @@
     - **TikTok (`@chroniclesofardatv`):** https://www.tiktok.com/@chroniclesofardatv/video/7719282087898991894
     - **Facebook (`ChroniclesOfArdaTV`):** 3-Photo Post https://www.facebook.com/ChroniclesOfArdaTV/posts/122104084341577172 · Reel https://www.facebook.com/reel/1843525656896318
     - **Pinterest (`@chroniclesofardatv`):** Part 5A Pin https://pl.pinterest.com/pin/661677370301337937/ · Part 5B Pin https://pl.pinterest.com/pin/661677370301337943/ · Part 5C Pin https://pl.pinterest.com/pin/661677370301337955/
-- **Part VI — *Túrin Turambar — The Children of Húrin* (`152/152` canonical shots rendered, `0` text hallucinations, `15/15` QA-PASSED — ready for human-approved YouTube publish):**
-  - **Part 6A (`Sc03–Sc09`, `56` shots):** `586.45 MB`, `1401.36s`, `-16.4 dB` mean (`-0.5 dB` max), `0` black frames · Shorts `01–04` (`-16.1` to `-16.5 dB`, unclipped `1080×1280` vertical framing).
-  - **Part 6B (`Sc10–Sc15`, `48` shots):** `782.76 MB`, `1212.31s`, `-16.5 dB` mean (`-0.4 dB` max), `0` black frames · Shorts `05–08` (`-16.4` to `-16.8 dB`).
-  - **Part 6C (`Sc16–Sc21`, `46` shots):** `755.39 MB`, `1100.95s`, `-16.4 dB` mean (`-0.3 dB` max), `0` black frames · Shorts `09–12` (`-16.3` to `-16.7 dB`).
-  - **Packager (`scripts/package_part6.py`):** Fixed `probe_dur` `ffmpeg -i` fallback when `ffprobe` is absent, added `--force`, and centered Shorts inside `1080×1280` (`y=340..1620`) so no character heads are clipped behind header/CTA bars. Held locally pending final publish approval before uploading publicly.
+- **Part VI — *Túrin Turambar — The Children of Húrin* (`15/15` LIVE PUBLIC ON YOUTUBE + `PLZKDzNUQJEVY` + Syndicated):**
+  - **Part 6A (`Sc03–Sc09`, `56` shots, `-16.4 dB` mean):** https://youtu.be/1_2ViEDWM0g · Custom thumbnail, English `.srt`, Hour-1 debate comment.
+  - **Part 6B (`Sc10–Sc15`, `48` shots, `-16.5 dB` mean):** https://youtu.be/nU2_45hulUs · Custom thumbnail, English `.srt`, Hour-1 debate comment.
+  - **Part 6C (`Sc16–Sc21`, `46` shots, `-16.4 dB` mean):** https://youtu.be/ExSCfwOYBLE · Custom thumbnail, English `.srt`, Hour-1 debate comment.
+  - **12 Part VI Shorts (ALL PUBLIC):** `ZWeIPQ0kxEo`, `rNrJ6rioGsY`, `vZyFFHTme-c`, `_CUpVhjOjhA`, `Ua-ej3CxpiU`, `YCeIBdGodus`, `GSk1KQZsDHw`, `G1u-SRUreDM`, `ADnRmpE0H8s`, `UDE3nPJRWuw`, `ugE9hHI6gCM`, `rWGT_-wCN7g`
+  - **Part VI Socials (HOST-VERIFIED LIVE):**
+    - **X (`@ChroniclesArda`):** https://x.com/ChroniclesArda/status/2133057293365240115
+    - **Instagram (`@chroniclesofardatv`):** Reel https://www.instagram.com/chroniclesofardatv/reel/Dg_xDUMhe5X/ · 3-Slide Carousel https://www.instagram.com/chroniclesofardatv/p/Dg_wxShiP9a/
+    - **Facebook (`ChroniclesOfArdaTV`):** 3-Photo Post https://www.facebook.com/ChroniclesOfArdaTV/posts/pfbid0iubTDtjAHj7kBRXV9L1UVrYm8ZPFbKQupczo5HBRhzgkobgw5KRaNUevDmr5THSul
+    - **Pinterest (`@chroniclesofardatv`):** Pins https://pl.pinterest.com/pin/661677370301360115/, https://pl.pinterest.com/pin/661677370301360148/, https://pl.pinterest.com/pin/661677370301360149/
+    - **TikTok (`@chroniclesofardatv`):** `01_S2_LoreCorrection_MorgothCurseOfHurin_6A.mp4` uploaded 100% with caption filled (`tiktok.com/tiktokstudio/upload`), awaiting manual CAPTCHA verification click in browser pane.
 
 ### B. Explainers + *Children of Húrin* 12-Min Visual Summary (`10/10` LIVE PUBLIC + Syndicated)
 - **Explainer 1 (*Morgoth: Sauron's Master*):** https://youtu.be/L0cgsva3dyw · Short: https://youtube.com/shorts/j7IhONh56S8 *(Deep Lore Playlist `PLXs1P-8SUDP8`)*
@@ -101,5 +107,5 @@ env -u HTTP_PROXY -u HTTPS_PROXY -u http_proxy -u https_proxy local_engines/koko
 1. **Cloudflare Production Deploys (Ready in Repo — Needs Valid Cloudflare Token):**
    - `studio-cloud/`: Run `wrangler deploy` to publish the new 5-Workspace filter bar on `https://studio.chroniclesofarda.com`.
    - `chronicles-of-arda-web/`: `src/lib/content.ts` + thumbnails are now synced with Part 5A/5B/5C + 3 Explainers + Children of Húrin 12-Min; run `npm run build && wrangler deploy` to publish live to `https://chroniclesofarda.com`.
-2. **Part VI Canonical Trilogy Public Upload (All 15 Deliverables Packaged & QA-Passed):** Part 6A (`586.45 MB`), Part 6B (`782.76 MB`), Part 6C (`755.39 MB`), and all 12 vertical Shorts (`01–12`) passed OCR + visual filmstrip inspection + `-14 LUFS` QA Gate locally; ready for approved YouTube upload & cross-platform syndication (`PLZKDzNUQJEVY`).
-3. **Bluesky Verification (`@chroniclesofardatv.bsky.social`):** Click the 1-time email verification link sent to `karsten.haldan@gmail.com` to unlock Bluesky ATProto auto-posting.
+2. **Next Cloudflare Web Deploy Improvements (`chronicles-of-arda-web/`):** Add a `/giveaways` -> `/giveaway` 301 redirect in `chronicles-of-arda-web/cloudflare/worker.js` (canonical `/giveaway` is live and working), and sync `src/lib/content.ts` with Part VI live URLs.
+3. **TikTok Part VI Short CAPTCHA & Bluesky Email Verification:** Clear the one-time bot-check CAPTCHA on TikTok Studio (`@chroniclesofardatv`, Short already 100% uploaded & captioned) and click the verification link in `karsten.haldan@gmail.com` for Bluesky.

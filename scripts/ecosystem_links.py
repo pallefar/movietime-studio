@@ -25,6 +25,12 @@ SERIES_LINKS = f"""🎬 WATCH THE COMPLETE ILLUSTRATED SERIES:
 • Part 4A (Hidden City of Gondolin & Beleriand): https://youtu.be/jPDPye9BqSo
 • Part 4B (Curse of Maeglin & Coming of Men): https://youtu.be/r8ZqjwglGn4
 • Part 4C (Fingolfin vs. Morgoth: Fall of the High King): https://youtu.be/ltoD0B0b1UU
+• Part 5A (Beren & Lúthien: Quest of the Silmaril): https://youtu.be/lWfAHZZ_LIY
+• Part 5B (Sauron vs. Finrod & Morgoth's Throne): https://youtu.be/_h6BHNOO7lk
+• Part 5C (Nírnaeth Arnoediad: Unnumbered Tears): https://youtu.be/3y6PQiePLx4
+• Part 6A (Túrin in Doriath, Amon Rûdh & Beleg): https://youtu.be/1_2ViEDWM0g
+• Part 6B (Black Sword & Fall of Nargothrond): https://youtu.be/nU2_45hulUs
+• Part 6C (Nienor, Glaurung & Fate of Gurthang): https://youtu.be/ExSCfwOYBLE
 • 3-Hour Sleep & Study Edition: https://youtu.be/LuJ-OlYzOlI
 • Full Series Playlist: {PLAYLIST_URL}"""
 
