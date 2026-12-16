@@ -48,7 +48,7 @@ try:
 except Exception:
     _fc_mod = None
 
-APP_VERSION = "2.10.40"
+APP_VERSION = "2.10.41"
 _UI_MTIME: float = 0.0
 _UI_HTML_CACHE: str = PRO_DASHBOARD_HTML
 
@@ -5801,8 +5801,8 @@ def _sync_single_episode_canon_to_cloud_r2(
     return {"ok": True, "episode": ep_num, "uploaded": True, "shotCount": len(shots), "fileCount": len(rel_files), "chunks": len(chunks)}
 
 
-def _sync_local_part5_canon_to_cloud_r2(force: bool = False) -> dict:
-    """Self-contained Always-In-Sync uploader: exports local Part V & Part VI Postgres rows + locked canon dlg_*.wav
+def _sync_local_part5_canon_to_cloud_r2(force: bool = False, episodes: Optional[list] = None) -> dict:
+    """Self-contained Always-In-Sync uploader: exports local Part V–IX Postgres rows + locked canon dlg_*.wav
     into chunked <=45MB tar.gz objects in Cloud Studio R2, and mirrors YouTube OAuth for Windows RTX 3090 publishing."""
     if not _CANON_SYNC_LOCK.acquire(blocking=False):
         return {"ok": True, "skipped": "sync_already_running"}
@@ -5814,10 +5814,18 @@ def _sync_local_part5_canon_to_cloud_r2(force: bool = False) -> dict:
 
         ws = None
         proj_id = "5c5af5a5-878c-466f-b648-4421502771f7"
-        episodes_to_sync = [
+        all_episodes = [
             (5, "3edf4a79-e072-4768-96a1-07ce1772d199"),
             (6, "fff70e6b-7d76-4cbc-8b90-c8a2ebca280d"),
+            (7, "f933471d-0802-4142-89aa-75f30f41538b"),
+            (8, "603b44d7-365c-49d0-8bad-c63203f43fd2"),
+            (9, "9cc1a339-aa91-4ba8-87da-ef0b1ab3cbc6"),
         ]
+        if episodes:
+            wanted = {int(x) for x in episodes if str(x).isdigit()}
+            episodes_to_sync = [e for e in all_episodes if e[0] in wanted]
+        else:
+            episodes_to_sync = all_episodes
         for cand in [
             Path(__file__).parent.parent.resolve(),
             Path.home() / "Downloads" / "movie time",
@@ -7688,7 +7696,10 @@ def _execute_remote_debug_command(cmd_obj: dict):
                 return
             result = res_u
         elif cmd == "sync_canon_to_cloud":
-            result = _sync_local_part5_canon_to_cloud_r2(force=bool(params.get("force", False)))
+            result = _sync_local_part5_canon_to_cloud_r2(
+                force=bool(params.get("force", False)),
+                episodes=params.get("episodes"),
+            )
         elif cmd == "set_role":
             new_role = str(params.get("role") or "auto").strip().lower()
             if _fc_mod is not None:

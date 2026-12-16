@@ -1,5 +1,9 @@
 # MovieTime GPU Companion — Release Notes
 
+## v2.10.41 — Parts VII–IX Always-In-Sync Canon Transfer & Universal RTX Batch Pipeline
+- **Parts VII, VIII & IX Canon Auto-Sync (`worker_rtx3090.py`):** Extends Always-In-Sync `_sync_local_part5_canon_to_cloud_r2()` and the `sync_canon_to_cloud` debug command (`params.episodes`) to upload Parts VII, VIII, and IX Postgres scenes/shots + locked canon `dlg_*.wav` audio to Cloud Studio R2 (`migrations/part7_canon`, `part8_canon`, `part9_canon`) so the Windows RTX 3090 can render the final trilogy immediately.
+- **Universal Episode Transfer & RTX Cloud Feeder:** Adds `scripts/transfer_episode_via_cloud.py` (`--episode 5..9` / `--all-remaining --pull|--push`) and `scripts/cloud_batch_episode.mjs` (`--episodes 7,8,9 --backend nvidia_cuda --watch`) with v2.10.40 zero-text keyframe prompts, wordless pure-motion LTX I2V prompts, persistent beat caching, and 400ms inter-speaker 1080p24 muxing.
+
 ## v2.10.40 — Dynamic Available-RAM Swap Guard & 540s Warm MLX Watchdog
 - **Dynamic Available-RAM Swap Guard (`_get_available_ram_gb`):** Automatically switches Apple MLX `ltx-2.3` to memory-safe streaming (`--low-ram` / `low_ram_streaming=True`) whenever free + reclaimable host RAM drops below `18 GB` (preventing macOS swap thrashing alongside desktop apps) and switches back to fast resident mode whenever `>= 18 GB` is free.
 - **540s Warm MLX Watchdog + Long-Render `curl` Path:** Raises `_MlxWarmManager` deadline from `300s → 540s` for heavy Start→End dual-frame conditioning and bypasses Node `undici`'s hardcoded 300s `headersTimeout` on video requests via `curl --noproxy "*"` in `rtx3090_client.mjs`.
