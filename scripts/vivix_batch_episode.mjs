@@ -62,24 +62,65 @@ function loadDotEnv() {
 }
 loadDotEnv();
 
+const FLOW_PRESETS = {
+  silmarillion_canon_hybrid: {
+    desc: "Canon Cinema Hybrid (1080p First+Last KF · $0 ref fee · Locked Canon Audio)",
+    model: "vivix-w1.2", res: "1080p", aspect: "16:9", mode: "first_last_frame", peMode: "enhanced", audioMode: "replace", maxCredits: 5000,
+  },
+  silmarillion_budget_720p: {
+    desc: "Full-Episode Economy Cinema (720p -> 1080p Lanczos · Fits 10k W Balance)",
+    model: "vivix-w1.2", res: "720p", aspect: "16:9", mode: "auto", peMode: "enhanced", audioMode: "replace", maxCredits: 7000,
+  },
+  viral_shorts_9x16_loop: {
+    desc: "Native 9:16 Vertical Shorts & Seamless Loops (1080p · Ducked Native Ambience)",
+    model: "vivix-w1.2", res: "1080p", aspect: "9:16", mode: "seamless_loop", peMode: "enhanced", audioMode: "duck", maxCredits: 2000,
+  },
+  dialogue_lipsync_a1: {
+    desc: "Multi-Speaker Lip-Sync Character Drama (Vivix-A1 · Separate 9k A-Credits)",
+    model: "vivix-w1.2", res: "720p", aspect: "16:9", mode: "avatar_a1", peMode: "enhanced", audioMode: "keep", maxCredits: 3000,
+  },
+  fast_storyboard_multimodal: {
+    desc: "Direct Cast-Ref Flow (Skip Local Keyframes · Up to 5 Locked Portraits)",
+    model: "vivix-w1.2", res: "1080p", aspect: "16:9", mode: "multimodal_refs", peMode: "enhanced", audioMode: "replace", maxCredits: 4000,
+  },
+  hero_2k_showcase: {
+    desc: "Hero 2K Cinema & Trailer Showcase (Native 1440p 2K · Ducked Spatial Ambience)",
+    model: "vivix-w1.2", res: "1440p", aspect: "16:9", mode: "first_last_frame", peMode: "enhanced", audioMode: "duck", maxCredits: 3000,
+  },
+};
+
 function parseArgs() {
   const args = process.argv.slice(2);
+  if (args.includes("--list-flows")) {
+    console.log("\n=== Recommended Vivix W1.2 + A1 Production Flows ===");
+    for (const [id, p] of Object.entries(FLOW_PRESETS)) {
+      console.log(`  --flow ${id.padEnd(28)} | ${p.model} @ ${p.res} (${p.aspect}) | mode=${p.mode} | ${p.desc}`);
+    }
+    console.log("");
+    process.exit(0);
+  }
   const get = (flag, def = "") => {
     const i = args.indexOf(flag);
     return i >= 0 && args[i + 1] ? args[i + 1] : def;
   };
+  const flowId = get("--flow", "");
+  const preset = flowId ? FLOW_PRESETS[flowId] : null;
+  if (flowId && !preset) {
+    throw new Error(`Unknown --flow "${flowId}". Valid flows: ${Object.keys(FLOW_PRESETS).join(", ")}`);
+  }
   return {
+    flowId: flowId || "custom",
     episode: Number(get("--episode", "7")),
     shotsSpec: get("--shots", ""),
-    model: get("--model", "vivix-w1.2"),
-    res: get("--res", "1080p"),
-    aspect: get("--aspect", "16:9"),
-    peMode: get("--pe", "enhanced"),
-    mode: get("--mode", "auto"), // auto | first_last_frame | chain_last_frame | multimodal_refs | avatar_a1
-    audioMode: get("--audio-mode", "replace"), // replace | duck | keep
+    model: get("--model", preset?.model || "vivix-w1.2"),
+    res: get("--res", preset?.res || "1080p"),
+    aspect: get("--aspect", preset?.aspect || "16:9"),
+    peMode: get("--pe", preset?.peMode || "enhanced"),
+    mode: get("--mode", preset?.mode || "auto"),
+    audioMode: get("--audio-mode", preset?.audioMode || "replace"),
     useA1: !args.includes("--no-a1"),
     chainLastFrame: !args.includes("--no-chain"),
-    maxCredits: Number(get("--max-credits", "5000")),
+    maxCredits: Number(get("--max-credits", String(preset?.maxCredits || 5000))),
     concurrency: Math.max(1, Math.min(8, Number(get("--concurrency", "3")))),
     dryRun: args.includes("--dry-run"),
     force: args.includes("--force"),

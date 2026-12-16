@@ -7,9 +7,14 @@ import {
   Loader2,
   Play,
   RefreshCw,
+  Save,
   Sparkles,
   Terminal,
 } from "lucide-react";
+import {
+  RECOMMENDED_VIVIX_FLOWS,
+  type RecommendedVivixFlow,
+} from "@/lib/vivix-flows";
 
 interface VivixPlanResponse {
   ok: boolean;
@@ -94,20 +99,86 @@ export function VivixFlowPlannerPanel({
   episodeId,
   episodeNumber,
 }: Props) {
+  const [activeFlowId, setActiveFlowId] = useState<string>("silmarillion_canon_hybrid");
   const [model, setModel] = useState("vivix-w1.2");
   const [resolution, setResolution] = useState("1080p");
   const [aspect, setAspect] = useState("16:9");
-  const [mode, setMode] = useState("auto");
+  const [mode, setMode] = useState("first_last_frame");
   const [peMode, setPeMode] = useState("enhanced");
   const [audioMode, setAudioMode] = useState("replace");
   const [shotsSpec, setShotsSpec] = useState("1-2");
   const [plan, setPlan] = useState<VivixPlanResponse | null>(null);
   const [loading, setLoading] = useState(false);
   const [launching, setLaunching] = useState(false);
+  const [savingPreset, setSavingPreset] = useState(false);
   const [runLog, setRunLog] = useState("");
   const [pollingLog, setPollingLog] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
+
+  const applyFlowPreset = (flow: RecommendedVivixFlow) => {
+    setActiveFlowId(flow.id);
+    setModel(flow.config.model);
+    setResolution(flow.config.resolution);
+    setAspect(flow.config.aspect);
+    setMode(flow.config.mode);
+    setPeMode(flow.config.peMode);
+    setAudioMode(flow.config.audioMode);
+    setShotsSpec(flow.config.defaultShotsSpec);
+    setMsg(`Loaded "${flow.name}" flow preset (${flow.estCostLabel}).`);
+    setErr(null);
+  };
+
+  const saveAsStudioDefault = async () => {
+    const flow =
+      RECOMMENDED_VIVIX_FLOWS.find((f) => f.id === activeFlowId) ||
+      RECOMMENDED_VIVIX_FLOWS[0];
+    setSavingPreset(true);
+    setErr(null);
+    setMsg(null);
+    try {
+      const curRes = await fetch("/api/providers");
+      const curData = await curRes.json();
+      const s = curData.settings;
+      if (!s) throw new Error("Failed to read current studio settings");
+      const next = {
+        ...s,
+        vivix: {
+          ...(s.vivix || {}),
+          videoModel: model,
+          resolution,
+          peMode,
+          conditioningMode: mode,
+          chainLastFrame: flow.config.chainLastFrame,
+          useA1ForDialogue: flow.config.useA1ForDialogue,
+          useRefAudioPacing: flow.config.useRefAudioPacing,
+          qaAutoRetry: flow.config.qaAutoRetry,
+          audioBlendMode:
+            audioMode === "duck"
+              ? "duck_native_ambience"
+              : audioMode === "keep"
+              ? "keep_native"
+              : "replace_with_canon",
+          maxCreditsPerRun: flow.config.maxCredits,
+        },
+        capabilityMap: {
+          ...s.capabilityMap,
+          video: { provider: mode === "avatar_a1" ? "vivix_a1" : "vivix_w1" },
+        },
+      };
+      const putRes = await fetch("/api/providers", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ settings: next }),
+      });
+      if (!putRes.ok) throw new Error("Failed to save flow as studio default");
+      setMsg(`Saved "${flow.name}" as Local Studio's default video flow!`);
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : "Save failed");
+    } finally {
+      setSavingPreset(false);
+    }
+  };
 
   const fetchPlan = useCallback(async () => {
     setLoading(true);
@@ -166,7 +237,7 @@ export function VivixFlowPlannerPanel({
           mode,
           peMode,
           audioMode,
-          maxCredits: 5000,
+          maxCredits: 7000,
           dryRun,
         }),
       });
@@ -194,16 +265,83 @@ export function VivixFlowPlannerPanel({
 
   return (
     <div className="space-y-4">
+      {/* 1-Click Recommended Vivix + Hybrid Flow Presets */}
+      <div className="rounded-xl border border-[#E5E2DA] bg-white p-5 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 className="flex items-center gap-2 text-sm font-semibold text-[#161614]">
+              <Sparkles className="h-4 w-4 text-[#C84B31]" />
+              Recommended Vivix W1.2 + A1 Production Flows (1-Click Presets)
+            </h3>
+            <p className="text-xs text-[#5E5C55]">
+              Pre-tuned from official docs.vivix.ai best practices (Normal speed = same quality at 2×–4× lower cost, pe_mode=enhanced, 6–8s combat caps, YAVG dimmed-take QA retry).
+            </p>
+          </div>
+          <button
+            onClick={saveAsStudioDefault}
+            disabled={savingPreset}
+            className="flex items-center gap-1.5 rounded-md bg-[#161614] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#2E2E2B] disabled:opacity-50"
+          >
+            <Save className="h-3.5 w-3.5" />
+            {savingPreset ? "Saving..." : "Apply as Studio Default"}
+          </button>
+        </div>
+
+        <div className="grid gap-2.5 md:grid-cols-3">
+          {RECOMMENDED_VIVIX_FLOWS.map((flow) => {
+            const selected = activeFlowId === flow.id;
+            return (
+              <button
+                key={flow.id}
+                type="button"
+                onClick={() => applyFlowPreset(flow)}
+                className={`rounded-lg border p-3 text-left transition ${
+                  selected
+                    ? "border-[#C84B31] bg-[#FDF6F4] ring-1 ring-[#C84B31]"
+                    : "border-[#E5E2DA] bg-[#FAF9F6] hover:border-[#161614]"
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-semibold text-[#161614]">
+                    {flow.name}
+                  </span>
+                  <span
+                    className={`shrink-0 rounded-full px-1.5 py-0.5 font-mono text-[9px] font-semibold ${
+                      flow.ledger === "A"
+                        ? "bg-rose-100 text-rose-800"
+                        : flow.recommended
+                        ? "bg-emerald-100 text-emerald-800"
+                        : "bg-[#EFECE6] text-[#5E5C55]"
+                    }`}
+                  >
+                    {flow.badge}
+                  </span>
+                </div>
+                <p className="mt-1 text-[11px] leading-snug text-[#5E5C55]">
+                  {flow.tagline}
+                </p>
+                <div className="mt-2 flex items-center justify-between font-mono text-[10px] text-[#161614]">
+                  <span>{flow.estCostLabel}</span>
+                  <span className="text-[#8A877E]">
+                    {flow.config.aspect} · {flow.config.resolution}
+                  </span>
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
       {/* Controls & Live Balance Header */}
       <div className="rounded-xl border border-[#E5E2DA] bg-white p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h3 className="flex items-center gap-2 text-sm font-semibold text-[#161614]">
-              <Sparkles className="h-4 w-4 text-[#C84B31]" />
-              Vivix W1.2 + A1 Cinema Flow Planner
+              <Film className="h-4 w-4 text-[#C84B31]" />
+              Live Pre-Flight Flow Planner &amp; Cost Calculator
             </h3>
             <p className="text-xs text-[#5E5C55]">
-              Preview shot-by-shot flow routing (5–15s clips, first+last KF interpolation, continuous chaining, A1 lip-sync, seamless loops) &amp; credit costs before rendering.
+              Customize parameters or test a 2-shot pilot before committing credits.
             </p>
           </div>
           <div className="flex items-center gap-2">
