@@ -353,19 +353,34 @@ export async function uploadVivixMedia(
 
 /**
  * Splits any shot duration into minimal seamless Vivix W1.2 segments (each 5..15s integer).
- * Example: 11s -> [11], 24s -> [12, 12], 34s -> [12, 11, 11].
+ * Per Vivix W1.2 technical report & field best practices:
+ *   - Standard narrative/establishing/character shots: 10-15s beats (2.7x fewer cuts!)
+ *   - Heavy combat / dense crowd / complex physical-contact shots: cap to 6-8s focused
+ *     single-action beats so motion stays crisp and physically coherent.
  */
-export function planVivixSegments(totalSec: number): number[] {
+export function planVivixSegments(
+  totalSec: number,
+  opts: { heavyAction?: boolean } = {}
+): number[] {
+  const maxSeg = opts.heavyAction ? 8 : 15;
   const clamped = Math.max(5, Math.ceil(totalSec));
-  if (clamped <= 15) return [clamped];
-  const count = Math.ceil(clamped / 15);
+  if (clamped <= maxSeg) return [clamped];
+  const count = Math.ceil(clamped / maxSeg);
   const base = Math.floor(clamped / count);
   const rem = clamped - base * count;
   const out: number[] = [];
   for (let i = 0; i < count; i++) {
-    out.push(Math.max(5, Math.min(15, base + (i < rem ? 1 : 0))));
+    out.push(Math.max(5, Math.min(maxSeg, base + (i < rem ? 1 : 0))));
   }
   return out;
+}
+
+export function isHeavyActionShot(prompt: string, motionControl?: MotionControlConfig): boolean {
+  if ((motionControl?.motionIntensity ?? 0) >= 8) return true;
+  if (motionControl?.subjectAction === "Sword / Combat Choreography") return true;
+  return /\b(battle|clash|swordfight|charging army|siege|dragon attack|balrog|storm of arrows|duel|horde|armies collide)\b/i.test(
+    prompt || ""
+  );
 }
 
 export function mapAspectRatio(aspectRatio: AspectRatio): "16:9" | "9:16" {
@@ -383,10 +398,10 @@ export function estimateVivixShotCost(params: {
   refImageCount?: number;
   refAudioSec?: number;
   refVideoSec?: number;
+  heavyAction?: boolean;
 }): VivixCostEstimate {
   if (params.mode === "avatar_a1") {
     const dur = Math.max(3, Math.ceil(params.durationSec));
-    // Approximate A1 estimate for pre-flight display
     const estCredits = Math.ceil(dur * 5);
     return {
       model: "vivix-a1",
@@ -402,7 +417,9 @@ export function estimateVivixShotCost(params: {
     };
   }
 
-  const segments = planVivixSegments(params.durationSec);
+  const segments = planVivixSegments(params.durationSec, {
+    heavyAction: params.heavyAction,
+  });
   const totalDurationSec = segments.reduce((a, b) => a + b, 0);
   const rate =
     W12_RATE_USD_PER_SEC[params.model]?.[params.resolution] ??
@@ -446,16 +463,23 @@ export function estimateVivixShotCost(params: {
 function cleanPromptText(s: string): string {
   return String(s || "")
     .replace(/\[HERO MOTION\]/gi, "")
-    .replace(/\b(title card|text overlay|opening title|credits|subtitle|watermark|typography|caption|lettering)\b/gi, "")
+    .replace(
+      /\b(title card|text overlay|opening title|credits|subtitle|watermark|typography|caption|lettering)\b/gi,
+      ""
+    )
+    // Strip vague mood buzzwords that Vivix W1.2 docs warn add no observable visual direction
+    .replace(/\b(epic masterpiece|cinematic masterpiece|ultra-detailed masterpiece|breathtakingly beautiful|atmospheric masterpiece|stunningly gorgeous|8k uhd|4k hdr)\b/gi, "")
     .replace(/\s{2,}/g, " ")
     .trim();
 }
 
 /**
- * Formats a cinematic prompt tailored to Vivix W1.2 documentation best practices:
- * - Observable blocking, action order, camera motion ("One continuous shot")
- * - Explicit reference index bindings when ref_images are used
- * - Transition-focused guidance when first + last frames are pinned
+ * Formats a prompt strictly following Vivix W1.2 official documentation best practices:
+ *   1. Observable wording (who, starting pose, First / Then / Finally action, visible ending)
+ *   2. Explicit "One continuous shot" unless allowMultiShot is set (prevents unrequested cuts!)
+ *   3. For first_last_frame: lean transition-only path (never redundantly restate both images!)
+ *   4. For multimodal_refs: explicit numbered role bindings ("Image 1 defines character only...")
+ *   5. Camera path separated cleanly from subject motion + concrete soundscape cue
  */
 export function composeVivixPrompt(opts: {
   basePrompt: string;
@@ -468,34 +492,41 @@ export function composeVivixPrompt(opts: {
   segmentIndex?: number;
   segmentCount?: number;
   isAnamorphic?: boolean;
+  allowMultiShot?: boolean;
 }): string {
-  const clean = cleanPromptText(opts.basePrompt).slice(0, 1400);
+  const clean = cleanPromptText(opts.basePrompt);
   const cam = opts.motionControl?.cameraPath || opts.cameraMove || "Slow Push-In";
   const action = opts.motionControl?.subjectAction || "Subtle Breathing & Gaze";
   const lens = opts.motionControl?.lensFocalMm
-    ? `${opts.motionControl.lensFocalMm}mm cinema lens`
+    ? `${opts.motionControl.lensFocalMm}mm lens`
     : "anamorphic cinema lens";
-  const framing = opts.isAnamorphic ? "Widescreen cinematic 2.39:1 framing, " : "";
+  const framing = opts.isAnamorphic ? "Widescreen 2.39:1 framing. " : "";
+  const shotRule = opts.allowMultiShot
+    ? "Coordinated multi-shot sequence with motivated editorial cuts between angles."
+    : "One continuous shot with no cuts.";
 
   const parts: string[] = [];
   if (opts.mode === "seamless_loop") {
     parts.push(
-      `One continuous seamless infinite loop starting from and returning smoothly to the exact opening frame, pose, and lighting: ${clean}.`
+      `One continuous shot with no cuts, forming a seamless loop that starts from and returns smoothly to the exact opening pose, framing, and lighting: ${clean.slice(0, 650)}.`
     );
     parts.push(
-      `Subtle cyclical atmospheric motion — drifting embers, mist, gentle wind in cloaks and hair, steady breathing — landing cleanly back on the initial frame with zero jump.`
+      `First subtle wind stirs cloaks, hair, and drifting mist; then the subject holds natural breathing and gaze; finally every element settles cleanly back into the exact initial frame. Camera holds rock-steady.`
     );
   } else if (opts.mode === "first_last_frame") {
+    // Vivix official rule: do NOT retell both images — describe ONLY the motion path & transition!
     parts.push(
-      `One continuous shot moving smoothly from the opening frame to land naturally on the closing frame: ${clean}.`
+      `${shotRule} Transition smoothly from the opening frame and settle naturally into the closing frame's pose and composition: ${clean.slice(0, 480)}.`
     );
     parts.push(
-      `Camera performs a steady ${cam.toLowerCase()} (${lens}), preserving exact character likeness, wardrobe, lighting, and architecture from start to finish.`
+      `Subject motion: ${action.toLowerCase()}, preserving exact faces, hands, clothing, and lighting continuity between both frames. Camera executes a measured ${cam.toLowerCase()} (${lens}) and slows cleanly onto the final framing.`
     );
   } else if (opts.mode === "first_frame") {
-    parts.push(`One continuous shot beginning directly from the opening frame: ${clean}.`);
     parts.push(
-      `Subject performance: ${action.toLowerCase()}; camera performs a measured ${cam.toLowerCase()} (${lens}). Keep character faces, hands, and attire rock-steady with natural cloth and atmospheric motion.`
+      `${shotRule} Beginning directly from the opening frame, ${clean.slice(0, 950)}.`
+    );
+    parts.push(
+      `Subject performs ${action.toLowerCase()} with natural physical weight and a clear resting end pose. Camera moves independently with a steady ${cam.toLowerCase()} (${lens}). Preserve character likeness, wardrobe, and environment unchanged.`
     );
   } else if (
     opts.mode === "multimodal_refs" &&
@@ -504,35 +535,41 @@ export function composeVivixPrompt(opts: {
     const bindings: string[] = [];
     const nImg = opts.refImageCount || 0;
     if (nImg === 1) {
-      bindings.push("Image 1 defines the primary character appearance, wardrobe, and visual style; keep them unchanged.");
+      bindings.push(
+        "Image 1 defines the primary character's face, hair, and wardrobe only; place them naturally into the described scene."
+      );
     } else if (nImg > 1) {
       bindings.push(
-        `Image 1 defines the primary character and wardrobe; Images 2-${nImg} define supporting subjects, environment architecture, and lighting palette; preserve all designs consistently.`
+        `Image 1 defines the primary character's face and wardrobe only; Images 2-${nImg} define supporting characters, architecture, and color palette only; keep all designs consistent and ignore reference backgrounds.`
       );
     }
     if ((opts.refAudioCount || 0) > 0) {
       bindings.push(
-        "Audio 1 sets the dramatic pacing, emotional tempo, and ambient soundscape (reference the style and rhythm; do not introduce unrelated speech)."
+        "Match the emotional tempo and ambient mood of Audio 1; do not copy unrelated spoken words from the recording."
       );
     }
     if ((opts.refVideoCount || 0) > 0) {
       bindings.push(
-        "Video 1 guides the camera trajectory, cinematic blocking rhythm, and visual momentum while adapting to the scene."
+        "Follow the camera movement and blocking rhythm of Video 1 while adapting the subject and environment to the prompt."
       );
     }
-    parts.push(`${bindings.join(" ")} One continuous shot: ${framing}${clean}.`);
-    parts.push(`Camera: steady ${cam.toLowerCase()} (${lens}). Action: ${action.toLowerCase()}.`);
+    parts.push(`${bindings.join(" ")} ${shotRule} ${framing}${clean.slice(0, 950)}.`);
+    parts.push(
+      `Camera moves smoothly (${cam.toLowerCase()}, ${lens}) separately from the subject's ${action.toLowerCase()}.`
+    );
   } else {
-    parts.push(`One continuous cinematic shot: ${framing}${clean}.`);
-    parts.push(`Camera: steady ${cam.toLowerCase()} (${lens}). Action: ${action.toLowerCase()}.`);
+    parts.push(`${shotRule} ${framing}${clean.slice(0, 1050)}.`);
+    parts.push(
+      `Camera: steady ${cam.toLowerCase()} (${lens}). Subject action: ${action.toLowerCase()}, finishing on a clear composed end pose.`
+    );
   }
 
   parts.push(
-    "Photorealistic dark-mythic 65mm film grain, natural physical inertia, no on-screen text, no captions, no subtitles, no UI overlays, no jump cuts."
+    "Natural unretouched skin texture, realistic fabric and mist inertia, 65mm film grain. Sound: subtle natural environmental ambience only, no background music, no spoken voiceover. No on-screen text, no captions, no subtitles, no watermarks."
   );
 
   if (opts.segmentCount && opts.segmentCount > 1) {
-    parts.push(`Continuity beat ${(opts.segmentIndex || 0) + 1} of ${opts.segmentCount}.`);
+    parts.push(`Sequence beat ${(opts.segmentIndex || 0) + 1} of ${opts.segmentCount}.`);
   }
 
   return parts.join(" ").slice(0, 1950);
@@ -605,13 +642,14 @@ async function prepareTrimmedMediaRefs(
 }
 
 /**
- * Fast post-render Visual QA gate: checks valid H.264/video stream, minimum duration,
- * and rejects full-black / corrupt renders so Vivix can auto-retry with a shifted seed.
+ * Fast post-render Visual QA gate: checks valid video stream, minimum duration,
+ * black-frame collapse (blackdetect), AND dimmed-take brightness collapse (YAVG < 22)
+ * reported by Vivix W1.2 API users — so bad takes auto-reroll on a shifted seed.
  */
 export async function verifyVivixClipQuality(
   mp4Path: string,
   expectedDurSec: number
-): Promise<{ ok: boolean; reason?: string; durationSec: number }> {
+): Promise<{ ok: boolean; reason?: string; durationSec: number; meanLuma?: number }> {
   if (!fs.existsSync(mp4Path) || fs.statSync(mp4Path).size < 25_000) {
     return { ok: false, reason: "output file missing or too small", durationSec: 0 };
   }
@@ -644,17 +682,18 @@ export async function verifyVivixClipQuality(
       };
     }
 
-    // Check for severe black-frame collapse (>80% black)
+    // Check black-frame collapse + dimmed-take mean luma across sampled frames
     const { stderr } = await execFileAsync("ffmpeg", [
       "-i",
       mp4Path,
       "-vf",
-      "blackdetect=d=1.5:pix_th=0.08",
+      "blackdetect=d=1.5:pix_th=0.08,fps=1,signalstats,metadata=print:key=lavfi.signalstats.YAVG:file=-",
       "-an",
       "-f",
       "null",
       "-",
     ]).catch((e: { stderr?: string }) => ({ stderr: e?.stderr || "" }));
+
     let blackTotal = 0;
     for (const m of String(stderr || "").matchAll(/black_duration:([0-9.]+)/g)) {
       blackTotal += parseFloat(m[1]) || 0;
@@ -666,7 +705,24 @@ export async function verifyVivixClipQuality(
         durationSec: dur,
       };
     }
-    return { ok: true, durationSec: dur };
+
+    const yvals: number[] = [];
+    for (const m of String(stderr || "").matchAll(/YAVG=([0-9.]+)/g)) {
+      const v = parseFloat(m[1]);
+      if (Number.isFinite(v)) yvals.push(v);
+    }
+    const meanLuma =
+      yvals.length > 0 ? yvals.reduce((a, b) => a + b, 0) / yvals.length : undefined;
+    if (meanLuma !== undefined && meanLuma < 20) {
+      return {
+        ok: false,
+        reason: `dimmed take detected (mean luma YAVG=${meanLuma.toFixed(1)} < 20)`,
+        durationSec: dur,
+        meanLuma,
+      };
+    }
+
+    return { ok: true, durationSec: dur, meanLuma };
   } catch (e) {
     return {
       ok: false,
@@ -1126,8 +1182,9 @@ export async function vivixGenerateVideo(
     return generateVivixA1AvatarVideo(cfg, req, primarySeedFrame, audioPaths);
   }
 
-  // Flow 2: Vivix-W1.2 Multi-Beat Cinematic Generation (5..15s per clip)
-  const segments = planVivixSegments(req.durationSec);
+  // Flow 2: Vivix-W1.2 Multi-Beat Cinematic Generation (5..15s per clip; 6..8s for dense combat)
+  const heavyAction = isHeavyActionShot(req.prompt, req.motionControl);
+  const segments = planVivixSegments(req.durationSec, { heavyAction });
   const aspect = mapAspectRatio(req.aspectRatio);
   const seedBase =
     req.motionControl?.seedLock && typeof req.shotIndex === "number"

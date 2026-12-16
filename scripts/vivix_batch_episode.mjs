@@ -103,14 +103,19 @@ function parseShotRange(spec) {
   return set;
 }
 
-function planSegments(totalSec) {
+function isHeavyAction(text) {
+  return /\b(battle|clash|swordfight|charging army|siege|dragon attack|balrog|storm of arrows|duel|horde|armies collide)\b/i.test(text || "");
+}
+
+function planSegments(totalSec, heavyAction = false) {
+  const maxSeg = heavyAction ? 8 : 15;
   const clamped = Math.max(5, Math.ceil(totalSec));
-  if (clamped <= 15) return [clamped];
-  const count = Math.ceil(clamped / 15);
+  if (clamped <= maxSeg) return [clamped];
+  const count = Math.ceil(clamped / maxSeg);
   const base = Math.floor(clamped / count);
   const rem = clamped - base * count;
   return Array.from({ length: count }, (_, i) =>
-    Math.max(5, Math.min(15, base + (i < rem ? 1 : 0)))
+    Math.max(5, Math.min(maxSeg, base + (i < rem ? 1 : 0)))
   );
 }
 
@@ -238,7 +243,8 @@ function classifyShot(cfg, sh, kfsOnDisk, refPlates, wavPaths, targetDur) {
     }
   }
 
-  const segs = flow === "avatar_a1" ? [Math.ceil(targetDur)] : planSegments(targetDur);
+  const heavy = isHeavyAction(`${sh.action_prompt || ""} ${sh.compiled_prompt || ""}`);
+  const segs = flow === "avatar_a1" ? [Math.ceil(targetDur)] : planSegments(targetDur, heavy);
   const totalSec = segs.reduce((a, b) => a + b, 0);
 
   if (flow === "avatar_a1") {
