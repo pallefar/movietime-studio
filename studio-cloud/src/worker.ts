@@ -3769,6 +3769,7 @@ ${itemsXml}
         "sync_canon_to_cloud",
         "start_local_studio",
         "sync_studio_to_cloud",
+        "cleanup_cloud_synced",
         "set_role",
         "ping",
       ]);

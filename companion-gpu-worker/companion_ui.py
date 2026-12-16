@@ -823,6 +823,7 @@ PRO_DASHBOARD_HTML = r"""<!doctype html>
           <span>Local AI Model Catalog, Integrity Audit &amp; Usage Guides</span>
           <div class="row">
             <button class="btn accent sm" onclick="verifyAllModels()">Deep Verify All Files &amp; Clean Temp Blobs</button>
+            <button class="btn ghost sm" onclick="cleanCloudSyncedStorage(this)">Clean Cloud-Backed Files</button>
             <button class="btn ghost sm" onclick="openDownloadsModal()">Download Manager</button>
             <button class="btn ghost sm" onclick="preloadModels()">Pre-Load Active Models</button>
           </div>
@@ -1985,6 +1986,24 @@ async function verifyAllModels() {
   const cleanMsg = d.cleanedBlobs ? ` · Cleaned ${d.cleanedBlobs} orphaned .incomplete blob(s) (${d.cleanedGb || 0} GB)!` : '';
   showToast(`Verified: ${d.preflight?.readyModels ?? 0}/${d.preflight?.totalModels ?? 0} models ready on disk${cleanMsg}`);
   refresh();
+}
+async function cleanCloudSyncedStorage(btnEl) {
+  if (btnEl) { btnEl.disabled = true; btnEl.textContent = 'Verifying Cloud R2 & Cleaning...'; }
+  showToast('Verifying files byte-for-byte on Cloud Studio R2 before cleaning local copies...');
+  try {
+    const r = await fetch('/storage/cleanup-cloud-synced', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ apply: true }) });
+    const d = await r.json();
+    if (!d.ok) {
+      showToast('Cleanup skipped: ' + (d.error || 'Unknown error'));
+    } else {
+      showToast(`Cloud-Verified Cleanup: freed ${d.freedGb || 0} GB (${d.removedFiles || 0} files) · SSD Free: ${d.ssdFreeAfterGb || '?'} GB`);
+    }
+  } catch (e) {
+    showToast('Cleanup error: ' + e);
+  } finally {
+    if (btnEl) { btnEl.disabled = false; btnEl.textContent = 'Clean Cloud-Backed Files'; }
+    refresh();
+  }
 }
 async function deleteModelCache(modelId, sizeGb, btnEl) {
   // Inline 2-click safety confirmation (never silently blocked by desktop webviews unlike window.confirm!)

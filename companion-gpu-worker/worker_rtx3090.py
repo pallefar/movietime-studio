@@ -48,7 +48,7 @@ try:
 except Exception:
     _fc_mod = None
 
-APP_VERSION = "2.10.41"
+APP_VERSION = "2.10.42"
 _UI_MTIME: float = 0.0
 _UI_HTML_CACHE: str = PRO_DASHBOARD_HTML
 
@@ -3395,11 +3395,24 @@ def _resolve_mflux_python(mflux_bin: str) -> str:
     return ""
 
 
+_ARCHIVE_WRITE_COUNT = 0
+
+
 def _write_archive_async(path: Path, data: bytes) -> None:
+    global _ARCHIVE_WRITE_COUNT
+    _ARCHIVE_WRITE_COUNT += 1
+    do_prune = (_ARCHIVE_WRITE_COUNT % 15 == 0)
+
     def _task():
         try:
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_bytes(data)
+            if do_prune:
+                try:
+                    import cloud_storage_cleanup as _csc
+                    _csc.prune_generated_outputs(OUTPUTS_DIR, keep_recent=16, max_mb=250, min_age_min=10, apply=True)
+                except Exception:
+                    pass
         except Exception as exc:
             log(f"[Archive IO Warn] Failed saving {path.name}: {exc}")
     _ARCHIVE_IO_POOL.submit(_task)
@@ -5976,8 +5989,86 @@ def _run_studio_to_cloud_sync(force: bool = False) -> dict:
     return {"ok": True, **out}
 
 
+_LAST_CLOUD_CLEANUP_TS = 0.0
+
+
+def _run_cloud_storage_cleanup(
+    apply: bool = True,
+    keep_recent_outputs: int = 12,
+    min_output_age_min: int = 15,
+    include_completed_episodes: bool = True,
+) -> dict:
+    """Verify completed media byte-for-byte on Cloud Studio R2 and clean local copies + rolling outputs + orphaned HF blobs."""
+    global _LAST_CLOUD_CLEANUP_TS
+    try:
+        import cloud_storage_cleanup as _csc
+    except Exception as e:
+        return {"ok": False, "error": f"cloud_storage_cleanup module unavailable: {e}"}
+
+    ws = _find_studio_workspace()
+    token = get_worker_token()
+    studio_url = (CONFIG.get("cloud_studio_url") or "https://studio.chroniclesofarda.com").strip().rstrip("/")
+    res = _csc.run_cloud_verified_cleanup(
+        workspace_dir=ws,
+        outputs_dir=OUTPUTS_DIR,
+        cloud_url=studio_url,
+        token=token,
+        apply=apply,
+        keep_recent_outputs=keep_recent_outputs,
+        min_output_age_min=min_output_age_min,
+        include_completed_episodes=include_completed_episodes,
+    )
+
+    # Also clean any orphaned HF .incomplete blobs on verified models
+    blob_cnt = 0
+    blob_gb = 0.0
+    if apply:
+        try:
+            cache_map = get_model_cache_map()
+            for m in active_catalog():
+                rid = m["id"]
+                if rid in DOWNLOADING_MODELS:
+                    continue
+                ci = cache_map.get(rid)
+                if ci and int(ci.get("blobIncompleteFiles") or 0) > 0 and int(ci.get("snapshotIncompleteFiles") or 0) == 0:
+                    if int(ci.get("weightFiles") or 0) > 0 and not ci.get("corruptWeights") and not ci.get("missingShards"):
+                        req = list(m.get("requiredComponents") or [])
+                        _, mcomp = check_required_components(ci.get("snapshotDir") or "", req)
+                        if not mcomp and ci.get("cachePath"):
+                            n_rm, f_gb = cleanup_orphaned_incomplete_blobs(Path(ci["cachePath"]), include_snapshots=True, repo_id=rid)
+                            blob_cnt += n_rm
+                            blob_gb += f_gb
+        except Exception:
+            pass
+
+    if blob_cnt > 0:
+        res["cleanedHfBlobs"] = blob_cnt
+        res["cleanedHfGb"] = round(blob_gb, 3)
+        res["freedGb"] = round(float(res.get("freedGb") or 0.0) + blob_gb, 3)
+
+    if apply:
+        _LAST_CLOUD_CLEANUP_TS = time.time()
+        STATE["lastCloudCleanup"] = {
+            "at": time.strftime("%Y-%m-%d %H:%M:%S"),
+            "freedGb": res.get("freedGb", 0.0),
+            "removedFiles": res.get("removedFiles", 0),
+            "ssdFreeAfterGb": res.get("ssdFreeAfterGb", 0.0),
+        }
+        if float(res.get("freedGb") or 0.0) > 0.01 or int(res.get("removedFiles") or 0) > 0:
+            log(
+                f"[Cloud Cleanup] Freed {res.get('freedGb', 0)} GB ({res.get('removedFiles', 0)} verified cloud-backed files"
+                + (f" + {blob_cnt} HF temp blobs" if blob_cnt else "")
+                + f") · SSD free: {res.get('ssdFreeBeforeGb', '?')} GB -> {res.get('ssdFreeAfterGb', '?')} GB"
+            )
+            try:
+                send_heartbeat_once()
+            except Exception:
+                pass
+    return res
+
+
 def always_in_sync_loop():
-    """Keep Local MovieTime Studio running and continuously mirrored to Cloud Studio (Parts V+VI Canon, metadata & YouTube OAuth)."""
+    """Keep Local MovieTime Studio running and continuously mirrored to Cloud Studio, then safely prune verified cloud-backed copies."""
     time.sleep(12)
     if CONFIG.get("auto_start_local_studio", True):
         try:
@@ -5990,6 +6081,12 @@ def always_in_sync_loop():
             if CONFIG.get("auto_start_local_studio", True) and not _is_local_port_open(3100):
                 _ensure_local_studio_running()
             _run_studio_to_cloud_sync(force=False)
+            # Run cloud-verified local storage cleanup on boot + every 6h (or whenever SSD free < 80 GB)
+            if CONFIG.get("auto_cleanup_cloud_synced", True):
+                ssd_free = float(query_system_memory_and_ssd().get("ssdFreeGb") or 999.0)
+                due = (_LAST_CLOUD_CLEANUP_TS == 0.0) or ((time.time() - _LAST_CLOUD_CLEANUP_TS) >= 21600) or (ssd_free < 80.0)
+                if due and not STATE.get("busy"):
+                    _run_cloud_storage_cleanup(apply=True, keep_recent_outputs=12, min_output_age_min=15)
         except Exception:
             pass
         time.sleep(900)
@@ -7741,6 +7838,20 @@ def _execute_remote_debug_command(cmd_obj: dict):
             }
         elif cmd == "sync_studio_to_cloud":
             result = _run_studio_to_cloud_sync(force=bool(params.get("force", False)))
+            if params.get("cleanup") or params.get("cleanup_synced"):
+                result["cleanup"] = _run_cloud_storage_cleanup(
+                    apply=bool(params.get("apply", True)),
+                    keep_recent_outputs=int(params.get("keepRecentOutputs", 12)),
+                    min_output_age_min=int(params.get("minOutputAgeMin", 15)),
+                    include_completed_episodes=bool(params.get("includeCompletedEpisodes", True)),
+                )
+        elif cmd == "cleanup_cloud_synced":
+            result = _run_cloud_storage_cleanup(
+                apply=bool(params.get("apply", True)),
+                keep_recent_outputs=int(params.get("keepRecentOutputs", 12)),
+                min_output_age_min=int(params.get("minOutputAgeMin", 15)),
+                include_completed_episodes=bool(params.get("includeCompletedEpisodes", True)),
+            )
         else:
             status = "error"
             result = {"error": f"Unknown debug command: {cmd}"}
@@ -7758,6 +7869,23 @@ def _execute_remote_debug_command(cmd_obj: dict):
     })
     del dbg["recentCommands"][12:]
     _ack_remote_debug_command(cid, status, result)
+
+
+class CloudCleanupRequest(BaseModel):
+    apply: bool = True
+    keepRecentOutputs: int = 12
+    minOutputAgeMin: int = 15
+    includeCompletedEpisodes: bool = True
+
+
+@app.post("/storage/cleanup-cloud-synced")
+def cleanup_cloud_synced_endpoint(req: CloudCleanupRequest = CloudCleanupRequest()):
+    return _run_cloud_storage_cleanup(
+        apply=req.apply,
+        keep_recent_outputs=req.keepRecentOutputs,
+        min_output_age_min=req.minOutputAgeMin,
+        include_completed_episodes=req.includeCompletedEpisodes,
+    )
 
 
 @app.post("/debug/push")
