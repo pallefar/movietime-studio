@@ -1,0 +1,269 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Who Killed Saruman · Tolkien Book Quiz</title>
+</head>
+<body>
+<script type="module">
+import { ExplainerStage } from "/core/runtime/stage.js";
+import { clamp, lerp, smoothstep } from "/core/runtime/motion.js";
+
+const params = new URLSearchParams(window.location.search);
+const overlayMode = params.get("overlay") === "1";
+
+let loadedCaptions = null;
+if (params.get("captions") === "1") {
+  try {
+    const res = await fetch("./captions.json", { cache: "no-store" });
+    if (res.ok) loadedCaptions = await res.json();
+  } catch {}
+}
+
+const defaultCues = [
+  { start: 0.0, end: 6.2, text: "Quick Tolkien test: how did Saruman actually die? Three... two... one..." },
+  { start: 6.2, end: 13.0, text: "Falling onto Orthanc's spiked wheel only happened in the movie!" },
+  { start: 13.0, end: 20.5, text: "In Tolkien's real book, Gríma Wormtongue slew Saruman on Frodo's doorstep." },
+  { start: 20.5, end: 27.5, text: "A pale grey mist rose from his body, looked West, and blew away." },
+];
+
+const durParam = Number(params.get("dur") || 0);
+const totalDuration = Math.max(16, durParam || (loadedCaptions && loadedCaptions.duration) || 28.0);
+const cues = (loadedCaptions && Array.isArray(loadedCaptions.cues) && loadedCaptions.cues.length)
+  ? loadedCaptions.cues
+  : defaultCues;
+
+const st = new ExplainerStage({
+  id: "arda-quiz-countdown",
+  title: "Only 1% Know Who REALLY Killed Saruman",
+  duration: totalDuration,
+  fps: 30,
+  bg: "#090C14",
+  chapters: [
+    { start: 0, end: totalDuration * 0.30, title: "3-Sec Quiz" },
+    { start: totalDuration * 0.30, end: totalDuration * 0.56, title: "Movie Myth" },
+    { start: totalDuration * 0.56, end: totalDuration * 0.80, title: "Shire Truth" },
+    { start: totalDuration * 0.80, end: totalDuration, title: "Book Canon" },
+  ],
+  captions: cues,
+});
+
+if (overlayMode) {
+  document.documentElement.style.background = "transparent";
+  document.body.style.background = "transparent";
+  st.wrapper.style.background = "transparent";
+  st.wrapper.style.boxShadow = "none";
+}
+
+function loadImg(src) {
+  return new Promise((resolve) => {
+    const im = new Image();
+    im.onload = () => (im.decode ? im.decode().catch(() => {}).then(() => resolve(im)) : resolve(im));
+    im.onerror = () => resolve(null);
+    im.src = src;
+  });
+}
+
+const bgImages = overlayMode
+  ? []
+  : await Promise.all(["./media/beat1.jpg", "./media/beat2.jpg", "./media/beat3.jpg", "./media/beat4.jpg"].map(loadImg));
+
+const ctx = st.ctx;
+
+function drawCoverImage(img, phaseOffset, zoomStart, zoomEnd, alpha) {
+  if (!img || alpha <= 0.005) return;
+  const s = Math.max(st.W / img.width, st.H / img.height) * lerp(zoomStart, zoomEnd, phaseOffset);
+  const dw = img.width * s;
+  const dh = img.height * s;
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.drawImage(img, (st.W - dw) * 0.5, (st.H - dh) * 0.5, dw, dh);
+  ctx.restore();
+}
+
+function drawChoicePill(x, y, w, h, key, label, state) {
+  // state: "idle" | "wrong" | "right" | "dim"
+  const stroke = state === "right" ? "#34D399" : state === "wrong" ? "#EF4444" : "rgba(148, 163, 184, 0.38)";
+  const bg = state === "right" ? "rgba(6, 78, 59, 0.72)" : state === "wrong" ? "rgba(69, 10, 10, 0.72)" : "rgba(11, 15, 25, 0.82)";
+  const alpha = state === "dim" ? 0.38 : 1;
+
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.fillStyle = bg;
+  ctx.strokeStyle = stroke;
+  ctx.lineWidth = state === "right" || state === "wrong" ? 2.2 : 1.3;
+  ctx.beginPath();
+  ctx.roundRect(x, y, w, h, 8);
+  ctx.fill();
+  ctx.stroke();
+
+  if (state === "wrong") {
+    ctx.strokeStyle = "rgba(239, 68, 68, 0.85)";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(x + 12, y + h * 0.5);
+    ctx.lineTo(x + w - 12, y + h * 0.5);
+    ctx.stroke();
+  }
+  ctx.restore();
+
+  st.drawText(`${key} · ${label}`, x + 14, y + h * 0.5, {
+    size: st.isPortrait ? 13 : 14,
+    weight: 800,
+    color: state === "right" ? "#6EE7B7" : state === "wrong" ? "#FCA5A5" : "#F1F5F9",
+    baseline: "middle",
+    maxWidth: w - 26,
+    alpha,
+    role: `choice-${key}`,
+  });
+}
+
+st.start((t) => {
+  const p = clamp(t / totalDuration, 0, 1);
+  const isP = st.isPortrait;
+
+  if (!overlayMode && bgImages.length === 4) {
+    const cuts = [0, 0.30, 0.56, 0.80, 1.01];
+    let idx = 0;
+    for (let i = 0; i < 4; i++) {
+      if (p >= cuts[i] && p < cuts[i + 1]) { idx = i; break; }
+    }
+    const segLen = Math.max(0.1, cuts[idx + 1] - cuts[idx]);
+    const segP = clamp((p - cuts[idx]) / segLen, 0, 1);
+    drawCoverImage(bgImages[idx], segP, 1.01, 1.06, 1);
+    if (idx > 0 && segP < 0.14) {
+      drawCoverImage(bgImages[idx - 1], 1, 1.04, 1.07, 1 - smoothstep(0, 0.14, segP));
+    }
+  }
+
+  ctx.save();
+  const topG = ctx.createLinearGradient(0, 0, 0, st.safe.top + (isP ? 245 : 195));
+  topG.addColorStop(0, "rgba(8, 11, 20, 0.92)");
+  topG.addColorStop(0.68, "rgba(8, 11, 20, 0.48)");
+  topG.addColorStop(1, "rgba(8, 11, 20, 0)");
+  ctx.fillStyle = topG;
+  ctx.fillRect(0, 0, st.W, st.safe.top + (isP ? 245 : 195));
+
+  const botStart = st.H - (isP ? 275 : 195);
+  const botG = ctx.createLinearGradient(0, botStart, 0, st.H);
+  botG.addColorStop(0, "rgba(8, 11, 20, 0)");
+  botG.addColorStop(0.35, "rgba(8, 11, 20, 0.68)");
+  botG.addColorStop(0.70, "rgba(8, 11, 20, 0.90)");
+  botG.addColorStop(1, "rgba(8, 11, 20, 0.96)");
+  ctx.fillStyle = botG;
+  ctx.fillRect(0, botStart, st.W, st.H - botStart);
+  ctx.restore();
+
+  const revealed = p >= 0.30;
+  const canonLock = p >= 0.50;
+  const accent = canonLock ? "#34D399" : revealed ? "#EF4444" : "#38BDF8";
+
+  st.drawText("TOLKIEN BOOK CHECK · 3-SECOND QUIZ", st.safe.left, st.safe.top + 4, {
+    size: isP ? 18 : 18,
+    weight: 800,
+    letterSpacing: 2.0,
+    family: '"Courier New", ui-monospace, monospace',
+    color: accent,
+    baseline: "top",
+    role: "kicker",
+  });
+
+  st.drawText("HOW DID SARUMAN ACTUALLY DIE?", st.safe.left, st.safe.top + 32, {
+    size: isP ? 38 : 44,
+    weight: 900,
+    color: "#FFFFFF",
+    baseline: "top",
+    maxWidth: st.safe.w - 86,
+    role: "title",
+  });
+
+  // Radial Countdown Ring top-right during first 30%
+  if (p < 0.34) {
+    const cdP = clamp(p / 0.28, 0, 1);
+    const num = cdP < 0.33 ? "3" : cdP < 0.66 ? "2" : cdP < 0.96 ? "1" : "0";
+    const cx = st.safe.right - 28;
+    const cy = st.safe.top + 42;
+    ctx.save();
+    ctx.fillStyle = "rgba(11, 15, 25, 0.85)";
+    ctx.strokeStyle = "rgba(148, 163, 184, 0.3)";
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.arc(cx, cy, 24, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.strokeStyle = "#38BDF8";
+    ctx.beginPath();
+    ctx.arc(cx, cy, 24, -Math.PI / 2, -Math.PI / 2 + (1 - cdP) * Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+
+    st.drawText(num, cx, cy, {
+      size: 20,
+      weight: 900,
+      family: '"Courier New", ui-monospace, monospace',
+      color: "#FFFFFF",
+      align: "center",
+      baseline: "middle",
+      decorative: true,
+    });
+  }
+
+  // Upper choice pills (leaving central live-action scene unobstructed!)
+  const choiceY = st.safe.top + (isP ? 96 : 92);
+  const stateA = revealed ? "wrong" : "idle";
+  const stateB = canonLock ? "right" : "idle";
+  const stateC = revealed ? "dim" : "idle";
+
+  if (isP) {
+    const ph = 38;
+    drawChoicePill(st.safe.left, choiceY, st.safe.w, ph, "A", "ORTHANC SPIKED WHEEL (MOVIE ONLY ✗)", stateA);
+    drawChoicePill(st.safe.left, choiceY + 44, st.safe.w, ph, "B", "GRÍMA AT FRODO'S DOORSTEP (BOOK CANON ✓)", stateB);
+  } else {
+    const gap = 14;
+    const pw = (st.safe.w - gap * 2) / 3;
+    drawChoicePill(st.safe.left, choiceY, pw, 44, "A", "ORTHANC WHEEL", stateA);
+    drawChoicePill(st.safe.left + pw + gap, choiceY, pw, 44, "B", "BAG END BY GRÍMA", stateB);
+    drawChoicePill(st.safe.left + (pw + gap) * 2, choiceY, pw, 44, "C", "VALINOR", stateC);
+  }
+
+  // Editorial Book Quote Highlighter Sweep in Final Act
+  if (p >= 0.78) {
+    const qAlpha = smoothstep(0.78, 0.84, p);
+    const hlW = smoothstep(0.82, 0.94, p);
+    const qText = "“A GREY MIST ROSE... AND BLEW AWAY.”";
+    const qY = st.H - (isP ? 228 : 162);
+    ctx.save();
+    ctx.globalAlpha = qAlpha;
+    ctx.font = `italic 700 ${isP ? 18 : 20}px Georgia, serif`;
+    const tw = ctx.measureText(qText).width + 24;
+    const qx = (st.W - tw) * 0.5;
+    ctx.fillStyle = "rgba(250, 204, 21, 0.28)";
+    ctx.fillRect(qx, qY - 14, tw * hlW, 28);
+    ctx.restore();
+
+    st.drawText(qText, st.W * 0.5, qY, {
+      size: isP ? 18 : 20,
+      weight: 700,
+      family: '"Georgia", serif',
+      color: "#FDE047",
+      align: "center",
+      baseline: "middle",
+      alpha: qAlpha,
+      role: "quote-highlight",
+    });
+  }
+
+  st.drawCaptions(t, cues, {
+    y: st.H - (isP ? 165 : 108),
+    size: isP ? 32 : 30,
+    accent,
+    bg: "rgba(9, 12, 20, 0.88)",
+  });
+
+  st.drawChapterRail(t, st.meta.chapters, { accent });
+});
+</script>
+</body>
+</html>

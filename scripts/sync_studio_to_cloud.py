@@ -298,6 +298,8 @@ def guess_mime(p: Path) -> str:
         ".webp": "image/webp",
         ".mp4": "video/mp4",
         ".srt": "text/plain; charset=utf-8",
+        ".vtt": "text/vtt; charset=utf-8",
+        ".html": "text/html; charset=utf-8",
         ".json": "application/json; charset=utf-8",
         ".py": "text/x-python; charset=utf-8",
         ".wav": "audio/wav",
@@ -316,7 +318,12 @@ def load_state() -> dict:
 
 def save_state(st: dict):
     STATE_FILE.parent.mkdir(parents=True, exist_ok=True)
-    STATE_FILE.write_text(json.dumps(st, indent=2), encoding="utf-8")
+    disk = load_state()
+    merged = {**disk, **st}
+    merged["uploaded"] = {**(disk.get("uploaded") or {}), **(st.get("uploaded") or {})}
+    tmp = STATE_FILE.with_suffix(f".tmp.{os.getpid()}")
+    tmp.write_text(json.dumps(merged, indent=2), encoding="utf-8")
+    os.replace(tmp, STATE_FILE)
 
 
 def sync_youtube_oauth_if_present(token: str, ts: str):
@@ -503,25 +510,49 @@ def sync_once(token: str, max_uploads_per_pass: int = 35):
                     if ".tmp." not in p.name:
                         candidates.append((p, f"projects/{PROJ_ID}/{r2_sub}/{p.name}", f"{lbl} — {p.stem.replace('_', ' ')}", PROJ_ID))
 
-    # I2. Part V Packaged Trilogy (5A / 5B / 5C masters, subtitles, thumbnails, metadata & 12 Shorts under youtube_release/)
-    p5_rel = PROJ_DIR / "youtube_release"
-    if p5_rel.exists():
-        for split_dir_name in (
-            "part5a_beren_and_luthien_quest",
-            "part5b_sauron_and_throne_of_morgoth",
-            "part5c_nirnaeth_arnoediad_unnumbered_tears",
-        ):
-            sd = p5_rel / split_dir_name
-            if not sd.exists():
-                continue
-            for p in sorted(list(sd.glob("*.mp4")) + list(sd.glob("*.srt")) + list(sd.glob("*.jpg")) + list(sd.glob("youtube_metadata.json"))):
-                if ".tmp." not in p.name and not p.name.startswith("_"):
-                    candidates.append((p, f"projects/{PROJ_ID}/youtube_release/{split_dir_name}/{p.name}", f"Part V ({split_dir_name[:6].upper()}) — {p.name}", PROJ_ID))
-        p5_shorts = p5_rel / "part5_shorts_12"
-        if p5_shorts.exists():
-            for p in sorted(p5_shorts.glob("*.mp4")):
-                if ".tmp." not in p.name:
-                    candidates.append((p, f"projects/{PROJ_ID}/youtube_release/part5_shorts_12/{p.name}", f"Part V Short — {p.stem.replace('_', ' ')}", PROJ_ID))
+    # I2. All Part I-VI Packaged Deliverables (part1a..part6c, part1_shorts*..part6_shorts_12), Explainer Experiments & Scene Masters
+    rel_root = PROJ_DIR / "youtube_release"
+    i2_small: list[tuple[Path, str, str, str]] = []
+    i2_films: list[tuple[Path, str, str, str]] = []
+    i2_scenes: list[tuple[Path, str, str, str]] = []
+    if rel_root.exists():
+        for sd in sorted(d for d in rel_root.glob("part*") if d.is_dir()):
+            tag = sd.name.split("_", 1)[0].upper()
+            if "short" in sd.name:
+                for p in sorted(list(sd.glob("*.mp4")) + list(sd.glob("*.jpg")) + list(sd.glob("*.png")) + list(sd.glob("*.json"))):
+                    if ".tmp." not in p.name and not p.name.startswith("_"):
+                        i2_small.append((p, f"projects/{PROJ_ID}/youtube_release/{sd.name}/{p.name}", f"{tag} Short — {p.stem.replace('_', ' ')}", PROJ_ID))
+            else:
+                for p in sorted(list(sd.glob("*.srt")) + list(sd.glob("*.vtt")) + list(sd.glob("*.jpg")) + list(sd.glob("*.png")) + list(sd.glob("*.json"))):
+                    if ".tmp." not in p.name and not p.name.startswith("_"):
+                        i2_small.append((p, f"projects/{PROJ_ID}/youtube_release/{sd.name}/{p.name}", f"{tag} — {p.name}", PROJ_ID))
+                for p in sorted(sd.glob("*.mp4")):
+                    if ".tmp." in p.name or p.name.startswith("_"):
+                        continue
+                    item = (p, f"projects/{PROJ_ID}/youtube_release/{sd.name}/{p.name}", f"{tag} — {p.name}", PROJ_ID)
+                    if p.name.startswith("intro_"):
+                        i2_small.append(item)
+                    else:
+                        i2_films.append(item)
+
+        exp_dir = rel_root / "explainer_experiments"
+        if exp_dir.exists():
+            showcase_p = exp_dir / "showcase.html"
+            if showcase_p.exists():
+                i2_small.append((showcase_p, f"projects/{PROJ_ID}/youtube_release/explainer_experiments/showcase.html", "Explainer Experiments — showcase.html", PROJ_ID))
+            for style_dir in sorted(d for d in exp_dir.iterdir() if d.is_dir()):
+                for p in sorted(list(style_dir.glob("*.json")) + list(style_dir.glob("*.jpg")) + list(style_dir.glob("*.png")) + list(style_dir.glob("*.mp4"))):
+                    if ".tmp." not in p.name and not p.name.startswith("_"):
+                        i2_small.append((p, f"projects/{PROJ_ID}/youtube_release/explainer_experiments/{style_dir.name}/{p.name}", f"Explainer Style ({style_dir.name}) — {p.name}", PROJ_ID))
+
+    scenes_dir = PROJ_DIR / "scenes"
+    if scenes_dir.exists():
+        for p in sorted(scenes_dir.glob("ep*_scene_*.mp4")):
+            if ".tmp." not in p.name and not p.name.startswith("_"):
+                i2_scenes.append((p, f"projects/{PROJ_ID}/scenes/{p.name}", f"Scene Master — {p.stem}", PROJ_ID))
+
+    i2_films.sort(key=lambda item: item[0].stat().st_size)
+    candidates.extend(i2_small + i2_films + i2_scenes)
 
     # J. Cloud Launch Bundle Scripts (so any Mac/Windows machine can pull directly from Cloud Studio R2!)
     for script_rel, r2_name, title in (

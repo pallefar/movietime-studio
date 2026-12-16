@@ -1,7 +1,7 @@
 # MovieTime Studio & Chronicles of Arda — Cross-Machine Continuity Handoff
 
 > **Repository:** **`pallefar/movietime-studio`** (`https://github.com/pallefar/movietime-studio`, branch `main`)
-> **Updated:** **2026-12-16 (09:19 UTC)**
+> **Updated:** **2026-12-16 (10:20 UTC)**
 > Run `git pull origin main`, read this `handoff.md`, and check `docs/blueprints/` for strategic context.
 
 ---
@@ -104,16 +104,22 @@ env -u HTTP_PROXY -u HTTPS_PROXY -u http_proxy -u https_proxy local_engines/koko
 
 ## 5. Open Follow-Up Backlog
 
-1. **Explainer Video Engine & v2 Photorealistic Hybrid 4-Style A/B/C/D Experiment (`2026-12-16` — LIVE ON YOUTUBE SHORTS):**
-   - **Hybrid Pipeline:** Upgraded all 4 styles (`explainer-styles/*/media/beat1..4.jpg` 65mm photorealistic plates + `dgrauet/ltx-2.3-mlx-q4` I2V clips generated on Mac M5 Max via `scripts/generate_explainer_clips.mjs` + transparent alpha HUD overlays composited in FFmpeg via `scripts/render_arda_explainer.mjs`), keeping `doorlessai/explainer-video` in gitignored `local_engines/explainer-video/`.
-   - **4 Custom Hybrid Photorealistic Arda Styles (`explainer-styles/`, Dual-Aspect `9:16` + `16:9` QA Passed):**
+1. **Explainer Video Engine — Waves 1 & 2 (8 Photorealistic Hybrid Styles LIVE ON YOUTUBE SHORTS):**
+   - **Hybrid Pipeline:** Upgraded all 8 styles (`explainer-styles/*/media/beat1..4.jpg` 65mm photorealistic plates + `dgrauet/ltx-2.3-mlx-q4` I2V clips generated on Mac M5 Max via `scripts/generate_explainer_clips.mjs` + transparent alpha HUD overlays composited in FFmpeg via `scripts/render_arda_explainer.mjs`), keeping `doorlessai/explainer-video` in gitignored `local_engines/explainer-video/`.
+   - **Wave 1 (4 Styles, Dual-Aspect `9:16` + `16:9` QA Passed):**
      - `arda-war-map-3d` (*Dagor Bragollach* aerial highlands, lava surges, Glaurung + tactical telemetry) — `26.69s`, `9:16=28.42 MB` / `16:9=33.16 MB`, `-16.9 dB`, **LIVE v2 Short:** https://youtube.com/shorts/Kcww1fMtmAA
      - `arda-noir-dossier` (*Two Blue Wizards* chiaroscuro archive, Rhûn steppes, basalt sanctuary, torchlit gorge + dossier strips) — `32.81s`, `9:16=23.93 MB` / `16:9=29.17 MB`, `-16.7 dB`, **LIVE v2 Short:** https://youtube.com/shorts/xEvfraWaYvs
      - `arda-cosmic-scale` (*Ancalagon the Black* photorealistic Balrog, Smaug, Glaurung, Ancalagon + live log-scale ruler) — `31.68s`, `9:16=31.7 MB` / `16:9=36.81 MB`, `-16.7 dB`, **LIVE v2 Short:** https://youtube.com/shorts/VhxwYtowCGk
      - `arda-storybook-cutout` (*Ainulindalë* JWST nebula, cloud choir, fire/ice cataclysm, Two Trees + harmonic ribbon) — `31.03s`, `9:16=33.61 MB` / `16:9=41.86 MB`, `-16.7 dB`, **LIVE v2 Short:** https://youtube.com/shorts/toMDDYiJS2w
+   - **Wave 2 (4 Additional Styles, Dual-Aspect `9:16` + `16:9` QA Passed):**
+     - `arda-corkboard-mystery` (*Annatar & Forging of the Rings* Eregion workshop, molten gold ring mold, Mount Doom anvil, glowing sapphire ring + pinned evidence timeline) — `27.74s`, `9:16=21.59 MB` / `16:9=21.51 MB`, `-16.7 dB`, **LIVE Short:** https://youtube.com/shorts/ozvxx6mymnE
+     - `arda-siege-cutaway` (*Hidden Kingdom of Gondolin* aerial valley fortress, carved stone Seven Gates, Great Eagles, Northern Pass magma breach + defense callouts) — `30.12s`, `9:16=25.63 MB` / `16:9=37.56 MB`, `-17.0 dB`, **LIVE Short:** https://youtube.com/shorts/yCBeNBfWQhU
+     - `arda-quiz-countdown` (*True Death of Saruman* Orthanc storm tower, Shire hobbit-holes, spectral overlay, mist blowout + live 3s poll bar & book reveal) — `27.82s`, `9:16=14.43 MB` / `16:9=15.17 MB`, `-17.1 dB`, **LIVE Short:** https://youtube.com/shorts/_IU6FVR0-iM
+     - `arda-stat-race-empire` (*Greatest Empires of Arda Power Race* Elven phalanx, Númenórean armada, Akallabêth wave cataclysm, Minas Tirith + animated leaderboard race) — `26.78s`, `9:16=21.45 MB` / `16:9=23.61 MB`, `-17.1 dB`, **LIVE Short:** https://youtube.com/shorts/J9fbt81ISKE
    - **Replaced Flat v1 Shorts (Deleted on YouTube & Archived in Ledger):** `EjerL4OCfPU`, `jL_aRI0B5wM`, `f90yhFFD_Go`, `h4wrIq_Acvw`.
    - **Experiment & Showcase Tooling:** `scripts/explainer_style_experiment.py` (`--delete-old`, `--privatize-old`, `--record` building side-by-side `showcase.html` at `data/projects/5c5af5a5-878c-466f-b648-4421502771f7/youtube_release/explainer_experiments/showcase.html`, `--upload --approved --privacy public|unlisted`, `--score`).
-   - **Next Action:** Monitor 48–72h retention/CTR via `local_engines/kokoro-venv/bin/python3 scripts/explainer_style_experiment.py --score` (and optionally cross-post v2 Shorts to X/IG/FB/Pinterest/TikTok), then scale the winning style into full 10–20 minute `16:9` channel explainers.
+   - **Full Parts I–VI Cloud Sync:** `scripts/sync_ecosystem_to_cloud.py` now syncs all `1,455` storyboard shots across Parts I–IX (with R2 thumbnails) into Cloud Studio D1; `scripts/sync_studio_to_cloud.py` now backfills all `part1a..part6c` packaged masters/subtitles/thumbnails, `part1_shorts*..part6_shorts_12`, `scenes/ep6_scene_*.mp4`, and `youtube_release/explainer_experiments/` into Cloudflare R2 with atomic disk-merging `.cloud_sync_state.json` persistence.
+   - **Next Action:** Monitor 48–72h retention/CTR via `local_engines/kokoro-venv/bin/python3 scripts/explainer_style_experiment.py --score` (and optionally cross-post Wave 1 & 2 Shorts to X/IG/FB/Pinterest/TikTok), then scale the winning style(s) into full 10–20 minute `16:9` channel explainers.
 2. **Cloudflare Production Deploys (LIVE `2026-12-16`):**
    - **`studio.chroniclesofarda.com` (`movietime-studio-cloud`):** Deployed Version `d825a4d3-3ae7-43a4-bd89-47d9189bff29` (5-Workspace filter bar).
    - **`chroniclesofarda.com` (`chronicles-of-arda`):** Exported (`build:cf`, `37/37` pages, `87` updated assets) and deployed Version `32fbf435-456d-473c-aca3-db41d5a32eaf` with live Part 6A/6B/6C Trilogy cards + thumbnails, boosted Tom Bombadil documentary (`Jk752IYkGPs`), `/giveaways` → `/giveaway` `301` redirect (`run_worker_first`), and email-only giveaway entry (optional `@handle`).

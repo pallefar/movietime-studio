@@ -27,6 +27,10 @@ const ALL_STYLES = [
   { id: "arda-noir-dossier", preset: "valinor_harp", title: "Why Sauron Never Found the Two Blue Wizards" },
   { id: "arda-cosmic-scale", preset: "battle_wind", title: "How Big Was Ancalagon Compared to Smaug?" },
   { id: "arda-storybook-cutout", preset: "valinor_harp", title: "How One Song Created Middle-earth (Ainulindalë)" },
+  { id: "arda-corkboard-mystery", preset: "valinor_harp", title: "How Sauron Tricked the Elven Smiths (The Annatar Con)" },
+  { id: "arda-siege-cutaway", preset: "battle_wind", title: "Why Gondolin Survived 400 Years Undiscovered" },
+  { id: "arda-quiz-countdown", preset: "valinor_harp", title: "Only 1% Know Who REALLY Killed Saruman" },
+  { id: "arda-stat-race-empire", preset: "battle_wind", title: "The True Power Ranking of Middle-earth's Empires" },
 ];
 
 const argv = process.argv.slice(2);
@@ -337,7 +341,8 @@ async function main() {
   const { runReadcheck } = await import(pathToFileURL(path.join(ENGINE_ROOT, "core/render/readcheck.mjs")).href);
   const { renderExplainer } = await import(pathToFileURL(path.join(ENGINE_ROOT, "core/render/render-video.mjs")).href);
 
-  const selected = styleArg === "all" ? ALL_STYLES : ALL_STYLES.filter((s) => s.id === styleArg);
+  const wanted = styleArg.split(",").map((s) => s.trim()).filter(Boolean);
+  const selected = styleArg === "all" ? ALL_STYLES : ALL_STYLES.filter((s) => wanted.includes(s.id));
   if (!selected.length) {
     console.error(`Unknown --style "${styleArg}". Valid: all, ${ALL_STYLES.map((s) => s.id).join(", ")}`);
     process.exit(1);

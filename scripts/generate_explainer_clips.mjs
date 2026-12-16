@@ -61,6 +61,30 @@ const STYLE_PROMPTS = {
     `Dynamic primordial tempest tracking shot as crimson volcanic lightning flashes inside storm-tossed golden nebula clouds and swirling glacial vapor. ${GUARDRAIL}`,
     `Poetic slow idyllic pan across two glowing sacred silver and golden trees atop a misty emerald hill, luminous blossoms and golden leaves swaying gently in tranquil breeze. ${GUARDRAIL}`,
   ],
+  "arda-corkboard-mystery": [
+    "Slow measured tripod dolly push inside a sunlit tall silver-columned workshop. A fair-haired robed figure presents glowing rough uncut jewels to a master craftsman while dust motes drift slowly across shafts of light. Pure raw unedited camera footage.",
+    "Macro close-up forge shot with slight steady handheld motion. Craftsman hands tilt a small crucible pouring white-hot molten gold into carved dark stone molds while glowing amber sparks rise gently.",
+    "Measured low-angle push inside a volcanic cavern lit by rising orange magma glow. A tall dark blackened-armored smith swings a heavy hammer down onto a glowing plain gold band atop a rugged anvil.",
+    "Intimate steady tripod close-up inside a candlelit stone chamber. A silver-haired lord in velvet robes recoils slowly as warm flickering firelight illuminates a glowing silver-and-sapphire ring held in his hand.",
+  ],
+  "arda-siege-cutaway": [
+    "Smooth high-altitude helicopter aerial glide over mist-draped snow-capped jagged peaks revealing a white-marble walled citadel gleaming in a green circular valley below.",
+    "Slow upward vertical crane tilt inside a wet narrow granite gorge looking up at colossal carved dark steel and silver fortress gates sealed tightly between sheer cliffs.",
+    "Smooth tracking glide through cold morning mountain clouds alongside massive golden eagles soaring slowly over deep snowy alpine passes below.",
+    "Atmospheric night wide shot with slow dolly zoom across dark snowy cliffs as glowing orange flames and smoke plumes pour downward toward a burning white marble citadel.",
+  ],
+  "arda-quiz-countdown": [
+    "Slow brooding push-in across flooded obsidian flagstones toward a tall needle-sharp black stone tower beneath drifting storm clouds and light drizzle.",
+    "Quiet steady lateral pan across a damp smoke-stained hillside village with round wooden doors, grey rain mist drifting slowly over wet slate roofs.",
+    "Taut steady tripod medium shot in cold autumn mist. A tattered white-bearded old wizard stands beside a dark timber doorway as a gaunt trembling cloaked figure steps cautiously behind him.",
+    "Poetic contemplative slow hold over misty rolling green hills at dawn as a pale translucent column of grey fog rises toward a sunlit horizon and disperses gently into warm morning wind.",
+  ],
+  "arda-stat-race-empire": [
+    "Slow sweeping highland valley aerial pan across thousands of gleaming silver-armored medieval soldiers standing with tall fluttering banners facing distant smoking volcanic peaks.",
+    "Smooth majestic aerial push across sunlit sapphire ocean waves alongside hundreds of massive ancient golden-sailed warships gliding steadily toward misty western shores.",
+    "Dramatic high-speed stormy ocean wide shot as an immense foaming wall of black seawater surges forward toward towering coastal marble temples under flickering cloud lightning.",
+    "Slow measured push across dark plains at twilight toward a soaring seven-tiered white stone fortress city built into a snowy mountain cliffside under distant red volcanic horizon glow.",
+  ],
 };
 
 async function main() {
@@ -71,7 +95,9 @@ async function main() {
   const height = isMlx ? 448 : 512;
   console.log(`[Worker] ${workerUrl} | mlx=${isMlx} | model=${model} | ${width}x${height} @ 24fps`);
 
-  const selected = styleArg === "all" ? Object.keys(STYLE_PROMPTS) : [styleArg];
+  const selected = styleArg === "all"
+    ? Object.keys(STYLE_PROMPTS)
+    : styleArg.split(",").map((s) => s.trim()).filter(Boolean);
   for (const sid of selected) {
     const prompts = STYLE_PROMPTS[sid];
     if (!prompts) throw new Error(`Unknown --style "${sid}"`);

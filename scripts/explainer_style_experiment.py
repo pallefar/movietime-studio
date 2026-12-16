@@ -64,6 +64,34 @@ STYLES_META = [
         "hookTitle": "How One Song Created Middle-earth (And Melkor Scarred It) #Shorts #TheSilmarillion #Tolkien",
         "summary": "Ainulindalë told in layered paper-cut depth: harmonic waves of the Ainur splintered by Melkor's discord into Eä and the Two Trees.",
     },
+    {
+        "id": "arda-corkboard-mystery",
+        "label": "Forensic Conspiracy Corkboard",
+        "inspiration": "MagnatesMedia / Primal Space",
+        "hookTitle": "How Sauron Tricked the Elves Into Forging the Rings of Power #Shorts #LordOfTheRings #Tolkien",
+        "summary": "The Annatar Con reconstructed on a Second Age evidence board: 300 years of Ring-craft, a hidden backdoor in Mount Doom, and the Elves' last-second escape.",
+    },
+    {
+        "id": "arda-siege-cutaway",
+        "label": "Fortress Siege Cutaway Audit",
+        "inspiration": "SandRhoman History / History in 3D",
+        "hookTitle": "Why Gondolin Survived 400 Years — And the ONE Flaw That Doomed It #Shorts #TheSilmarillion",
+        "summary": "Architectural audit of Gondolin's three concentric defenses—Encircling Peaks, Seven Gates, Great Eagles—and Maeglin's fatal betrayal.",
+    },
+    {
+        "id": "arda-quiz-countdown",
+        "label": "3-Second Quiz & Quote Highlighter",
+        "inspiration": "Viral Retention Quiz / Book Highlighter",
+        "hookTitle": "Only 1% of LOTR Fans Know Who REALLY Killed Saruman #Shorts #LordOfTheRings #Tolkien",
+        "summary": "Book vs. Movie lore check: forget Orthanc's spiked wheel—in Tolkien's book, Gríma Wormtongue slew Saruman on Frodo's own doorstep.",
+    },
+    {
+        "id": "arda-stat-race-empire",
+        "label": "Animated Empire Power Bar Race",
+        "inspiration": "DataIsBeautiful / Cottereau",
+        "hookTitle": "The True Power Ranking of Middle-earth's Greatest Empires #Shorts #Tolkien #MiddleEarth",
+        "summary": "From First Age Angband & the Noldor to Second Age Númenor and Third Age Gondor—why the Third Age was a mere shadow of ancient titans.",
+    },
 ]
 
 

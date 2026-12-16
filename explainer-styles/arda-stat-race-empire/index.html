@@ -1,0 +1,235 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Empire Power Bar Race · Chronicles of Arda</title>
+</head>
+<body>
+<script type="module">
+import { ExplainerStage } from "/core/runtime/stage.js";
+import { clamp, lerp, smoothstep } from "/core/runtime/motion.js";
+
+const params = new URLSearchParams(window.location.search);
+const overlayMode = params.get("overlay") === "1";
+
+let loadedCaptions = null;
+if (params.get("captions") === "1") {
+  try {
+    const res = await fetch("./captions.json", { cache: "no-store" });
+    if (res.ok) loadedCaptions = await res.json();
+  } catch {}
+}
+
+const defaultCues = [
+  { start: 0.0, end: 6.0, text: "Fans assume Gondor or Mordor was Middle-earth's strongest empire." },
+  { start: 6.0, end: 13.0, text: "In the First Age, the Noldor and Morgoth's Angband dwarfed everything later." },
+  { start: 13.0, end: 20.5, text: "In the Second Age, Númenor rose until Sauron surrendered—before the sea swallowed it." },
+  { start: 20.5, end: 27.5, text: "By the Third Age, Gondor and Mordor were mere shadows of ancient titans." },
+];
+
+const durParam = Number(params.get("dur") || 0);
+const totalDuration = Math.max(16, durParam || (loadedCaptions && loadedCaptions.duration) || 28.0);
+const cues = (loadedCaptions && Array.isArray(loadedCaptions.cues) && loadedCaptions.cues.length)
+  ? loadedCaptions.cues
+  : defaultCues;
+
+const st = new ExplainerStage({
+  id: "arda-stat-race-empire",
+  title: "The True Power Ranking of Middle-earth's Greatest Empires",
+  duration: totalDuration,
+  fps: 30,
+  bg: "#070B12",
+  chapters: [
+    { start: 0, end: totalDuration * 0.25, title: "F.A. Titans" },
+    { start: totalDuration * 0.25, end: totalDuration * 0.52, title: "Númenor Peak" },
+    { start: totalDuration * 0.52, end: totalDuration * 0.77, title: "Akallabêth" },
+    { start: totalDuration * 0.77, end: totalDuration, title: "T.A. Shadows" },
+  ],
+  captions: cues,
+});
+
+if (overlayMode) {
+  document.documentElement.style.background = "transparent";
+  document.body.style.background = "transparent";
+  st.wrapper.style.background = "transparent";
+  st.wrapper.style.boxShadow = "none";
+}
+
+function loadImg(src) {
+  return new Promise((resolve) => {
+    const im = new Image();
+    im.onload = () => (im.decode ? im.decode().catch(() => {}).then(() => resolve(im)) : resolve(im));
+    im.onerror = () => resolve(null);
+    im.src = src;
+  });
+}
+
+const bgImages = overlayMode
+  ? []
+  : await Promise.all(["./media/beat1.jpg", "./media/beat2.jpg", "./media/beat3.jpg", "./media/beat4.jpg"].map(loadImg));
+
+const ctx = st.ctx;
+
+function drawCoverImage(img, phaseOffset, zoomStart, zoomEnd, alpha) {
+  if (!img || alpha <= 0.005) return;
+  const s = Math.max(st.W / img.width, st.H / img.height) * lerp(zoomStart, zoomEnd, phaseOffset);
+  const dw = img.width * s;
+  const dh = img.height * s;
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.drawImage(img, (st.W - dw) * 0.5, (st.H - dh) * 0.5, dw, dh);
+  ctx.restore();
+}
+
+const EMPIRES = [
+  { id: "noldor", name: "NOLDOR (BELERIAND)", color: "#38BDF8", keys: [92, 95, 18, 6, 3] },
+  { id: "angband", name: "ANGBAND (MORGOTH)", color: "#EF4444", keys: [98, 100, 0, 0, 0] },
+  { id: "numenor", name: "NÚMENOR", color: "#F59E0B", keys: [0, 22, 99, 12, 0] },
+  { id: "gondor", name: "GONDOR / MORDOR", color: "#34D399", keys: [0, 0, 24, 34, 28] },
+];
+
+function sampleKey(keys, p) {
+  const seg = p * (keys.length - 1);
+  const i0 = Math.min(keys.length - 2, Math.floor(seg));
+  const f = smoothstep(0, 1, seg - i0);
+  return lerp(keys[i0], keys[i0 + 1], f);
+}
+
+st.start((t) => {
+  const p = clamp(t / totalDuration, 0, 1);
+  const isP = st.isPortrait;
+
+  if (!overlayMode && bgImages.length === 4) {
+    const cuts = [0, 0.25, 0.52, 0.77, 1.01];
+    let idx = 0;
+    for (let i = 0; i < 4; i++) {
+      if (p >= cuts[i] && p < cuts[i + 1]) { idx = i; break; }
+    }
+    const segLen = Math.max(0.1, cuts[idx + 1] - cuts[idx]);
+    const segP = clamp((p - cuts[idx]) / segLen, 0, 1);
+    drawCoverImage(bgImages[idx], segP, 1.01, 1.06, 1);
+    if (idx > 0 && segP < 0.14) {
+      drawCoverImage(bgImages[idx - 1], 1, 1.04, 1.07, 1 - smoothstep(0, 0.14, segP));
+    }
+  }
+
+  ctx.save();
+  const topG = ctx.createLinearGradient(0, 0, 0, st.safe.top + (isP ? 265 : 230));
+  topG.addColorStop(0, "rgba(7, 10, 18, 0.92)");
+  topG.addColorStop(0.72, "rgba(7, 10, 18, 0.52)");
+  topG.addColorStop(1, "rgba(7, 10, 18, 0)");
+  ctx.fillStyle = topG;
+  ctx.fillRect(0, 0, st.W, st.safe.top + (isP ? 265 : 230));
+
+  const botStart = st.H - (isP ? 275 : 195);
+  const botG = ctx.createLinearGradient(0, botStart, 0, st.H);
+  botG.addColorStop(0, "rgba(7, 10, 18, 0)");
+  botG.addColorStop(0.35, "rgba(7, 10, 18, 0.68)");
+  botG.addColorStop(0.70, "rgba(7, 10, 18, 0.90)");
+  botG.addColorStop(1, "rgba(7, 10, 18, 0.96)");
+  ctx.fillStyle = botG;
+  ctx.fillRect(0, botStart, st.W, st.H - botStart);
+  ctx.restore();
+
+  const eraLabel = p < 0.25
+    ? "FIRST AGE · YEAR 450"
+    : p < 0.52
+      ? "SECOND AGE · YEAR 3262"
+      : p < 0.77
+        ? "SECOND AGE · AKALLABÊTH (3319)"
+        : "THIRD AGE · YEAR 3019";
+
+  const accent = p < 0.25 ? "#38BDF8" : p < 0.52 ? "#F59E0B" : p < 0.77 ? "#EF4444" : "#34D399";
+
+  st.drawText(`ARDA POWER INDEX · ${eraLabel}`, st.safe.left, st.safe.top + 4, {
+    size: isP ? 18 : 18,
+    weight: 800,
+    letterSpacing: 1.9,
+    family: '"Courier New", ui-monospace, monospace',
+    color: accent,
+    baseline: "top",
+    role: "kicker",
+  });
+
+  st.drawText("GREATEST EMPIRES POWER RACE", st.safe.left, st.safe.top + 32, {
+    size: isP ? 40 : 44,
+    weight: 900,
+    color: "#FFFFFF",
+    baseline: "top",
+    maxWidth: st.safe.w,
+    role: "title",
+  });
+
+  // Compact Upper Frosted Bar-Chart Race Dashboard (leaves middle 55% wide open!)
+  const panelY = st.safe.top + (isP ? 90 : 88);
+  const panelW = isP ? st.safe.w : 640;
+  const panelH = 128;
+  ctx.save();
+  ctx.fillStyle = "rgba(9, 13, 24, 0.80)";
+  ctx.strokeStyle = "rgba(148, 163, 184, 0.28)";
+  ctx.lineWidth = 1.4;
+  ctx.beginPath();
+  ctx.roundRect(st.safe.left, panelY, panelW, panelH, 10);
+  ctx.fill();
+  ctx.stroke();
+  ctx.restore();
+
+  const ranked = EMPIRES.map((e) => ({
+    ...e,
+    score: sampleKey(e.keys, p),
+  })).sort((a, b) => b.score - a.score);
+
+  const labelW = isP ? 225 : 225;
+  const barMaxW = panelW - labelW - 84;
+  ranked.forEach((item, rowIdx) => {
+    const ry = panelY + 12 + rowIdx * 27;
+    const barW = Math.max(4, (item.score / 100) * barMaxW);
+    const barX = st.safe.left + labelW;
+
+    st.drawText(item.name, st.safe.left + 14, ry + 10, {
+      size: 12,
+      weight: 800,
+      family: '"Courier New", ui-monospace, monospace',
+      color: item.score > 1 ? "#F1F5F9" : "rgba(148,163,184,0.45)",
+      baseline: "middle",
+      maxWidth: labelW - 20,
+      role: `bar-name-${item.id}`,
+    });
+
+    ctx.save();
+    ctx.fillStyle = "rgba(30, 41, 59, 0.65)";
+    ctx.beginPath();
+    ctx.roundRect(barX, ry + 2, barMaxW, 16, 4);
+    ctx.fill();
+
+    if (item.score > 0.5) {
+      ctx.fillStyle = item.color;
+      ctx.beginPath();
+      ctx.roundRect(barX, ry + 2, barW, 16, 4);
+      ctx.fill();
+    }
+    ctx.restore();
+
+    st.drawText(`${Math.round(item.score)}`, barX + barMaxW + 10, ry + 10, {
+      size: 13,
+      weight: 800,
+      family: '"Courier New", ui-monospace, monospace',
+      color: item.color,
+      baseline: "middle",
+      decorative: true,
+    });
+  });
+
+  st.drawCaptions(t, cues, {
+    y: st.H - (isP ? 165 : 108),
+    size: isP ? 32 : 30,
+    accent,
+    bg: "rgba(7, 10, 18, 0.88)",
+  });
+
+  st.drawChapterRail(t, st.meta.chapters, { accent });
+});
+</script>
+</body>
+</html>

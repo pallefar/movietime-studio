@@ -1,0 +1,255 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>The Annatar Con · Arda Forensic Corkboard</title>
+</head>
+<body>
+<script type="module">
+import { ExplainerStage } from "/core/runtime/stage.js";
+import { clamp, lerp, smoothstep } from "/core/runtime/motion.js";
+
+const params = new URLSearchParams(window.location.search);
+const overlayMode = params.get("overlay") === "1";
+
+let loadedCaptions = null;
+if (params.get("captions") === "1") {
+  try {
+    const res = await fetch("./captions.json", { cache: "no-store" });
+    if (res.ok) loadedCaptions = await res.json();
+  } catch {}
+}
+
+const defaultCues = [
+  { start: 0.0, end: 6.0, text: "Sauron walked into Eregion disguised as Annatar, the Lord of Gifts." },
+  { start: 6.0, end: 13.0, text: "For three centuries he taught Celebrimbor the craft of the Rings of Power." },
+  { start: 13.0, end: 20.0, text: "Then inside Mount Doom, Sauron secretly forged the One Ring to enslave them." },
+  { start: 20.0, end: 27.5, text: "The instant he slipped it on, the Elves tore their Three Rings off just in time." },
+];
+
+const durParam = Number(params.get("dur") || 0);
+const totalDuration = Math.max(16, durParam || (loadedCaptions && loadedCaptions.duration) || 28.0);
+const cues = (loadedCaptions && Array.isArray(loadedCaptions.cues) && loadedCaptions.cues.length)
+  ? loadedCaptions.cues
+  : defaultCues;
+
+const st = new ExplainerStage({
+  id: "arda-corkboard-mystery",
+  title: "How Sauron Tricked the Elven Smiths Into Forging the Rings of Power",
+  duration: totalDuration,
+  fps: 30,
+  bg: "#0B0907",
+  chapters: [
+    { start: 0, end: totalDuration * 0.25, title: "S.A. 1200 Annatar" },
+    { start: totalDuration * 0.25, end: totalDuration * 0.52, title: "16 Rings Forged" },
+    { start: totalDuration * 0.52, end: totalDuration * 0.77, title: "Mount Doom" },
+    { start: totalDuration * 0.77, end: totalDuration, title: "Elven Escape" },
+  ],
+  captions: cues,
+});
+
+if (overlayMode) {
+  document.documentElement.style.background = "transparent";
+  document.body.style.background = "transparent";
+  st.wrapper.style.background = "transparent";
+  st.wrapper.style.boxShadow = "none";
+}
+
+function loadImg(src) {
+  return new Promise((resolve) => {
+    const im = new Image();
+    im.onload = () => (im.decode ? im.decode().catch(() => {}).then(() => resolve(im)) : resolve(im));
+    im.onerror = () => resolve(null);
+    im.src = src;
+  });
+}
+
+const bgImages = overlayMode
+  ? []
+  : await Promise.all(["./media/beat1.jpg", "./media/beat2.jpg", "./media/beat3.jpg", "./media/beat4.jpg"].map(loadImg));
+
+const ctx = st.ctx;
+
+function drawCoverImage(img, phaseOffset, zoomStart, zoomEnd, alpha) {
+  if (!img || alpha <= 0.005) return;
+  const s = Math.max(st.W / img.width, st.H / img.height) * lerp(zoomStart, zoomEnd, phaseOffset);
+  const dw = img.width * s;
+  const dh = img.height * s;
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.drawImage(img, (st.W - dw) * 0.5, (st.H - dh) * 0.5, dw, dh);
+  ctx.restore();
+}
+
+function drawPinCard(x, y, w, h, tag, title, color, alpha, active) {
+  if (alpha <= 0.04) return;
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.fillStyle = active ? "rgba(22, 16, 12, 0.88)" : "rgba(14, 11, 9, 0.76)";
+  ctx.strokeStyle = active ? color : "rgba(245, 196, 81, 0.35)";
+  ctx.lineWidth = active ? 2 : 1.2;
+  ctx.beginPath();
+  ctx.roundRect(x, y, w, h, 7);
+  ctx.fill();
+  ctx.stroke();
+
+  // Brass / crimson evidence tack dot
+  ctx.fillStyle = active ? "#EF4444" : "#F59E0B";
+  ctx.beginPath();
+  ctx.arc(x + 14, y + h * 0.5, 5, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+
+  st.drawText(tag, x + 28, y + 8, {
+    size: 11,
+    weight: 800,
+    family: '"Courier New", ui-monospace, monospace',
+    letterSpacing: 1.4,
+    color,
+    baseline: "top",
+    maxWidth: w - 38,
+    alpha,
+    role: "pin-tag",
+  });
+  st.drawText(title, x + 28, y + 24, {
+    size: 15,
+    weight: 800,
+    family: '"Georgia", serif',
+    color: "#F8F3E6",
+    baseline: "top",
+    maxWidth: w - 38,
+    alpha,
+    role: "pin-title",
+  });
+}
+
+st.start((t) => {
+  const p = clamp(t / totalDuration, 0, 1);
+  const isP = st.isPortrait;
+
+  if (!overlayMode && bgImages.length === 4) {
+    const cuts = [0, 0.25, 0.52, 0.77, 1.01];
+    let idx = 0;
+    for (let i = 0; i < 4; i++) {
+      if (p >= cuts[i] && p < cuts[i + 1]) { idx = i; break; }
+    }
+    const segLen = Math.max(0.1, cuts[idx + 1] - cuts[idx]);
+    const segP = clamp((p - cuts[idx]) / segLen, 0, 1);
+    drawCoverImage(bgImages[idx], segP, 1.01, 1.06, 1);
+    if (idx > 0 && segP < 0.14) {
+      drawCoverImage(bgImages[idx - 1], 1, 1.04, 1.07, 1 - smoothstep(0, 0.14, segP));
+    }
+  }
+
+  // Deep non-occluding top & bottom gradient scrims
+  ctx.save();
+  const topG = ctx.createLinearGradient(0, 0, 0, st.safe.top + (isP ? 215 : 175));
+  topG.addColorStop(0, "rgba(10, 8, 6, 0.90)");
+  topG.addColorStop(0.68, "rgba(10, 8, 6, 0.45)");
+  topG.addColorStop(1, "rgba(10, 8, 6, 0)");
+  ctx.fillStyle = topG;
+  ctx.fillRect(0, 0, st.W, st.safe.top + (isP ? 215 : 175));
+
+  const botStart = st.H - (isP ? 275 : 195);
+  const botG = ctx.createLinearGradient(0, botStart, 0, st.H);
+  botG.addColorStop(0, "rgba(10, 8, 6, 0)");
+  botG.addColorStop(0.35, "rgba(10, 8, 6, 0.68)");
+  botG.addColorStop(0.70, "rgba(10, 8, 6, 0.90)");
+  botG.addColorStop(1, "rgba(10, 8, 6, 0.96)");
+  ctx.fillStyle = botG;
+  ctx.fillRect(0, botStart, st.W, st.H - botStart);
+  ctx.restore();
+
+  const ageYear = p < 0.52
+    ? Math.round(lerp(1200, 1590, p / 0.52))
+    : Math.round(lerp(1600, 1600, 1));
+  const accent = p >= 0.50 ? "#EF4444" : "#F59E0B";
+
+  st.drawText(`CASE FILE // S.A. ${ageYear} · EREGION FORGE NETWORK`, st.safe.left, st.safe.top + 4, {
+    size: isP ? 18 : 18,
+    weight: 800,
+    letterSpacing: 2.0,
+    family: '"Courier New", ui-monospace, monospace',
+    color: accent,
+    baseline: "top",
+    role: "kicker",
+  });
+
+  st.drawText("THE ANNATAR CONSPIRACY", st.safe.left, st.safe.top + 32, {
+    size: isP ? 42 : 46,
+    weight: 900,
+    family: '"Georgia", serif',
+    color: "#F8F3E6",
+    baseline: "top",
+    maxWidth: st.safe.w,
+    role: "title",
+  });
+
+  // 2-card editorial evidence thread strip cleanly inside upper safe band
+  const pins = [
+    { start: 0.0, end: 0.25, tag: "PIN 01 · ALIAS", title: "ANNATAR · LORD OF GIFTS", color: "#F59E0B" },
+    { start: 0.25, end: 0.52, tag: "PIN 02 · BACKDOOR", title: "16 RINGS BOUND TO ONE", color: "#FB923C" },
+    { start: 0.52, end: 0.77, tag: "PIN 03 · BETRAYAL", title: "MASTER RING IN ORODRUIN", color: "#EF4444" },
+    { start: 0.77, end: 1.01, tag: "PIN 04 · VERDICT", title: "THE THREE ESCAPED UNTAINTED", color: "#38BDF8" },
+  ];
+
+  let activeIdx = 0;
+  for (let i = 0; i < 4; i++) {
+    if (p >= pins[i].start && p < pins[i].end) { activeIdx = i; break; }
+  }
+
+  const stripY = st.safe.top + (isP ? 98 : 90);
+  if (isP) {
+    const pw = (st.safe.w - 14) * 0.5;
+    const leftIdx = Math.min(2, activeIdx);
+    const rightIdx = leftIdx + 1;
+    // Animated red string connecting left pin -> right pin
+    ctx.save();
+    ctx.strokeStyle = "rgba(239, 68, 68, 0.85)";
+    ctx.lineWidth = 2.2;
+    ctx.setLineDash([6, 4]);
+    ctx.beginPath();
+    ctx.moveTo(st.safe.left + pw * 0.5, stripY + 25);
+    ctx.lineTo(st.safe.left + pw + 14 + pw * 0.5, stripY + 25);
+    ctx.stroke();
+    ctx.restore();
+
+    drawPinCard(st.safe.left, stripY, pw, 50, pins[leftIdx].tag, pins[leftIdx].title, pins[leftIdx].color, 1, activeIdx === leftIdx);
+    drawPinCard(st.safe.left + pw + 14, stripY, pw, 50, pins[rightIdx].tag, pins[rightIdx].title, pins[rightIdx].color, smoothstep(pins[rightIdx].start - 0.08, pins[rightIdx].start + 0.04, p) + (activeIdx >= rightIdx ? 0 : 0.45), activeIdx === rightIdx);
+  } else {
+    const gap = 14;
+    const pw = (st.safe.w - gap * 3) / 4;
+    // Red forensic thread linking uncovered evidence cards
+    ctx.save();
+    ctx.strokeStyle = "rgba(239, 68, 68, 0.85)";
+    ctx.lineWidth = 2.2;
+    ctx.setLineDash([6, 4]);
+    ctx.beginPath();
+    for (let i = 0; i <= activeIdx; i++) {
+      const cx = st.safe.left + i * (pw + gap) + pw * 0.5;
+      const cy = stripY + 25;
+      if (i === 0) ctx.moveTo(cx, cy);
+      else ctx.lineTo(cx, cy);
+    }
+    ctx.stroke();
+    ctx.restore();
+
+    for (let i = 0; i < 4; i++) {
+      const a = i <= activeIdx ? 1 : 0.35;
+      drawPinCard(st.safe.left + i * (pw + gap), stripY, pw, 50, pins[i].tag, pins[i].title, pins[i].color, a, i === activeIdx);
+    }
+  }
+
+  st.drawCaptions(t, cues, {
+    y: st.H - (isP ? 165 : 108),
+    size: isP ? 32 : 30,
+    accent,
+    bg: "rgba(12, 10, 8, 0.88)",
+  });
+
+  st.drawChapterRail(t, st.meta.chapters, { accent });
+});
+</script>
+</body>
+</html>
