@@ -378,7 +378,7 @@ async function handleGiveaway(request, env, url) {
   try {
     const body = await request.json();
     const email = String(body.email || "").trim().toLowerCase();
-    const handle = String(body.youtubeHandle || "").trim();
+    const rawHandle = String(body.youtubeHandle || "").trim();
     const prizeChoice = String(body.prizeChoice || "collector_vault").trim();
     const bonusActions = Array.isArray(body.bonusActions) ? body.bonusActions.map(String) : [];
     const shopifyOrderRef = String(body.shopifyOrderRef || "").trim().slice(0, 48);
@@ -389,9 +389,8 @@ async function handleGiveaway(request, env, url) {
     if (!email || !email.includes("@")) {
       return json({ error: "Please enter a valid email address so we can contact you if you win." }, 400, cors);
     }
-    if (!handle || handle.length < 2) {
-      return json({ error: "Please enter your YouTube or Social @handle (e.g., @YourName) to track your tickets." }, 400, cors);
-    }
+    const fallbackBase = email.split("@")[0].replace(/[^a-zA-Z0-9_]/g, "").slice(0, 20) || "Fellowship";
+    const handle = rawHandle.length >= 2 ? rawHandle.slice(0, 48) : `@${fallbackBase}`;
 
     const weights = {
       subscribe: 5,
@@ -1283,6 +1282,9 @@ export default {
       if (url.hostname === "www.chroniclesofarda.com") {
         url.hostname = "chroniclesofarda.com";
         return Response.redirect(url.toString(), 301);
+      }
+      if (url.pathname === "/giveaways" || url.pathname === "/giveaways/") {
+        return Response.redirect(`https://chroniclesofarda.com/giveaway${url.search}`, 301);
       }
       if (url.pathname === "/go" || url.pathname.startsWith("/go/")) return handleShortRedirect(request, env, url);
       if (url.pathname === "/api/og") return handleOg(url);

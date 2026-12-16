@@ -177,6 +177,42 @@ export const EPISODES: Episode[] = [
     summary:
       "Elves, Men, and Dwarves unite to assault Angband, until treachery shatters the host — and Húrin stands alone crying 'Aurë entuluva!' seventy times.",
   },
+  {
+    id: "part-6a",
+    part: "PART 6A",
+    title: "Túrin in Doriath, Amon Rûdh & Beleg Strongbow",
+    subtitle: "Dor-lómin, The Dragon-Helm of Hador & Mîm's Betrayal",
+    duration: "23:21",
+    youtubeId: "1_2ViEDWM0g",
+    thumb: "/images/part6a.jpg",
+    languages: 15,
+    summary:
+      "Húrin's cursed son Túrin rises beside King Thingol and Beleg Strongbow in Doriath before exile drives him into the outlaw wilds of Amon Rûdh.",
+  },
+  {
+    id: "part-6b",
+    part: "PART 6B",
+    title: "The Black Sword of Nargothrond & Fall to Glaurung",
+    subtitle: "Anglachel, Mormegil & The Bridge of the Narog",
+    duration: "20:12",
+    youtubeId: "nU2_45hulUs",
+    thumb: "/images/part6b.jpg",
+    languages: 15,
+    summary:
+      "After Beleg's tragic death in Taur-nu-Fuin, Túrin becomes Mormegil the Black Sword — until pride builds a bridge that invites Glaurung's fire.",
+  },
+  {
+    id: "part-6c",
+    part: "PART 6C",
+    title: "Nienor Níniel, Slaying of Glaurung & Fate of Gurthang",
+    subtitle: "Cabed-en-Aras, The Dragon's Dying Words & The Black Blade",
+    duration: "18:21",
+    youtubeId: "ExSCfwOYBLE",
+    thumb: "/images/part6c.jpg",
+    languages: 15,
+    summary:
+      "Under Glaurung's spell, sorrow swallows Brethil until Turambar leaps beneath Cabed-en-Aras to drive Gurthang home and hears the Dragon's final truth.",
+  },
 ];
 
 export const FEATURED_SPECIALS = [
@@ -207,6 +243,13 @@ export const FEATURED_SPECIALS = [
     subtitle: "Túrin Turambar, Glaurung the Dragon & The Curse of Morgoth",
     youtubeId: "F6YDMHlzUsk",
     thumb: "/images/children_of_hurin_12m.jpg",
+  },
+  {
+    tag: "MYSTERY · DEEP LORE",
+    title: "Who Is Tom Bombadil Really? Every Clue in Tolkien's Letters",
+    subtitle: "Eldest & Fatherless — Why the One Ring Had No Power Over Him",
+    youtubeId: "Jk752IYkGPs",
+    thumb: "/images/plates/doriath.jpg",
   },
   {
     tag: "LOTR BRIDGE",
@@ -592,7 +635,7 @@ export const LORE_ARTICLES: LoreArticle[] = [
       "Older than the river and the trees, and untouched by the One Ring: explore what J.R.R. Tolkien actually wrote about Tom Bombadil in Letter #144 and Letter #153.",
     category: "Mysteries",
     readTime: "6 min read",
-    youtubeId: "pK2nTgXEpBA",
+    youtubeId: "Jk752IYkGPs",
     image: "/images/plates/doriath.jpg",
     sections: [
       {
@@ -814,7 +857,7 @@ export const TIMELINE_EVENTS = [
   { age: "First Age · High Drama", title: "Dagor Bragollach & Fingolfin vs. Morgoth", part: "Part 4C (Live)", youtubeId: "ltoD0B0b1UU", summary: "Morgoth breaks the Siege of Angband in rivers of flame, and High King Fingolfin challenges the Dark Lord in single combat." },
   { age: "First Age · Great Tales", title: "Beren & Lúthien: The Quest of the Silmaril", part: "Part 5A & 5B (Live)", youtubeId: "lWfAHZZ_LIY", summary: "Beren and Lúthien overcome Sauron at Tol-in-Gaurhoth and sing Morgoth to sleep in Angband to win a Silmaril." },
   { age: "First Age · Great Tales", title: "Nírnaeth Arnoediad: The Battle of Unnumbered Tears", part: "Part 5C (Live)", youtubeId: "3y6PQiePLx4", summary: "The Union of Maedhros marches on Angband, Easterling treachery breaks the field, and Húrin makes his immortal last stand." },
-  { age: "First Age · Great Tales", title: "The Children of Húrin (Túrin Turambar & Glaurung)", part: "12-Min Summary Live · Full Part VI In Production", youtubeId: "F6YDMHlzUsk", summary: "Morgoth's curse pursues Húrin's children across Doriath, Nargothrond, and Brethil until Túrin faces Glaurung Father of Dragons." },
+  { age: "First Age · Great Tales", title: "The Children of Húrin (Túrin Turambar & Glaurung)", part: "Parts 6A–6C (Live)", youtubeId: "1_2ViEDWM0g", summary: "Morgoth's curse pursues Húrin's children across Doriath, Nargothrond, and Brethil until Túrin faces Glaurung Father of Dragons." },
 ];
 
 export const SLEEP_MARATHON = {
@@ -830,7 +873,7 @@ export const BOOKS_AND_THEMES = {
     { id: "book-1", label: "Book I · Ainulindalë & Valaquenta", parts: "Part 1A", status: "Live", youtubeId: "tN6g2emuL1U", desc: "The Music of the Ainur, the First Discord of Melkor, and the Lords of the Valar." },
     { id: "book-2", label: "Book II · Years of the Trees & The Silmarils", parts: "Parts 1B, 2A, 2B", status: "Live", youtubeId: "NFRji8Hzvq4", desc: "The Two Lamps, Two Trees of Valinor, Awakening of the Elves, Fëanor, and Ungoliant." },
     { id: "book-3", label: "Book III · Flight of the Noldor & Fall of Fingolfin", parts: "Parts 3A–3C & 4A–4C (Live)", status: "Live", youtubeId: "ltoD0B0b1UU", desc: "The Oath of Fëanor, the Grinding Ice, Gondolin, the Coming of Men, and Fingolfin's duel with Morgoth." },
-    { id: "book-4", label: "Book IV · The Three Great Tales", parts: "Parts 5A–5C (Live) · Children of Húrin 12m (Live) · Part VI Full Edition", status: "Live", youtubeId: "lWfAHZZ_LIY", desc: "Beren & Lúthien, Nírnaeth Arnoediad, Túrin Turambar, the Fall of Gondolin, and the War of Wrath." },
+    { id: "book-4", label: "Book IV · The Three Great Tales", parts: "Parts 5A–5C & 6A–6C (Live)", status: "Live", youtubeId: "lWfAHZZ_LIY", desc: "Beren & Lúthien, Nírnaeth Arnoediad, Túrin Turambar, the Fall of Gondolin, and the War of Wrath." },
     { id: "book-5", label: "Book V · Akallabêth & Rings of Power", parts: "Parts 8 & 9", status: "Upcoming", youtubeId: "", desc: "The Downfall of Númenor, Sauron's Deception, and the Forging of the Rings." },
   ],
   themes: [

@@ -104,8 +104,7 @@ env -u HTTP_PROXY -u HTTPS_PROXY -u http_proxy -u https_proxy local_engines/koko
 
 ## 5. Open Follow-Up Backlog
 
-1. **Cloudflare Production Deploys (Ready in Repo — Needs Valid Cloudflare Token):**
-   - `studio-cloud/`: Run `wrangler deploy` to publish the new 5-Workspace filter bar on `https://studio.chroniclesofarda.com`.
-   - `chronicles-of-arda-web/`: `src/lib/content.ts` + thumbnails are now synced with Part 5A/5B/5C + 3 Explainers + Children of Húrin 12-Min; run `npm run build && wrangler deploy` to publish live to `https://chroniclesofarda.com`.
-2. **Next Cloudflare Web Deploy Improvements (`chronicles-of-arda-web/`):** Add a `/giveaways` -> `/giveaway` 301 redirect in `chronicles-of-arda-web/cloudflare/worker.js` (canonical `/giveaway` is live and working), and sync `src/lib/content.ts` with Part VI live URLs.
-3. **TikTok Part VI Short CAPTCHA & Bluesky Email Verification:** Clear the one-time bot-check CAPTCHA on TikTok Studio (`@chroniclesofardatv`, Short already 100% uploaded & captioned) and click the verification link in `karsten.haldan@gmail.com` for Bluesky.
+1. **Cloudflare Production Deploys (LIVE `2026-12-16`):**
+   - **`studio.chroniclesofarda.com` (`movietime-studio-cloud`):** Deployed Version `d825a4d3-3ae7-43a4-bd89-47d9189bff29` (5-Workspace filter bar).
+   - **`chroniclesofarda.com` (`chronicles-of-arda`):** Exported (`build:cf`, `37/37` pages, `87` updated assets) and deployed Version `32fbf435-456d-473c-aca3-db41d5a32eaf` with live Part 6A/6B/6C Trilogy cards + thumbnails, boosted Tom Bombadil documentary (`Jk752IYkGPs`), `/giveaways` → `/giveaway` `301` redirect (`run_worker_first`), and email-only giveaway entry (optional `@handle`).
+2. **TikTok Part VI Short CAPTCHA & Bluesky Email Verification (Manual One-Click Actions Remaining):** Clear the one-time bot-check CAPTCHA on TikTok Studio (`@chroniclesofardatv`, Short already 100% uploaded & captioned) and click the verification link in `karsten.haldan@gmail.com` for Bluesky.
