@@ -3,16 +3,16 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Ainulindalë · Arda Paper-Cut Storyboard</title>
-  <script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js"}}</script>
+  <title>Ainulindalë · Arda Hybrid Illuminated Cinema</title>
 </head>
 <body>
 <script type="module">
-import * as THREE from "three";
 import { ExplainerStage } from "/core/runtime/stage.js";
-import { clamp, lerp, smoothstep, createRng, TAU } from "/core/runtime/motion.js";
+import { clamp, lerp, smoothstep, createRng } from "/core/runtime/motion.js";
 
 const params = new URLSearchParams(window.location.search);
+const overlayMode = params.get("overlay") === "1";
+
 let loadedCaptions = null;
 if (params.get("captions") === "1") {
   try {
@@ -22,11 +22,11 @@ if (params.get("captions") === "1") {
 }
 
 const defaultCues = [
-  { start: 0.0, end: 5.5, text: "Before Time existed, Ilúvatar gave a single musical theme to the Ainur." },
-  { start: 5.5, end: 11.5, text: "Their angelic voices wove reality out of living harmony." },
-  { start: 11.5, end: 18.0, text: "Three times, Melkor tore across the song with loud, discordant fire." },
-  { start: 18.0, end: 23.5, text: "Then Eru spoke one word — Eä — Let these things Be." },
-  { start: 23.5, end: 30.0, text: "Middle-earth bloomed forever carrying Melkor's scar inside its song." },
+  { start: 0.0, end: 5.5, text: "Before the Sun, before Time, Ilúvatar spoke a single theme." },
+  { start: 5.5, end: 11.4, text: "The angelic Ainur wove reality out of pure harmony." },
+  { start: 11.4, end: 18.2, text: "Three times Melkor tore across the chords with loud, vain dissonance." },
+  { start: 18.2, end: 24.5, text: "Then Eru spoke one word: Eä — Let these things Be!" },
+  { start: 24.5, end: 30.0, text: "And the world unfolded, forever scarred by a single rebel note." },
 ];
 
 const durParam = Number(params.get("dur") || 0);
@@ -37,105 +37,88 @@ const cues = (loadedCaptions && Array.isArray(loadedCaptions.cues) && loadedCapt
 
 const st = new ExplainerStage({
   id: "arda-storybook-cutout",
-  title: "How One Song Created Middle-earth",
+  title: "How One Song Created Middle-earth (Ainulindalë)",
   duration: totalDuration,
   fps: 30,
-  bg: "#121926",
+  bg: "#090B12",
   chapters: [
     { start: 0, end: totalDuration * 0.25, title: "First Theme" },
-    { start: totalDuration * 0.25, end: totalDuration * 0.58, title: "Melkor's Discord" },
-    { start: totalDuration * 0.58, end: totalDuration * 0.80, title: "Word Eä" },
-    { start: totalDuration * 0.80, end: totalDuration, title: "The Two Trees" },
+    { start: totalDuration * 0.25, end: totalDuration * 0.50, title: "Choir of Ainur" },
+    { start: totalDuration * 0.50, end: totalDuration * 0.76, title: "Melkor's Discord" },
+    { start: totalDuration * 0.76, end: totalDuration, title: "Eä & Two Trees" },
   ],
   captions: cues,
 });
 
-// === THREE.JS STARLIT TIMELESS HALLS ===
-const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(44, st.W / st.H, 0.1, 100);
-camera.position.z = 11;
-const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
-renderer.setSize(st.W, st.H);
-renderer.setPixelRatio(1);
-renderer.setClearColor(0x121926, 1);
-st.glContainer.appendChild(renderer.domElement);
-
-const rng = createRng(707);
-const nPts = 220;
-const ptPos = new Float32Array(nPts * 3);
-for (let i = 0; i < nPts; i++) {
-  ptPos[i * 3] = (rng() - 0.5) * 20;
-  ptPos[i * 3 + 1] = (rng() - 0.5) * 16;
-  ptPos[i * 3 + 2] = (rng() - 0.5) * 10;
+if (overlayMode) {
+  document.documentElement.style.background = "transparent";
+  document.body.style.background = "transparent";
+  st.wrapper.style.background = "transparent";
+  st.wrapper.style.boxShadow = "none";
 }
-const gGeo = new THREE.BufferGeometry();
-gGeo.setAttribute("position", new THREE.BufferAttribute(ptPos, 3));
-const dust = new THREE.Points(
-  gGeo,
-  new THREE.PointsMaterial({ color: 0xf2c96b, size: 0.06, transparent: true, opacity: 0.65 })
-);
-scene.add(dust);
 
-st.onResize((w, h) => {
-  camera.aspect = w / h;
-  camera.updateProjectionMatrix();
-  renderer.setSize(w, h);
-});
+function loadImg(src) {
+  return new Promise((resolve) => {
+    const im = new Image();
+    im.onload = () => (im.decode ? im.decode().catch(() => {}).then(() => resolve(im)) : resolve(im));
+    im.onerror = () => resolve(null);
+    im.src = src;
+  });
+}
+
+const bgImages = overlayMode
+  ? []
+  : await Promise.all(["./media/beat1.jpg", "./media/beat2.jpg", "./media/beat3.jpg", "./media/beat4.jpg"].map(loadImg));
 
 const ctx = st.ctx;
+const rng = createRng(101);
+const motes = Array.from({ length: 36 }, () => ({
+  x: rng(),
+  y: rng(),
+  r: 1.2 + rng() * 2.2,
+  phase: rng() * Math.PI * 2,
+  speed: 0.015 + rng() * 0.025,
+}));
 
-function drawPaperLayer(pointsYRatio, fill, shadowAlpha, shiftX) {
+function drawCoverImage(img, phaseOffset, zoomStart, zoomEnd, alpha) {
+  if (!img || alpha <= 0.005) return;
+  const s = Math.max(st.W / img.width, st.H / img.height) * lerp(zoomStart, zoomEnd, phaseOffset);
+  const dw = img.width * s;
+  const dh = img.height * s;
+  const dx = (st.W - dw) * 0.5;
+  const dy = (st.H - dh) * 0.5;
   ctx.save();
-  ctx.shadowColor = `rgba(4, 6, 12, ${shadowAlpha})`;
-  ctx.shadowBlur = 24;
-  ctx.shadowOffsetY = -8;
-  ctx.fillStyle = fill;
-  ctx.beginPath();
-  ctx.moveTo(0, st.H);
-  const steps = 16;
-  for (let i = 0; i <= steps; i++) {
-    const u = i / steps;
-    const px = u * st.W;
-    const py =
-      st.H * pointsYRatio +
-      Math.sin(u * Math.PI * 3.0 + shiftX) * (st.isPortrait ? 38 : 30) +
-      Math.cos(u * Math.PI * 5.2 - shiftX * 0.7) * 16;
-    ctx.lineTo(px, py);
-  }
-  ctx.lineTo(st.W, st.H);
-  ctx.closePath();
-  ctx.fill();
+  ctx.globalAlpha = alpha;
+  ctx.drawImage(img, dx, dy, dw, dh);
   ctx.restore();
 }
 
-function drawTreeSilhouette(cx, baseY, treeH, canopyColor, glowColor, bloomP) {
-  if (bloomP < 0.04) return;
-  const g = ctx.createRadialGradient(cx, baseY - treeH * 0.68, 0, cx, baseY - treeH * 0.68, treeH * 0.75 * bloomP);
-  g.addColorStop(0, glowColor);
-  g.addColorStop(1, "rgba(0,0,0,0)");
+function drawHarmonicRibbon(t, baseY, discord, fadeOut) {
+  if (fadeOut >= 0.98) return;
+  const x0 = st.safe.left + 20;
+  const x1 = st.safe.right - 20;
+  const len = x1 - x0;
   ctx.save();
-  ctx.globalAlpha = bloomP * 0.55;
-  ctx.fillStyle = g;
-  ctx.beginPath();
-  ctx.arc(cx, baseY - treeH * 0.68, treeH * 0.75 * bloomP, 0, TAU);
-  ctx.fill();
-
-  ctx.globalAlpha = bloomP;
-  ctx.fillStyle = canopyColor;
-  // Paper-cut layered trunk
-  ctx.beginPath();
-  ctx.moveTo(cx - treeH * 0.05, baseY);
-  ctx.lineTo(cx - treeH * 0.025, baseY - treeH * 0.62 * bloomP);
-  ctx.lineTo(cx + treeH * 0.025, baseY - treeH * 0.62 * bloomP);
-  ctx.lineTo(cx + treeH * 0.05, baseY);
-  ctx.closePath();
-  ctx.fill();
-
-  // Overlapping paper-cut canopy discs
-  for (const [dx, dy, r] of [[0, 0.74, 0.22], [-0.15, 0.64, 0.16], [0.15, 0.64, 0.16]]) {
+  ctx.globalAlpha = (1 - fadeOut) * 0.85;
+  for (let w = 0; w < 3; w++) {
     ctx.beginPath();
-    ctx.arc(cx + dx * treeH * bloomP, baseY - dy * treeH * bloomP, r * treeH * bloomP, 0, TAU);
-    ctx.fill();
+    ctx.strokeStyle = discord > 0.35 && w === 2
+      ? "#F43F5E"
+      : w === 0 ? "#FDE047" : "#F59E0B";
+    ctx.lineWidth = w === 0 ? 2.4 : 1.6;
+    const steps = 90;
+    for (let i = 0; i <= steps; i++) {
+      const f = i / steps;
+      const x = x0 + f * len;
+      const env = Math.sin(f * Math.PI);
+      const amp = (12 + w * 4) * env;
+      const cleanWave = Math.sin(f * 14 + t * (1.8 + w * 0.35) + w * 1.1) * amp;
+      const jagged = (w === 2 ? Math.sin(f * 52 - t * 6.5) * 18 : Math.cos(f * 36 + t * 5) * 10) * env;
+      const y = baseY + lerp(cleanWave, jagged, discord);
+      if (i === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    ctx.stroke();
   }
   ctx.restore();
 }
@@ -144,119 +127,123 @@ st.start((t) => {
   const p = clamp(t / totalDuration, 0, 1);
   const isP = st.isPortrait;
 
-  dust.rotation.y = t * 0.05;
-  dust.rotation.z = t * 0.02;
-  renderer.render(scene, camera);
-
-  // Parallax paper-cut horizon dunes rising from bottom
-  const discordP = smoothstep(0.32, 0.54, p) * (1 - smoothstep(0.68, 0.85, p));
-  const worldBloomP = smoothstep(0.58, 0.82, p);
-
-  drawPaperLayer(isP ? 0.68 : 0.64, "#1A2434", 0.55, p * 1.4);
-  drawPaperLayer(isP ? 0.76 : 0.74, "#233146", 0.60, -p * 2.1 + 1.2);
-  drawPaperLayer(isP ? 0.84 : 0.83, "#141B26", 0.65, p * 2.7 + 2.5);
-
-  // Center harmonic golden sound waves (Ainur) vs crimson angular Melkor discord
-  const waveCenterY = isP ? st.H * 0.43 : st.H * 0.48;
-  const waveLeft = st.safe.left + 20;
-  const waveW = st.safe.w - 40;
-  const waveAlpha = 1 - smoothstep(0.68, 0.84, p);
-
-  if (waveAlpha > 0.02) {
-    ctx.save();
-    ctx.globalAlpha = waveAlpha;
-    for (let strand = 0; strand < 3; strand++) {
-      ctx.beginPath();
-      const freq = 2.4 + strand * 1.1;
-      const amp = (isP ? 54 : 68) * (1 - 0.15 * strand);
-      ctx.strokeStyle = strand === 1 ? "#FDE68A" : "#F2C96B";
-      ctx.lineWidth = strand === 1 ? 5 : 3.2;
-      for (let i = 0; i <= 120; i++) {
-        const u = i / 120;
-        const x = waveLeft + u * waveW;
-        const env = Math.sin(u * Math.PI);
-        const yHarmonic = Math.sin(u * TAU * freq - t * (1.8 + strand * 0.4)) * amp * env;
-        const jagged = discordP * (Math.sin(u * 47 + t * 14) > 0 ? 1 : -1) * 58 * Math.exp(-((u - 0.5) ** 2) * 14);
-        const y = waveCenterY + yHarmonic + jagged;
-        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
-      }
-      ctx.stroke();
+  if (!overlayMode && bgImages.length === 4) {
+    const cuts = [0, 0.25, 0.50, 0.76, 1.01];
+    let idx = 0;
+    for (let i = 0; i < 4; i++) {
+      if (p >= cuts[i] && p < cuts[i + 1]) { idx = i; break; }
     }
-
-    // Crimson Melkor dissonance sawtooth chord
-    if (discordP > 0.04) {
-      ctx.globalAlpha = waveAlpha * discordP;
-      ctx.strokeStyle = "#EF4444";
-      ctx.lineWidth = 4.5;
-      ctx.beginPath();
-      for (let i = 0; i <= 90; i++) {
-        const u = i / 90;
-        const x = waveLeft + u * waveW;
-        const tri = ((i % 2 === 0 ? 1 : -1) * (isP ? 62 : 76) * Math.sin(u * Math.PI));
-        const y = waveCenterY + tri * (0.65 + 0.35 * Math.sin(t * 9));
-        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
-      }
-      ctx.stroke();
+    const segStart = cuts[idx];
+    const segLen = Math.max(0.1, cuts[idx + 1] - segStart);
+    const segP = clamp((p - segStart) / segLen, 0, 1);
+    drawCoverImage(bgImages[idx], segP, 1.01, 1.06, 1);
+    if (idx > 0 && segP < 0.14) {
+      drawCoverImage(bgImages[idx - 1], 1, 1.04, 1.07, 1 - smoothstep(0, 0.14, segP));
     }
-    ctx.restore();
   }
 
-  // Two Trees of Valinor bloom in paper-cut relief when Eru speaks "Eä!"
-  if (worldBloomP > 0.02) {
-    const baseY = st.H * (isP ? 0.68 : 0.65);
-    const treeH = isP ? 320 : 280;
-    drawTreeSilhouette(st.W * 0.5 - (isP ? 140 : 185), baseY, treeH, "#CBD5E1", "rgba(226, 238, 255, 0.85)", worldBloomP);
-    drawTreeSilhouette(st.W * 0.5 + (isP ? 140 : 185), baseY, treeH * 1.06, "#F59E0B", "rgba(253, 224, 71, 0.90)", worldBloomP);
-  }
+  // Top & bottom scrims leaving center 60% unobstructed
+  ctx.save();
+  const topG = ctx.createLinearGradient(0, 0, 0, st.safe.top + (isP ? 175 : 140));
+  topG.addColorStop(0, "rgba(7, 9, 16, 0.86)");
+  topG.addColorStop(0.65, "rgba(7, 9, 16, 0.38)");
+  topG.addColorStop(1, "rgba(7, 9, 16, 0)");
+  ctx.fillStyle = topG;
+  ctx.fillRect(0, 0, st.W, st.safe.top + (isP ? 175 : 140));
 
-  // Story Header Chrome
-  const actLabel = discordP > 0.3 ? "THE DISCORD OF MELKOR" : worldBloomP > 0.3 ? "EÄ · THE WORLD MADE FLESH" : "AINULINDALË · MUSIC OF THE AINUR";
-  st.drawText(actLabel, st.safe.left, st.safe.top + 8, {
-    size: isP ? 20 : 19,
-    weight: 800,
-    letterSpacing: 2.5,
-    color: discordP > 0.3 ? "#F87171" : "#F2C96B",
+  const botStart = st.H - (isP ? 275 : 195);
+  const botG = ctx.createLinearGradient(0, botStart, 0, st.H);
+  botG.addColorStop(0, "rgba(7, 9, 16, 0)");
+  botG.addColorStop(0.42, "rgba(7, 9, 16, 0.48)");
+  botG.addColorStop(1, "rgba(7, 9, 16, 0.90)");
+  ctx.fillStyle = botG;
+  ctx.fillRect(0, botStart, st.W, st.H - botStart);
+  ctx.restore();
+
+  const discordP = smoothstep(0.48, 0.56, p) * (1 - smoothstep(0.74, 0.80, p));
+  const treesFade = smoothstep(0.75, 0.83, p);
+  const accent = discordP > 0.3 ? "#F43F5E" : "#F5D06B";
+
+  // Delicate illuminated filigree corner brackets inside safe margin
+  ctx.save();
+  ctx.strokeStyle = "rgba(245, 208, 107, 0.42)";
+  ctx.lineWidth = 1.6;
+  const cLen = 24;
+  const l = st.safe.left - 8, r = st.safe.right + 8;
+  const tp = st.safe.top - 4, bt = st.H - (isP ? 225 : 142);
+  ctx.beginPath();
+  ctx.moveTo(l, tp + cLen); ctx.lineTo(l, tp); ctx.lineTo(l + cLen, tp);
+  ctx.moveTo(r - cLen, tp); ctx.lineTo(r, tp); ctx.lineTo(r, tp + cLen);
+  ctx.moveTo(l, bt - cLen); ctx.lineTo(l, bt); ctx.lineTo(l + cLen, bt);
+  ctx.moveTo(r - cLen, bt); ctx.lineTo(r, bt); ctx.lineTo(r, bt - cLen);
+  ctx.stroke();
+  ctx.restore();
+
+  // Header
+  const kicker = p < 0.50
+    ? "AINULINDALË · MUSIC OF THE AINUR"
+    : p < 0.76
+      ? "MELKOR'S DISCORD · TEMPEST OF FIRE & ICE"
+      : "EÄ · THE WORLD MADE FLESH & TWO TREES";
+
+  st.drawText(kicker, st.safe.left, st.safe.top + 4, {
+    size: isP ? 19 : 18,
+    weight: 700,
+    letterSpacing: 2.2,
+    family: '"Courier New", ui-monospace, monospace',
+    color: accent,
     baseline: "top",
     role: "kicker",
   });
 
-  st.drawText("HOW ONE SONG CREATED MIDDLE-EARTH", st.safe.left, st.safe.top + 42, {
-    size: isP ? 46 : 44,
+  st.drawText("HOW ONE SONG CREATED MIDDLE-EARTH", st.safe.left, st.safe.top + 32, {
+    size: isP ? 40 : 44,
     weight: 900,
-    family: '"Palatino Linotype", "Georgia", serif',
+    family: '"Georgia", serif',
     color: "#F8F3E6",
     baseline: "top",
     maxWidth: st.safe.w,
     role: "title",
   });
 
-  // Prominent Paper-Cut Center Pill for "EÄ!" Moment
-  const eaAlpha = smoothstep(0.56, 0.63, p) * (1 - smoothstep(0.74, 0.82, p));
-  if (eaAlpha > 0.15) {
-    st.drawText("“EÄ! — LET THESE THINGS BE”", st.W * 0.5, st.safe.top + (isP ? 225 : 165), {
-      size: isP ? 40 : 38,
-      weight: 900,
+  // Lower-third harmonic ribbon above captions (fades cleanly for Valinor's Two Trees)
+  drawHarmonicRibbon(t, st.H - (isP ? 235 : 165), discordP, treesFade);
+
+  // Regal Eru proclamation on Final Act
+  if (p >= 0.68 && p <= 0.86) {
+    const wordAlpha = smoothstep(0.68, 0.73, p) * (1 - smoothstep(0.81, 0.86, p));
+    st.drawText("“EÄ! — LET THESE THINGS BE”", st.W * 0.5, st.safe.top + (isP ? 128 : 112), {
+      size: isP ? 28 : 30,
+      weight: 800,
       family: '"Georgia", serif',
-      color: "#FDE68A",
+      color: "#FDE047",
       align: "center",
-      baseline: "middle",
-      maxWidth: st.safe.w - 40,
-      alpha: eaAlpha,
-      role: "callout",
+      baseline: "top",
+      alpha: wordAlpha,
+      role: "proclamation",
     });
   }
 
-  // Captions
+  // Gentle golden starlight motes
+  ctx.save();
+  for (const m of motes) {
+    const yy = ((m.y - t * m.speed) % 1 + 1) % 1;
+    ctx.globalAlpha = 0.25 + 0.3 * Math.sin(t * 2.2 + m.phase);
+    ctx.fillStyle = "#FDE68A";
+    ctx.beginPath();
+    ctx.arc(m.x * st.W, yy * st.H, m.r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+
   st.drawCaptions(t, cues, {
     y: st.H - (isP ? 165 : 108),
     size: isP ? 32 : 30,
-    accent: discordP > 0.3 ? "#EF4444" : "#F2C96B",
-    bg: "rgba(18, 25, 38, 0.90)",
+    accent,
+    bg: "rgba(9, 11, 18, 0.88)",
   });
 
-  st.drawChapterRail(t, st.meta.chapters, {
-    accent: discordP > 0.3 ? "#EF4444" : "#F2C96B",
-  });
+  st.drawChapterRail(t, st.meta.chapters, { accent });
 });
 </script>
 </body>

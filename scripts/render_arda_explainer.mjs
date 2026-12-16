@@ -8,7 +8,7 @@
  *   node scripts/render_arda_explainer.mjs --style all --aspect 9:16
  *   node scripts/render_arda_explainer.mjs --style arda-war-map-3d --aspect 16:9 --voice en-GB-RyanNeural
  */
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -177,6 +177,162 @@ print(json.dumps({"durationSec": round(dur, 2), "cueCount": len(cues), "masterWa
   return { ...info, captionsJson, srtPath, masteredWav };
 }
 
+function probeMediaDur(mediaPath) {
+  try {
+    execFileSync(FFMPEG_BIN, ["-i", mediaPath], { stdio: ["ignore", "pipe", "pipe"], encoding: "utf8" });
+  } catch (err) {
+    const m = String(err?.stderr || "").match(/Duration:\s*(\d+):(\d+):([\d.]+)/);
+    if (m) return intDur(m);
+  }
+  return 4.5;
+}
+
+function intDur(m) {
+  return Number(m[1]) * 3600 + Number(m[2]) * 60 + Number(m[3]);
+}
+
+async function renderHybridVideo({ targetUrl, clipsDir, aspect, fps, duration, outMp4, outPoster, audioPath }) {
+  const { startStaticServer, REPO_ROOT } = await import(
+    pathToFileURL(path.join(ENGINE_ROOT, "core/render/server.mjs")).href
+  );
+  const { launchHeadlessBrowser, resolveTargetUrl } = await import(
+    pathToFileURL(path.join(ENGINE_ROOT, "core/render/browser.mjs")).href
+  );
+
+  const normAspect = aspect.replace("x", ":") === "9:16" ? "9:16" : "16:9";
+  const W = normAspect === "9:16" ? 1080 : 1920;
+  const H = normAspect === "9:16" ? 1920 : 1080;
+  const tag = normAspect === "9:16" ? "shorts_9x16" : "landscape_16x9";
+  const clipFiles = [1, 2, 3, 4].map((n) => path.join(clipsDir, `beat${n}.mp4`));
+  const durs = clipFiles.map((f) => Math.max(1.5, probeMediaDur(f)));
+  const xfadeDur = 0.55;
+  const dSum = durs.reduce((a, b) => a + b, 0);
+  const stretch = Math.min(2.6, Math.max(0.65, (duration + 0.35 + xfadeDur * 3) / dSum));
+  const stretched = durs.map((d) => d * stretch);
+
+  const bgMp4 = path.join(path.dirname(outMp4), `_bg_video_${tag}.mp4`);
+  const off1 = Math.max(0.4, stretched[0] - xfadeDur);
+  const off2 = off1 + Math.max(0.4, stretched[1] - xfadeDur);
+  const off3 = off2 + Math.max(0.4, stretched[2] - xfadeDur);
+
+  const fParts = [0, 1, 2, 3].map(
+    (i) =>
+      `[${i}:v]scale=${W}:${H}:force_original_aspect_ratio=increase,crop=${W}:${H},setsar=1,` +
+      `setpts=${stretch.toFixed(5)}*(PTS-STARTPTS),fps=${fps},settb=1/90000,format=yuv420p[v${i}]`
+  );
+  fParts.push(
+    `[v0][v1]xfade=transition=fade:duration=${xfadeDur}:offset=${off1.toFixed(3)}[x1]`,
+    `[x1][v2]xfade=transition=fade:duration=${xfadeDur}:offset=${off2.toFixed(3)}[x2]`,
+    `[x2][v3]xfade=transition=fade:duration=${xfadeDur}:offset=${off3.toFixed(3)},eq=contrast=1.04:saturation=1.06,format=yuv420p[bg]`
+  );
+
+  execFileSync(
+    FFMPEG_BIN,
+    [
+      "-y",
+      "-i", clipFiles[0],
+      "-i", clipFiles[1],
+      "-i", clipFiles[2],
+      "-i", clipFiles[3],
+      "-filter_complex", fParts.join(";"),
+      "-map", "[bg]",
+      "-t", String((duration + 0.25).toFixed(2)),
+      "-c:v", "libx264",
+      "-preset", "fast",
+      "-crf", "17",
+      "-pix_fmt", "yuv420p",
+      bgMp4,
+    ],
+    { stdio: ["ignore", "pipe", "pipe"] }
+  );
+
+  const sep = targetUrl.includes("?") ? "&" : "?";
+  const overlayTarget = `${targetUrl}${sep}overlay=1`;
+  const resolved = resolveTargetUrl(overlayTarget, "", REPO_ROOT);
+  const srv = await startStaticServer({ rootDir: REPO_ROOT, extraMount: resolved.extraMount });
+  const browser = await launchHeadlessBrowser();
+
+  try {
+    const context = await browser.newContext({ viewport: { width: W, height: H }, deviceScaleFactor: 1 });
+    const page = await context.newPage();
+    const extraQ = resolved.extraQuery ? `&${resolved.extraQuery}` : "";
+    const fullUrl = `${srv.baseUrl}${resolved.urlPath}?aspect=${encodeURIComponent(normAspect)}&capture=1${extraQ}`;
+    await page.goto(fullUrl, { waitUntil: "networkidle", timeout: 30000 });
+    await page.waitForFunction(() => window.READY === true && typeof window.seekTo === "function", null, {
+      timeout: 15000,
+    });
+
+    const totalFrames = Math.max(1, Math.round(duration * fps));
+    const ffArgs = [
+      "-y",
+      "-i", bgMp4,
+      "-f", "image2pipe",
+      "-vcodec", "png",
+      "-framerate", String(fps),
+      "-i", "-",
+      "-i", path.resolve(audioPath),
+      "-filter_complex", "[0:v][1:v]overlay=0:0:shortest=1,format=yuv420p[v]",
+      "-map", "[v]",
+      "-map", "2:a:0",
+      "-c:v", "libx264",
+      "-preset", "fast",
+      "-crf", "17",
+      "-c:a", "aac",
+      "-b:a", "192k",
+      "-shortest",
+      "-movflags", "+faststart",
+      path.resolve(outMp4),
+    ];
+
+    await new Promise((resolve, reject) => {
+      const ff = spawn(FFMPEG_BIN, ffArgs, { stdio: ["pipe", "ignore", "pipe"] });
+      let errLog = "";
+      ff.stderr.on("data", (d) => (errLog += d.toString()));
+      ff.on("error", reject);
+      ff.on("close", (code) => {
+        if (code === 0) resolve();
+        else reject(new Error(`FFmpeg composite exited with code ${code}: ${errLog.slice(-600)}`));
+      });
+      (async () => {
+        try {
+          for (let f = 0; f < totalFrames; f++) {
+            await page.evaluate((sec) => window.seekTo(sec), f / fps);
+            const buf = await page.screenshot({ type: "png", omitBackground: true });
+            if (!ff.stdin.write(buf)) {
+              await new Promise((r) => ff.stdin.once("drain", r));
+            }
+          }
+          ff.stdin.end();
+        } catch (e) {
+          ff.kill("SIGKILL");
+          reject(e);
+        }
+      })();
+    });
+
+    if (outPoster) {
+      fs.mkdirSync(path.dirname(path.resolve(outPoster)), { recursive: true });
+      execFileSync(
+        FFMPEG_BIN,
+        [
+          "-y",
+          "-ss", String((duration * 0.42).toFixed(2)),
+          "-i", path.resolve(outMp4),
+          "-frames:v", "1",
+          "-vf", "scale=960:-1",
+          "-c:v", "libwebp",
+          "-quality", "88",
+          path.resolve(outPoster),
+        ],
+        { stdio: ["ignore", "pipe", "pipe"] }
+      );
+    }
+  } finally {
+    await browser.close();
+    srv.close();
+  }
+}
+
 async function main() {
   const { runReadcheck } = await import(pathToFileURL(path.join(ENGINE_ROOT, "core/render/readcheck.mjs")).href);
   const { renderExplainer } = await import(pathToFileURL(path.join(ENGINE_ROOT, "core/render/render-video.mjs")).href);
@@ -212,16 +368,35 @@ async function main() {
       const tag = asp === "9:16" ? "shorts_9x16" : "landscape_16x9";
       const outMp4 = path.join(workDir, `${sc.id}_${tag}.mp4`);
       const outPoster = path.join(workDir, `${sc.id}_${tag}_poster.webp`);
-      console.log(`[${sc.id}] Rendering ${asp} MP4 (${fps} fps, ${audioInfo.durationSec}s) -> ${outMp4}`);
-      await renderExplainer({
-        target: targetUrl,
-        aspect: asp,
-        fps,
-        duration: audioInfo.durationSec,
-        outMp4,
-        outPoster,
-        audioPath: audioInfo.masteredWav,
+      const clipsDir = path.join(workDir, "clips");
+      const hasAllClips = [1, 2, 3, 4].every((n) => {
+        const p = path.join(clipsDir, `beat${n}.mp4`);
+        return fs.existsSync(p) && fs.statSync(p).size > 100_000;
       });
+      if (hasAllClips) {
+        console.log(`[${sc.id}] Compositing HYBRID LTX-2.3 Video + Alpha Overlay ${asp} (${fps} fps, ${audioInfo.durationSec}s) -> ${outMp4}`);
+        await renderHybridVideo({
+          targetUrl,
+          clipsDir,
+          aspect: asp,
+          fps,
+          duration: audioInfo.durationSec,
+          outMp4,
+          outPoster,
+          audioPath: audioInfo.masteredWav,
+        });
+      } else {
+        console.log(`[${sc.id}] Rendering ${asp} MP4 (${fps} fps, ${audioInfo.durationSec}s) -> ${outMp4}`);
+        await renderExplainer({
+          target: targetUrl,
+          aspect: asp,
+          fps,
+          duration: audioInfo.durationSec,
+          outMp4,
+          outPoster,
+          audioPath: audioInfo.masteredWav,
+        });
+      }
 
       // Also capture opposite-aspect poster cleanly if only rendering 9:16
       let poster16x9 = outPoster;

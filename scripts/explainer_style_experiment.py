@@ -191,7 +191,7 @@ def write_showcase_html(data: dict) -> Path:
     <header class="page-head">
       <div>
         <h1>Chronicles of Arda — Explainer Style A/B/C/D Showcase</h1>
-        <p class="sub">Pure-code SVG/Canvas/Three.js explainers with en-GB-RyanNeural narration &amp; -14 LUFS orchestral sidechain audio.</p>
+        <p class="sub">Photorealistic 65mm + LTX-2.3 MLX hybrid cinema explainers with transparent motion-graphics HUD &amp; -14 LUFS orchestral audio.</p>
       </div>
       <div class="updated">Updated {html.escape(data.get("updatedAt", ""))}</div>
     </header>
@@ -276,6 +276,61 @@ def build_yt():
         creds.refresh(Request())
         TOKEN_F.write_text(creds.to_json(), encoding="utf-8")
     return build("youtube", "v3", credentials=creds)
+
+
+def _archive_previous_uploads(delete_remote: bool):
+    ledger = load_ledger()
+    yt = build_yt()
+    changed = 0
+    for sm in STYLES_META:
+        sid = sm["id"]
+        entry = ledger.get("styles", {}).get(sid)
+        if not entry or not entry.get("youtubeId"):
+            continue
+        old_id = entry["youtubeId"]
+        final_status = "private"
+        if delete_remote:
+            try:
+                yt.videos().delete(id=old_id).execute()
+                final_status = "deleted"
+                print(f"DELETED_OLD [{sid}]: https://youtube.com/shorts/{old_id}", flush=True)
+            except Exception as e:
+                print(f"WARN deleting {sid} ({old_id}): {e} — falling back to private", flush=True)
+                try:
+                    yt.videos().update(
+                        part="status",
+                        body={"id": old_id, "status": {"privacyStatus": "private", "selfDeclaredMadeForKids": False}},
+                    ).execute()
+                    print(f"PRIVATIZED_OLD [{sid}]: https://youtube.com/shorts/{old_id} -> private", flush=True)
+                except Exception as e2:
+                    print(f"WARN privatizing {sid} ({old_id}): {e2}", flush=True)
+        else:
+            try:
+                yt.videos().update(
+                    part="status",
+                    body={"id": old_id, "status": {"privacyStatus": "private", "selfDeclaredMadeForKids": False}},
+                ).execute()
+                print(f"PRIVATIZED_OLD [{sid}]: https://youtube.com/shorts/{old_id} -> private", flush=True)
+            except Exception as e:
+                print(f"WARN privatizing {sid} ({old_id}): {e}", flush=True)
+        prev = entry.setdefault("previousUploads", [])
+        prev.append({
+            "youtubeId": old_id,
+            "youtubeUrl": entry.get("youtubeUrl", f"https://youtube.com/shorts/{old_id}"),
+            "status": final_status,
+            "privacy": final_status,
+            "uploadedAt": entry.get("uploadedAt", ""),
+            "metrics": entry.get("metrics"),
+            "archivedAt": datetime.now(timezone.utc).isoformat(),
+        })
+        for k in ("youtubeId", "youtubeUrl", "privacy", "uploadedAt", "metrics"):
+            entry.pop(k, None)
+        ledger["styles"][sid] = entry
+        changed += 1
+    if changed:
+        save_ledger(ledger)
+    label = "Deleted" if delete_remote else "Privatized"
+    print(f"{label} & archived {changed} previous upload(s).")
 
 
 def cmd_upload(privacy: str, approved: bool):
@@ -380,19 +435,25 @@ def cmd_score():
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--record", action="store_true", help="Record local QA & render stats into experiment ledger")
+    ap.add_argument("--delete-old", action="store_true", help="Delete previous experiment Shorts from YouTube and archive IDs for fresh v2 uploads")
+    ap.add_argument("--privatize-old", action="store_true", help="Set previous experiment Shorts private and archive IDs for fresh v2 uploads")
     ap.add_argument("--upload", action="store_true", help="Upload QA-approved experiment Shorts to YouTube")
     ap.add_argument("--approved", action="store_true", help="Human sign-off after inspecting filmstrips")
     ap.add_argument("--privacy", choices=["public", "unlisted", "private"], default="unlisted")
     ap.add_argument("--score", action="store_true", help="Fetch live YouTube analytics & rank best-performing style")
     args = ap.parse_args()
 
+    if args.delete_old:
+        _archive_previous_uploads(delete_remote=True)
+    elif args.privatize_old:
+        _archive_previous_uploads(delete_remote=False)
     if args.record:
         cmd_record()
     if args.upload:
         cmd_upload(args.privacy, args.approved)
     if args.score:
         cmd_score()
-    if not (args.record or args.upload or args.score):
+    if not (args.delete_old or args.privatize_old or args.record or args.upload or args.score):
         ap.print_help()
 
 

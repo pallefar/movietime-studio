@@ -3,16 +3,16 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Dragon Scale of Arda · Kurzgesagt Vector Cosmos</title>
-  <script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js"}}</script>
+  <title>Ancalagon Scale · Arda Hybrid Cinema Explainer</title>
 </head>
 <body>
 <script type="module">
-import * as THREE from "three";
 import { ExplainerStage } from "/core/runtime/stage.js";
-import { clamp, lerp, smoothstep, createRng, TAU } from "/core/runtime/motion.js";
+import { clamp, lerp, smoothstep } from "/core/runtime/motion.js";
 
 const params = new URLSearchParams(window.location.search);
+const overlayMode = params.get("overlay") === "1";
+
 let loadedCaptions = null;
 if (params.get("captions") === "1") {
   try {
@@ -23,10 +23,10 @@ if (params.get("captions") === "1") {
 
 const defaultCues = [
   { start: 0.0, end: 5.5, text: "Compared to First Age dragons, Smaug is practically a house cat." },
-  { start: 5.5, end: 11.2, text: "At 60 meters long, Smaug dwarfs a Balrog and towers above a knight." },
-  { start: 11.2, end: 16.8, text: "Glaurung, Father of Dragons, stretches twice Smaug's length." },
-  { start: 16.8, end: 23.0, text: "Then at the War of Wrath, Morgoth unleashed Ancalagon the Black." },
-  { start: 23.0, end: 30.0, text: "His falling body literally crushed the peaks of Thangorodrim." },
+  { start: 5.5, end: 11.2, text: "At sixty meters long, Smaug dwarfs a Balrog and towers above a knight." },
+  { start: 11.2, end: 17.5, text: "Even Glaurung, Father of Dragons, stretches twice Smaug's length." },
+  { start: 17.5, end: 24.0, text: "Yet at the War of Wrath, Morgoth unleashed Ancalagon the Black." },
+  { start: 24.0, end: 30.0, text: "When Eärendil struck him down, his body crushed the peaks of Thangorodrim." },
 ];
 
 const durParam = Number(params.get("dur") || 0);
@@ -40,318 +40,225 @@ const st = new ExplainerStage({
   title: "How Big Was Ancalagon Compared to Smaug?",
   duration: totalDuration,
   fps: 30,
-  bg: "#12153A",
+  bg: "#091020",
   chapters: [
-    { start: 0, end: totalDuration * 0.22, title: "Knight & Balrog" },
-    { start: totalDuration * 0.22, end: totalDuration * 0.45, title: "Smaug (60m)" },
-    { start: totalDuration * 0.45, end: totalDuration * 0.70, title: "Glaurung" },
-    { start: totalDuration * 0.70, end: totalDuration, title: "Ancalagon" },
+    { start: 0, end: totalDuration * 0.24, title: "Knight & Balrog" },
+    { start: totalDuration * 0.24, end: totalDuration * 0.48, title: "Smaug (60m)" },
+    { start: totalDuration * 0.48, end: totalDuration * 0.72, title: "Glaurung" },
+    { start: totalDuration * 0.72, end: totalDuration, title: "Ancalagon" },
   ],
   captions: cues,
 });
 
-// === THREE.JS VIBRANT COSMOS STARFIELD ===
-const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(45, st.W / st.H, 0.1, 100);
-camera.position.z = 12;
-const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
-renderer.setSize(st.W, st.H);
-renderer.setPixelRatio(1);
-renderer.setClearColor(0x12153a, 1);
-st.glContainer.appendChild(renderer.domElement);
-
-const rng = createRng(9912);
-const count = 320;
-const posArr = new Float32Array(count * 3);
-const colArr = new Float32Array(count * 3);
-const cPal = [new THREE.Color(0xffc94a), new THREE.Color(0xff5770), new THREE.Color(0x38bdf8), new THREE.Color(0xc4b5fd)];
-for (let i = 0; i < count; i++) {
-  posArr[i * 3] = (rng() - 0.5) * 26;
-  posArr[i * 3 + 1] = (rng() - 0.5) * 22;
-  posArr[i * 3 + 2] = (rng() - 0.5) * 14;
-  const cc = cPal[Math.floor(rng() * cPal.length)];
-  colArr[i * 3] = cc.r;
-  colArr[i * 3 + 1] = cc.g;
-  colArr[i * 3 + 2] = cc.b;
+if (overlayMode) {
+  document.documentElement.style.background = "transparent";
+  document.body.style.background = "transparent";
+  st.wrapper.style.background = "transparent";
+  st.wrapper.style.boxShadow = "none";
 }
-const ptGeo = new THREE.BufferGeometry();
-ptGeo.setAttribute("position", new THREE.BufferAttribute(posArr, 3));
-ptGeo.setAttribute("color", new THREE.BufferAttribute(colArr, 3));
-const ptCloud = new THREE.Points(ptGeo, new THREE.PointsMaterial({ size: 0.11, vertexColors: true, transparent: true, opacity: 0.85 }));
-scene.add(ptCloud);
 
-st.onResize((w, h) => {
-  camera.aspect = w / h;
-  camera.updateProjectionMatrix();
-  renderer.setSize(w, h);
-});
+function loadImg(src) {
+  return new Promise((resolve) => {
+    const im = new Image();
+    im.onload = () => (im.decode ? im.decode().catch(() => {}).then(() => resolve(im)) : resolve(im));
+    im.onerror = () => resolve(null);
+    im.src = src;
+  });
+}
+
+const bgImages = overlayMode
+  ? []
+  : await Promise.all(["./media/beat1.jpg", "./media/beat2.jpg", "./media/beat3.jpg", "./media/beat4.jpg"].map(loadImg));
 
 const ctx = st.ctx;
 
-function drawGlowOrb(x, y, r, color, alpha = 0.65) {
-  const g = ctx.createRadialGradient(x, y, 0, x, y, r);
-  g.addColorStop(0, color);
-  g.addColorStop(1, "rgba(0,0,0,0)");
+function drawCoverImage(img, phaseOffset, zoomStart, zoomEnd, alpha) {
+  if (!img || alpha <= 0.005) return;
+  const s = Math.max(st.W / img.width, st.H / img.height) * lerp(zoomStart, zoomEnd, phaseOffset);
+  const dw = img.width * s;
+  const dh = img.height * s;
+  const dx = (st.W - dw) * 0.5;
+  const dy = (st.H - dh) * 0.5;
   ctx.save();
   ctx.globalAlpha = alpha;
-  ctx.fillStyle = g;
-  ctx.beginPath();
-  ctx.arc(x, y, r, 0, TAU);
-  ctx.fill();
+  ctx.drawImage(img, dx, dy, dw, dh);
   ctx.restore();
 }
 
-function drawDragonVector(cx, baseY, hPx, bodyColor, rimColor, eyeColor, wingsOpen, breathe, alpha = 1) {
-  if (hPx < 3 || alpha < 0.03) return;
-  const w = hPx * 1.15;
-  ctx.save();
-  ctx.globalAlpha = alpha;
-  ctx.translate(cx, baseY);
-
-  // Subtle aura behind creature so silhouette pops with Kurzgesagt rim glow
-  const aura = ctx.createRadialGradient(0, -hPx * 0.55, 0, 0, -hPx * 0.55, hPx * 0.88);
-  aura.addColorStop(0, `${rimColor}44`);
-  aura.addColorStop(1, "rgba(0,0,0,0)");
-  ctx.fillStyle = aura;
-  ctx.beginPath();
-  ctx.arc(0, -hPx * 0.55, hPx * 0.88, 0, TAU);
-  ctx.fill();
-
-  if (wingsOpen > 0.05) {
-    const wy = -hPx * 0.52;
-    const span = w * (0.78 + 0.1 * Math.sin(breathe * 3)) * wingsOpen;
-    const wingPath = new Path2D();
-    wingPath.moveTo(0, wy);
-    wingPath.lineTo(-span * 0.62, -hPx * 1.02);
-    wingPath.lineTo(-span, -hPx * 0.58);
-    wingPath.lineTo(-span * 0.54, -hPx * 0.42);
-    wingPath.lineTo(-span * 0.34, -hPx * 0.24);
-    wingPath.lineTo(0, wy + hPx * 0.14);
-    wingPath.lineTo(span * 0.34, -hPx * 0.24);
-    wingPath.lineTo(span * 0.54, -hPx * 0.42);
-    wingPath.lineTo(span, -hPx * 0.58);
-    wingPath.lineTo(span * 0.62, -hPx * 1.02);
-    wingPath.closePath();
-    ctx.fillStyle = bodyColor;
-    ctx.fill(wingPath);
-    ctx.strokeStyle = rimColor;
-    ctx.lineWidth = clamp(hPx * 0.018, 2, 5.5);
-    ctx.stroke(wingPath);
-  }
-
-  const torso = new Path2D();
-  torso.moveTo(-hPx * 0.20, 0);
-  torso.lineTo(-hPx * 0.16, -hPx * 0.48);
-  torso.lineTo(-hPx * 0.05, -hPx * 0.85);
-  torso.lineTo(-hPx * 0.12, -hPx * 1.00);
-  torso.lineTo(0, -hPx * 0.89);
-  torso.lineTo(hPx * 0.12, -hPx * 1.00);
-  torso.lineTo(hPx * 0.07, -hPx * 0.82);
-  torso.lineTo(hPx * 0.18, -hPx * 0.46);
-  torso.lineTo(hPx * 0.22, 0);
-  torso.closePath();
-  ctx.fillStyle = bodyColor;
-  ctx.fill(torso);
-  ctx.strokeStyle = rimColor;
-  ctx.lineWidth = clamp(hPx * 0.022, 2, 6);
-  ctx.stroke(torso);
-
-  if (hPx > 18) {
-    ctx.fillStyle = eyeColor;
-    ctx.beginPath();
-    ctx.arc(-hPx * 0.032, -hPx * 0.85, Math.max(2.5, hPx * 0.024), 0, TAU);
-    ctx.arc(hPx * 0.032, -hPx * 0.85, Math.max(2.5, hPx * 0.024), 0, TAU);
-    ctx.fill();
-  }
-  ctx.restore();
-}
-
-const entities = [
-  { name: "KNIGHT", meters: 1.8, enterAt: 0.0, color: "#0EA5E9", rim: "#7DD3FC", eye: "#FFFFFF", kind: "knight" },
-  { name: "BALROG", meters: 6.0, enterAt: 0.02, color: "#EA580C", rim: "#FDE047", eye: "#FFFBEB", kind: "balrog" },
-  { name: "SMAUG", meters: 60.0, enterAt: 0.22, color: "#BE123C", rim: "#FDA4AF", eye: "#FDE047", kind: "dragon" },
-  { name: "GLAURUNG", meters: 120.0, enterAt: 0.46, color: "#6D28D9", rim: "#DDD6FE", eye: "#FDE047", kind: "wyrm" },
-  { name: "ANCALAGON", meters: 2500.0, enterAt: 0.68, color: "#1E293B", rim: "#F59E0B", eye: "#FFC94A", kind: "ancalagon" },
+const ACTS = [
+  { start: 0.0, end: 0.24, meters: 6, label: "DURIN'S BANE (BALROG)", ratio: "3.3× HUMAN KNIGHT (1.8 m)", color: "#FB923C" },
+  { start: 0.24, end: 0.48, meters: 60, label: "SMAUG THE GOLDEN", ratio: "10× BALROG · EREBOR", color: "#F43F5E" },
+  { start: 0.48, end: 0.72, meters: 120, label: "GLAURUNG · FATHER OF DRAGONS", ratio: "2× SMAUG · WINGLESS TITAN", color: "#FACC15" },
+  { start: 0.72, end: 1.01, meters: 2500, label: "ANCALAGON THE BLACK", ratio: "20× GLAURUNG · CRUSHED THANGORODRIM", color: "#38BDF8" },
 ];
 
 st.start((t) => {
   const p = clamp(t / totalDuration, 0, 1);
   const isP = st.isPortrait;
 
-  ptCloud.rotation.y = t * 0.06;
-  ptCloud.position.z = lerp(0, 5, p);
-  renderer.render(scene, camera);
+  let idx = 0;
+  for (let i = 0; i < 4; i++) {
+    if (p >= ACTS[i].start && p < ACTS[i].end) { idx = i; break; }
+  }
+  const act = ACTS[idx];
+  const segLen = Math.max(0.1, act.end - act.start);
+  const segP = clamp((p - act.start) / segLen, 0, 1);
 
-  // Rich Kurzgesagt cosmic indigo sky & horizon glow (prevents dark center box!)
-  drawGlowOrb(st.W * 0.5, st.H * 0.45, st.W * 0.72, "#2E1A78", 0.72);
-  drawGlowOrb(st.W * 0.5, st.H * 0.62, st.W * 0.58, "#0369A1", 0.38);
-  if (p > 0.62) {
-    drawGlowOrb(st.W * 0.5, st.H * 0.52, st.W * 0.52, "#F59E0B", 0.32 * smoothstep(0.62, 0.85, p));
+  if (!overlayMode && bgImages.length === 4) {
+    drawCoverImage(bgImages[idx], segP, 1.01, 1.07, 1);
+    if (idx > 0 && segP < 0.14) {
+      drawCoverImage(bgImages[idx - 1], 1, 1.04, 1.07, 1 - smoothstep(0, 0.14, segP));
+    }
   }
 
-  // Smooth logarithmic camera scale matching active tier
-  const logMeters =
-    p < 0.22 ? lerp(Math.log10(7.2), Math.log10(9.2), smoothstep(0, 0.22, p)) :
-    p < 0.46 ? lerp(Math.log10(9.2), Math.log10(78), smoothstep(0.22, 0.46, p)) :
-    p < 0.68 ? lerp(Math.log10(78), Math.log10(155), smoothstep(0.46, 0.68, p)) :
-    lerp(Math.log10(155), Math.log10(2900), smoothstep(0.68, 0.92, p));
-  const viewMaxMeters = 10 ** logMeters;
+  // Smoothly animate logarithmic meter counter across tiers
+  const prevMeters = idx > 0 ? ACTS[idx - 1].meters : 1.8;
+  const meterAnim = lerp(prevMeters, act.meters, smoothstep(0.0, 0.28, segP));
+  const meterLabel = meterAnim >= 1000
+    ? `${Math.round(meterAnim).toLocaleString("en-US")}+ m`
+    : `${meterAnim.toFixed(meterAnim < 10 ? 1 : 0)} m`;
 
-  const groundY = st.H - (isP ? 330 : 210);
-  const maxDrawH = groundY - (st.safe.top + (isP ? 190 : 145));
-
-  // Elevation grid lines inside frame so viewer feels true logarithmic zoom-out!
+  // Top & bottom scrims preserving center imagery
   ctx.save();
-  ctx.lineWidth = 1.5;
-  ctx.setLineDash([6, 10]);
-  for (const hm of [2, 5, 10, 50, 100, 500, 1000, 2000]) {
-    const py = groundY - (hm / viewMaxMeters) * maxDrawH;
-    if (py < st.safe.top + (isP ? 160 : 120) || py > groundY - 28) continue;
-    ctx.strokeStyle = "rgba(148, 163, 184, 0.24)";
-    ctx.beginPath();
-    ctx.moveTo(st.safe.left, py);
-    ctx.lineTo(st.safe.right, py);
-    ctx.stroke();
-    st.drawText(`${hm.toLocaleString()}m`, st.safe.left + 8, py - 5, {
-      size: 14,
-      weight: 700,
-      color: "rgba(186, 230, 253, 0.68)",
-      baseline: "bottom",
-      decorative: true,
-    });
-  }
-  ctx.setLineDash([]);
+  const topG = ctx.createLinearGradient(0, 0, 0, st.safe.top + (isP ? 220 : 195));
+  topG.addColorStop(0, "rgba(7, 11, 24, 0.88)");
+  topG.addColorStop(0.68, "rgba(7, 11, 24, 0.42)");
+  topG.addColorStop(1, "rgba(7, 11, 24, 0)");
+  ctx.fillStyle = topG;
+  ctx.fillRect(0, 0, st.W, st.safe.top + (isP ? 220 : 195));
+
+  const botStart = st.H - (isP ? 275 : 195);
+  const botG = ctx.createLinearGradient(0, botStart, 0, st.H);
+  botG.addColorStop(0, "rgba(7, 11, 24, 0)");
+  botG.addColorStop(0.35, "rgba(7, 11, 24, 0.68)");
+  botG.addColorStop(0.70, "rgba(7, 11, 24, 0.90)");
+  botG.addColorStop(1, "rgba(7, 11, 24, 0.96)");
+  ctx.fillStyle = botG;
+  ctx.fillRect(0, botStart, st.W, st.H - botStart);
   ctx.restore();
 
-  // Thangorodrim mountain spires behind Ancalagon when final tier arrives
-  if (p > 0.66) {
-    const mtAlpha = smoothstep(0.66, 0.80, p);
-    const mtH = (1250 / viewMaxMeters) * maxDrawH;
-    ctx.save();
-    ctx.globalAlpha = mtAlpha * 0.78;
-    ctx.fillStyle = "#334155";
-    ctx.strokeStyle = "#F97316";
-    ctx.lineWidth = 2;
-    for (const [ox, sc] of [[-0.22, 0.85], [0.0, 1.0], [0.22, 0.82]]) {
-      const mx = st.W * 0.5 + ox * st.safe.w;
-      const mh = mtH * sc;
-      ctx.beginPath();
-      ctx.moveTo(mx - mh * 0.72, groundY);
-      ctx.lineTo(mx, groundY - mh);
-      ctx.lineTo(mx + mh * 0.72, groundY);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-    }
-    ctx.restore();
-  }
-
-  // Horizon floor glow strip
-  ctx.save();
-  const fg = ctx.createLinearGradient(0, groundY, 0, st.H);
-  fg.addColorStop(0, "rgba(30, 41, 82, 0.92)");
-  fg.addColorStop(1, "rgba(11, 14, 34, 0.98)");
-  ctx.fillStyle = fg;
-  ctx.fillRect(0, groundY, st.W, st.H - groundY);
-  ctx.strokeStyle = "#FFC94A";
-  ctx.lineWidth = 3.5;
-  ctx.beginPath();
-  ctx.moveTo(st.safe.left, groundY);
-  ctx.lineTo(st.safe.right, groundY);
-  ctx.stroke();
-  ctx.restore();
-
-  // Staggered entrances: only render entities whose tier has started!
-  const countE = entities.length;
-  const colW = st.safe.w / countE;
-  entities.forEach((ent, idx) => {
-    const enterAlpha = smoothstep(ent.enterAt, ent.enterAt + 0.06, p);
-    if (enterAlpha <= 0.02) return;
-    const slideOffset = lerp(60, 0, enterAlpha);
-    const cx = st.safe.left + colW * (idx + 0.5);
-    const rawH = (ent.meters / viewMaxMeters) * maxDrawH;
-    const hPx = clamp(rawH, 4, maxDrawH * 1.04);
-
-    if (ent.kind === "knight") {
-      ctx.save();
-      ctx.globalAlpha = enterAlpha;
-      ctx.fillStyle = ent.color;
-      ctx.strokeStyle = ent.rim;
-      ctx.lineWidth = 3;
-      const rW = Math.max(6, hPx * 0.34);
-      ctx.beginPath();
-      ctx.roundRect(cx - rW / 2, groundY - hPx * 0.72 + slideOffset * 0.3, rW, hPx * 0.72, 6);
-      ctx.fill();
-      ctx.stroke();
-      ctx.beginPath();
-      ctx.arc(cx, groundY - hPx * 0.85 + slideOffset * 0.3, Math.max(4, hPx * 0.14), 0, TAU);
-      ctx.fill();
-      ctx.stroke();
-      ctx.restore();
-    } else if (ent.kind === "balrog") {
-      drawDragonVector(cx, groundY + slideOffset * 0.4, hPx, ent.color, ent.rim, ent.eye, 0.72, t, enterAlpha);
-    } else if (ent.kind === "wyrm") {
-      drawDragonVector(cx, groundY + slideOffset * 0.4, hPx, ent.color, ent.rim, ent.eye, 0.0, t, enterAlpha);
-    } else {
-      drawDragonVector(cx, groundY + slideOffset * 0.4, hPx, ent.color, ent.rim, ent.eye, 1.0, t, enterAlpha);
-    }
-  });
-
-  // Active Titan Label positioned cleanly above current focal creature
-  const activeIdx = p < 0.22 ? 1 : p < 0.46 ? 2 : p < 0.68 ? 3 : 4;
-  const focusEnt = entities[activeIdx];
-  const focusX = clamp(st.safe.left + colW * (activeIdx + 0.5), st.safe.left + 145, st.safe.right - 145);
-  const drawnFocusH = clamp((focusEnt.meters / viewMaxMeters) * maxDrawH, 40, maxDrawH * 0.92);
-  const focusTopY = clamp(groundY - drawnFocusH - 22, st.safe.top + (isP ? 165 : 130), groundY - 75);
-
-  st.drawText(`${focusEnt.name} · ${focusEnt.meters >= 1000 ? "2,500+ m" : `${focusEnt.meters} m`}`, focusX, focusTopY, {
-    size: isP ? 26 : 24,
-    weight: 900,
-    color: focusEnt.rim,
-    align: "center",
-    baseline: "bottom",
-    maxWidth: isP ? 320 : 380,
-    role: "scale-label",
-  });
-
-  // Top Header Chrome
-  st.drawText("FIRST AGE SIZE COMPARISON · SCALE METER", st.safe.left, st.safe.top + 8, {
-    size: isP ? 20 : 19,
+  // Header
+  st.drawText("FIRST AGE SIZE COMPARISON · SCALE METER", st.safe.left, st.safe.top + 4, {
+    size: isP ? 19 : 18,
     weight: 800,
-    letterSpacing: 2.5,
+    letterSpacing: 2.2,
+    family: '"Courier New", ui-monospace, monospace',
     color: "#38BDF8",
     baseline: "top",
     role: "kicker",
   });
 
-  st.drawText("HOW BIG WAS ANCALAGON THE BLACK?", st.safe.left, st.safe.top + 42, {
-    size: isP ? 46 : 44,
+  st.drawText("HOW BIG WAS ANCALAGON?", st.safe.left, st.safe.top + 32, {
+    size: isP ? 46 : 48,
     weight: 900,
     color: "#FFFFFF",
     baseline: "top",
-    maxWidth: st.safe.w,
+    maxWidth: st.safe.w - (isP ? 0 : 210),
     role: "title",
   });
 
-  const frameStr = `FRAME HEIGHT: ${Math.round(viewMaxMeters).toLocaleString()} METERS`;
-  st.drawText(frameStr, isP ? st.safe.left : st.safe.right, isP ? st.safe.top + 106 : st.safe.top + 12, {
-    size: isP ? 24 : 22,
+  // Live Specimen Metric Badge (top-left editorial zone)
+  const badgeY = st.safe.top + (isP ? 104 : 94);
+  const badgeW = isP ? st.safe.w - 110 : 540;
+  ctx.save();
+  ctx.fillStyle = "rgba(8, 13, 28, 0.80)";
+  ctx.strokeStyle = act.color;
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.roundRect(st.safe.left, badgeY, badgeW, 68, 9);
+  ctx.fill();
+  ctx.stroke();
+  ctx.restore();
+
+  st.drawText(act.label, st.safe.left + 16, badgeY + 11, {
+    size: isP ? 17 : 18,
     weight: 800,
-    color: "#FFC94A",
-    align: isP ? "left" : "right",
+    color: "#FFFFFF",
     baseline: "top",
-    role: "counter",
+    maxWidth: badgeW - 160,
+    role: "specimen-name",
+  });
+  st.drawText(act.ratio, st.safe.left + 16, badgeY + 37, {
+    size: 13,
+    weight: 700,
+    family: '"Courier New", ui-monospace, monospace',
+    color: act.color,
+    baseline: "top",
+    maxWidth: badgeW - 160,
+    role: "specimen-ratio",
+  });
+  st.drawText(meterLabel, st.safe.left + badgeW - 16, badgeY + 18, {
+    size: isP ? 28 : 30,
+    weight: 900,
+    family: '"Courier New", ui-monospace, monospace',
+    color: act.color,
+    align: "right",
+    baseline: "top",
+    role: "meter-readout",
   });
 
-  // Synced Captions
+  // Clean Vertical Logarithmic Ruler along right safe edge
+  const railX = st.safe.right - 22;
+  const railTop = st.safe.top + (isP ? 210 : 120);
+  const railBot = st.H - (isP ? 280 : 195);
+  const railH = Math.max(120, railBot - railTop);
+
+  ctx.save();
+  ctx.strokeStyle = "rgba(148, 163, 184, 0.35)";
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(railX, railTop);
+  ctx.lineTo(railX, railBot);
+  ctx.stroke();
+
+  const ticks = [
+    { val: 2, lbl: "2m" },
+    { val: 10, lbl: "10m" },
+    { val: 100, lbl: "100m" },
+    { val: 1000, lbl: "1km" },
+    { val: 2500, lbl: "2.5km" },
+  ];
+  for (const tk of ticks) {
+    const frac = clamp((Math.log10(tk.val) - Math.log10(1.8)) / (Math.log10(2600) - Math.log10(1.8)), 0, 1);
+    const ty = railBot - frac * railH;
+    ctx.strokeStyle = "rgba(148, 163, 184, 0.5)";
+    ctx.beginPath();
+    ctx.moveTo(railX - 10, ty);
+    ctx.lineTo(railX, ty);
+    ctx.stroke();
+    st.drawText(tk.lbl, railX - 14, ty, {
+      size: 11,
+      weight: 700,
+      family: '"Courier New", ui-monospace, monospace',
+      color: "rgba(226, 232, 240, 0.72)",
+      align: "right",
+      baseline: "middle",
+      decorative: true,
+    });
+  }
+
+  // Active scale laser indicator on ruler
+  const activeFrac = clamp((Math.log10(Math.max(1.8, meterAnim)) - Math.log10(1.8)) / (Math.log10(2600) - Math.log10(1.8)), 0, 1);
+  const markerY = railBot - activeFrac * railH;
+  ctx.fillStyle = act.color;
+  ctx.beginPath();
+  ctx.arc(railX, markerY, 6, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = "#FFFFFF";
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.arc(railX, markerY, 6, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.restore();
+
   st.drawCaptions(t, cues, {
     y: st.H - (isP ? 165 : 108),
     size: isP ? 32 : 30,
-    accent: "#FFC94A",
-    bg: "rgba(12, 16, 48, 0.92)",
+    accent: act.color,
+    bg: "rgba(8, 13, 28, 0.88)",
   });
 
-  st.drawChapterRail(t, st.meta.chapters, { accent: "#FFC94A" });
+  st.drawChapterRail(t, st.meta.chapters, { accent: act.color });
 });
 </script>
 </body>
