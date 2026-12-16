@@ -519,6 +519,23 @@ async function main() {
     const chMap = new Map(chRes.rows.map((c) => [c.id, c]));
     const shotFilter = parseShotRange(cfg.shotsSpec);
 
+    // Index all local character portrait PNG/JPGs across series_canon & part*_evolution so shots
+    // without keyframes still lock real character reference plates automatically
+    const localCharPlates = [];
+    const charsRoot = path.join(PROJ_DIR, "characters");
+    if (fs.existsSync(charsRoot)) {
+      const walkChars = (dir) => {
+        for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
+          const full = path.join(dir, ent.name);
+          if (ent.isDirectory()) walkChars(full);
+          else if (/\.(png|jpe?g|webp)$/i.test(ent.name)) {
+            localCharPlates.push({ file: full, stem: ent.name.toLowerCase().replace(/[^a-z0-9]+/g, " ") });
+          }
+        }
+      };
+      walkChars(charsRoot);
+    }
+
     const planned = [];
     const flowCounts = {};
     let totalWCr = 0;
@@ -552,18 +569,36 @@ async function main() {
       const chIds = Array.isArray(sh.character_ids_json) ? sh.character_ids_json : [];
       const loc = locMap.get(sc.location_id);
       const refPlates = [];
+      const addRef = (abs) => {
+        if (abs && fs.existsSync(abs) && !refPlates.includes(abs)) refPlates.push(abs);
+      };
       for (const cid of chIds) {
         const ch = chMap.get(cid);
         const refs = ch?.reference_images_json || {};
         const p = refs.front || refs.threeQuarter || refs.fullBody;
-        if (p) {
-          const abs = path.join(DATA_DIR, String(p).replace(/^\/+/, ""));
-          if (fs.existsSync(abs)) refPlates.push(abs);
+        if (p) addRef(path.join(DATA_DIR, String(p).replace(/^\/+/, "")));
+        if (ch?.name) {
+          const firstTok = ch.name.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").split(/[^a-z0-9]+/)[0];
+          if (firstTok && firstTok.length >= 4) {
+            const hit = localCharPlates.find((lp) => lp.stem.includes(firstTok));
+            if (hit) addRef(hit.file);
+          }
+        }
+      }
+      // Also match mentioned characters in action_prompt / dialogue against local evolution plates
+      if (refPlates.length < 3 && localCharPlates.length > 0) {
+        const haystack = `${sh.action_prompt || ""} ${dlg.map((d) => d.text || "").join(" ")}`
+          .toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+        for (const lp of localCharPlates) {
+          const keyTok = lp.stem.trim().split(" ")[0];
+          if (keyTok && keyTok.length >= 4 && haystack.includes(keyTok)) {
+            addRef(lp.file);
+            if (refPlates.length >= 4) break;
+          }
         }
       }
       if (loc?.reference_image) {
-        const abs = path.join(DATA_DIR, String(loc.reference_image).replace(/^\/+/, ""));
-        if (fs.existsSync(abs)) refPlates.push(abs);
+        addRef(path.join(DATA_DIR, String(loc.reference_image).replace(/^\/+/, "")));
       }
 
       const plan = classifyShot(cfg, sh, kfsOnDisk, refPlates, wavPaths, targetDur);
