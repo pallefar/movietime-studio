@@ -1,7 +1,7 @@
 # MovieTime Studio & Chronicles of Arda — Cross-Machine Continuity Handoff
 
 > **Repository:** **`pallefar/movietime-studio`** (`https://github.com/pallefar/movietime-studio`, branch `main`)
-> **Updated:** **2026-12-16 (06:16 UTC)**
+> **Updated:** **2026-12-16 (06:53 UTC)**
 > Run `git pull origin main`, read this `handoff.md`, and check `docs/blueprints/` for strategic context.
 
 ---
@@ -104,15 +104,15 @@ env -u HTTP_PROXY -u HTTPS_PROXY -u http_proxy -u https_proxy local_engines/koko
 
 ## 5. Open Follow-Up Backlog
 
-1. **Explainer Video Engine & 4-Style A/B/C/D Experiment (`2026-12-16`):**
+1. **Explainer Video Engine & 4-Style A/B/C/D Experiment (`2026-12-16` — LIVE ON YOUTUBE SHORTS):**
    - **Local Engine:** Cloned `doorlessai/explainer-video` into gitignored `local_engines/explainer-video/` with `playwright-core`, `three`, and `.bin/ffmpeg` symlinked.
-   - **4 Custom Pure-Code Arda Styles (`explainer-styles/`):**
-     - `arda-war-map-3d` (*Dagor Bragollach* 3D Thangorodrim tactical map) — rendered (`26.69s`, `22.84 MB`, `-16.9 dB`, QA passed).
-     - `arda-noir-dossier` (*Two Blue Wizards* obsidian astrolabe investigative dossier) — rendered (`32.81s`, `19.67 MB`, `-16.7 dB`, QA passed).
-     - `arda-cosmic-scale` (*Ancalagon the Black* logarithmic scale zoom-out) — rendered (`31.68s`, `13.42 MB`, `-16.7 dB`, QA passed).
-     - `arda-storybook-cutout` (*Ainulindalë* layered paper-cut harmonic waves) — rendered (`31.03s`, `8.37 MB`, `-16.7 dB`, QA passed).
-   - **Pipeline & Experiment Scripts:** `scripts/render_arda_explainer.mjs` (TTS + word-synced captions + `-14 LUFS` sidechain audio bed + dual-aspect `9:16` / `16:9` `runReadcheck` + H.264 MP4 + `16:9` WebP poster + pre-upload QA gate) and `scripts/explainer_style_experiment.py` (`--record`, `--upload --approved --privacy public|unlisted`, `--score`).
-   - **Pending Action:** Confirm launch of the 4-way YouTube Shorts A/B/C/D test via `local_engines/kokoro-venv/bin/python3 scripts/explainer_style_experiment.py --upload --approved --privacy public`, then evaluate CTR/retention via `--score`.
+   - **4 Custom Pure-Code Arda Styles (`explainer-styles/`, Dual-Aspect `9:16` + `16:9` QA Passed):**
+     - `arda-war-map-3d` (*Dagor Bragollach* 3D Thangorodrim tactical map) — `26.69s`, `9:16=22.84 MB` / `16:9=28.92 MB`, `-16.9 dB`, **LIVE Short:** https://youtube.com/shorts/EjerL4OCfPU
+     - `arda-noir-dossier` (*Two Blue Wizards* obsidian astrolabe investigative dossier) — `32.81s`, `9:16=22.66 MB` / `16:9=22.61 MB`, `-16.7 dB`, **LIVE Short:** https://youtube.com/shorts/jL_aRI0B5wM
+     - `arda-cosmic-scale` (*Ancalagon the Black* logarithmic scale zoom-out) — `31.68s`, `9:16=13.42 MB` / `16:9=11.97 MB`, `-16.7 dB`, **LIVE Short:** https://youtube.com/shorts/f90yhFFD_Go
+     - `arda-storybook-cutout` (*Ainulindalë* layered paper-cut harmonic waves) — `31.03s`, `9:16=8.37 MB` / `16:9=12.91 MB`, `-16.7 dB`, **LIVE Short:** https://youtube.com/shorts/h4wrIq_Acvw
+   - **Pipeline & Experiment Scripts:** `scripts/render_arda_explainer.mjs` (TTS + word-synced captions + `-14 LUFS` sidechain audio bed + dual-aspect `9:16` / `16:9` `runReadcheck` + H.264 MP4 + `16:9` WebP poster + pre-upload QA gate) and `scripts/explainer_style_experiment.py` (`--record` including `showcase.html` side-by-side HTML player at `data/projects/5c5af5a5-878c-466f-b648-4421502771f7/youtube_release/explainer_experiments/showcase.html`, `--upload --approved --privacy public|unlisted`, `--score`).
+   - **Next Action:** Monitor 48–72h retention/CTR via `local_engines/kokoro-venv/bin/python3 scripts/explainer_style_experiment.py --score` (and optionally cross-post Shorts to X/IG/FB/Pinterest/TikTok), then scale the winning style into full 10–20 minute `16:9` channel explainers.
 2. **Cloudflare Production Deploys (LIVE `2026-12-16`):**
    - **`studio.chroniclesofarda.com` (`movietime-studio-cloud`):** Deployed Version `d825a4d3-3ae7-43a4-bd89-47d9189bff29` (5-Workspace filter bar).
    - **`chroniclesofarda.com` (`chronicles-of-arda`):** Exported (`build:cf`, `37/37` pages, `87` updated assets) and deployed Version `32fbf435-456d-473c-aca3-db41d5a32eaf` with live Part 6A/6B/6C Trilogy cards + thumbnails, boosted Tom Bombadil documentary (`Jk752IYkGPs`), `/giveaways` → `/giveaway` `301` redirect (`run_worker_first`), and email-only giveaway entry (optional `@handle`).

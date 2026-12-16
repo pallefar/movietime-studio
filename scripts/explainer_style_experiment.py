@@ -15,6 +15,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import html
 import json
 import sys
 from datetime import datetime, timezone
@@ -72,10 +73,143 @@ def load_ledger() -> dict:
     return {"updatedAt": "", "styles": {}}
 
 
+def write_showcase_html(data: dict) -> Path:
+    """Write a self-contained dark-themed HTML comparison page for all 9:16 and 16:9 samples."""
+    styles = data.get("styles", {})
+    cards = []
+    for sm in STYLES_META:
+        sid = sm["id"]
+        e = styles.get(sid)
+        if not e:
+            continue
+        yt_url = e.get("youtubeUrl", "")
+        metrics = e.get("metrics") or {}
+        if yt_url:
+            yt_badge = (
+                f'<a class="yt-badge live" href="{html.escape(yt_url)}" target="_blank" rel="noopener">'
+                f'▶ Live on YouTube Shorts ({e.get("privacy", "public")})'
+                f'</a>'
+            )
+        else:
+            yt_badge = '<span class="yt-badge pending">Pending Upload (Local QA Passed)</span>'
+
+        metrics_row = ""
+        if metrics:
+            metrics_row = (
+                f'<div class="metrics-bar">'
+                f'<span>Views: <b>{metrics.get("views", 0)}</b></span>'
+                f'<span>Likes: <b>{metrics.get("likes", 0)}</b></span>'
+                f'<span>Comments: <b>{metrics.get("comments", 0)}</b></span>'
+                f'<span>Engagement: <b>{metrics.get("engagementRatePct", 0)}%</b></span>'
+                f'<span>Score: <b>{metrics.get("compositeScore", 0)}</b></span>'
+                f'</div>'
+            )
+
+        cards.append(f"""
+        <article class="style-card">
+          <header class="card-head">
+            <div>
+              <div class="eyebrow">{html.escape(sid)} · {html.escape(sm["inspiration"])}</div>
+              <h2>{html.escape(sm["label"])}</h2>
+              <p class="summary">{html.escape(sm["summary"])}</p>
+            </div>
+            <div class="badges">{yt_badge}</div>
+          </header>
+          {metrics_row}
+          <div class="players-grid">
+            <div class="player-box">
+              <div class="player-label">9:16 YouTube Shorts (1080×1920)</div>
+              <video controls preload="metadata" class="v-portrait" poster="./{sid}/{sid}_shorts_9x16_poster.webp">
+                <source src="./{sid}/{sid}_shorts_9x16.mp4" type="video/mp4" />
+              </video>
+              <div class="stats">
+                <span>Dur: <b>{e.get("durationSec", "?")}s</b></span>
+                <span>Size: <b>{e.get("sizeMb", "?")} MB</b></span>
+                <span>Render: <b>{e.get("renderSec", "?")}s</b></span>
+                <span>Vol: <b>{e.get("meanVolumeDb", "?")} dB</b></span>
+                <span>QA: <b class="ok">{"PASS" if e.get("qaPassed") else "FAIL"}</b></span>
+              </div>
+            </div>
+            <div class="player-box">
+              <div class="player-label">16:9 Widescreen Preview (1920×1080)</div>
+              <video controls preload="metadata" class="v-landscape" poster="./{sid}/{sid}_landscape_16x9_poster.webp">
+                <source src="./{sid}/{sid}_landscape_16x9.mp4" type="video/mp4" />
+              </video>
+              <div class="stats">
+                <span>Dur: <b>{e.get("durationSec", "?")}s</b></span>
+                <span>Size: <b>{e.get("landscapeSizeMb", "?")} MB</b></span>
+                <span>Render: <b>{e.get("landscapeRenderSec", "?")}s</b></span>
+                <span>Vol: <b>{e.get("landscapeMeanVolumeDb", "?")} dB</b></span>
+                <span>QA: <b class="ok">{"PASS" if e.get("landscapeQaPassed") else "FAIL"}</b></span>
+              </div>
+            </div>
+          </div>
+        </article>""")
+
+    out_html = EXP_DIR / "showcase.html"
+    out_html.parent.mkdir(parents=True, exist_ok=True)
+    doc = f"""<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Chronicles of Arda — 4-Style Explainer Side-by-Side Showcase</title>
+  <style>
+    :root {{ color-scheme: dark; --bg:#090b10; --card:#111520; --line:#232a3b; --gold:#e5b94c; --text:#eef2f8; --muted:#9aa6bc; --ok:#34d399; }}
+    * {{ box-sizing: border-box; }}
+    body {{ margin:0; padding:32px 24px 64px; background:var(--bg); color:var(--text); font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; }}
+    .wrap {{ max-width:1360px; margin:0 auto; }}
+    .page-head {{ display:flex; flex-wrap:wrap; justify-content:space-between; align-items:flex-end; gap:16px; border-bottom:1px solid var(--line); padding-bottom:20px; margin-bottom:28px; }}
+    h1 {{ margin:0 0 6px; font-size:28px; letter-spacing:-0.02em; }}
+    .sub {{ margin:0; color:var(--muted); }}
+    .updated {{ font-size:12px; color:var(--muted); font-family:ui-monospace,monospace; }}
+    .grid {{ display:grid; gap:24px; }}
+    .style-card {{ background:var(--card); border:1px solid var(--line); border-radius:14px; padding:22px; }}
+    .card-head {{ display:flex; flex-wrap:wrap; justify-content:space-between; gap:14px; margin-bottom:16px; }}
+    .eyebrow {{ font:700 12px/1 ui-monospace,monospace; text-transform:uppercase; letter-spacing:.08em; color:var(--gold); margin-bottom:6px; }}
+    h2 {{ margin:0 0 6px; font-size:22px; }}
+    .summary {{ margin:0; color:var(--muted); max-width:78ch; }}
+    .yt-badge {{ display:inline-block; padding:8px 14px; border-radius:999px; font-size:13px; font-weight:600; text-decoration:none; }}
+    .yt-badge.live {{ background:rgba(220,38,38,.18); color:#fca5a5; border:1px solid rgba(239,68,68,.45); }}
+    .yt-badge.pending {{ background:rgba(148,163,184,.12); color:var(--muted); border:1px solid var(--line); }}
+    .metrics-bar {{ display:flex; flex-wrap:wrap; gap:18px; padding:10px 14px; margin-bottom:16px; background:#0b0e16; border:1px solid var(--line); border-radius:10px; font-size:13px; color:var(--muted); }}
+    .metrics-bar b {{ color:var(--text); }}
+    .players-grid {{ display:grid; grid-template-columns:minmax(260px, 340px) minmax(0, 1fr); gap:20px; align-items:start; }}
+    @media (max-width: 900px) {{ .players-grid {{ grid-template-columns:1fr; }} }}
+    .player-box {{ background:#0b0e16; border:1px solid var(--line); border-radius:12px; padding:14px; }}
+    .player-label {{ font-size:12px; font-weight:700; text-transform:uppercase; letter-spacing:.06em; color:var(--muted); margin-bottom:10px; }}
+    video {{ display:block; width:100%; border-radius:8px; background:#000; }}
+    .v-portrait {{ aspect-ratio:9/16; max-height:540px; object-fit:contain; }}
+    .v-landscape {{ aspect-ratio:16/9; }}
+    .stats {{ display:flex; flex-wrap:wrap; gap:12px; margin-top:10px; font-size:12px; color:var(--muted); }}
+    .stats b {{ color:var(--text); }}
+    .stats .ok {{ color:var(--ok); }}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header class="page-head">
+      <div>
+        <h1>Chronicles of Arda — Explainer Style A/B/C/D Showcase</h1>
+        <p class="sub">Pure-code SVG/Canvas/Three.js explainers with en-GB-RyanNeural narration &amp; -14 LUFS orchestral sidechain audio.</p>
+      </div>
+      <div class="updated">Updated {html.escape(data.get("updatedAt", ""))}</div>
+    </header>
+    <section class="grid">
+      {"".join(cards)}
+    </section>
+  </div>
+</body>
+</html>"""
+    out_html.write_text(doc, encoding="utf-8")
+    return out_html
+
+
 def save_ledger(data: dict):
     data["updatedAt"] = datetime.now(timezone.utc).isoformat()
     LEDGER_F.parent.mkdir(parents=True, exist_ok=True)
     LEDGER_F.write_text(json.dumps(data, indent=2), encoding="utf-8")
+    write_showcase_html(data)
 
 
 def cmd_record():
@@ -106,16 +240,31 @@ def cmd_record():
             "readcheckPassed": rep.get("readcheckPassed"),
             "qaPassed": rep.get("qaPassed"),
         }
+        lf = EXP_DIR / sid / "render_report_landscape_16x9.json"
+        if lf.exists():
+            lrep = json.loads(lf.read_text(encoding="utf-8"))
+            lmeta = lrep.get("meta") or {}
+            entry.update({
+                "landscapeMp4Path": lrep["mp4Path"],
+                "landscapePosterPath": lrep.get("posterPath", ""),
+                "landscapeFilmstripPath": lrep.get("filmstripPath", ""),
+                "landscapeSizeMb": lmeta.get("sizeMb"),
+                "landscapeRenderSec": lrep.get("renderSec"),
+                "landscapeMeanVolumeDb": lmeta.get("meanVolumeDb"),
+                "landscapeQaPassed": lrep.get("qaPassed"),
+            })
         ledger["styles"][sid] = entry
         rows.append(entry)
     save_ledger(ledger)
     print("\n=== EXPLAINER STYLE EXPERIMENT LEDGER RECORDED ===")
     for r in rows:
         print(
-            f"  {r['id']:22s} | {r['label']:32s} | render={r['renderSec']}s | "
-            f"{r['sizeMb']} MB | dur={r['durationSec']}s | vol={r['meanVolumeDb']} dB | QA={r['qaPassed']}"
+            f"  {r['id']:22s} | 9:16={r['sizeMb']}MB (QA={r['qaPassed']}) | "
+            f"16:9={r.get('landscapeSizeMb', '?')}MB (QA={r.get('landscapeQaPassed', '?')}) | "
+            f"dur={r['durationSec']}s | vol={r['meanVolumeDb']} dB"
         )
     print(f"Saved -> {LEDGER_F}")
+    print(f"Showcase -> {EXP_DIR / 'showcase.html'}")
 
 
 def build_yt():

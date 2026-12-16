@@ -74,21 +74,21 @@ scene.add(relicGroup);
 
 const coreGeo = new THREE.IcosahedronGeometry(1.18, 1);
 const coreMat = new THREE.MeshBasicMaterial({
-  color: 0x3b82f6,
+  color: 0x60a5fa,
   wireframe: true,
   transparent: true,
-  opacity: 0.42,
+  opacity: 0.72,
 });
 const coreMesh = new THREE.Mesh(coreGeo, coreMat);
 relicGroup.add(coreMesh);
 
 const ring1 = new THREE.Mesh(
-  new THREE.TorusGeometry(1.85, 0.028, 12, 96),
-  new THREE.MeshBasicMaterial({ color: 0xd4af37, transparent: true, opacity: 0.55 })
+  new THREE.TorusGeometry(1.85, 0.036, 12, 96),
+  new THREE.MeshBasicMaterial({ color: 0xf5d06b, transparent: true, opacity: 0.85 })
 );
 const ring2 = new THREE.Mesh(
-  new THREE.TorusGeometry(2.35, 0.022, 12, 96),
-  new THREE.MeshBasicMaterial({ color: 0x60a5fa, transparent: true, opacity: 0.38 })
+  new THREE.TorusGeometry(2.35, 0.028, 12, 96),
+  new THREE.MeshBasicMaterial({ color: 0x7dd3fc, transparent: true, opacity: 0.68 })
 );
 ring2.rotation.x = Math.PI * 0.38;
 relicGroup.add(ring1, ring2);
@@ -122,8 +122,8 @@ function drawDossierCard(x, y, w, h, tag, title, body, accent, revealP, isHighli
   if (revealP < 0.04) return;
   ctx.save();
   ctx.globalAlpha = revealP;
-  ctx.fillStyle = isHighlighted ? "rgba(16, 20, 29, 0.94)" : "rgba(12, 14, 20, 0.88)";
-  ctx.strokeStyle = isHighlighted ? accent : "rgba(255, 255, 255, 0.14)";
+  ctx.fillStyle = isHighlighted ? "rgba(26, 35, 52, 0.94)" : "rgba(18, 24, 38, 0.90)";
+  ctx.strokeStyle = isHighlighted ? accent : "rgba(147, 197, 253, 0.28)";
   ctx.lineWidth = isHighlighted ? 2.5 : 1.2;
   ctx.beginPath();
   ctx.roundRect(x, y, w, h, 8);
@@ -175,7 +175,7 @@ st.start((t) => {
 
   // Spin 3D Astrolabe smoothly
   camera.position.z = isP ? 12.2 : 9.2;
-  relicGroup.position.set(isP ? 0 : st.W > 1400 ? 2.55 : 0, isP ? 0.65 : 0.15, -0.5);
+  relicGroup.position.set(isP ? 0 : st.W > 1400 ? 1.85 : 0, isP ? 0.65 : -0.05, -0.5);
   relicGroup.rotation.y = t * 0.28;
   relicGroup.rotation.x = 0.25 * Math.sin(t * 0.35);
   ring1.rotation.z = t * 0.42;
@@ -185,7 +185,7 @@ st.start((t) => {
 
   // Archival blueprint grid + Noir desk spotlight
   ctx.save();
-  ctx.strokeStyle = "rgba(125, 160, 215, 0.055)";
+  ctx.strokeStyle = "rgba(148, 184, 240, 0.11)";
   ctx.lineWidth = 1;
   const step = 64;
   for (let gx = 0; gx < st.W; gx += step) {
@@ -195,13 +195,35 @@ st.start((t) => {
     ctx.beginPath(); ctx.moveTo(0, gy); ctx.lineTo(st.W, gy); ctx.stroke();
   }
 
+  // Soft radial aura & archival compass ring behind astrolabe center
+  const cx = isP ? st.W * 0.5 : st.W * 0.68;
+  const cy = isP ? st.H * 0.36 : st.H * 0.51;
+  const auraR = isP ? 280 : 320;
+  const auraG = ctx.createRadialGradient(cx, cy, 12, cx, cy, auraR);
+  auraG.addColorStop(0, "rgba(96, 165, 250, 0.26)");
+  auraG.addColorStop(0.45, "rgba(212, 175, 55, 0.12)");
+  auraG.addColorStop(1, "rgba(9, 10, 14, 0)");
+  ctx.fillStyle = auraG;
+  ctx.beginPath();
+  ctx.arc(cx, cy, auraR, 0, TAU);
+  ctx.fill();
+
+  ctx.save();
+  ctx.strokeStyle = "rgba(147, 197, 253, 0.25)";
+  ctx.lineWidth = 1.5;
+  ctx.setLineDash([6, 8]);
+  ctx.beginPath();
+  ctx.arc(cx, cy, auraR * 0.68, 0, TAU);
+  ctx.stroke();
+  ctx.restore();
+
   // Sweeping archival spotlight
   const spotX = lerp(st.W * 0.32, st.W * 0.68, 0.5 + 0.5 * Math.sin(t * 0.45));
   const spotY = isP ? st.H * 0.38 : st.H * 0.46;
   const spotG = ctx.createRadialGradient(spotX, spotY, 20, spotX, spotY, st.W * 0.52);
-  spotG.addColorStop(0, "rgba(59, 130, 246, 0.11)");
-  spotG.addColorStop(0.55, "rgba(18, 24, 38, 0.04)");
-  spotG.addColorStop(1, "rgba(6, 7, 10, 0.68)");
+  spotG.addColorStop(0, "rgba(59, 130, 246, 0.24)");
+  spotG.addColorStop(0.55, "rgba(28, 40, 66, 0.12)");
+  spotG.addColorStop(1, "rgba(6, 7, 10, 0.55)");
   ctx.fillStyle = spotG;
   ctx.fillRect(0, 0, st.W, st.H);
   ctx.restore();
@@ -235,7 +257,7 @@ st.start((t) => {
   const cardX = st.safe.left;
 
   if (c1Alpha > 0.04) {
-    const baseY = isP ? st.H * 0.56 : st.safe.top + 145;
+    const baseY = isP ? st.H * 0.56 : st.H * 0.34;
     drawDossierCard(
       cardX, baseY, cardW, 126,
       "DOSSIER 01 · AMAN EXPEDITION (S.A. / T.A.)",
@@ -257,7 +279,7 @@ st.start((t) => {
   }
 
   if (c2Alpha > 0.04) {
-    const baseY = isP ? st.H * 0.56 : st.safe.top + 145;
+    const baseY = isP ? st.H * 0.56 : st.H * 0.34;
     drawDossierCard(
       cardX, baseY, cardW, 126,
       "EXHIBIT A · TOLKIEN LETTER #211 (1958)",
