@@ -194,8 +194,8 @@ def main():
                         str(ROOT / "scripts/cloud_batch_episode.mjs"),
                         "--episodes", ep_str,
                         "--backend", args.backend,
-                        "--max-kf", "250",
-                        "--max-vid", "100",
+                        "--max-kf", "800",
+                        "--max-vid", "250",
                     ],
                     cwd=str(ROOT), env=env, check=False,
                 )

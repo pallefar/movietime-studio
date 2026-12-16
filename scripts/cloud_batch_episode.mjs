@@ -556,10 +556,9 @@ async function processEpisode(epNum, basePriorityOffset = 0) {
 
         if (
           existingAbs &&
-          !existingRel.endsWith(".svg") &&
+          existingRel.endsWith("_rtx.png") &&
           fs.existsSync(existingAbs) &&
-          fs.statSync(existingAbs).size > 15_000 &&
-          fs.statSync(existingAbs).mtimeMs >= AI_CUTOFF_MS
+          fs.statSync(existingAbs).size > 15_000
         ) {
           kfReadyCount++;
         } else if (manifestEntry && manifestEntry.done && fs.existsSync(manifestEntry.outAbs)) {
@@ -600,9 +599,8 @@ async function processEpisode(epNum, basePriorityOffset = 0) {
           const kfAbs = kfRel ? path.join(DATA_DIR, kfRel) : "";
           if (
             kfAbs &&
-            !kfRel.endsWith(".svg") &&
+            kfRel.endsWith("_rtx.png") &&
             fs.existsSync(kfAbs) &&
-            fs.statSync(kfAbs).mtimeMs >= AI_CUTOFF_MS &&
             !manifest.vidJobs[vKey]
           ) {
             const motionPrompt = WORDLESS_MOTION_BEATS[(i + sh.shot_number) % WORDLESS_MOTION_BEATS.length];
