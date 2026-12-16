@@ -195,7 +195,7 @@ def main():
                         "--episodes", ep_str,
                         "--backend", args.backend,
                         "--max-kf", "1500",
-                        "--max-vid", "300",
+                        "--max-vid", "1000",
                         "--skip-characters",
                     ],
                     cwd=str(ROOT), env=env, check=False,
