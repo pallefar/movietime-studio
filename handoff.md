@@ -1,7 +1,7 @@
 # MovieTime Studio & Chronicles of Arda — Cross-Machine Continuity Handoff
 
 > **Repository:** **`pallefar/movietime-studio`** (`https://github.com/pallefar/movietime-studio`, branch `main`)
-> **Updated:** **2026-12-16 (04:41 UTC)**
+> **Updated:** **2026-12-16 (06:16 UTC)**
 > Run `git pull origin main`, read this `handoff.md`, and check `docs/blueprints/` for strategic context.
 
 ---
@@ -104,7 +104,16 @@ env -u HTTP_PROXY -u HTTPS_PROXY -u http_proxy -u https_proxy local_engines/koko
 
 ## 5. Open Follow-Up Backlog
 
-1. **Cloudflare Production Deploys (LIVE `2026-12-16`):**
+1. **Explainer Video Engine & 4-Style A/B/C/D Experiment (`2026-12-16`):**
+   - **Local Engine:** Cloned `doorlessai/explainer-video` into gitignored `local_engines/explainer-video/` with `playwright-core`, `three`, and `.bin/ffmpeg` symlinked.
+   - **4 Custom Pure-Code Arda Styles (`explainer-styles/`):**
+     - `arda-war-map-3d` (*Dagor Bragollach* 3D Thangorodrim tactical map) — rendered (`26.69s`, `22.84 MB`, `-16.9 dB`, QA passed).
+     - `arda-noir-dossier` (*Two Blue Wizards* obsidian astrolabe investigative dossier) — rendered (`32.81s`, `19.67 MB`, `-16.7 dB`, QA passed).
+     - `arda-cosmic-scale` (*Ancalagon the Black* logarithmic scale zoom-out) — rendered (`31.68s`, `13.42 MB`, `-16.7 dB`, QA passed).
+     - `arda-storybook-cutout` (*Ainulindalë* layered paper-cut harmonic waves) — rendered (`31.03s`, `8.37 MB`, `-16.7 dB`, QA passed).
+   - **Pipeline & Experiment Scripts:** `scripts/render_arda_explainer.mjs` (TTS + word-synced captions + `-14 LUFS` sidechain audio bed + dual-aspect `9:16` / `16:9` `runReadcheck` + H.264 MP4 + `16:9` WebP poster + pre-upload QA gate) and `scripts/explainer_style_experiment.py` (`--record`, `--upload --approved --privacy public|unlisted`, `--score`).
+   - **Pending Action:** Confirm launch of the 4-way YouTube Shorts A/B/C/D test via `local_engines/kokoro-venv/bin/python3 scripts/explainer_style_experiment.py --upload --approved --privacy public`, then evaluate CTR/retention via `--score`.
+2. **Cloudflare Production Deploys (LIVE `2026-12-16`):**
    - **`studio.chroniclesofarda.com` (`movietime-studio-cloud`):** Deployed Version `d825a4d3-3ae7-43a4-bd89-47d9189bff29` (5-Workspace filter bar).
    - **`chroniclesofarda.com` (`chronicles-of-arda`):** Exported (`build:cf`, `37/37` pages, `87` updated assets) and deployed Version `32fbf435-456d-473c-aca3-db41d5a32eaf` with live Part 6A/6B/6C Trilogy cards + thumbnails, boosted Tom Bombadil documentary (`Jk752IYkGPs`), `/giveaways` → `/giveaway` `301` redirect (`run_worker_first`), and email-only giveaway entry (optional `@handle`).
-2. **TikTok Part VI Short CAPTCHA & Bluesky Email Verification (Manual One-Click Actions Remaining):** Clear the one-time bot-check CAPTCHA on TikTok Studio (`@chroniclesofardatv`, Short already 100% uploaded & captioned) and click the verification link in `karsten.haldan@gmail.com` for Bluesky.
+3. **TikTok Part VI Short CAPTCHA & Bluesky Email Verification (Manual One-Click Actions Remaining):** Clear the one-time bot-check CAPTCHA on TikTok Studio (`@chroniclesofardatv`, Short already 100% uploaded & captioned) and click the verification link in `karsten.haldan@gmail.com` for Bluesky.

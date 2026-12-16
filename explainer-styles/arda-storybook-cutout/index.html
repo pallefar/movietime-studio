@@ -1,0 +1,263 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Ainulindalë · Arda Paper-Cut Storyboard</title>
+  <script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js"}}</script>
+</head>
+<body>
+<script type="module">
+import * as THREE from "three";
+import { ExplainerStage } from "/core/runtime/stage.js";
+import { clamp, lerp, smoothstep, createRng, TAU } from "/core/runtime/motion.js";
+
+const params = new URLSearchParams(window.location.search);
+let loadedCaptions = null;
+if (params.get("captions") === "1") {
+  try {
+    const res = await fetch("./captions.json", { cache: "no-store" });
+    if (res.ok) loadedCaptions = await res.json();
+  } catch {}
+}
+
+const defaultCues = [
+  { start: 0.0, end: 5.5, text: "Before Time existed, Ilúvatar gave a single musical theme to the Ainur." },
+  { start: 5.5, end: 11.5, text: "Their angelic voices wove reality out of living harmony." },
+  { start: 11.5, end: 18.0, text: "Three times, Melkor tore across the song with loud, discordant fire." },
+  { start: 18.0, end: 23.5, text: "Then Eru spoke one word — Eä — Let these things Be." },
+  { start: 23.5, end: 30.0, text: "Middle-earth bloomed forever carrying Melkor's scar inside its song." },
+];
+
+const durParam = Number(params.get("dur") || 0);
+const totalDuration = Math.max(16, durParam || (loadedCaptions && loadedCaptions.duration) || 30.0);
+const cues = (loadedCaptions && Array.isArray(loadedCaptions.cues) && loadedCaptions.cues.length)
+  ? loadedCaptions.cues
+  : defaultCues;
+
+const st = new ExplainerStage({
+  id: "arda-storybook-cutout",
+  title: "How One Song Created Middle-earth",
+  duration: totalDuration,
+  fps: 30,
+  bg: "#121926",
+  chapters: [
+    { start: 0, end: totalDuration * 0.25, title: "First Theme" },
+    { start: totalDuration * 0.25, end: totalDuration * 0.58, title: "Melkor's Discord" },
+    { start: totalDuration * 0.58, end: totalDuration * 0.80, title: "Word Eä" },
+    { start: totalDuration * 0.80, end: totalDuration, title: "The Two Trees" },
+  ],
+  captions: cues,
+});
+
+// === THREE.JS STARLIT TIMELESS HALLS ===
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(44, st.W / st.H, 0.1, 100);
+camera.position.z = 11;
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+renderer.setSize(st.W, st.H);
+renderer.setPixelRatio(1);
+renderer.setClearColor(0x121926, 1);
+st.glContainer.appendChild(renderer.domElement);
+
+const rng = createRng(707);
+const nPts = 220;
+const ptPos = new Float32Array(nPts * 3);
+for (let i = 0; i < nPts; i++) {
+  ptPos[i * 3] = (rng() - 0.5) * 20;
+  ptPos[i * 3 + 1] = (rng() - 0.5) * 16;
+  ptPos[i * 3 + 2] = (rng() - 0.5) * 10;
+}
+const gGeo = new THREE.BufferGeometry();
+gGeo.setAttribute("position", new THREE.BufferAttribute(ptPos, 3));
+const dust = new THREE.Points(
+  gGeo,
+  new THREE.PointsMaterial({ color: 0xf2c96b, size: 0.06, transparent: true, opacity: 0.65 })
+);
+scene.add(dust);
+
+st.onResize((w, h) => {
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+  renderer.setSize(w, h);
+});
+
+const ctx = st.ctx;
+
+function drawPaperLayer(pointsYRatio, fill, shadowAlpha, shiftX) {
+  ctx.save();
+  ctx.shadowColor = `rgba(4, 6, 12, ${shadowAlpha})`;
+  ctx.shadowBlur = 24;
+  ctx.shadowOffsetY = -8;
+  ctx.fillStyle = fill;
+  ctx.beginPath();
+  ctx.moveTo(0, st.H);
+  const steps = 16;
+  for (let i = 0; i <= steps; i++) {
+    const u = i / steps;
+    const px = u * st.W;
+    const py =
+      st.H * pointsYRatio +
+      Math.sin(u * Math.PI * 3.0 + shiftX) * (st.isPortrait ? 38 : 30) +
+      Math.cos(u * Math.PI * 5.2 - shiftX * 0.7) * 16;
+    ctx.lineTo(px, py);
+  }
+  ctx.lineTo(st.W, st.H);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+}
+
+function drawTreeSilhouette(cx, baseY, treeH, canopyColor, glowColor, bloomP) {
+  if (bloomP < 0.04) return;
+  const g = ctx.createRadialGradient(cx, baseY - treeH * 0.68, 0, cx, baseY - treeH * 0.68, treeH * 0.75 * bloomP);
+  g.addColorStop(0, glowColor);
+  g.addColorStop(1, "rgba(0,0,0,0)");
+  ctx.save();
+  ctx.globalAlpha = bloomP * 0.55;
+  ctx.fillStyle = g;
+  ctx.beginPath();
+  ctx.arc(cx, baseY - treeH * 0.68, treeH * 0.75 * bloomP, 0, TAU);
+  ctx.fill();
+
+  ctx.globalAlpha = bloomP;
+  ctx.fillStyle = canopyColor;
+  // Paper-cut layered trunk
+  ctx.beginPath();
+  ctx.moveTo(cx - treeH * 0.05, baseY);
+  ctx.lineTo(cx - treeH * 0.025, baseY - treeH * 0.62 * bloomP);
+  ctx.lineTo(cx + treeH * 0.025, baseY - treeH * 0.62 * bloomP);
+  ctx.lineTo(cx + treeH * 0.05, baseY);
+  ctx.closePath();
+  ctx.fill();
+
+  // Overlapping paper-cut canopy discs
+  for (const [dx, dy, r] of [[0, 0.74, 0.22], [-0.15, 0.64, 0.16], [0.15, 0.64, 0.16]]) {
+    ctx.beginPath();
+    ctx.arc(cx + dx * treeH * bloomP, baseY - dy * treeH * bloomP, r * treeH * bloomP, 0, TAU);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+st.start((t) => {
+  const p = clamp(t / totalDuration, 0, 1);
+  const isP = st.isPortrait;
+
+  dust.rotation.y = t * 0.05;
+  dust.rotation.z = t * 0.02;
+  renderer.render(scene, camera);
+
+  // Parallax paper-cut horizon dunes rising from bottom
+  const discordP = smoothstep(0.32, 0.54, p) * (1 - smoothstep(0.68, 0.85, p));
+  const worldBloomP = smoothstep(0.58, 0.82, p);
+
+  drawPaperLayer(isP ? 0.68 : 0.64, "#1A2434", 0.55, p * 1.4);
+  drawPaperLayer(isP ? 0.76 : 0.74, "#233146", 0.60, -p * 2.1 + 1.2);
+  drawPaperLayer(isP ? 0.84 : 0.83, "#141B26", 0.65, p * 2.7 + 2.5);
+
+  // Center harmonic golden sound waves (Ainur) vs crimson angular Melkor discord
+  const waveCenterY = isP ? st.H * 0.43 : st.H * 0.48;
+  const waveLeft = st.safe.left + 20;
+  const waveW = st.safe.w - 40;
+  const waveAlpha = 1 - smoothstep(0.68, 0.84, p);
+
+  if (waveAlpha > 0.02) {
+    ctx.save();
+    ctx.globalAlpha = waveAlpha;
+    for (let strand = 0; strand < 3; strand++) {
+      ctx.beginPath();
+      const freq = 2.4 + strand * 1.1;
+      const amp = (isP ? 54 : 68) * (1 - 0.15 * strand);
+      ctx.strokeStyle = strand === 1 ? "#FDE68A" : "#F2C96B";
+      ctx.lineWidth = strand === 1 ? 5 : 3.2;
+      for (let i = 0; i <= 120; i++) {
+        const u = i / 120;
+        const x = waveLeft + u * waveW;
+        const env = Math.sin(u * Math.PI);
+        const yHarmonic = Math.sin(u * TAU * freq - t * (1.8 + strand * 0.4)) * amp * env;
+        const jagged = discordP * (Math.sin(u * 47 + t * 14) > 0 ? 1 : -1) * 58 * Math.exp(-((u - 0.5) ** 2) * 14);
+        const y = waveCenterY + yHarmonic + jagged;
+        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+    }
+
+    // Crimson Melkor dissonance sawtooth chord
+    if (discordP > 0.04) {
+      ctx.globalAlpha = waveAlpha * discordP;
+      ctx.strokeStyle = "#EF4444";
+      ctx.lineWidth = 4.5;
+      ctx.beginPath();
+      for (let i = 0; i <= 90; i++) {
+        const u = i / 90;
+        const x = waveLeft + u * waveW;
+        const tri = ((i % 2 === 0 ? 1 : -1) * (isP ? 62 : 76) * Math.sin(u * Math.PI));
+        const y = waveCenterY + tri * (0.65 + 0.35 * Math.sin(t * 9));
+        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  // Two Trees of Valinor bloom in paper-cut relief when Eru speaks "Eä!"
+  if (worldBloomP > 0.02) {
+    const baseY = st.H * (isP ? 0.68 : 0.65);
+    const treeH = isP ? 320 : 280;
+    drawTreeSilhouette(st.W * 0.5 - (isP ? 140 : 185), baseY, treeH, "#CBD5E1", "rgba(226, 238, 255, 0.85)", worldBloomP);
+    drawTreeSilhouette(st.W * 0.5 + (isP ? 140 : 185), baseY, treeH * 1.06, "#F59E0B", "rgba(253, 224, 71, 0.90)", worldBloomP);
+  }
+
+  // Story Header Chrome
+  const actLabel = discordP > 0.3 ? "THE DISCORD OF MELKOR" : worldBloomP > 0.3 ? "EÄ · THE WORLD MADE FLESH" : "AINULINDALË · MUSIC OF THE AINUR";
+  st.drawText(actLabel, st.safe.left, st.safe.top + 8, {
+    size: isP ? 20 : 19,
+    weight: 800,
+    letterSpacing: 2.5,
+    color: discordP > 0.3 ? "#F87171" : "#F2C96B",
+    baseline: "top",
+    role: "kicker",
+  });
+
+  st.drawText("HOW ONE SONG CREATED MIDDLE-EARTH", st.safe.left, st.safe.top + 42, {
+    size: isP ? 46 : 44,
+    weight: 900,
+    family: '"Palatino Linotype", "Georgia", serif',
+    color: "#F8F3E6",
+    baseline: "top",
+    maxWidth: st.safe.w,
+    role: "title",
+  });
+
+  // Prominent Paper-Cut Center Pill for "EÄ!" Moment
+  const eaAlpha = smoothstep(0.56, 0.63, p) * (1 - smoothstep(0.74, 0.82, p));
+  if (eaAlpha > 0.15) {
+    st.drawText("“EÄ! — LET THESE THINGS BE”", st.W * 0.5, st.safe.top + (isP ? 225 : 165), {
+      size: isP ? 40 : 38,
+      weight: 900,
+      family: '"Georgia", serif',
+      color: "#FDE68A",
+      align: "center",
+      baseline: "middle",
+      maxWidth: st.safe.w - 40,
+      alpha: eaAlpha,
+      role: "callout",
+    });
+  }
+
+  // Captions
+  st.drawCaptions(t, cues, {
+    y: st.H - (isP ? 165 : 108),
+    size: isP ? 32 : 30,
+    accent: discordP > 0.3 ? "#EF4444" : "#F2C96B",
+    bg: "rgba(18, 25, 38, 0.90)",
+  });
+
+  st.drawChapterRail(t, st.meta.chapters, {
+    accent: discordP > 0.3 ? "#EF4444" : "#F2C96B",
+  });
+});
+</script>
+</body>
+</html>

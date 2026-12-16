@@ -1,0 +1,315 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>The Two Blue Wizards · Arda Noir Dossier</title>
+  <script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js"}}</script>
+</head>
+<body>
+<script type="module">
+import * as THREE from "three";
+import { ExplainerStage } from "/core/runtime/stage.js";
+import { clamp, lerp, smoothstep, createRng, TAU } from "/core/runtime/motion.js";
+
+const params = new URLSearchParams(window.location.search);
+let loadedCaptions = null;
+if (params.get("captions") === "1") {
+  try {
+    const res = await fetch("./captions.json", { cache: "no-store" });
+    if (res.ok) loadedCaptions = await res.json();
+  } catch {}
+}
+
+const defaultCues = [
+  { start: 0.0, end: 5.8, text: "Five Wizards sailed to Middle-earth — Tolkien hid the last two." },
+  { start: 5.8, end: 11.4, text: "Alatar and Pallando wore sea-blue and vanished into the uncharted East." },
+  { start: 11.4, end: 17.5, text: "In Letter #211, Tolkien feared they founded secret magic cults." },
+  { start: 17.5, end: 23.5, text: "Decades later, he rewrote their fate: spies sabotaging Sauron from within." },
+  { start: 23.5, end: 30.0, text: "Without their hidden rebellion, Gondor would have drowned in Easterling armies." },
+];
+
+const durParam = Number(params.get("dur") || 0);
+const totalDuration = Math.max(
+  16,
+  durParam || (loadedCaptions && loadedCaptions.duration) || 30.0
+);
+const cues = (loadedCaptions && Array.isArray(loadedCaptions.cues) && loadedCaptions.cues.length)
+  ? loadedCaptions.cues
+  : defaultCues;
+
+const st = new ExplainerStage({
+  id: "arda-noir-dossier",
+  title: "Why Sauron Never Found the Two Blue Wizards",
+  duration: totalDuration,
+  fps: 30,
+  bg: "#090A0E",
+  chapters: [
+    { start: 0, end: totalDuration * 0.25, title: "File 04–05" },
+    { start: totalDuration * 0.25, end: totalDuration * 0.55, title: "Rhûn" },
+    { start: totalDuration * 0.55, end: totalDuration * 0.8, title: "Letter #211" },
+    { start: totalDuration * 0.8, end: totalDuration, title: "Verdict" },
+  ],
+  captions: cues,
+});
+
+// === THREE.JS OBSIDIAN WIREFRAME ISTARI ASTROLABE RELIC ===
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(38, st.W / st.H, 0.1, 100);
+camera.position.set(0, 0.3, 9.2);
+
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+renderer.setSize(st.W, st.H);
+renderer.setPixelRatio(1);
+renderer.setClearColor(0x090a0e, 1);
+st.glContainer.appendChild(renderer.domElement);
+
+scene.add(new THREE.AmbientLight(0x526588, 1.2));
+const keyLight = new THREE.PointLight(0xe5c17b, 2.2, 22);
+keyLight.position.set(3.5, 4.5, 5.5);
+scene.add(keyLight);
+
+const relicGroup = new THREE.Group();
+scene.add(relicGroup);
+
+const coreGeo = new THREE.IcosahedronGeometry(1.18, 1);
+const coreMat = new THREE.MeshBasicMaterial({
+  color: 0x3b82f6,
+  wireframe: true,
+  transparent: true,
+  opacity: 0.42,
+});
+const coreMesh = new THREE.Mesh(coreGeo, coreMat);
+relicGroup.add(coreMesh);
+
+const ring1 = new THREE.Mesh(
+  new THREE.TorusGeometry(1.85, 0.028, 12, 96),
+  new THREE.MeshBasicMaterial({ color: 0xd4af37, transparent: true, opacity: 0.55 })
+);
+const ring2 = new THREE.Mesh(
+  new THREE.TorusGeometry(2.35, 0.022, 12, 96),
+  new THREE.MeshBasicMaterial({ color: 0x60a5fa, transparent: true, opacity: 0.38 })
+);
+ring2.rotation.x = Math.PI * 0.38;
+relicGroup.add(ring1, ring2);
+
+// Subtle dust particles floating in archive light cone
+const starCount = 160;
+const starPositions = new Float32Array(starCount * 3);
+const rng = createRng(211);
+for (let i = 0; i < starCount; i++) {
+  starPositions[i * 3] = (rng() - 0.5) * 14;
+  starPositions[i * 3 + 1] = (rng() - 0.5) * 10;
+  starPositions[i * 3 + 2] = (rng() - 0.5) * 8;
+}
+const starGeo = new THREE.BufferGeometry();
+starGeo.setAttribute("position", new THREE.BufferAttribute(starPositions, 3));
+const stars = new THREE.Points(
+  starGeo,
+  new THREE.PointsMaterial({ color: 0x9bb2d8, size: 0.045, transparent: true, opacity: 0.55 })
+);
+scene.add(stars);
+
+st.onResize((w, h) => {
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+  renderer.setSize(w, h);
+});
+
+const ctx = st.ctx;
+
+function drawDossierCard(x, y, w, h, tag, title, body, accent, revealP, isHighlighted) {
+  if (revealP < 0.04) return;
+  ctx.save();
+  ctx.globalAlpha = revealP;
+  ctx.fillStyle = isHighlighted ? "rgba(16, 20, 29, 0.94)" : "rgba(12, 14, 20, 0.88)";
+  ctx.strokeStyle = isHighlighted ? accent : "rgba(255, 255, 255, 0.14)";
+  ctx.lineWidth = isHighlighted ? 2.5 : 1.2;
+  ctx.beginPath();
+  ctx.roundRect(x, y, w, h, 8);
+  ctx.fill();
+  ctx.stroke();
+
+  // Left accent bar
+  ctx.fillStyle = accent;
+  ctx.fillRect(x, y + 10, 4, h - 20);
+  ctx.restore();
+
+  st.drawText(tag, x + 20, y + 18, {
+    size: 13,
+    weight: 800,
+    letterSpacing: 2.2,
+    family: '"Courier New", ui-monospace, monospace',
+    color: accent,
+    baseline: "top",
+    maxWidth: w - 36,
+    alpha: revealP,
+    role: "card-tag",
+  });
+
+  st.drawText(title, x + 20, y + 40, {
+    size: 24,
+    weight: 800,
+    family: '"Georgia", serif',
+    color: "#F3EDE0",
+    baseline: "top",
+    maxWidth: w - 36,
+    alpha: revealP,
+    role: "card-title",
+  });
+
+  st.drawText(body, x + 20, y + 74, {
+    size: 16,
+    weight: 500,
+    color: "#B4BECB",
+    baseline: "top",
+    maxWidth: w - 36,
+    alpha: revealP * 0.92,
+    role: "card-body",
+  });
+}
+
+st.start((t) => {
+  const p = clamp(t / totalDuration, 0, 1);
+  const isP = st.isPortrait;
+
+  // Spin 3D Astrolabe smoothly
+  camera.position.z = isP ? 12.2 : 9.2;
+  relicGroup.position.set(isP ? 0 : st.W > 1400 ? 2.55 : 0, isP ? 0.65 : 0.15, -0.5);
+  relicGroup.rotation.y = t * 0.28;
+  relicGroup.rotation.x = 0.25 * Math.sin(t * 0.35);
+  ring1.rotation.z = t * 0.42;
+  ring2.rotation.y = -t * 0.55;
+  stars.rotation.y = t * 0.04;
+  renderer.render(scene, camera);
+
+  // Archival blueprint grid + Noir desk spotlight
+  ctx.save();
+  ctx.strokeStyle = "rgba(125, 160, 215, 0.055)";
+  ctx.lineWidth = 1;
+  const step = 64;
+  for (let gx = 0; gx < st.W; gx += step) {
+    ctx.beginPath(); ctx.moveTo(gx, 0); ctx.lineTo(gx, st.H); ctx.stroke();
+  }
+  for (let gy = 0; gy < st.H; gy += step) {
+    ctx.beginPath(); ctx.moveTo(0, gy); ctx.lineTo(st.W, gy); ctx.stroke();
+  }
+
+  // Sweeping archival spotlight
+  const spotX = lerp(st.W * 0.32, st.W * 0.68, 0.5 + 0.5 * Math.sin(t * 0.45));
+  const spotY = isP ? st.H * 0.38 : st.H * 0.46;
+  const spotG = ctx.createRadialGradient(spotX, spotY, 20, spotX, spotY, st.W * 0.52);
+  spotG.addColorStop(0, "rgba(59, 130, 246, 0.11)");
+  spotG.addColorStop(0.55, "rgba(18, 24, 38, 0.04)");
+  spotG.addColorStop(1, "rgba(6, 7, 10, 0.68)");
+  ctx.fillStyle = spotG;
+  ctx.fillRect(0, 0, st.W, st.H);
+  ctx.restore();
+
+  // Header classification bar
+  st.drawText("ARCHIVE FILE // ITHRYN LUIN · THE BLUE WIZARDS", st.safe.left, st.safe.top + 8, {
+    size: isP ? 20 : 19,
+    weight: 700,
+    family: '"Courier New", ui-monospace, monospace',
+    letterSpacing: 2.2,
+    color: "#60A5FA",
+    baseline: "top",
+    role: "kicker",
+  });
+
+  st.drawText("WHY SAURON NEVER FOUND THEM", st.safe.left, st.safe.top + 42, {
+    size: isP ? 46 : 48,
+    weight: 900,
+    family: '"Georgia", serif',
+    color: "#F3EDE0",
+    baseline: "top",
+    maxWidth: st.safe.w,
+    role: "title",
+  });
+
+  // Two sequential / non-overlapping dossier stages cleanly spaced inside st.safe
+  const c1Alpha = smoothstep(0.05, 0.14, p) * (1 - smoothstep(0.45, 0.54, p));
+  const c2Alpha = smoothstep(0.50, 0.60, p);
+
+  const cardW = isP ? st.safe.w : Math.min(820, st.safe.w * 0.48);
+  const cardX = st.safe.left;
+
+  if (c1Alpha > 0.04) {
+    const baseY = isP ? st.H * 0.56 : st.safe.top + 145;
+    drawDossierCard(
+      cardX, baseY, cardW, 126,
+      "DOSSIER 01 · AMAN EXPEDITION (S.A. / T.A.)",
+      "ALATAR & PALLANDO — ORDER OF ISTARI",
+      "Robes: Sea-Blue · Destination: Far East (Rhûn)",
+      "#60A5FA",
+      c1Alpha,
+      true
+    );
+    drawDossierCard(
+      cardX, baseY + 146, cardW, 126,
+      "WESTERN RECORDS · MINAS TIRITH",
+      "GANDALF, SARUMAN & RADAGAST REMAINED",
+      "Zero Western sightings recorded after marching east.",
+      "#D4AF37",
+      smoothstep(0.18, 0.28, p) * c1Alpha,
+      false
+    );
+  }
+
+  if (c2Alpha > 0.04) {
+    const baseY = isP ? st.H * 0.56 : st.safe.top + 145;
+    drawDossierCard(
+      cardX, baseY, cardW, 126,
+      "EXHIBIT A · TOLKIEN LETTER #211 (1958)",
+      "FEARED FAILURE: SECRET MAGIC CULTS",
+      "\"I fear they failed, and founded cults in the East.\"",
+      "#D63838",
+      c2Alpha,
+      p < 0.72
+    );
+    drawDossierCard(
+      cardX, baseY + 146, cardW, 126,
+      "EXHIBIT B · PEOPLES OF MIDDLE-EARTH (LATE REVISION)",
+      "THE HIDDEN EASTERN REBELLION",
+      "Arrived S.A. 1600 — starved Sauron's eastern armies.",
+      "#34D399",
+      smoothstep(0.65, 0.76, p),
+      p >= 0.72
+    );
+  }
+
+  // Animated eastbound red dossier trajectory line in empty top/right space
+  if (p > 0.20) {
+    const lineP = smoothstep(0.20, 0.46, p);
+    const xA = isP ? st.safe.left + 80 : st.safe.left + cardW + 90;
+    const xB = st.safe.right - 90;
+    const yMid = isP ? st.safe.top + 190 : st.H * 0.52;
+    const curX = lerp(xA, xB, lineP);
+    ctx.save();
+    ctx.strokeStyle = "rgba(214, 56, 56, 0.85)";
+    ctx.lineWidth = 3;
+    ctx.setLineDash([8, 6]);
+    ctx.beginPath();
+    ctx.moveTo(xA, yMid);
+    ctx.lineTo(curX, yMid - Math.sin(lineP * Math.PI) * 34);
+    ctx.stroke();
+    ctx.fillStyle = "#D63838";
+    ctx.beginPath();
+    ctx.arc(curX, yMid - Math.sin(lineP * Math.PI) * 34, 7, 0, TAU);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  // Captions
+  st.drawCaptions(t, cues, {
+    y: st.H - (isP ? 165 : 108),
+    size: isP ? 32 : 30,
+    accent: "#60A5FA",
+    bg: "rgba(9, 10, 14, 0.90)",
+  });
+
+  st.drawChapterRail(t, st.meta.chapters, { accent: "#60A5FA" });
+});
+</script>
+</body>
+</html>

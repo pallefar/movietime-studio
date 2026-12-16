@@ -1,0 +1,410 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Dagor Bragollach · Arda 3D War Map</title>
+  <script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js"}}</script>
+</head>
+<body>
+<script type="module">
+import * as THREE from "three";
+import { ExplainerStage } from "/core/runtime/stage.js";
+import { clamp, lerp, smoothstep, createRng, TAU } from "/core/runtime/motion.js";
+
+const params = new URLSearchParams(window.location.search);
+let loadedCaptions = null;
+if (params.get("captions") === "1") {
+  try {
+    const res = await fetch("./captions.json", { cache: "no-store" });
+    if (res.ok) loadedCaptions = await res.json();
+  } catch {}
+}
+
+const defaultCues = [
+  { start: 0.0, end: 4.6, text: "For 400 years, the High Elves locked Morgoth inside Angband." },
+  { start: 4.6, end: 9.8, text: "Then, in one winter night of F.A. 455, Thangorodrim erupted." },
+  { start: 9.8, end: 15.6, text: "Rivers of flame drowned Ard-galen faster than horses could gallop." },
+  { start: 15.6, end: 21.8, text: "Balrogs and Glaurung shattered Dorthonion and the eastern passes." },
+  { start: 21.8, end: 28.0, text: "Before dawn, the Siege of Angband was ash — Beleriand's long defeat began." },
+];
+
+const durParam = Number(params.get("dur") || 0);
+const totalDuration = Math.max(
+  16,
+  durParam || (loadedCaptions && loadedCaptions.duration) || 28.0
+);
+const cues = (loadedCaptions && Array.isArray(loadedCaptions.cues) && loadedCaptions.cues.length)
+  ? loadedCaptions.cues
+  : defaultCues;
+
+const st = new ExplainerStage({
+  id: "arda-war-map-3d",
+  title: "How Morgoth Broke the 400-Year Siege of Angband",
+  duration: totalDuration,
+  fps: 30,
+  bg: "#0B0F17",
+  chapters: [
+    { start: 0, end: totalDuration * 0.22, title: "The Siege" },
+    { start: totalDuration * 0.22, end: totalDuration * 0.5, title: "Eruption" },
+    { start: totalDuration * 0.5, end: totalDuration * 0.78, title: "The Breach" },
+    { start: totalDuration * 0.78, end: totalDuration, title: "Aftermath" },
+  ],
+  captions: cues,
+});
+
+// === THREE.JS 3D THANGORODRIM & BELERIAND RELIEF ===
+const scene = new THREE.Scene();
+scene.fog = new THREE.FogExp2(0x0b0f17, 0.036);
+
+const camera = new THREE.PerspectiveCamera(42, st.W / st.H, 0.1, 120);
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+renderer.setSize(st.W, st.H);
+renderer.setPixelRatio(1);
+renderer.setClearColor(0x0b0f17, 1);
+st.glContainer.appendChild(renderer.domElement);
+
+const amb = new THREE.AmbientLight(0x4b5875, 1.3);
+scene.add(amb);
+const dirLight = new THREE.DirectionalLight(0xf6cfa0, 1.4);
+dirLight.position.set(10, 18, 9);
+scene.add(dirLight);
+const magmaLight = new THREE.PointLight(0xff4218, 0, 26, 1.6);
+magmaLight.position.set(0, 3.8, -5.5);
+scene.add(magmaLight);
+
+// Tactical heightfield terrain mesh
+const geo = new THREE.PlaneGeometry(26, 22, 72, 60);
+geo.rotateX(-Math.PI / 2);
+const pos = geo.attributes.position;
+const colors = new Float32Array(pos.count * 3);
+const peakCenters = [
+  [-2.6, -6.2, 4.6, 1.6],
+  [0.0, -7.0, 5.8, 1.8],
+  [2.7, -6.0, 4.3, 1.55],
+  [-5.2, -1.8, 1.8, 1.7], // Ered Wethrin
+  [5.6, 0.4, 2.1, 2.2],   // Dorthonion
+];
+const rng = createRng(455);
+const origY = new Float32Array(pos.count);
+for (let i = 0; i < pos.count; i++) {
+  const x = pos.getX(i);
+  const z = pos.getZ(i);
+  let y = 0.25 * Math.sin(x * 0.55) * Math.cos(z * 0.5) + (rng() - 0.5) * 0.08;
+  for (const [px, pz, ph, pr] of peakCenters) {
+    const d2 = ((x - px) ** 2 + (z - pz) ** 2) / (pr * pr);
+    y += ph * Math.exp(-d2 * 1.15);
+  }
+  pos.setY(i, y);
+  origY[i] = y;
+}
+geo.setAttribute("color", new THREE.BufferAttribute(colors, 3));
+geo.computeVertexNormals();
+
+const mat = new THREE.MeshStandardMaterial({
+  vertexColors: true,
+  roughness: 0.78,
+  metalness: 0.22,
+  flatShading: true,
+});
+const terrain = new THREE.Mesh(geo, mat);
+scene.add(terrain);
+
+// Wireframe ridge overlay for crisp tactical relief look
+const wireMat = new THREE.MeshBasicMaterial({
+  color: 0xc9a35d,
+  wireframe: true,
+  transparent: true,
+  opacity: 0.14,
+});
+const wireMesh = new THREE.Mesh(geo, wireMat);
+wireMesh.position.y = 0.025;
+scene.add(wireMesh);
+
+// Glowing volcanic lava vents on the three Thangorodrim craters
+const lavaRings = [];
+for (const [px, pz, ph] of [[-2.6, -6.2, 4.6], [0.0, -7.0, 5.8], [2.7, -6.0, 4.3]]) {
+  const rGeo = new THREE.RingGeometry(0.18, 0.48, 20);
+  rGeo.rotateX(-Math.PI / 2);
+  const rMat = new THREE.MeshBasicMaterial({ color: 0xff5422, side: THREE.DoubleSide, transparent: true, opacity: 0.0 });
+  const mesh = new THREE.Mesh(rGeo, rMat);
+  mesh.position.set(px, ph + 0.12, pz);
+  scene.add(mesh);
+  lavaRings.push(mesh);
+}
+
+st.onResize((w, h) => {
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+  renderer.setSize(w, h);
+});
+
+const c = st.ctx;
+
+function updateTerrainColors(eruptionP, flameFrontZ) {
+  const col = geo.attributes.color;
+  for (let i = 0; i < pos.count; i++) {
+    const z = pos.getZ(i);
+    const y = origY[i];
+    const isPeak = y > 2.4;
+    const drowned = z <= flameFrontZ && y < 1.9;
+    const emberEdge = Math.exp(-((z - flameFrontZ) ** 2) * 1.4) * eruptionP;
+
+    let r = 0.14 + y * 0.04;
+    let g = 0.19 + (y < 1.2 ? 0.05 : 0.01);
+    let b = 0.17 + (isPeak ? 0.07 : 0.02);
+
+    if (drowned && eruptionP > 0.05) {
+      const charMix = smoothstep(0, 0.4, eruptionP);
+      r = lerp(r, 0.48 * emberEdge + 0.14, charMix);
+      g = lerp(g, 0.12 * emberEdge + 0.06, charMix);
+      b = lerp(b, 0.05, charMix);
+    }
+    if (isPeak && eruptionP > 0.05) {
+      r += 0.65 * eruptionP * Math.min(1, (y - 2.3) * 0.38);
+      g += 0.18 * eruptionP * Math.min(1, (y - 2.3) * 0.28);
+    }
+    col.setXYZ(i, clamp(r, 0, 1), clamp(g, 0, 1), clamp(b, 0, 1));
+  }
+  col.needsUpdate = true;
+}
+
+function projectPoint(vx, vy, vz) {
+  const v = new THREE.Vector3(vx, vy, vz);
+  v.project(camera);
+  return {
+    x: (v.x * 0.5 + 0.5) * st.W,
+    y: (-v.y * 0.5 + 0.5) * st.H,
+    visible: v.z < 1,
+  };
+}
+
+function drawBadge(x, y, label, sub, color, alpha, scale = 1) {
+  if (alpha < 0.05) return;
+  const ctx = c;
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  const w = 174 * scale;
+  const h = 48 * scale;
+  ctx.fillStyle = "rgba(11, 15, 23, 0.88)";
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.roundRect(x - w / 2, y - h / 2, w, h, 8);
+  ctx.fill();
+  ctx.stroke();
+  ctx.restore();
+
+  st.drawText(label, x, y - (sub ? 7 * scale : 0), {
+    size: Math.round(16 * scale),
+    weight: 800,
+    color: "#F8F3E6",
+    align: "center",
+    baseline: "middle",
+    maxWidth: w - 16,
+    alpha,
+    role: "map-label",
+  });
+  if (sub) {
+    st.drawText(sub, x, y + 12 * scale, {
+      size: Math.round(11 * scale),
+      weight: 600,
+      color,
+      align: "center",
+      baseline: "middle",
+      maxWidth: w - 16,
+      alpha,
+      decorative: true,
+    });
+  }
+}
+
+st.start((t) => {
+  const p = clamp(t / totalDuration, 0, 1);
+  const isP = st.isPortrait;
+
+  // Timeline phases
+  const siegeCalm = 1 - smoothstep(0.18, 0.28, p);
+  const eruptionP = smoothstep(0.18, 0.34, p);
+  const flameWave = smoothstep(0.26, 0.65, p);
+  const breachP = smoothstep(0.52, 0.82, p);
+
+  const flameFrontZ = lerp(-6.5, 6.2, flameWave);
+  updateTerrainColors(eruptionP, flameFrontZ);
+
+  magmaLight.intensity = eruptionP * (5.5 + 2.5 * Math.sin(t * 7.2));
+  lavaRings.forEach((m, idx) => {
+    m.material.opacity = eruptionP * (0.65 + 0.3 * Math.sin(t * 6 + idx));
+    const sc = 1 + 0.35 * eruptionP * Math.sin(t * 4.5 + idx);
+    m.scale.set(sc, sc, 1);
+  });
+
+  // Dramatic orbital camera tracking south ahead of the fire wave
+  const camRadius = isP ? 19.5 : 15.8;
+  const az = lerp(-0.32, 0.28, smoothstep(0, 1, p));
+  const camY = lerp(isP ? 10.6 : 9.2, isP ? 8.2 : 6.8, eruptionP);
+  const lookZ = lerp(-3.5, 1.8, breachP);
+  const shakeAmt = smoothstep(0.20, 0.29, p) * (1 - smoothstep(0.32, 0.44, p)) * 0.14;
+  camera.position.set(
+    Math.sin(az) * camRadius + Math.sin(t * 37) * shakeAmt,
+    camY + Math.cos(t * 43) * shakeAmt,
+    Math.cos(az) * camRadius + 1.5
+  );
+  camera.lookAt(0, 1.2, lookZ);
+  renderer.render(scene, camera);
+
+  // Translucent tactical cartography vignette + compass frame
+  const ctx = c;
+  ctx.save();
+  const topGrad = ctx.createLinearGradient(0, 0, 0, isP ? 360 : 210);
+  topGrad.addColorStop(0, "rgba(8, 11, 18, 0.92)");
+  topGrad.addColorStop(1, "rgba(8, 11, 18, 0)");
+  ctx.fillStyle = topGrad;
+  ctx.fillRect(0, 0, st.W, isP ? 360 : 210);
+
+  const botGrad = ctx.createLinearGradient(0, st.H - (isP ? 400 : 240), 0, st.H);
+  botGrad.addColorStop(0, "rgba(8, 11, 18, 0)");
+  botGrad.addColorStop(1, "rgba(8, 11, 18, 0.94)");
+  ctx.fillStyle = botGrad;
+  ctx.fillRect(0, st.H - (isP ? 400 : 240), st.W, isP ? 400 : 240);
+  ctx.restore();
+
+  // Animated Noldorin Siege Line (broken by magma wave)
+  const pts = [
+    [-6.0, 1.3, -1.6],
+    [-3.2, 0.8, -1.2],
+    [0.0, 0.6, -1.4],
+    [3.0, 0.9, -1.0],
+    [5.8, 1.8, 0.2],
+  ].map(([x, y, z]) => projectPoint(x, y, z));
+
+  ctx.save();
+  ctx.lineWidth = isP ? 4 : 3.5;
+  ctx.setLineDash([12, 8]);
+  ctx.strokeStyle = breachP > 0.2 ? "rgba(255, 76, 41, 0.88)" : "rgba(230, 184, 92, 0.92)";
+  ctx.beginPath();
+  pts.forEach((pt, idx) => (idx === 0 ? ctx.moveTo(pt.x, pt.y) : ctx.lineTo(pt.x, pt.y)));
+  ctx.stroke();
+
+  // Advancing crimson assault arrows after eruption starts
+  if (breachP > 0.02) {
+    const arrows = [
+      { x0: -2.2, z0: -5.2, x1: -4.8, z1: 3.4 },
+      { x0: 0.0, z0: -5.8, x1: 0.3, z1: 4.6 },
+      { x0: 2.3, z0: -5.0, x1: 5.5, z1: 2.8 },
+    ];
+    for (const ar of arrows) {
+      const curX = lerp(ar.x0, ar.x1, breachP);
+      const curZ = lerp(ar.z0, ar.z1, breachP);
+      const aStart = projectPoint(ar.x0, 1.4, ar.z0);
+      const aEnd = projectPoint(curX, 1.0, curZ);
+      ctx.setLineDash([]);
+      ctx.strokeStyle = "rgba(255, 72, 34, 0.95)";
+      ctx.lineWidth = isP ? 5 : 4;
+      ctx.beginPath();
+      ctx.moveTo(aStart.x, aStart.y);
+      ctx.lineTo(aEnd.x, aEnd.y);
+      ctx.stroke();
+
+      const ang = Math.atan2(aEnd.y - aStart.y, aEnd.x - aStart.x);
+      ctx.fillStyle = "#FF5428";
+      ctx.beginPath();
+      ctx.moveTo(aEnd.x, aEnd.y);
+      ctx.lineTo(aEnd.x - 16 * Math.cos(ang - 0.45), aEnd.y - 16 * Math.sin(ang - 0.45));
+      ctx.lineTo(aEnd.x - 16 * Math.cos(ang + 0.45), aEnd.y - 16 * Math.sin(ang + 0.45));
+      ctx.closePath();
+      ctx.fill();
+    }
+  }
+  ctx.restore();
+
+  // Map markers anchored safely within viewport (well above caption safe box)
+  const thango = projectPoint(0, 6.2, -7.0);
+  const dorth = projectPoint(5.6, 2.6, 0.4);
+  const hithlum = projectPoint(-5.4, 2.2, -1.8);
+  const scaleBadge = isP ? 0.95 : 1.0;
+
+  if (thango.y < st.H - 360) {
+    drawBadge(
+      clamp(thango.x, st.safe.left + 110, st.safe.right - 110),
+      clamp(thango.y, st.safe.top + 185, st.H - 420),
+      "THANGORODRIM",
+      eruptionP > 0.2 ? "VOLCANIC ERUPTION" : "SIEGE HELD · 400 YRS",
+      eruptionP > 0.2 ? "#FF5428" : "#E6B85C",
+      smoothstep(0.03, 0.12, p),
+      scaleBadge
+    );
+  }
+  if (hithlum.y < st.H - 360 && p < 0.72) {
+    drawBadge(
+      clamp(hithlum.x, st.safe.left + 100, st.safe.right - 100),
+      clamp(hithlum.y, st.safe.top + 250, st.H - 380),
+      "HITHLUM LINE",
+      "FINGOLFIN GUARD",
+      "#59A5D8",
+      smoothstep(0.06, 0.16, p) * (1 - smoothstep(0.55, 0.7, p)),
+      scaleBadge * 0.9
+    );
+  }
+  if (dorth.y < st.H - 360 && breachP > 0.15) {
+    drawBadge(
+      clamp(dorth.x, st.safe.left + 100, st.safe.right - 100),
+      clamp(dorth.y, st.safe.top + 250, st.H - 380),
+      "DORTHONION",
+      "BREACHED · GLAURUNG",
+      "#FF5428",
+      smoothstep(0.15, 0.35, breachP),
+      scaleBadge * 0.92
+    );
+  }
+
+  // Editorial Header Chrome
+  const tagText = breachP > 0.2 ? "F.A. 455 · DAGOR BRAGOLLACH" : "F.A. 60 – 455 · THE LONG PEACE";
+  st.drawText(tagText, st.safe.left, st.safe.top + 10, {
+    size: isP ? 22 : 20,
+    weight: 800,
+    letterSpacing: 3,
+    color: breachP > 0.2 ? "#FF6B42" : "#E6B85C",
+    baseline: "top",
+    role: "kicker",
+  });
+
+  st.drawText("HOW MORGOTH BROKE THE 400-YEAR SIEGE", st.safe.left, st.safe.top + 46, {
+    size: isP ? 46 : 44,
+    weight: 900,
+    family: '"Georgia", "Times New Roman", serif',
+    color: "#F8F3E6",
+    baseline: "top",
+    maxWidth: st.safe.w,
+    role: "title",
+  });
+
+  // Live tactical casualties / year counter chip top-right on 16:9 or below title on 9:16
+  const yearVal = Math.round(lerp(60, 456, smoothstep(0.18, 0.6, p)));
+  const statX = isP ? st.safe.left : st.safe.right;
+  const statY = isP ? st.safe.top + 114 : st.safe.top + 16;
+  const statAlign = isP ? "left" : "right";
+  st.drawText(`YEAR F.A. ${yearVal}`, statX, statY, {
+    size: isP ? 26 : 24,
+    weight: 800,
+    color: breachP > 0.2 ? "#FF8A65" : "#C9D4E4",
+    align: statAlign,
+    baseline: "top",
+    role: "counter",
+  });
+
+  // Synced Caption Bar
+  st.drawCaptions(t, cues, {
+    y: st.H - (isP ? 165 : 108),
+    size: isP ? 32 : 30,
+    accent: breachP > 0.2 ? "#FF5428" : "#E6B85C",
+    bg: "rgba(10, 14, 22, 0.88)",
+  });
+
+  st.drawChapterRail(t, st.meta.chapters, {
+    accent: breachP > 0.2 ? "#FF5428" : "#E6B85C",
+  });
+});
+</script>
+</body>
+</html>
