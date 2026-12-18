@@ -114,6 +114,12 @@ def main():
         print(f"[{ts}] Part VII mux progress: 7A={prog['7a'][0]}/{prog['7a'][1]} | 7B={prog['7b'][0]}/{prog['7b'][1]} | 7C={prog['7c'][0]}/{prog['7c'][1]} | YT uploaded={len(state)}", flush=True)
 
         did_work = False
+        # Avoid colliding with an already-running package_part7.py instance
+        chk_pkg = subprocess.run(["pgrep", "-f", "scripts/package_part7.py"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        if chk_pkg.returncode == 0:
+            time.sleep(15)
+            continue
+
         for tag, yt_key, sc_min, sc_max, folder, mp4_name in ACTS:
             ready, total = prog[tag]
             if total == 0 or ready < total:

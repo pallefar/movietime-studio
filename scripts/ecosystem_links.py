@@ -31,6 +31,7 @@ SERIES_LINKS = f"""🎬 WATCH THE COMPLETE ILLUSTRATED SERIES:
 • Part 6A (Túrin in Doriath, Amon Rûdh & Beleg): https://youtu.be/1_2ViEDWM0g
 • Part 6B (Black Sword & Fall of Nargothrond): https://youtu.be/nU2_45hulUs
 • Part 6C (Nienor, Glaurung & Fate of Gurthang): https://youtu.be/ExSCfwOYBLE
+• Part 7A (Ruin of Doriath & The Nauglamír): https://youtu.be/5pPhSyvTeYY
 • 3-Hour Sleep & Study Edition: https://youtu.be/LuJ-OlYzOlI
 • Full Series Playlist: {PLAYLIST_URL}"""
 
