@@ -34,6 +34,9 @@ SERIES_LINKS = f"""🎬 WATCH THE COMPLETE ILLUSTRATED SERIES:
 • Part 7A (Ruin of Doriath & The Nauglamír): https://youtu.be/5pPhSyvTeYY
 • Part 7B (Tuor & The Fall of Gondolin): https://youtu.be/VxDIOz57sAE
 • Part 7C (Voyage of Eärendil & War of Wrath): https://youtu.be/nS-84aOe_hw
+• Part 8A (Rise of Númenor & Ban of the Valar): https://youtu.be/Hq5p2eiWDQw
+• Part 8B (Ar-Pharazôn, Captive Sauron & Nimloth): https://youtu.be/Fhqf62XbNmc
+• Part 8C (Great Armament & Drowning of Númenor): https://youtu.be/g7VuuKZdVEY
 • 3-Hour Sleep & Study Edition: https://youtu.be/LuJ-OlYzOlI
 • Full Series Playlist: {PLAYLIST_URL}"""
 
