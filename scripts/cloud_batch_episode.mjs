@@ -103,6 +103,7 @@ if (EPISODES.length === 0) {
 const TARGET_BACKEND = getArg("backend", "nvidia_cuda");
 const MAX_KF_ENQUEUE = Number(getArg("max-kf", "250"));
 const MAX_VID_ENQUEUE = Number(getArg("max-vid", "100"));
+const MAX_MUX_PER_PASS = Number(getArg("max-mux", "0"));
 const IMAGE_MODEL = getArg("image-model", "Tongyi-MAI/Z-Image-Turbo");
 const VIDEO_MODEL = getArg("video-model", "Lightricks/LTX-Video-0.9.7-distilled");
 const WATCH_MODE = argv.includes("--watch");
@@ -628,10 +629,11 @@ async function processEpisode(epNum, basePriorityOffset = 0) {
   }
 
   // Step 3: Parallel 1080p24 + 720p proxy FFmpeg muxing
-  if (muxTasks.length > 0) {
+  const muxBatch = MAX_MUX_PER_PASS > 0 ? muxTasks.slice(0, MAX_MUX_PER_PASS) : muxTasks;
+  if (muxBatch.length > 0) {
     const muxConcurrency = Math.max(2, Math.min(4, os.cpus().length));
-    console.log(`[Part ${epNum} · FastMux] Encoding ${muxTasks.length} ready shots across ${muxConcurrency} FFmpeg workers...`);
-    await runPool(muxTasks, muxConcurrency, async (t) => {
+    console.log(`[Part ${epNum} · FastMux] Encoding ${muxBatch.length}/${muxTasks.length} ready shots across ${muxConcurrency} FFmpeg workers...`);
+    await runPool(muxBatch, muxConcurrency, async (t) => {
       await stitchAndMuxShot({
         segPaths: t.readySegPaths,
         wavPaths: t.wavPaths,

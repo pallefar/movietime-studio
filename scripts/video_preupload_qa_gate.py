@@ -88,9 +88,9 @@ def probe_video_and_audio(mp4_path: Path) -> dict:
         issues.append("Video file missing or empty (<50 KB)")
         return {"ok": False, "meta": meta, "issues": issues}
 
-    # 1. Inspect streams & volume via single ffmpeg volumedetect pass
-    cmd = [ffmpeg, "-hide_banner", "-i", str(mp4_path), "-af", "volumedetect", "-f", "null", "-"]
-    p = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=60)
+    # 1. Inspect streams & volume via single ffmpeg volumedetect pass (-vn skips decoding video frames for fast feature-length QA)
+    cmd = [ffmpeg, "-hide_banner", "-i", str(mp4_path), "-vn", "-af", "volumedetect", "-f", "null", "-"]
+    p = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=180)
     err = p.stderr or ""
 
     m_dur = re.search(r"Duration:\s*(\d+):(\d+):(\d+\.\d+)", err)
