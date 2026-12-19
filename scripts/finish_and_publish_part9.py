@@ -210,7 +210,12 @@ def main():
             }
             SUMMARY_F.write_text(json.dumps(summary, indent=2), encoding="utf-8")
             if len(state) >= 15:
-                print(f"[{ts}] === PART IX FULL PACKAGING + R2 SYNC + YOUTUBE PUBLISH COMPLETE (15/15 uploaded) ===", flush=True)
+                print(f"[{ts}] Running cloud-verified local storage cleanup for completed Parts 1-9...", flush=True)
+                subprocess.run(
+                    [sys.executable, "-u", str(ROOT / "scripts/cleanup_cloud_synced_local.py"), "--apply", "--max-completed-ep", "9"],
+                    cwd=str(ROOT), env=env, check=False,
+                )
+                print(f"[{ts}] === PART IX FULL PACKAGING + R2 SYNC + YOUTUBE PUBLISH + LOCAL CLEANUP COMPLETE (15/15 uploaded) ===", flush=True)
                 break
             else:
                 print(f"[{ts}] Part IX packaged & synced; {len(state)}/15 uploaded so far (waiting for quota reset to finish remaining Shorts)...", flush=True)

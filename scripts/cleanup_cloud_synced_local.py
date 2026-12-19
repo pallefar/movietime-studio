@@ -302,27 +302,26 @@ class CleanupPlan:
         }
 
 
-def collect_active_episode_paths(env: dict[str, str], max_completed_ep: int = 6) -> tuple[set[str], set[str]]:
-    """Return (completed_ep_rel_paths, active_ep_rel_paths) from Postgres if DATABASE_URL is reachable."""
-    db_url = env.get("DATABASE_URL") or ""
-    if not db_url:
-        return set(), set()
+def collect_active_episode_paths(env: dict[str, str], max_completed_ep: int = 8) -> tuple[set[str], set[str], set[str]]:
+    """Return (completed_ep_rel_paths, active_ep_rel_paths, completed_shot_ids) from Postgres if reachable."""
+    db_url = env.get("DATABASE_URL") or "postgresql://movietime:movietime@localhost:5432/movietime"
 
     js = r"""
 const { Pool } = require('pg');
 (async () => {
   const pool = new Pool({ connectionString: process.env.DATABASE_URL });
   const rows = (await pool.query(
-    `SELECT e.episode_number AS ep, s.video_path, s.proxy_path, s.keyframes_json, s.dialogue_json
+    `SELECT e.episode_number AS ep, s.id AS shot_id, s.video_path, s.proxy_path, s.keyframes_json, s.dialogue_json
      FROM shots s JOIN episodes e ON e.id = s.episode_id
      WHERE e.project_id = $1`, [process.env.STUDIO_PROJECT_ID || '5c5af5a5-878c-466f-b648-4421502771f7']
   )).rows;
   await pool.end();
-  const maxDone = Number(process.env.MAX_COMPLETED_EP || '6');
-  const done = [], active = [];
+  const maxDone = Number(process.env.MAX_COMPLETED_EP || '8');
+  const done = [], active = [], doneShotIds = [];
   for (const r of rows) {
     const isDone = Number(r.ep) <= maxDone;
     const target = isDone ? done : active;
+    if (isDone && r.shot_id) doneShotIds.push(String(r.shot_id));
     if (r.video_path) target.push({ ep: r.ep, kind: 'video', rel: r.video_path });
     if (r.proxy_path) target.push({ ep: r.ep, kind: 'proxy', rel: r.proxy_path });
     for (const k of (r.keyframes_json || [])) {
@@ -334,11 +333,12 @@ const { Pool } = require('pg');
       }
     }
   }
-  process.stdout.write(JSON.stringify({ done, active }));
+  process.stdout.write(JSON.stringify({ done, active, doneShotIds }));
 })().catch(() => process.stdout.write('{}'));
 """
     try:
         sub_env = dict(env)
+        sub_env["DATABASE_URL"] = db_url
         sub_env["STUDIO_PROJECT_ID"] = PROJ_ID
         sub_env["MAX_COMPLETED_EP"] = str(max_completed_ep)
         out = subprocess.check_output(
@@ -352,14 +352,16 @@ const { Pool } = require('pg');
         data = json.loads(out or "{}")
         done_set = {str(x["rel"]).lstrip("/") for x in data.get("done", []) if x.get("rel")}
         active_set = {str(x["rel"]).lstrip("/") for x in data.get("active", []) if x.get("rel")}
-        return done_set, active_set
+        done_ids = {str(x) for x in data.get("doneShotIds", []) if x}
+        return done_set, active_set, done_ids
     except Exception:
-        return set(), set()
+        return set(), set(), set()
 
 
 def run_cleanup(
     apply: bool = False,
     include_completed_episodes: bool = True,
+    max_completed_ep: int = 8,
     keep_recent_outputs: int = 12,
     min_output_age_min: int = 30,
     quiet: bool = False,
@@ -478,24 +480,43 @@ def run_cleanup(
             for f in sorted(vp_dir.glob("*.mp4")):
                 plan.add("vivix_pilot_verified", f, "pilots_verified_on_r2")
 
-    # 6. Completed Episode (Ep <= 6) shot videos/proxies/keyframes (NEVER touch Ep >= 7, characters/, or unverified audio!)
+    # 6. Completed Episode (Ep <= max_completed_ep) shot videos/proxies/keyframes/beats (NEVER touch active eps, characters/, or unverified audio!)
     if include_completed_episodes and PROJ_DIR.exists():
-        done_rels, active_rels = collect_active_episode_paths(env, max_completed_ep=6)
+        done_rels, active_rels, done_shot_ids = collect_active_episode_paths(env, max_completed_ep=max_completed_ep)
         data_root = ROOT / "data"
-        # Require all 3 Part 5 trilogy masters (5A, 5B, 5C) verified on R2 before cleaning Ep 5 shot intermediates!
-        # Check R2 directly even if youtube_release files were already cleaned on an earlier run
-        if part5_masters_verified < 3:
-            for r2_k in (
-                f"projects/{PROJ_ID}/youtube_release/part5a_beren_and_luthien_quest/The_Silmarillion_Part_5A_Beren_and_Luthien_Quest_1080p.mp4",
-                f"projects/{PROJ_ID}/youtube_release/part5b_sauron_and_throne_of_morgoth/The_Silmarillion_Part_5B_Sauron_and_Throne_of_Morgoth_1080p.mp4",
-                f"projects/{PROJ_ID}/youtube_release/part5c_nirnaeth_arnoediad_unnumbered_tears/The_Silmarillion_Part_5C_Battle_of_Unnumbered_Tears_1080p.mp4",
-            ):
-                st_m, _ = r2_head(f"{r2_k}.chunks.json", token)
-                st_d, _ = r2_head(r2_k, token)
-                if st_m == 200 or st_d == 200:
-                    part5_masters_verified += 1
+        # Require release masters verified on R2 before cleaning completed episode shot intermediates!
+        required_r2_masters = [
+            f"projects/{PROJ_ID}/youtube_release/part5a_beren_and_luthien_quest/The_Silmarillion_Part_5A_Beren_and_Luthien_Quest_1080p.mp4",
+            f"projects/{PROJ_ID}/youtube_release/part5b_sauron_and_throne_of_morgoth/The_Silmarillion_Part_5B_Sauron_and_Throne_of_Morgoth_1080p.mp4",
+            f"projects/{PROJ_ID}/youtube_release/part5c_nirnaeth_arnoediad_unnumbered_tears/The_Silmarillion_Part_5C_Battle_of_Unnumbered_Tears_1080p.mp4",
+        ]
+        if max_completed_ep >= 7:
+            required_r2_masters.extend([
+                f"projects/{PROJ_ID}/youtube_release/part7b_tuor_and_fall_of_gondolin/The_Silmarillion_Part_7B_Fall_of_Gondolin_Glorfindel_1080p.mp4",
+                f"projects/{PROJ_ID}/youtube_release/part7c_voyage_of_earendil_war_of_wrath/The_Silmarillion_Part_7C_Earendil_War_of_Wrath_1080p.mp4",
+            ])
+        if max_completed_ep >= 8:
+            required_r2_masters.extend([
+                f"projects/{PROJ_ID}/youtube_release/part8a_rise_of_numenor_ban_of_the_valar/The_Silmarillion_Part_8A_Rise_of_Numenor_Ban_of_Valar_1080p.mp4",
+                f"projects/{PROJ_ID}/youtube_release/part8b_ar_pharazon_sauron_temple_of_melkor/The_Silmarillion_Part_8B_ArPharazon_Captive_Sauron_Nimloth_1080p.mp4",
+                f"projects/{PROJ_ID}/youtube_release/part8c_great_armament_drowning_of_numenor/The_Silmarillion_Part_8C_Downfall_of_Numenor_Elendil_1080p.mp4",
+            ])
+        if max_completed_ep >= 9:
+            required_r2_masters.extend([
+                f"projects/{PROJ_ID}/youtube_release/part9a_forging_rings_of_power_realms_in_exile/The_Silmarillion_Part_9A_Forging_of_the_Rings_One_Ring_1080p.mp4",
+                f"projects/{PROJ_ID}/youtube_release/part9b_last_alliance_isildur_shadow_of_third_age/The_Silmarillion_Part_9B_Last_Alliance_Isildur_Third_Age_1080p.mp4",
+                f"projects/{PROJ_ID}/youtube_release/part9c_istari_war_of_the_ring_grey_havens_finale/The_Silmarillion_Part_9C_War_of_the_Ring_Grey_Havens_Finale_1080p.mp4",
+            ])
 
-        if part5_masters_verified >= 3 and done_rels:
+        verified_all = True
+        for r2_k in required_r2_masters:
+            st_m, _ = r2_head(f"{r2_k}.chunks.json", token)
+            st_d, _ = r2_head(r2_k, token)
+            if st_m != 200 and st_d != 200:
+                verified_all = False
+                break
+
+        if verified_all and (done_rels or done_shot_ids):
             for rel in sorted(done_rels):
                 if rel in active_rels:
                     continue
@@ -506,7 +527,13 @@ def run_cleanup(
                     kind = "completed_ep_videos" if "/videos/" in f"/{rel}" else (
                         "completed_ep_proxies" if "/proxies/" in f"/{rel}" else "completed_ep_keyframes"
                     )
-                    plan.add(kind, fp, "ep5_trilogy_verified_on_r2")
+                    plan.add(kind, fp, f"ep_le_{max_completed_ep}_verified_on_r2")
+            beats_root = PROJ_DIR / "videos" / "beats"
+            if beats_root.exists():
+                for sid in sorted(done_shot_ids):
+                    bdir = beats_root / sid
+                    if bdir.exists() and bdir.is_dir():
+                        plan.add_dir_files("completed_ep_raw_beats", bdir, f"ep_le_{max_completed_ep}_verified_on_r2")
 
     # 7. Temp & stray artifacts across workspace (safe anywhere)
     for tmp_root in (PROJ_DIR, ROOT / "exports", ROOT / "companion-gpu-worker"):
@@ -545,7 +572,8 @@ def main():
     ap = argparse.ArgumentParser(description="Clean local files strictly verified on Cloud Studio R2.")
     ap.add_argument("--apply", action="store_true", help="Actually delete verified files (default is dry-run)")
     ap.add_argument("--dry-run", action="store_true", help="Preview only without deleting")
-    ap.add_argument("--no-completed-episodes", action="store_true", help="Keep completed Ep <= 6 shot videos/proxies/keyframes")
+    ap.add_argument("--no-completed-episodes", action="store_true", help="Keep completed episode shot videos/proxies/keyframes/beats")
+    ap.add_argument("--max-completed-ep", type=int, default=8, help="Highest completed episode number eligible for R2-verified cleanup (default: 8)")
     ap.add_argument("--keep-recent-outputs", type=int, default=12, help="Keep N newest files in companion generated_outputs/")
     ap.add_argument("--min-output-age-min", type=int, default=30, help="Min age in minutes before pruning generated_outputs/")
     ap.add_argument("--json", action="store_true", help="Print JSON summary")
@@ -555,6 +583,7 @@ def main():
     res = run_cleanup(
         apply=apply_mode,
         include_completed_episodes=(not args.no_completed_episodes),
+        max_completed_ep=args.max_completed_ep,
         keep_recent_outputs=args.keep_recent_outputs,
         min_output_age_min=args.min_output_age_min,
         quiet=args.json,
