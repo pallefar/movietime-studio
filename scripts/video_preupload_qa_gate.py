@@ -35,8 +35,8 @@ SHEETS_DIR = REL / "syndication_pack/qa_review_sheets"
 
 def find_ffmpeg() -> str:
     cands = [
-        str(ROOT / "node_modules/ffmpeg-static/ffmpeg"),
-        str(ROOT / "companion-gpu-worker/.venv/bin/ffmpeg"),
+        str(ROOT / "node_modules/ffmpeg-static" / ("ffmpeg.exe" if os.name == "nt" else "ffmpeg")),
+        str(ROOT / "companion-gpu-worker/.venv" / ("Scripts/ffmpeg.exe" if os.name == "nt" else "bin/ffmpeg")),
         "/opt/homebrew/bin/ffmpeg",
         "/usr/local/bin/ffmpeg",
         "ffmpeg",

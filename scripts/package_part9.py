@@ -257,7 +257,7 @@ def main():
             cur_t += s["dur"]
 
         cf = out_dir / "concat.txt"
-        cf.write_text("\n".join(f"file '{p}'" for p in concat_list), encoding="utf-8")
+        cf.write_text("\n".join("file '{}'".format(str(p).replace("\\", "/")) for p in concat_list), encoding="utf-8")
         subprocess.run([
             FFMPEG, "-y", "-f", "concat", "-safe", "0", "-i", str(cf),
             "-c", "copy", "-movflags", "+faststart", final_mp4,

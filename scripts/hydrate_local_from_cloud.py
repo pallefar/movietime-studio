@@ -141,6 +141,13 @@ def upsert_into_postgres(dash: dict):
 def main():
     token = os.environ.get("WORKER_API_TOKEN", "").strip()
     if not token:
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        try:
+            import transfer_episode_via_cloud as tevc
+            token = tevc.load_token()
+        except Exception:
+            token = ""
+    if not token:
         print("ERROR: Set WORKER_API_TOKEN in the environment before running hydrate_local_from_cloud.py.", file=sys.stderr)
         sys.exit(1)
     dash = fetch_json(f"{CLOUD_URL}/api/dashboard", token)

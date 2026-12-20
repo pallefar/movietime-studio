@@ -23,7 +23,7 @@ except ImportError:  # pragma: no cover - optional for --list-presets / --match-
     sf = None  # type: ignore[assignment]
 
 ROOT = Path(__file__).resolve().parent.parent
-FFMPEG = str(ROOT / "node_modules/ffmpeg-static/ffmpeg")
+FFMPEG = str(ROOT / "node_modules/ffmpeg-static" / ("ffmpeg.exe" if os.name == "nt" else "ffmpeg"))
 if not os.path.exists(FFMPEG):
     FFMPEG = "ffmpeg"
 

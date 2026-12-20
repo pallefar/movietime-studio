@@ -290,7 +290,7 @@ async function stitchAndMuxShot({ segPaths, wavPaths, targetDur, outVideoAbs, ou
   const concatFile = `${outVideoAbs}.concat.txt`;
   const tmpVideoAbs = `${outVideoAbs}.tmp.${process.pid}.mp4`;
   const tmpProxyAbs = `${outProxyAbs}.tmp.${process.pid}.mp4`;
-  fs.writeFileSync(concatFile, segPaths.map((p) => `file '${p.replace(/'/g, "'\\''")}'`).join("\n"), "utf-8");
+  fs.writeFileSync(concatFile, segPaths.map((p) => `file '${p.replace(/\\/g, "/").replace(/'/g, "'\\''")}'`).join("\n"), "utf-8");
   const validWavs = wavPaths.filter((p) => p && fs.existsSync(p));
   const ffArgs = ["-y", "-f", "concat", "-safe", "0", "-i", concatFile];
   const vSplitFilter =

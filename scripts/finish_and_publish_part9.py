@@ -141,10 +141,11 @@ def main():
         )
 
         did_work = False
-        chk_pkg = subprocess.run(["pgrep", "-f", "scripts/package_part9.py"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        if chk_pkg.returncode == 0:
-            time.sleep(15)
-            continue
+        if os.name != "nt":
+            chk_pkg = subprocess.run(["pgrep", "-f", "scripts/package_part9.py"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            if chk_pkg.returncode == 0:
+                time.sleep(15)
+                continue
 
         for tag, yt_key, sc_min, sc_max, folder, mp4_name in ACTS:
             ready, total = prog[tag]

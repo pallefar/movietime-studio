@@ -138,6 +138,13 @@ def main():
 
     token = (os.environ.get("WORKER_API_TOKEN") or "").strip()
     if not token:
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        try:
+            import transfer_episode_via_cloud as tevc
+            token = tevc.load_token()
+        except Exception:
+            token = ""
+    if not token:
         print("ERROR: WORKER_API_TOKEN required", file=sys.stderr)
         sys.exit(1)
 
