@@ -9,15 +9,18 @@ import {
   Flame,
   Globe,
   Loader2,
+  Maximize2,
   Music,
   Play,
   RefreshCw,
+  Scissors,
   Sparkles,
   Subtitles,
 } from "lucide-react";
+import { MediaPreviewModal } from "@/components/ui/MediaPreviewModal";
 import { mediaUrl } from "@/lib/media-url";
 import type { ExplainerBlueprintSegment } from "@/lib/explainer-blueprints";
-import type { ProjectBundle } from "@/lib/types";
+import type { ProjectBundle, StudioStage } from "@/lib/types";
 
 interface ExplainerLanguage {
   code: string;
@@ -64,11 +67,23 @@ interface ExplainerPayload {
   explainers: BuiltExplainer[];
 }
 
-export function ExplainerStudioStage({ bundle }: { bundle: ProjectBundle }) {
+export function ExplainerStudioStage({
+  bundle,
+  selectedEpisodeId,
+  onBundleUpdate,
+  onNavigateStage,
+}: {
+  bundle: ProjectBundle;
+  selectedEpisodeId?: string;
+  onBundleUpdate?: (b: ProjectBundle) => void;
+  onNavigateStage?: (stage: StudioStage) => void;
+}) {
   const [data, setData] = useState<ExplainerPayload | null>(null);
   const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState<"all" | "blueprint" | "cast_world">("all");
   const [selectedRecipe, setSelectedRecipe] = useState<ExplainerRecipe | null>(null);
+  const [lightboxPreview, setLightboxPreview] = useState<{ src: string; title: string } | null>(null);
+  const [sendingToEditor, setSendingToEditor] = useState<string | null>(null);
 
   const [title, setTitle] = useState("");
   const [lang, setLang] = useState("en-gb");
@@ -501,10 +516,23 @@ export function ExplainerStudioStage({ bundle }: { bundle: ProjectBundle }) {
           </div>
 
           <div>
-            <div className="mb-1 flex items-center justify-between">
-              <label className="font-mono text-[10px] uppercase tracking-wider text-[#8A877E]">
-                Narration Script (Blank lines create Documentary Chapters &amp; B-Roll Cuts)
-              </label>
+            <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <label className="font-mono text-[10px] uppercase tracking-wider text-[#8A877E]">
+                  Narration Script (Blank lines create Documentary Chapters &amp; B-Roll Cuts)
+                </label>
+                {(() => {
+                  const wc = scriptText.trim() ? scriptText.trim().split(/\s+/).length : 0;
+                  const estSec = Math.round((wc / 145) * 60);
+                  const mm = Math.floor(estSec / 60);
+                  const ss = estSec % 60;
+                  return (
+                    <span className="rounded bg-[#EFECE6] px-2 py-0.5 font-mono text-[10px] text-[#5E5C55]">
+                      {wc} words · ~{mm}m {ss}s
+                    </span>
+                  );
+                })()}
+              </div>
               {selectedRecipe?.segments && lang === "en-gb" && (
                 <label className="flex cursor-pointer items-center gap-1.5 text-[11px] text-[#5E5C55]">
                   <input
@@ -665,6 +693,51 @@ export function ExplainerStudioStage({ bundle }: { bundle: ProjectBundle }) {
                         <Play className="h-2.5 w-2.5" />
                         Preview
                       </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setLightboxPreview({
+                            src: mediaUrl(ex.mp4Path) || "",
+                            title: ex.title,
+                          })
+                        }
+                        aria-label={`Fullscreen ${ex.title}`}
+                        className="inline-flex items-center gap-1 rounded border border-[#E5E2DA] bg-white px-2 py-1 text-[10px] font-medium text-[#161614] hover:border-[#161614]"
+                      >
+                        <Maximize2 className="h-2.5 w-2.5" />
+                      </button>
+                      {onNavigateStage && (
+                        <button
+                          type="button"
+                          disabled={sendingToEditor === ex.slug}
+                          onClick={async () => {
+                            const epId = selectedEpisodeId || bundle.episodes[0]?.id;
+                            if (!epId) return onNavigateStage("timeline");
+                            setSendingToEditor(ex.slug);
+                            try {
+                              const res = await fetch(`/api/projects/${bundle.project.id}/timeline`, {
+                                method: "POST",
+                                headers: { "Content-Type": "application/json" },
+                                body: JSON.stringify({
+                                  action: "import_video",
+                                  episodeId: epId,
+                                  videoPath: ex.mp4Path,
+                                  clipName: ex.title,
+                                }),
+                              });
+                              const updated = await res.json();
+                              if (res.ok && updated.project && onBundleUpdate) onBundleUpdate(updated);
+                              onNavigateStage("timeline");
+                            } finally {
+                              setSendingToEditor(null);
+                            }
+                          }}
+                          className="inline-flex items-center gap-1 rounded border border-[#E5E2DA] bg-white px-2 py-1 text-[10px] font-medium text-[#161614] hover:border-[#C84B31]"
+                        >
+                          <Scissors className="h-2.5 w-2.5 text-[#C84B31]" />
+                          {sendingToEditor === ex.slug ? "Sending..." : "To Editor"}
+                        </button>
+                      )}
                       <a
                         href={mediaUrl(ex.mp4Path) || "#"}
                         download={`${ex.slug}.mp4`}
@@ -709,6 +782,25 @@ export function ExplainerStudioStage({ bundle }: { bundle: ProjectBundle }) {
                           Pinned Comment
                         </button>
                       )}
+                      {(ex.description || ex.pinnedComment) && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            copyText(
+                              `pack_${ex.slug}`,
+                              `TITLE:\n${ex.title}\n\nDESCRIPTION:\n${ex.description || ""}\n\nPINNED COMMENT:\n${ex.pinnedComment || ""}`
+                            )
+                          }
+                          className="inline-flex items-center gap-1 rounded border border-[#E5E2DA] bg-white px-2 py-1 text-[10px] font-medium text-[#161614] hover:border-[#C84B31]"
+                        >
+                          {copiedId === `pack_${ex.slug}` ? (
+                            <Check className="h-2.5 w-2.5 text-emerald-600" />
+                          ) : (
+                            <Copy className="h-2.5 w-2.5" />
+                          )}
+                          YT Pack
+                        </button>
+                      )}
                     </div>
                   </div>
                 );
@@ -749,6 +841,13 @@ export function ExplainerStudioStage({ bundle }: { bundle: ProjectBundle }) {
           </div>
         )}
       </section>
+      <MediaPreviewModal
+        open={Boolean(lightboxPreview)}
+        src={lightboxPreview?.src}
+        title={lightboxPreview?.title}
+        kind="video"
+        onClose={() => setLightboxPreview(null)}
+      />
     </div>
   );
 }

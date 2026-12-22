@@ -26,8 +26,15 @@ export type StudioStage =
   | "storyboard"
   | "production"
   | "timeline"
+  | "cinema_studio"
+  | "showdown"
   | "release"
-  | "explainers";
+  | "explainers"
+  | "trends"
+  | "motion_guide"
+  | "comfyui"
+  | "lora_manager"
+  | "help_coach";
 
 export interface VisualStyleGuide {
   cinematography: string;
@@ -338,9 +345,38 @@ export interface ProviderTarget {
     | "local_mlx"
     | "local_ltx"
     | "local_h3"
-    | "minimax_h3";
+    | "minimax_h3"
+    | "fal"
+    | "replicate"
+    | "openai"
+    | "runway"
+    | "kling"
+    | "luma"
+    | "higgsfield"
+    | "elevenlabs"
+    | "suno";
   mcpServerId?: string;
   mcpToolName?: string;
+}
+
+export interface ExternalApiSettings {
+  falApiKey: string;
+  replicateApiToken: string;
+  openaiApiKey: string;
+  runwayApiKey: string;
+  klingAccessKey: string;
+  klingSecretKey: string;
+  lumaApiKey: string;
+  higgsfieldApiKey: string;
+  higgsfieldApiSecret: string;
+  elevenlabsApiKey: string;
+  sunoApiKey: string;
+  sunoBaseUrl: string;
+  civitaiApiKey?: string;
+  hfToken?: string;
+  deepseekApiKey?: string;
+  deepseekBaseUrl?: string;
+  deepseekModel?: string;
 }
 
 export type AgentJobType =
@@ -382,6 +418,7 @@ export interface StudioSettings {
     videoModel: string;
     resolution: "768P" | "1080P" | "2K";
   };
+  externalApis?: ExternalApiSettings;
   localMedia?: {
     mfluxBin: string;
     mfluxModel: string;
@@ -397,6 +434,7 @@ export interface StudioSettings {
     image: ProviderTarget;
     video: ProviderTarget;
     tts: ProviderTarget;
+    music?: ProviderTarget;
   };
 }
 

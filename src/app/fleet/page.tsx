@@ -11,9 +11,11 @@ import {
   Monitor,
   RefreshCw,
   ShieldAlert,
-  Sparkles,
+  Trophy,
   Zap,
 } from "lucide-react";
+import { MovieTimeCrest, ThemeToggle } from "@/components/ui/StudioBrand";
+import { StudioAppSidebar } from "@/components/ui/StudioAppSidebar";
 
 type FleetWorker = {
   workerId: string;
@@ -219,16 +221,33 @@ export default function FleetWizardPage() {
   }, []);
 
   const choosePreset = (p: (typeof PRESETS)[number]) => {
+    const macWorkers = workers.filter((w) => w.backend === "apple_mlx_mps");
+    const cudaWorkers = workers.filter((w) => w.backend === "nvidia_cuda");
+    const dynamicRoles: Record<string, string> = { ...prevOrEmpty(config.workerRoles), ...p.workerRoles };
+    if (p.workerRoles.mcxv2j4fnpq_apple_silicon_mac_) {
+      for (const mw of macWorkers) {
+        dynamicRoles[mw.workerId] = p.workerRoles.mcxv2j4fnpq_apple_silicon_mac_;
+      }
+    }
+    if (p.workerRoles.windows_desktop_rtx_3090_) {
+      for (const cw of cudaWorkers) {
+        dynamicRoles[cw.workerId] = p.workerRoles.windows_desktop_rtx_3090_;
+      }
+    }
     setConfig((prev) => ({
       preset: p.id,
       priorityMode: p.priorityMode,
       autoCharacterEvolution: prev.autoCharacterEvolution ?? true,
       episodeAssignments: { ...p.episodeAssignments },
       workloads: { ...p.workloads },
-      workerRoles: { ...prev.workerRoles, ...p.workerRoles },
+      workerRoles: { ...prev.workerRoles, ...dynamicRoles },
     }));
     setBanner({ ok: true, text: `Preset "${p.title}" staged — click "Apply Routing Live" to push to Cloud Studio & all Companions.` });
   };
+
+  function prevOrEmpty(m?: Record<string, string>) {
+    return m || {};
+  }
 
   const applyLive = async () => {
     setSaving(true);
@@ -277,33 +296,41 @@ export default function FleetWizardPage() {
   const completedCount = breakdown.filter((r) => r.status === "completed").reduce((a, r) => a + Number(r.cnt || 0), 0);
 
   return (
-    <div className="min-h-screen bg-[#0B0C10] text-[#ECEEF4]">
-      <header className="sticky top-0 z-20 border-b border-white/10 bg-[#0F1118]/90 backdrop-blur-md">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-6 py-4">
+    <StudioAppSidebar activeNav="fleet">
+    <div className="min-h-screen bg-[#F6F5F1] text-[#161614]">
+      <header className="sticky top-0 z-20 border-b border-[#E5E2DA] bg-[#F6F5F1]/90 backdrop-blur-md">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-6 py-3.5">
           <div className="flex items-center gap-3">
             <Link
               href="/"
-              className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/5 px-3 py-1.5 text-xs font-medium text-[#D6DAE6] hover:border-[#E2BE78]/60 hover:text-white"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[#E5E2DA] bg-white px-3 py-1.5 text-xs font-medium text-[#5E5C55] hover:border-[#161614] hover:text-[#161614]"
             >
               <ArrowLeft className="h-3.5 w-3.5" /> Local Studio
             </Link>
+            <MovieTimeCrest size={28} />
             <div>
-              <h1 className="flex items-center gap-2 text-base font-bold text-[#E2BE78]">
-                <Zap className="h-4 w-4" /> Visual Fleet Assignment Wizard
+              <h1 className="flex items-center gap-2 font-editorial text-base font-normal text-[#161614]">
+                Visual Fleet Assignment Wizard
               </h1>
-              <p className="text-xs text-[#9AA2B6]">
+              <p className="text-xs text-[#5E5C55]">
                 Synced live with Cloud Studio D1 · {completedCount} completed · {queuedCount} queued
                 {updatedAt ? ` · Saved ${updatedAt} UTC` : ""}
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <Link
+              href="/projects/5c5af5a5-878c-466f-b648-4421502771f7?stage=showdown"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[#E5C9C2] bg-[#FDF6F4] px-3 py-1.5 text-xs font-semibold text-[#C84B31] hover:border-[#C84B31]"
+            >
+              <Trophy className="h-3.5 w-3.5" /> Showdown Lab
+            </Link>
             <a
               href="https://studio.chroniclesofarda.com"
               target="_blank"
               rel="noreferrer"
-              className="inline-flex items-center gap-1.5 rounded-lg border border-sky-400/30 bg-sky-500/10 px-3 py-2 text-xs font-semibold text-sky-300 hover:bg-sky-500/20"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[#E5E2DA] bg-white px-3 py-1.5 text-xs font-semibold text-[#161614] hover:border-[#C84B31]"
             >
               Cloud Studio <ExternalLink className="h-3.5 w-3.5" />
             </a>
@@ -311,7 +338,7 @@ export default function FleetWizardPage() {
               type="button"
               onClick={load}
               disabled={loading}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-xs font-semibold text-white hover:border-[#E2BE78]/50"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[#E5E2DA] bg-white px-3 py-1.5 text-xs font-semibold text-[#161614] hover:border-[#161614]"
             >
               <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} /> Refresh
             </button>
@@ -319,11 +346,12 @@ export default function FleetWizardPage() {
               type="button"
               onClick={applyLive}
               disabled={saving}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-[#E2BE78] px-4 py-2 text-xs font-bold text-[#0B0C10] shadow-lg shadow-amber-500/15 hover:bg-[#F3D598] disabled:opacity-60"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-[#C84B31] px-4 py-1.5 text-xs font-semibold text-white hover:bg-[#AE3D26] disabled:opacity-60"
             >
-              <Sparkles className="h-3.5 w-3.5" />
+              <Zap className="h-3.5 w-3.5" />
               {saving ? "Applying Live..." : "Apply Routing Live"}
             </button>
+            <ThemeToggle compact />
           </div>
         </div>
       </header>
@@ -333,19 +361,19 @@ export default function FleetWizardPage() {
           <div
             className={`flex items-center gap-2.5 rounded-xl border px-4 py-3 text-sm ${
               banner.ok
-                ? "border-emerald-500/40 bg-emerald-950/40 text-emerald-200"
-                : "border-red-500/40 bg-red-950/40 text-red-200"
+                ? "border-emerald-500/35 bg-emerald-500/10 text-emerald-800"
+                : "border-red-500/35 bg-red-500/10 text-red-800"
             }`}
           >
-            {banner.ok ? <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-400" /> : <ShieldAlert className="h-4 w-4 shrink-0 text-red-400" />}
+            {banner.ok ? <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" /> : <ShieldAlert className="h-4 w-4 shrink-0 text-red-600" />}
             <span>{banner.text}</span>
           </div>
         )}
 
         {/* STEP 1: Presets */}
-        <section className="rounded-2xl border border-white/10 bg-[#12151F] p-6">
-          <div className="text-xs font-bold uppercase tracking-widest text-[#E2BE78]">Step 1 · Pick a Fleet Strategy Preset</div>
-          <p className="mt-1 text-xs text-[#9AA2B6]">
+        <section className="rounded-2xl border border-[#E5E2DA] bg-white p-6">
+          <div className="text-xs font-semibold uppercase tracking-wider text-[#C84B31]">Step 1 · Pick a Fleet Strategy Preset</div>
+          <p className="mt-1 text-xs text-[#5E5C55]">
             Choose a 1-click multi-computer blueprint or customize individual workloads and roles below.
           </p>
           <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -358,15 +386,15 @@ export default function FleetWizardPage() {
                   onClick={() => choosePreset(p)}
                   className={`rounded-xl border p-4 text-left transition ${
                     active
-                      ? "border-[#E2BE78] bg-[#1C1912] shadow-[0_0_0_1px_rgba(226,190,120,0.5)]"
-                      : "border-white/10 bg-[#0D1018] hover:border-white/25"
+                      ? "border-[#C84B31] bg-[#FDF6F4] ring-1 ring-[#C84B31]/30"
+                      : "border-[#E5E2DA] bg-[#FAF9F6] hover:border-[#CBC7BC]"
                   }`}
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-sm font-bold text-white">{p.title}</span>
-                    <span className="rounded-full bg-[#E2BE78]/15 px-2 py-0.5 text-[10px] font-bold text-[#E2BE78]">{p.badge}</span>
+                    <span className="text-sm font-bold text-[#161614]">{p.title}</span>
+                    <span className="rounded-full bg-[#EFECE6] px-2 py-0.5 text-[10px] font-bold text-[#C84B31]">{p.badge}</span>
                   </div>
-                  <p className="mt-2 text-xs leading-relaxed text-[#9AA2B6]">{p.subtitle}</p>
+                  <p className="mt-2 text-xs leading-relaxed text-[#5E5C55]">{p.subtitle}</p>
                 </button>
               );
             })}
@@ -375,11 +403,11 @@ export default function FleetWizardPage() {
 
         {/* STEP 2 & STEP 3 */}
         <div className="grid gap-6 lg:grid-cols-12">
-          <section className="rounded-2xl border border-white/10 bg-[#12151F] p-6 lg:col-span-7">
-            <div className="text-xs font-bold uppercase tracking-widest text-[#E2BE78]">
+          <section className="rounded-2xl border border-[#E5E2DA] bg-white p-6 lg:col-span-7">
+            <div className="text-xs font-semibold uppercase tracking-wider text-[#C84B31]">
               Step 2 · Assign Which Computer Runs Each Workload
             </div>
-            <p className="mt-1 text-xs text-[#9AA2B6]">
+            <p className="mt-1 text-xs text-[#5E5C55]">
               Heavy 24 GB CUDA video/FLUX models stay safely locked to your Windows RTX 3090 (never downloading heavy weights onto your Mac).
             </p>
             <div className="mt-4 space-y-2.5">
@@ -388,19 +416,20 @@ export default function FleetWizardPage() {
                 return (
                   <div
                     key={row.key}
-                    className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/8 bg-[#0C0E15] px-4 py-3"
+                    className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#E5E2DA] bg-[#FAF9F6] px-4 py-3"
                   >
                     <div>
-                      <div className="text-sm font-semibold text-white">{row.label}</div>
+                      <div className="text-sm font-semibold text-[#161614]">{row.label}</div>
                       <span
                         className={`mt-1 inline-block rounded-full px-2 py-0.5 text-[10px] font-bold ${
-                          row.heavyCuda ? "bg-amber-500/15 text-amber-300" : "bg-emerald-500/15 text-emerald-300"
+                          row.heavyCuda ? "bg-amber-500/15 text-amber-800" : "bg-emerald-500/15 text-emerald-800"
                         }`}
                       >
                         {row.tag}
                       </span>
                     </div>
                     <select
+                      aria-label={`Target worker for ${row.label}`}
                       value={cur}
                       onChange={(e) =>
                         setConfig((prev) => ({
@@ -409,7 +438,7 @@ export default function FleetWizardPage() {
                           workloads: { ...prev.workloads, [row.key]: e.target.value },
                         }))
                       }
-                      className="rounded-lg border border-white/15 bg-[#151926] px-3 py-2 text-xs font-medium text-white"
+                      className="rounded-lg border border-[#E5E2DA] bg-white px-3 py-2 text-xs font-medium text-[#161614]"
                     >
                       {row.heavyCuda ? (
                         <option value="nvidia_cuda">Windows RTX 3090 (CUDA 24GB)</option>
@@ -428,16 +457,19 @@ export default function FleetWizardPage() {
           </section>
 
           <section className="space-y-6 lg:col-span-5">
-            <div className="rounded-2xl border border-white/10 bg-[#12151F] p-6">
-              <div className="text-xs font-bold uppercase tracking-widest text-[#E2BE78]">
+            <div className="rounded-2xl border border-[#E5E2DA] bg-white p-6">
+              <div className="text-xs font-semibold uppercase tracking-wider text-[#C84B31]">
                 Step 3 · Queue Priority &amp; Per-Computer Roles
               </div>
               <div className="mt-4">
-                <label className="block text-xs font-semibold text-[#C6CCE0]">Global Queue Priority Order</label>
+                <label htmlFor="fleet-priority-mode" className="block text-xs font-semibold text-[#5E5C55]">
+                  Global Queue Priority Order
+                </label>
                 <select
+                  id="fleet-priority-mode"
                   value={config.priorityMode}
                   onChange={(e) => setConfig((prev) => ({ ...prev, preset: "custom", priorityMode: e.target.value }))}
-                  className="mt-1.5 w-full rounded-lg border border-white/15 bg-[#0C0E15] px-3 py-2.5 text-xs font-medium text-white"
+                  className="mt-1.5 w-full rounded-lg border border-[#E5E2DA] bg-[#FAF9F6] px-3 py-2.5 text-xs font-medium text-[#161614]"
                 >
                   <option value="balanced_dual_gpu">Parallel Saga Balanced (RTX=Part V + Explainers, Mac=Part VI MLX)</option>
                   <option value="explainers_first">Explainers First (p=28) → Part V &amp; VI Keyframes → Video</option>
@@ -445,16 +477,16 @@ export default function FleetWizardPage() {
                 </select>
               </div>
 
-              <label className="mt-4 flex cursor-pointer items-start gap-2.5 rounded-xl border border-[#E2BE78]/25 bg-[#E2BE78]/5 p-3 text-xs text-[#E8ECF6]">
+              <label className="mt-4 flex cursor-pointer items-start gap-2.5 rounded-xl border border-[#E5C9C2] bg-[#FDF6F4] p-3 text-xs text-[#161614]">
                 <input
                   type="checkbox"
                   checked={config.autoCharacterEvolution !== false}
                   onChange={(e) => setConfig((prev) => ({ ...prev, autoCharacterEvolution: e.target.checked }))}
-                  className="mt-0.5 h-4 w-4 accent-[#E2BE78]"
+                  className="mt-0.5 h-4 w-4 accent-[#C84B31]"
                 />
                 <span>
-                  <strong className="text-[#E2BE78]">Auto-Generate New &amp; Evolved Characters Each Part</strong>
-                  <span className="mt-0.5 block text-[11px] text-[#9AA2B6]">
+                  <strong className="text-[#C84B31]">Auto-Generate New &amp; Evolved Characters Each Part</strong>
+                  <span className="mt-0.5 block text-[11px] text-[#5E5C55]">
                     Runs on both computers before shot rendering — saves to versioned <code>partN_evolution</code> without touching locked <code>series_canon</code>.
                   </span>
                 </span>
@@ -465,33 +497,34 @@ export default function FleetWizardPage() {
                   const isMac = w.backend === "apple_mlx_mps";
                   const curRole = config.workerRoles[w.workerId] || w.fleetRole || "auto";
                   return (
-                    <div key={w.workerId} className="rounded-xl border border-white/10 bg-[#0C0E15] p-4">
+                    <div key={w.workerId} className="rounded-xl border border-[#E5E2DA] bg-[#FAF9F6] p-4">
                       <div className="flex items-start justify-between gap-2">
                         <div className="flex items-center gap-2.5">
-                          {isMac ? <Laptop className="h-4 w-4 text-sky-300" /> : <Monitor className="h-4 w-4 text-[#E2BE78]" />}
+                          {isMac ? <Laptop className="h-4 w-4 text-[#C84B31]" /> : <Monitor className="h-4 w-4 text-[#A17525]" />}
                           <div>
-                            <div className="text-sm font-bold text-white">{w.workerName}</div>
-                            <div className="text-[11px] text-[#9AA2B6]">
+                            <div className="text-sm font-bold text-[#161614]">{w.workerName}</div>
+                            <div className="text-[11px] text-[#5E5C55]">
                               {w.gpuName || w.backend} · v{w.version} · Done: {w.jobsCompleted}
                             </div>
                           </div>
                         </div>
                         <span
                           className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold ${
-                            w.online ? "bg-emerald-500/15 text-emerald-300" : "bg-red-500/15 text-red-300"
+                            w.online ? "bg-emerald-500/15 text-emerald-700" : "bg-red-500/15 text-red-700"
                           }`}
                         >
-                          {w.online ? "● ONLINE" : "○ OFFLINE"}
+                          {w.online ? "ONLINE" : "OFFLINE"}
                         </span>
                       </div>
-                      <div className="mt-2 truncate text-[11px] text-[#B8C0D6]">
-                        Active: <span className="text-white">{w.activeJob || "Idle"}</span>
+                      <div className="mt-2 truncate text-[11px] text-[#5E5C55]">
+                        Active: <span className="font-medium text-[#161614]">{w.activeJob || "Idle"}</span>
                       </div>
                       <div className="mt-3 flex items-center justify-between gap-2">
-                        <span className="inline-flex items-center gap-1 text-[11px] text-[#9AA2B6]">
+                        <span className="inline-flex items-center gap-1 text-[11px] text-[#5E5C55]">
                           <Cpu className="h-3 w-3" /> Node Role:
                         </span>
                         <select
+                          aria-label={`Node role for ${w.workerName}`}
                           value={curRole}
                           onChange={(e) =>
                             setConfig((prev) => ({
@@ -500,7 +533,7 @@ export default function FleetWizardPage() {
                               workerRoles: { ...prev.workerRoles, [w.workerId]: e.target.value },
                             }))
                           }
-                          className="rounded-lg border border-white/15 bg-[#151926] px-2.5 py-1.5 text-xs text-white"
+                          className="rounded-lg border border-[#E5E2DA] bg-white px-2.5 py-1.5 text-xs text-[#161614]"
                         >
                           <option value="episode_runner">Episode Runner (Full Assigned Part)</option>
                           <option value="auto">Auto (Smart Dual-GPU Split)</option>
@@ -514,7 +547,7 @@ export default function FleetWizardPage() {
                   );
                 })}
                 {!loading && workers.length === 0 && (
-                  <div className="rounded-xl border border-white/10 bg-[#0C0E15] p-4 text-xs text-[#9AA2B6]">
+                  <div className="rounded-xl border border-[#E5E2DA] bg-[#FAF9F6] p-4 text-xs text-[#5E5C55]">
                     No GPU Companion nodes registered yet.
                   </div>
                 )}
@@ -524,5 +557,6 @@ export default function FleetWizardPage() {
         </div>
       </main>
     </div>
+    </StudioAppSidebar>
   );
 }

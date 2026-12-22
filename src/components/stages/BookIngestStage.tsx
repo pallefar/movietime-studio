@@ -1,14 +1,15 @@
 "use client";
 
 import { useState } from "react";
-import { ArrowRight, BookOpen, FileText, Upload } from "lucide-react";
-import type { ProjectBundle } from "@/lib/types";
+import { ArrowRight, BookOpen, FileText, Search, Upload } from "lucide-react";
+import type { ProjectBundle, StudioStage } from "@/lib/types";
 
 interface Props {
   bundle: ProjectBundle;
   busy: string | null;
   onBundleUpdate: (b: ProjectBundle) => void;
   onRunPipeline: (action: "generate_bible") => Promise<void>;
+  onNavigateStage?: (stage: StudioStage) => void;
 }
 
 export function BookIngestStage({
@@ -16,10 +17,12 @@ export function BookIngestStage({
   busy,
   onBundleUpdate,
   onRunPipeline,
+  onNavigateStage,
 }: Props) {
   const [pastedText, setPastedText] = useState("");
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [chapterQuery, setChapterQuery] = useState("");
   const [selectedChapterId, setSelectedChapterId] = useState<string | null>(
     bundle.chapters[0]?.id || null
   );
@@ -73,6 +76,14 @@ export function BookIngestStage({
   };
 
   const totalWords = bundle.chapters.reduce((sum, c) => sum + c.wordCount, 0);
+  const estRuntimeMin = Math.round(totalWords / 142);
+  const filteredChapters = chapterQuery.trim()
+    ? bundle.chapters.filter((ch) =>
+        `${ch.title} ${ch.summary} ch ${ch.chapterIndex}`
+          .toLowerCase()
+          .includes(chapterQuery.trim().toLowerCase())
+      )
+    : bundle.chapters;
 
   return (
     <div className="grid gap-6 lg:grid-cols-12">
@@ -141,31 +152,58 @@ export function BookIngestStage({
               Next Stage
             </span>
             <span className="font-mono text-[11px] text-[#8A877E]">
-              {bundle.chapters.length} ch · {totalWords.toLocaleString()} words
+              {bundle.chapters.length} ch · {totalWords.toLocaleString()}w · ~{estRuntimeMin}m unabridged
             </span>
           </div>
           <p className="mb-4 text-xs text-[#5E5C55]">
             Convert these chapters into a multi-episode Series Bible with editable screenplays.
           </p>
-          <button
-            onClick={() => onRunPipeline("generate_bible")}
-            disabled={bundle.chapters.length === 0 || Boolean(busy)}
-            className="flex w-full items-center justify-center gap-2 rounded-md bg-[#161614] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#2E2E2B] disabled:opacity-40"
-          >
-            {busy === "generate_bible"
-              ? "Drafting Series Bible..."
-              : "Generate Series Bible & Scripts"}
-            <ArrowRight className="h-3.5 w-3.5" />
-          </button>
+          <div className="space-y-2">
+            <button
+              onClick={() => onRunPipeline("generate_bible")}
+              disabled={bundle.chapters.length === 0 || Boolean(busy)}
+              className="flex w-full items-center justify-center gap-2 rounded-md bg-[#161614] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#2E2E2B] disabled:opacity-40"
+            >
+              {busy === "generate_bible"
+                ? "Drafting Series Bible..."
+                : "Generate Series Bible & Scripts"}
+              <ArrowRight className="h-3.5 w-3.5" />
+            </button>
+            {onNavigateStage && bundle.episodes.length > 0 && (
+              <button
+                type="button"
+                onClick={() => onNavigateStage("bible")}
+                className="flex w-full items-center justify-center gap-2 rounded-md border border-[#E5E2DA] bg-[#FAF9F6] px-4 py-2 text-xs font-semibold text-[#161614] hover:border-[#161614]"
+              >
+                Open Series Bible ({bundle.episodes.length} Parts)
+                <ArrowRight className="h-3.5 w-3.5 text-[#C84B31]" />
+              </button>
+            )}
+          </div>
         </div>
       </div>
 
       {/* Right: Extracted Chapters */}
       <div className="rounded-xl border border-[#E5E2DA] bg-white p-5 lg:col-span-7">
-        <h2 className="mb-4 flex items-center gap-2 text-sm font-semibold text-[#161614]">
-          <FileText className="h-4 w-4 text-[#5E5C55]" />
-          Manuscript Chapters ({bundle.chapters.length})
-        </h2>
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+          <h2 className="flex items-center gap-2 text-sm font-semibold text-[#161614]">
+            <FileText className="h-4 w-4 text-[#5E5C55]" />
+            Manuscript Chapters ({filteredChapters.length}/{bundle.chapters.length})
+          </h2>
+          {bundle.chapters.length > 0 && (
+            <div className="relative">
+              <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3 w-3 -translate-y-1/2 text-[#8A877E]" />
+              <input
+                type="search"
+                aria-label="Search manuscript chapters"
+                value={chapterQuery}
+                onChange={(e) => setChapterQuery(e.target.value)}
+                placeholder="Filter chapters..."
+                className="w-44 rounded-md border border-[#E5E2DA] bg-[#FAF9F6] py-1 pl-7 pr-2.5 text-xs text-[#161614] placeholder:text-[#8A877E]"
+              />
+            </div>
+          )}
+        </div>
 
         {bundle.chapters.length === 0 ? (
           <div className="rounded-lg border border-dashed border-[#DAD6CC] p-12 text-center text-xs text-[#8A877E]">
@@ -174,7 +212,7 @@ export function BookIngestStage({
         ) : (
           <div className="grid gap-4 md:grid-cols-12">
             <div className="max-h-[520px] space-y-1.5 overflow-y-auto pr-1 md:col-span-5">
-              {bundle.chapters.map((ch) => (
+              {filteredChapters.map((ch) => (
                 <button
                   key={ch.id}
                   onClick={() => setSelectedChapterId(ch.id)}

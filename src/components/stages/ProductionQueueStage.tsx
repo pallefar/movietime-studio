@@ -8,14 +8,17 @@ import {
   Film,
   Layers,
   Loader2,
+  Maximize2,
   Mic,
   Pause,
   Play,
   RefreshCw,
+  Search,
   Sparkles,
 } from "lucide-react";
+import { MediaPreviewModal } from "@/components/ui/MediaPreviewModal";
 import { mediaUrl } from "@/lib/media-url";
-import type { ProjectBundle } from "@/lib/types";
+import type { ProjectBundle, StudioStage } from "@/lib/types";
 import { GreenlightPanel } from "./GreenlightPanel";
 
 interface Props {
@@ -29,6 +32,7 @@ interface Props {
     extra?: Record<string, unknown>
   ) => Promise<void>;
   onAutoAssembleTimeline: () => Promise<void>;
+  onNavigateStage?: (stage: StudioStage) => void;
 }
 
 export function ProductionQueueStage({
@@ -39,19 +43,36 @@ export function ProductionQueueStage({
   onBundleUpdate,
   onRunPipeline,
   onAutoAssembleTimeline,
+  onNavigateStage,
 }: Props) {
   const [batchRunning, setBatchRunning] = useState(false);
   const [expanding, setExpanding] = useState(false);
   const [pacingMode, setPacingMode] = useState<"unabridged" | "feature" | "summary">("unabridged");
   const [heroOnly, setHeroOnly] = useState(false);
+  const [statusFilter, setStatusFilter] = useState<"all" | "ready" | "pending" | "failed" | "hero">("all");
+  const [shotQuery, setShotQuery] = useState("");
+  const [visibleLimit, setVisibleLimit] = useState(24);
   const [batchStatus, setBatchStatus] = useState<string | null>(null);
+  const [preview, setPreview] = useState<{ src: string; title: string; kind: "image" | "video" } | null>(null);
   const stopFlagRef = useRef(false);
 
   const shots = bundle.shots.filter((s) => s.episodeId === selectedEpisodeId);
+  const failedShots = shots.filter((s) => s.status === "failed");
   const heroCount = shots.filter((s) => s.actionPrompt.includes("[HERO MOTION]")).length;
-  const visibleShots = heroOnly
-    ? shots.filter((s) => s.actionPrompt.includes("[HERO MOTION]"))
-    : shots;
+  const filteredShots = shots.filter((s) => {
+    if (heroOnly && !s.actionPrompt.includes("[HERO MOTION]")) return false;
+    if (statusFilter === "hero" && !s.actionPrompt.includes("[HERO MOTION]")) return false;
+    if (statusFilter === "ready" && s.status !== "ready") return false;
+    if (statusFilter === "pending" && s.status !== "pending" && s.status !== "storyboarded") return false;
+    if (statusFilter === "failed" && s.status !== "failed") return false;
+    const q = shotQuery.trim().toLowerCase();
+    if (q) {
+      const hay = `shot ${s.shotNumber} ${s.actionPrompt} ${s.dialogue.map((d) => `${d.characterName} ${d.text}`).join(" ")}`.toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+  const visibleShots = filteredShots.slice(0, visibleLimit);
   const readyCount = shots.filter((s) => s.status === "ready").length;
   const partRuntimeMin = Math.round(
     shots.reduce((acc, s) => acc + (s.durationSec || 0), 0) / 60
@@ -154,12 +175,28 @@ export function ProductionQueueStage({
     }
   };
 
+  const handleRetryFailed = async () => {
+    if (failedShots.length === 0) return;
+    setBatchRunning(true);
+    setBatchStatus(`Retrying ${failedShots.length} failed shot(s)...`);
+    try {
+      for (let i = 0; i < failedShots.length; i++) {
+        setBatchStatus(`Retrying failed shot ${i + 1}/${failedShots.length} (Shot ${failedShots[i].shotNumber})...`);
+        await onRunPipeline("produce_shot", { shotId: failedShots[i].id });
+      }
+      setBatchStatus(`Finished retrying ${failedShots.length} failed shot(s).`);
+    } finally {
+      setBatchRunning(false);
+    }
+  };
+
   return (
     <div className="space-y-5">
       {/* Studio Pre-Production Greenlight Audit */}
       <GreenlightPanel
         projectId={bundle.project.id}
         refreshKey={`${bundle.shots.length}-${totalSeriesReady}-${bundle.characters.length}`}
+        onNavigateStage={onNavigateStage}
       />
 
       {/* Series-Wide Resumable Batch Production Bar */}
@@ -273,7 +310,22 @@ export function ProductionQueueStage({
             {bundle.episodes.map((ep) => {
               const epShots = bundle.shots.filter((s) => s.episodeId === ep.id);
               const epReady = epShots.filter((s) => s.status === "ready").length;
-              return (
+              const handleRetryFailed = async () => {
+    if (failedShots.length === 0) return;
+    setBatchRunning(true);
+    setBatchStatus(`Retrying ${failedShots.length} failed shot(s)...`);
+    try {
+      for (let i = 0; i < failedShots.length; i++) {
+        setBatchStatus(`Retrying failed shot ${i + 1}/${failedShots.length} (Shot ${failedShots[i].shotNumber})...`);
+        await onRunPipeline("produce_shot", { shotId: failedShots[i].id });
+      }
+      setBatchStatus(`Finished retrying ${failedShots.length} failed shot(s).`);
+    } finally {
+      setBatchRunning(false);
+    }
+  };
+
+  return (
                 <option key={ep.id} value={ep.id}>
                   Part {ep.episodeNumber}: {ep.title} ({epReady}/{epShots.length})
                 </option>
@@ -288,15 +340,60 @@ export function ProductionQueueStage({
             <input
               type="checkbox"
               checked={heroOnly}
-              onChange={(e) => setHeroOnly(e.target.checked)}
+              onChange={(e) => {
+                setHeroOnly(e.target.checked);
+                setVisibleLimit(24);
+              }}
               className="accent-[#C84B31]"
             />
             <Sparkles className="h-3 w-3 text-[#C84B31]" />
             Hero Motion Only ({heroCount})
           </label>
+
+          <select
+            aria-label="Filter shots by production status"
+            value={statusFilter}
+            onChange={(e) => {
+              setStatusFilter(e.target.value as typeof statusFilter);
+              setVisibleLimit(24);
+            }}
+            className="rounded-md border border-[#E5E2DA] bg-[#FAF9F6] px-2.5 py-1 text-xs font-medium text-[#161614]"
+          >
+            <option value="all">All Status ({shots.length})</option>
+            <option value="ready">Ready ({readyCount})</option>
+            <option value="pending">Pending ({shots.filter((s) => s.status === "pending" || s.status === "storyboarded").length})</option>
+            <option value="failed">Failed ({shots.filter((s) => s.status === "failed").length})</option>
+            <option value="hero">Hero Motion ({heroCount})</option>
+          </select>
+
+          <div className="relative">
+            <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3 w-3 -translate-y-1/2 text-[#8A877E]" />
+            <input
+              type="search"
+              aria-label="Search shots"
+              value={shotQuery}
+              onChange={(e) => {
+                setShotQuery(e.target.value);
+                setVisibleLimit(24);
+              }}
+              placeholder="Search shot, character..."
+              className="w-40 rounded-md border border-[#E5E2DA] bg-[#FAF9F6] py-1 pl-7 pr-2.5 text-xs text-[#161614] placeholder:text-[#8A877E] focus:border-[#161614] focus:bg-white focus:outline-none"
+            />
+          </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          {failedShots.length > 0 && (
+            <button
+              type="button"
+              onClick={handleRetryFailed}
+              disabled={batchRunning || Boolean(busy)}
+              className="flex items-center gap-1.5 rounded-md border border-[#E5C9C2] bg-[#FDF6F4] px-3 py-1.5 text-xs font-semibold text-[#C84B31] hover:bg-[#C84B31] hover:text-white disabled:opacity-40"
+            >
+              <RefreshCw className="h-3.5 w-3.5" />
+              Retry Failed ({failedShots.length})
+            </button>
+          )}
           <button
             onClick={() => handleResumableBatch("episode")}
             disabled={shots.length === 0 || batchRunning || Boolean(busy)}
@@ -332,6 +429,8 @@ export function ProductionQueueStage({
               {shot.videoPath ? (
                 <video
                   src={mediaUrl(shot.proxyPath || shot.videoPath)}
+                  poster={shot.storyboardImagePath ? mediaUrl(shot.storyboardImagePath) : undefined}
+                  preload="none"
                   controls
                   className="h-full w-full object-contain"
                 />
@@ -367,6 +466,22 @@ export function ProductionQueueStage({
                   </span>
                 )}
               </div>
+              {(shot.videoPath || shot.storyboardImagePath) && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    setPreview({
+                      src: mediaUrl(shot.proxyPath || shot.videoPath || shot.storyboardImagePath!) || "",
+                      title: `Shot ${shot.shotNumber}`,
+                      kind: shot.videoPath ? "video" : "image",
+                    })
+                  }
+                  aria-label={`Expand Shot ${shot.shotNumber}`}
+                  className="absolute right-2.5 top-2.5 rounded bg-black/75 p-1.5 text-white hover:bg-[#C84B31]"
+                >
+                  <Maximize2 className="h-3.5 w-3.5" />
+                </button>
+              )}
             </div>
 
             <div className="space-y-3 p-4">
@@ -424,6 +539,33 @@ export function ProductionQueueStage({
           </div>
         ))}
       </div>
+
+      {filteredShots.length > visibleShots.length && (
+        <div className="flex items-center justify-center gap-2 pt-2">
+          <button
+            type="button"
+            onClick={() => setVisibleLimit((v) => v + 24)}
+            className="rounded-md border border-[#E5E2DA] bg-white px-4 py-2 text-xs font-semibold text-[#161614] hover:border-[#161614]"
+          >
+            Load 24 More ({visibleShots.length}/{filteredShots.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => setVisibleLimit(filteredShots.length)}
+            className="rounded-md bg-[#161614] px-4 py-2 text-xs font-semibold text-white hover:bg-[#C84B31]"
+          >
+            Show All {filteredShots.length} Shots
+          </button>
+        </div>
+      )}
+
+      <MediaPreviewModal
+        open={Boolean(preview)}
+        src={preview?.src}
+        title={preview?.title}
+        kind={preview?.kind}
+        onClose={() => setPreview(null)}
+      />
     </div>
   );
 }

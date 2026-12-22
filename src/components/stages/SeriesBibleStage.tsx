@@ -8,7 +8,38 @@ import type {
   DivisionMode,
   Episode,
   ProjectBundle,
+  StudioStage,
 } from "@/lib/types";
+
+const STYLE_PRESETS: Array<{
+  label: string;
+  cinematography: string;
+  colorPalette: string;
+  lightingStyle: string;
+  lensAndFilm: string;
+}> = [
+  {
+    label: "Alan Lee · Tolkien Chiaroscuro",
+    cinematography: "Sweeping anamorphic 2.39:1 camera blocking, classical tripod & slow push-ins",
+    colorPalette: "Ash slate, molten amber firelight, tarnished bronze, forest silver",
+    lightingStyle: "Chiaroscuro painterly key light, misty shafts, deep silhouette contrast",
+    lensAndFilm: "35mm anamorphic prime, warm organic grain, shallow focus falloff",
+  },
+  {
+    label: "Villeneuve Brutalist Scale",
+    cinematography: "Architectural wide monolith framing, measured tracking glides",
+    colorPalette: "Ochre dust, obsidian rock, cold mist grey, muted copper",
+    lightingStyle: "Overcast diffused sky, monumental atmospheric haze, stark backlight",
+    lensAndFilm: "ARRI 65mm large format, clean geometric distortion, subtle halation",
+  },
+  {
+    label: "35mm Prestige Drama",
+    cinematography: "Intimate over-the-shoulder & Steadicam dialogue choreography",
+    colorPalette: "Warm Kodak skin tones, muted olive, candlelight amber, walnut",
+    lightingStyle: "Natural window & practical firelight, soft eye-light reflections",
+    lensAndFilm: "Kodak Vision3 500T 35mm, 50mm & 85mm spherical primes",
+  },
+];
 
 interface Props {
   bundle: ProjectBundle;
@@ -21,6 +52,7 @@ interface Props {
   ) => Promise<void>;
   onRunPipeline: (action: "generate_bible" | "generate_continuity") => Promise<void>;
   onSelectCharacter?: (characterId: string) => void;
+  onNavigateStage?: (stage: StudioStage) => void;
 }
 
 function getCharacterSearchTokens(ch: CharacterAsset): string[] {
@@ -56,6 +88,7 @@ export function SeriesBibleStage({
   onPatchEntity,
   onRunPipeline,
   onSelectCharacter,
+  onNavigateStage,
 }: Props) {
   const [selectedEpId, setSelectedEpId] = useState<string>(
     initialEpisodeId || bundle.episodes[0]?.id || ""
@@ -73,6 +106,7 @@ export function SeriesBibleStage({
   const [draftScript, setDraftScript] = useState<Record<string, string>>({});
   const [styleGuide, setStyleGuide] = useState(bundle.project.visualStyleGuide);
   const [packaging, setPackaging] = useState(bundle.project.seriesPackaging);
+  const [savedToast, setSavedToast] = useState<string | null>(null);
 
   const currentScript = selectedEp
     ? draftScript[selectedEp.id] ?? selectedEp.screenplay
@@ -83,6 +117,8 @@ export function SeriesBibleStage({
       visualStyleGuide: styleGuide,
       seriesPackaging: packaging,
     });
+    setSavedToast("Visual Style Guide & packaging saved!");
+    setTimeout(() => setSavedToast(null), 2200);
   };
 
   const saveEpisode = async (ep: Episode, status?: "draft" | "approved") => {
@@ -91,6 +127,8 @@ export function SeriesBibleStage({
       screenplay: draftScript[ep.id] ?? ep.screenplay,
       status: status ?? ep.status,
     });
+    setSavedToast(`Saved Part ${ep.episodeNumber}${status === "approved" ? " (Approved)" : ""}!`);
+    setTimeout(() => setSavedToast(null), 2200);
   };
 
   return (
@@ -102,7 +140,12 @@ export function SeriesBibleStage({
             <Palette className="h-4 w-4 text-[#C84B31]" />
             Visual Style Guide
           </h2>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            {savedToast && (
+              <span className="rounded-full bg-emerald-50 border border-emerald-200 px-2.5 py-1 text-[11px] font-semibold text-emerald-700">
+                {savedToast}
+              </span>
+            )}
             <button
               onClick={saveStyleGuide}
               className="flex items-center gap-1.5 rounded-md border border-[#E5E2DA] bg-[#FAF9F6] px-3 py-1.5 text-xs font-medium text-[#161614] hover:border-[#161614]"
@@ -117,7 +160,48 @@ export function SeriesBibleStage({
             >
               Regenerate Bible
             </button>
+            {onNavigateStage && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => onNavigateStage("continuity")}
+                  className="inline-flex items-center gap-1 rounded-md bg-[#161614] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#C84B31]"
+                >
+                  Cast &amp; Continuity <ArrowRight className="h-3.5 w-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onNavigateStage("storyboard")}
+                  className="inline-flex items-center gap-1 rounded-md border border-[#E5E2DA] bg-white px-3 py-1.5 text-xs font-medium text-[#161614] hover:border-[#161614]"
+                >
+                  Storyboard
+                </button>
+              </>
+            )}
           </div>
+        </div>
+
+        {/* One-Click Style Presets */}
+        <div className="mb-3 flex flex-wrap items-center gap-1.5">
+          <span className="text-[11px] font-medium text-[#8A877E]">Style Presets:</span>
+          {STYLE_PRESETS.map((sp) => (
+            <button
+              key={sp.label}
+              type="button"
+              onClick={() =>
+                setStyleGuide({
+                  ...styleGuide,
+                  cinematography: sp.cinematography,
+                  colorPalette: sp.colorPalette,
+                  lightingStyle: sp.lightingStyle,
+                  lensAndFilm: sp.lensAndFilm,
+                })
+              }
+              className="rounded-md border border-[#E5E2DA] bg-[#FAF9F6] px-2.5 py-1 text-[11px] font-medium text-[#161614] hover:border-[#C84B31]"
+            >
+              {sp.label}
+            </button>
+          ))}
         </div>
 
         <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-4">

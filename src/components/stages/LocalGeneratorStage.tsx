@@ -1,7 +1,9 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
+  ArrowRight,
   CheckCircle2,
   Cpu,
   Film,
@@ -13,13 +15,16 @@ import {
   RefreshCw,
   Sparkles,
   Terminal,
+  Trophy,
   Users,
   Video,
+  Zap,
 } from "lucide-react";
 import { mediaUrl } from "@/lib/media-url";
 import type {
   CharacterReferenceSheets,
   ProjectBundle,
+  StudioStage,
 } from "@/lib/types";
 
 interface Props {
@@ -28,6 +33,7 @@ interface Props {
   onSelectEpisode: (epId: string) => void;
   onBundleUpdate: (b: ProjectBundle) => void;
   onOpenSettings: () => void;
+  onNavigateStage?: (stage: StudioStage) => void;
 }
 
 interface EngineStatus {
@@ -89,11 +95,13 @@ export function LocalGeneratorStage({
   onSelectEpisode,
   onBundleUpdate,
   onOpenSettings,
+  onNavigateStage,
 }: Props) {
   const [subTab, setSubTab] = useState<"characters" | "keyframes" | "video">(
     "characters"
   );
   const [status, setStatus] = useState<EngineStatus | null>(null);
+  const [fleetWorkers, setFleetWorkers] = useState<Array<{ id: string; name: string; online?: boolean; busy?: boolean; gpuName?: string }>>([]);
   const [jobs, setJobs] = useState<LiveGenJob[]>([]);
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [showDebug, setShowDebug] = useState(true);
@@ -141,6 +149,12 @@ export function LocalGeneratorStage({
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => {
         if (d) setStatus(d);
+      })
+      .catch(() => {});
+    fetch("/api/workers")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (d?.workers) setFleetWorkers(d.workers);
       })
       .catch(() => {});
     pollJobs();
@@ -256,6 +270,50 @@ export function LocalGeneratorStage({
 
   return (
     <div className="space-y-5">
+      {/* Unified Backend Workflow Header */}
+      <div className="rounded-xl border border-[#E5E2DA] bg-white p-5 shadow-xs">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div>
+            <div className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-wider text-[#C84B31]">
+              <Cpu className="h-3.5 w-3.5" />
+              <span>Backend Workflow · Local &amp; Fleet Generator</span>
+            </div>
+            <h2 className="mt-1 font-editorial text-2xl font-normal text-[#161614]">
+              Apple Silicon MLX, Keyframes &amp; Cloud Fleet Dispatch
+            </h2>
+            <p className="mt-1 max-w-3xl text-xs text-[#5E5C55]">
+              Batch-render zero-cost 4-bit MLX character turnarounds, Start/Mid/End keyframes, and LTX-2.3
+              video clips, then review cuts inside Production or compare models in Showdown.
+            </p>
+          </div>
+          {onNavigateStage && (
+            <div className="flex flex-wrap items-center gap-2">
+              <Link
+                href="/fleet"
+                className="inline-flex items-center gap-1.5 rounded-md border border-[#E5E2DA] bg-white px-3 py-1.5 text-xs font-semibold text-[#161614] hover:border-[#C84B31]"
+              >
+                <Zap className="h-3.5 w-3.5 text-[#C84B31]" />
+                GPU Fleet ({1 + fleetWorkers.filter((w) => w.online).length} online)
+              </Link>
+              <button
+                type="button"
+                onClick={() => onNavigateStage("production")}
+                className="inline-flex items-center gap-1.5 rounded-md border border-[#E5E2DA] bg-[#FAF9F5] px-3 py-1.5 text-xs font-medium text-[#161614] hover:border-[#161614]"
+              >
+                Open Production Queue <ArrowRight className="h-3.5 w-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={() => onNavigateStage("showdown")}
+                className="inline-flex items-center gap-1.5 rounded-md border border-[#C84B31]/40 bg-[#FDF6F4] px-3 py-1.5 text-xs font-semibold text-[#C84B31] hover:bg-[#C84B31] hover:text-white transition"
+              >
+                <Trophy className="h-3.5 w-3.5" /> Open Showdown Lab
+              </button>
+            </div>
+          )}
+        </div>
+      </div>
+
       {/* Engine Hardware Status Strip */}
       <div className="grid gap-3 md:grid-cols-3">
         <div className="rounded-xl border border-[#E5E2DA] bg-white p-4">
@@ -311,7 +369,7 @@ export function LocalGeneratorStage({
           <p className="mt-1.5 text-[11px] text-[#5E5C55]">
             Repo:{" "}
             <strong className="font-mono text-[#161614]">
-              {status?.ltxModelRepo || "gajesh/LTX-2.3-mlx-q4"}
+              {status?.ltxModelRepo || "dgrauet/ltx-2.3-mlx-q4"}
             </strong>{" "}
             · 4-bit MLX · Start/End Keyframes + Native Audio.
           </p>

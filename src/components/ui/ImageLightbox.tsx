@@ -52,16 +52,18 @@ export function ImageLightbox() {
   if (!image) return null;
 
   return (
-    <div
-      onClick={() => setImage(null)}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-4 backdrop-blur-xs sm:p-8"
-      role="dialog"
-      aria-modal="true"
-      aria-label={image.alt}
-    >
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-8">
+      <button
+        type="button"
+        aria-label="Close image preview"
+        onClick={() => setImage(null)}
+        className="fixed inset-0 bg-black/85 backdrop-blur-xs"
+      />
       <div
-        onClick={(e) => e.stopPropagation()}
-        className="relative flex max-h-[92vh] max-w-[94vw] flex-col overflow-hidden rounded-xl border border-white/15 bg-[#111113] shadow-2xl"
+        role="dialog"
+        aria-modal="true"
+        aria-label={image.alt}
+        className="relative z-10 flex max-h-[92vh] max-w-[94vw] flex-col overflow-hidden rounded-xl border border-white/15 bg-[#111113] shadow-2xl"
       >
         <div className="flex items-center justify-between gap-4 border-b border-white/10 px-4 py-2.5 text-white">
           <div className="flex min-w-0 items-center gap-2 text-xs font-medium">

@@ -9,7 +9,7 @@ import {
 } from "@/lib/db";
 import { renderTimelineToMp4 } from "@/lib/ffmpeg";
 import { getProjectSubdir, toRelativeMediaPath } from "@/lib/paths";
-import type { ExportJob } from "@/lib/types";
+import type { AspectRatio, ExportJob } from "@/lib/types";
 
 export async function POST(
   req: Request,
@@ -25,6 +25,7 @@ export async function POST(
     const body = (await req.json()) as {
       episodeId: string;
       resolution?: "720p" | "1080p" | "4k";
+      aspectRatioOverride?: AspectRatio;
       burnSubtitles?: boolean;
     };
 
@@ -61,7 +62,7 @@ export async function POST(
     try {
       await renderTimelineToMp4({
         timeline,
-        aspectRatio: project.aspectRatio,
+        aspectRatio: body.aspectRatioOverride || project.aspectRatio,
         resolution: job.resolution,
         outputAbsPath,
         srtAbsPath,

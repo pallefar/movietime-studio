@@ -579,7 +579,7 @@ export async function generateMockVoiceWav(opts: {
       const p = preset.pitchRatio ?? 1.0;
       const afChain =
         Math.abs(p - 1.0) > 0.01
-          ? `asetrate=48000*${p},aresample=48000,atempo=${(1 / p).toFixed(
+          ? `aresample=48000,asetrate=48000*${p},aresample=48000,atempo=${(1 / p).toFixed(
               3
             )},loudnorm=I=-16:TP=-1.5:LRA=11`
           : "loudnorm=I=-16:TP=-1.5:LRA=11";

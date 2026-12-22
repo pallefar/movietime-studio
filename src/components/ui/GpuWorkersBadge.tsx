@@ -1,7 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Check, Cpu, Download, Pause, Play, Plus, Radar, RefreshCw, Trash2, Wifi, WifiOff } from "lucide-react";
+import Link from "next/link";
+import { Check, Cpu, Download, ExternalLink, Pause, Play, Plus, Radar, RefreshCw, Trash2, Wifi, WifiOff } from "lucide-react";
 
 interface GpuModelEntry {
   id: string;
@@ -188,6 +189,13 @@ export function GpuWorkersBadge() {
               >
                 <RefreshCw className="h-3.5 w-3.5" />
               </button>
+              <Link
+                href="/fleet"
+                className="inline-flex items-center gap-1 rounded-md border border-[#E5E2DA] bg-[#FAF9F6] px-2 py-1 text-[10px] font-semibold text-[#161614] hover:border-[#C84B31] hover:text-[#C84B31]"
+                title="Open Visual GPU Fleet Wizard"
+              >
+                Fleet <ExternalLink className="h-2.5 w-2.5" />
+              </Link>
             </div>
           </div>
           {scanNote && (

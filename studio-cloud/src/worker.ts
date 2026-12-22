@@ -7,8 +7,9 @@ import {
   verifyWorkerBearer,
 } from "./auth";
 import { LOGIN_HTML, renderStudioDashboardHtml } from "./ui";
-import { SHOWDOWN_STUDIO_HTML } from "./showdown_ui";
+import { renderShowdownStudioHtml } from "./showdown_ui";
 import { analyzeYoutubeChannel } from "./channel_analyzer";
+import { handleParityApi } from "./parity_api";
 
 export interface StudioCloudEnv extends Env {
   ADMIN_EMAIL?: string;
@@ -751,7 +752,7 @@ ${itemsXml}
     // 3b. Side-by-Side Workflow Showdown & Scoring Page (/showdown)
     if (pathname === "/showdown" && request.method === "GET") {
       if (!adminSession) return Response.redirect(`${url.origin}/login`, 302);
-      return new Response(SHOWDOWN_STUDIO_HTML, {
+      return new Response(renderShowdownStudioHtml(adminSession.email), {
         headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", ...STUDIO_SEC_HEADERS },
       });
     }
@@ -760,6 +761,10 @@ ${itemsXml}
     if (!adminSession && !isWorkerAuth) {
       return json({ ok: false, error: "Unauthorized — sign in or provide Worker Bearer token." }, 401);
     }
+
+    // Full Local Studio Parity APIs (Cinema Studio 31-Model Hub, Music Video, Reverse-Engineer, LoRA Manager, Prompt Enhancer, MCP, Help Coach, ComfyUI Pro, Presets, Book Ingest)
+    const parityResponse = await handleParityApi(request, pathname, url, env, adminSession, json);
+    if (parityResponse) return parityResponse;
 
     // 4. Admin-only password update (also handles one-time first-login password setup!)
     if (pathname === "/api/auth/change-password" && request.method === "POST") {
@@ -1240,6 +1245,68 @@ ${itemsXml}
             "UPDATE render_jobs SET status = 'queued', error = NULL, claimed_by = NULL, lease_expires_at = NULL WHERE status = 'failed'"
           ).run();
       return json({ ok: true, retried: res.meta.changes || 0 });
+    }
+
+    if (pathname.startsWith("/api/jobs/") && request.method === "GET") {
+      const jid = decodeURIComponent(pathname.slice("/api/jobs/".length));
+      if (jid && !jid.includes("/")) {
+        const job = await env.DB.prepare("SELECT * FROM render_jobs WHERE id = ?").bind(jid).first<Record<string, unknown>>();
+        if (!job) return json({ ok: false, error: "Job not found" }, 404);
+        return json({ ok: true, job });
+      }
+    }
+
+    if (pathname === "/api/generation-queue" && request.method === "GET") {
+      const [wRows, qStatRows, jRows, mRows, mCntRow] = await Promise.all([
+        env.DB.prepare("SELECT * FROM gpu_workers ORDER BY last_seen_at DESC").all<Record<string, unknown>>(),
+        env.DB.prepare("SELECT status, COUNT(*) AS cnt FROM render_jobs GROUP BY status")
+          .all<{ status: string; cnt: number }>()
+          .catch(() => ({ results: [] })),
+        env.DB.prepare(
+          `SELECT * FROM render_jobs
+           ORDER BY CASE status WHEN 'claimed' THEN 0 WHEN 'running' THEN 0 WHEN 'queued' THEN 1 WHEN 'failed' THEN 2 ELSE 3 END ASC,
+                    priority DESC,
+                    created_at DESC
+           LIMIT 100`
+        ).all<Record<string, unknown>>(),
+        env.DB.prepare("SELECT * FROM media_assets ORDER BY created_at DESC LIMIT 120")
+          .all<Record<string, unknown>>()
+          .catch(() => ({ results: [] })),
+        env.DB.prepare("SELECT COUNT(*) AS cnt FROM media_assets")
+          .first<{ cnt: number }>()
+          .catch(() => ({ cnt: 0 })),
+      ]);
+      const workers = (wRows.results || []).map((w) => {
+        let meta: Record<string, unknown> = {};
+        try {
+          meta = JSON.parse(String(w.metadata_json || "{}"));
+        } catch {
+          meta = {};
+        }
+        return {
+          ...w,
+          activeRender: meta.activeRender || null,
+          mlxReady: Boolean(meta.mlxReady),
+          cudaAvailable: Boolean(meta.cudaAvailable),
+          studioConnected: Boolean(meta.studioConnected),
+          workerUrl: String(meta.workerUrl || ""),
+          ssdFreeGb: Number(meta.ssdFreeGb || 0),
+        };
+      });
+      const queueStats: Record<string, number> = { queued: 0, claimed: 0, running: 0, completed: 0, failed: 0, cancelled: 0, total: 0 };
+      for (const qr of qStatRows.results || []) {
+        const c = Number(qr.cnt || 0);
+        queueStats[String(qr.status || "other")] = c;
+        queueStats.total += c;
+      }
+      return json({
+        ok: true,
+        queueStats,
+        workers,
+        jobs: jRows.results || [],
+        mediaCount: Number(mCntRow?.cnt || (mRows.results || []).length),
+        recentMedia: mRows.results || [],
+      });
     }
 
     if (pathname === "/api/jobs/batch-status" && request.method === "POST") {
@@ -2390,7 +2457,13 @@ ${itemsXml}
           env.DB.prepare("SELECT * FROM projects WHERE id = ? ORDER BY updated_at DESC").bind(pid).all(),
           env.DB.prepare("SELECT * FROM episodes WHERE project_id = ? ORDER BY episode_number ASC").bind(pid).all(),
           env.DB.prepare("SELECT * FROM gpu_workers ORDER BY last_seen_at DESC").all(),
-          env.DB.prepare("SELECT * FROM render_jobs ORDER BY created_at DESC LIMIT 60").all(),
+          env.DB.prepare(
+            `SELECT * FROM render_jobs
+             ORDER BY CASE status WHEN 'claimed' THEN 0 WHEN 'running' THEN 0 WHEN 'queued' THEN 1 WHEN 'failed' THEN 2 ELSE 3 END ASC,
+                      priority DESC,
+                      created_at DESC
+             LIMIT 120`
+          ).all(),
           env.DB.prepare("SELECT * FROM media_assets WHERE project_id = ? ORDER BY created_at DESC LIMIT 200").bind(pid).all(),
           env.DB.prepare("SELECT version, updated_at FROM companion_releases WHERE id = 'latest'").first<{
             version: string;
@@ -2449,7 +2522,7 @@ ${itemsXml}
           .all<{ status: string; cnt: number }>()
           .catch(() => ({ results: [] }))
       ).results || [];
-      const queueStats: Record<string, number> = { queued: 0, claimed: 0, completed: 0, failed: 0, total: 0 };
+      const queueStats: Record<string, number> = { queued: 0, claimed: 0, running: 0, completed: 0, failed: 0, cancelled: 0, total: 0 };
       for (const qr of qStatRows) {
         const c = Number(qr.cnt || 0);
         queueStats[String(qr.status || "other")] = c;
@@ -3137,6 +3210,134 @@ ${itemsXml}
     }
 
     // 12. Enqueue New Pull-Queue Render Job
+    // ── Cloud C++ 3D Motion Guide: Multi-LLM Director + Remote Metal/D3D11 Render Relay ──
+    if (pathname === "/api/motion-guide/ai-director" && request.method === "POST") {
+      const body = (await request.json().catch(() => ({}))) as {
+        provider?: "gemini" | "openai" | "openrouter" | "anthropic";
+        apiKey?: string;
+        model?: string;
+        baseUrl?: string;
+        systemPrompt?: string;
+        userPrompt?: string;
+      };
+      const provider = body.provider || "gemini";
+      const apiKey = (body.apiKey || "").trim();
+      const systemPrompt = String(body.systemPrompt || "You are a C++17 3D Motion Guide film director.");
+      const userPrompt = String(body.userPrompt || "").trim();
+      if (!userPrompt) return json({ ok: false, error: "userPrompt is required" }, 400);
+      if (!apiKey) return json({ ok: false, error: `apiKey is required for Cloud AI Director (${provider})` }, 400);
+
+      try {
+        let text = "";
+        let model = body.model || "";
+        if (provider === "gemini") {
+          model = model || "gemini-2.5-flash";
+          const res = await fetch(
+            `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`,
+            {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                system_instruction: { parts: [{ text: systemPrompt }] },
+                contents: [{ role: "user", parts: [{ text: userPrompt }] }],
+                generationConfig: { temperature: 0.35 },
+              }),
+            }
+          );
+          const data = (await res.json()) as Record<string, unknown>;
+          if (!res.ok) return json({ ok: false, error: JSON.stringify(data).slice(0, 300) }, 502);
+          const cands = (data.candidates as Array<{ content?: { parts?: Array<{ text?: string }> } }>) || [];
+          text = (cands[0]?.content?.parts || []).map((p) => p.text || "").join("\n");
+        } else if (provider === "anthropic") {
+          model = model || "claude-sonnet-4-20250514";
+          const res = await fetch("https://api.anthropic.com/v1/messages", {
+            method: "POST",
+            headers: {
+              "x-api-key": apiKey,
+              "anthropic-version": "2023-06-01",
+              "content-type": "application/json",
+            },
+            body: JSON.stringify({
+              model,
+              max_tokens: 8192,
+              system: systemPrompt,
+              messages: [{ role: "user", content: userPrompt }],
+            }),
+          });
+          const data = (await res.json()) as { content?: Array<{ text?: string }>; error?: { message?: string } };
+          if (!res.ok) return json({ ok: false, error: data.error?.message || `Anthropic HTTP ${res.status}` }, 502);
+          text = (data.content || []).map((c) => c.text || "").join("\n");
+        } else {
+          const base = (
+            body.baseUrl ||
+            (provider === "openrouter" ? "https://openrouter.ai/api/v1" : "https://api.openai.com/v1")
+          ).replace(/\/+$/, "");
+          model = model || (provider === "openrouter" ? "anthropic/claude-sonnet-4" : "gpt-4o");
+          const res = await fetch(`${base}/chat/completions`, {
+            method: "POST",
+            headers: {
+              Authorization: `Bearer ${apiKey}`,
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify({
+              model,
+              temperature: 0.35,
+              messages: [
+                { role: "system", content: systemPrompt },
+                { role: "user", content: userPrompt },
+              ],
+            }),
+          });
+          const data = (await res.json()) as { choices?: Array<{ message?: { content?: string } }>; error?: { message?: string } };
+          if (!res.ok) return json({ ok: false, error: data.error?.message || `${provider} HTTP ${res.status}` }, 502);
+          text = data.choices?.[0]?.message?.content || "";
+        }
+        return json({ ok: true, provider, model, text });
+      } catch (e) {
+        return json({ ok: false, error: e instanceof Error ? e.message : String(e) }, 500);
+      }
+    }
+
+    if (pathname === "/api/motion-guide/render" && request.method === "POST") {
+      const body = (await request.json().catch(() => ({}))) as {
+        projectId?: string;
+        slug?: string;
+        cppCode?: string;
+        includeWireframe?: boolean;
+        targetBackend?: string;
+      };
+      const slug = String(body.slug || "").trim().toLowerCase().replace(/[^a-z0-9_-]+/g, "-");
+      if (!slug || !body.cppCode) {
+        return json({ ok: false, error: "slug and cppCode are required" }, 400);
+      }
+      const id = crypto.randomUUID();
+      await env.DB.prepare(
+        `INSERT INTO render_jobs (
+          id, project_id, episode_id, shot_id, job_type, target_backend,
+          priority, label, prompt, params_json, input_r2_key
+        ) VALUES (?, ?, NULL, NULL, 'cpp_motion_guide_render', ?, 35, ?, '', ?, NULL)`
+      )
+        .bind(
+          id,
+          body.projectId || "5c5af5a5-878c-466f-b648-4421502771f7",
+          body.targetBackend || "any",
+          `C++ Motion Guide Render · ${slug}`,
+          JSON.stringify({
+            slug,
+            cppCode: body.cppCode,
+            includeWireframe: Boolean(body.includeWireframe),
+          })
+        )
+        .run();
+      return json({
+        ok: true,
+        jobId: id,
+        slug,
+        status: "queued",
+        note: "Dispatched to online Companion fleet (Mac Metal or Windows Direct3D 11). Output uploads to Cloud Studio R2.",
+      });
+    }
+
     if (pathname === "/api/jobs" && request.method === "POST") {
       const body = (await request.json().catch(() => ({}))) as {
         projectId?: string;
@@ -3168,6 +3369,7 @@ ${itemsXml}
           "social_publish",
           "social_sync_profile",
           "character_evolution",
+          "cpp_motion_guide_render",
         ].includes(jobType)
       ) {
         return json({ ok: false, error: "Invalid jobType" }, 400);
@@ -3196,11 +3398,19 @@ ${itemsXml}
       return json({ ok: true, id, status: "queued" }, 201);
     }
 
-    const jobActMatch = pathname.match(/^\/api\/jobs\/([^/]+)\/(cancel|retry)$/);
+    const jobActMatch = pathname.match(/^\/api\/jobs\/([^/]+)\/(cancel|retry|boost)$/);
     if (jobActMatch && request.method === "POST") {
       const [, jobId, action] = jobActMatch;
       if (action === "cancel") {
-        await env.DB.prepare("UPDATE render_jobs SET status = 'cancelled' WHERE id = ? AND status = 'queued'")
+        await env.DB.prepare(
+          "UPDATE render_jobs SET status = 'cancelled', claimed_by = NULL, lease_expires_at = NULL WHERE id = ? AND status IN ('queued', 'claimed', 'running')"
+        )
+          .bind(jobId)
+          .run();
+      } else if (action === "boost") {
+        await env.DB.prepare(
+          "UPDATE render_jobs SET priority = 100 WHERE id = ? AND status = 'queued'"
+        )
           .bind(jobId)
           .run();
       } else {
@@ -3821,15 +4031,17 @@ ${itemsXml}
         }
       }
 
-      if (!replyText && cfg?.api_key && (cfg.provider === "openai" || cfg.provider === "custom_openai")) {
+      if (!replyText && cfg?.api_key && (cfg.provider === "openai" || cfg.provider === "custom_openai" || cfg.provider === "codex" || cfg.provider === "deepseek")) {
         try {
-          const ep = (cfg.base_url || "https://api.openai.com/v1").replace(/\/+$/, "") + "/chat/completions";
+          const defaultBase = cfg.provider === "deepseek" ? "https://api.deepseek.com" : "https://api.openai.com/v1";
+          const ep = (cfg.base_url || defaultBase).replace(/\/+$/, "") + "/chat/completions";
+          const chosenModel = cfg.model || (cfg.provider === "deepseek" ? "deepseek-chat" : cfg.provider === "codex" ? "gpt-4.1" : "gpt-4o");
           const res = await fetch(ep, {
             method: "POST",
             headers: { "Content-Type": "application/json", Authorization: `Bearer ${cfg.api_key}` },
             body: JSON.stringify({
-              model: cfg.model || "gpt-4o",
-              response_format: { type: "json_object" },
+              model: chosenModel,
+              ...(cfg.provider === "deepseek" ? {} : { response_format: { type: "json_object" } }),
               messages: [
                 { role: "system", content: systemPrompt },
                 { role: "user", content: userMsg },
@@ -3839,14 +4051,15 @@ ${itemsXml}
           if (res.ok) {
             const j = (await res.json()) as { choices?: Array<{ message?: { content?: string } }> };
             const raw = j.choices?.[0]?.message?.content || "";
-            const p = JSON.parse(raw) as { reply?: string; actions?: Array<Record<string, unknown>> };
+            const m = raw.match(/\{[\s\S]*\}/);
+            const p = m ? (JSON.parse(m[0]) as { reply?: string; actions?: Array<Record<string, unknown>> }) : { reply: raw };
             replyText = p.reply || raw;
             actions = Array.isArray(p.actions) ? p.actions : [];
           } else {
-            replyText = `OpenAI API returned HTTP ${res.status} — verify your API key/model in AI Provider Settings.`;
+            replyText = `${cfg.provider.toUpperCase()} API returned HTTP ${res.status} — verify your API key/model in AI Provider Settings.`;
           }
         } catch (e) {
-          replyText = `Could not reach OpenAI endpoint: ${String(e)}`;
+          replyText = `Could not reach ${cfg.provider.toUpperCase()} endpoint: ${String(e)}`;
         }
       } else if (!replyText && cfg?.api_key && cfg.provider === "gemini") {
         try {

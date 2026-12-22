@@ -13,6 +13,7 @@ import {
   Globe,
   Grid,
   Hand,
+  HelpCircle,
   Lock,
   Magnet,
   MousePointer2,
@@ -34,6 +35,7 @@ import {
   Upload,
   Volume2,
   VolumeX,
+  X,
   ZoomIn,
   ZoomOut,
 } from "lucide-react";
@@ -49,6 +51,7 @@ import {
 import type {
   ClipColorGrade,
   ProjectBundle,
+  StudioStage,
   TimelineClip,
   TimelineState,
   TransitionType,
@@ -62,6 +65,7 @@ interface Props {
   onSaveTimeline: (state: TimelineState) => Promise<void>;
   onAutoAssemble: () => Promise<void>;
   onBundleUpdate: (b: ProjectBundle) => void;
+  onNavigateStage?: (stage: StudioStage) => void;
 }
 
 interface ImportedAsset {
@@ -127,6 +131,7 @@ export function TimelineEditorStage({
   onSaveTimeline,
   onAutoAssemble,
   onBundleUpdate,
+  onNavigateStage,
 }: Props) {
   const savedTimeline = bundle.timelines[selectedEpisodeId];
   const [timeline, setTimeline] = useState<TimelineState>(
@@ -151,10 +156,16 @@ export function TimelineEditorStage({
   const [importedAssets, setImportedAssets] = useState<ImportedAsset[]>([]);
   const [uploadingMedia, setUploadingMedia] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [chaptersCopied, setChaptersCopied] = useState(false);
   const [scrollLeftPx, setScrollLeftPx] = useState(0);
   const [viewportWidthPx, setViewportWidthPx] = useState(900);
   const [isPanning, setIsPanning] = useState(false);
   const [isDraggingSub, setIsDraggingSub] = useState(false);
+  const [captionStyle, setCaptionStyle] = useState<
+    "cinema" | "viral_yellow" | "tolkien_gold" | "bold_box"
+  >("cinema");
+  const [shortsSafeZone, setShortsSafeZone] = useState(false);
   const [langTracks, setLangTracks] = useState<
     Array<{
       code: string;
@@ -599,34 +610,78 @@ export function TimelineEditorStage({
       return;
     }
     const desiredSrc = mediaUrl(activeAudioClip.mediaPath) || "";
-    if (el.dataset.src !== desiredSrc) {
-      el.dataset.src = desiredSrc;
-      el.src = desiredSrc;
-    }
     const targetTime = Math.max(
       0,
       playheadSec - activeAudioClip.startSec + activeAudioClip.trimInSec
     );
-    if (Math.abs(el.currentTime - targetTime) > 0.35) {
+    el.muted = false;
+    el.volume = Math.min(1, Math.max(0, activeAudioClip.volume ?? 1));
+
+    if (el.dataset.src !== desiredSrc) {
+      el.dataset.src = desiredSrc;
+      el.src = desiredSrc;
+      el.preload = "auto";
+      const onReady = () => {
+        try {
+          if (Math.abs(el.currentTime - targetTime) > 0.25) {
+            el.currentTime = targetTime;
+          }
+        } catch {
+          // Ignore
+        }
+        if (isPlaying) {
+          el.play().catch(() => {});
+        }
+      };
+      el.addEventListener("canplay", onReady, { once: true });
+      el.load();
+      if (isPlaying) {
+        el.play().catch(() => {});
+      }
+      return () => {
+        el.removeEventListener("canplay", onReady);
+      };
+    }
+
+    if (el.readyState >= 2 && Math.abs(el.currentTime - targetTime) > 0.5) {
       try {
         el.currentTime = targetTime;
       } catch {
         // Ignore
       }
     }
-    el.volume = Math.min(1, Math.max(0, activeAudioClip.volume));
-    if (isPlaying && el.paused) {
+    if (isPlaying && el.paused && el.readyState >= 2) {
       el.play().catch(() => {});
     } else if (!isPlaying && !el.paused) {
       el.pause();
     }
   }, [activeAudioClip, playheadSec, isPlaying]);
 
-  // Pro NLE Keyboard Shortcuts (Space, J/K/L, Arrows, V, C, S, M, Cmd+Z)
+  // Warn before accidentally leaving unsaved timeline edits
+  useEffect(() => {
+    if (!dirty) return;
+    const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = "";
+    };
+    window.addEventListener("beforeunload", onBeforeUnload);
+    return () => window.removeEventListener("beforeunload", onBeforeUnload);
+  }, [dirty]);
+
+  // Pro NLE Keyboard Shortcuts (Space, J/K/L, Arrows, V, C, S, M, Cmd+Z, Cmd+S)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && shortcutsOpen) {
+        setShortcutsOpen(false);
+        return;
+      }
       const tag = (e.target as HTMLElement)?.tagName;
       if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "s") {
+        e.preventDefault();
+        handleSave();
+        return;
+      }
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "z") {
         e.preventDefault();
         if (e.shiftKey) handleRedo();
@@ -668,7 +723,31 @@ export function TimelineEditorStage({
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [totalDuration, undoStack, redoStack, timeline, playheadSec]);
+  }, [totalDuration, undoStack, redoStack, timeline, playheadSec, shortcutsOpen]);
+
+  const copyYoutubeChapters = () => {
+    const markers = [...(timeline.markers || [])].sort((a, b) => a.timeSec - b.timeSec);
+    const items =
+      markers.length > 0
+        ? markers.map((m) => ({ timeSec: m.timeSec, label: m.label }))
+        : timeline.clips
+            .filter((c) => c.type === "video")
+            .sort((a, b) => a.startSec - b.startSec)
+            .slice(0, 25)
+            .map((c) => ({ timeSec: c.startSec, label: c.name }));
+    const fmt = (sec: number) => {
+      const m = Math.floor(sec / 60);
+      const s = Math.floor(sec % 60);
+      return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+    };
+    const text =
+      items.length > 0
+        ? items.map((it) => `${fmt(it.timeSec)} ${it.label}`).join("\n")
+        : "00:00 Opening";
+    navigator.clipboard.writeText(text);
+    setChaptersCopied(true);
+    setTimeout(() => setChaptersCopied(false), 1800);
+  };
 
   const updateClip = (clipId: string, patch: Partial<TimelineClip>, record = true) => {
     mutateTimeline(
@@ -959,7 +1038,24 @@ export function TimelineEditorStage({
           </span>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setShortcutsOpen(true)}
+            className="inline-flex items-center gap-1 rounded-md border border-[#E5E2DA] bg-[#FAF9F6] px-2.5 py-1.5 text-xs font-medium text-[#5E5C55] hover:border-[#161614] hover:text-[#161614]"
+            title="Show NLE keyboard shortcuts"
+          >
+            <HelpCircle className="h-3.5 w-3.5" /> Shortcuts
+          </button>
+          <button
+            type="button"
+            onClick={copyYoutubeChapters}
+            className="inline-flex items-center gap-1 rounded-md border border-[#E5E2DA] bg-[#FAF9F6] px-2.5 py-1.5 text-xs font-medium text-[#161614] hover:border-[#C84B31]"
+            title="Copy YouTube chapter timestamps from timeline markers/clips"
+          >
+            <Copy className="h-3.5 w-3.5 text-[#C84B31]" />
+            {chaptersCopied ? "Copied Chapters!" : "Copy YT Chapters"}
+          </button>
           <button
             onClick={onAutoAssemble}
             className="rounded-md border border-[#E5E2DA] bg-[#FAF9F6] px-3 py-1.5 text-xs font-medium text-[#161614] hover:border-[#161614]"
@@ -1225,7 +1321,15 @@ export function TimelineEditorStage({
               >
                 <p
                   dir={selectedLang === "ar" ? "rtl" : "ltr"}
-                  className="line-clamp-2 rounded px-1.5 py-0.5 text-center font-sans text-[13px] font-semibold leading-snug tracking-[0.015em] text-white transition group-hover:ring-1 group-hover:ring-amber-300/60 sm:text-[15px]"
+                  className={
+                    captionStyle === "viral_yellow"
+                      ? "line-clamp-2 rounded px-2 py-0.5 text-center font-sans text-[15px] font-black uppercase tracking-wide text-yellow-300 transition sm:text-[18px]"
+                      : captionStyle === "tolkien_gold"
+                        ? "line-clamp-2 rounded px-2 py-0.5 text-center font-editorial text-[15px] tracking-wider text-amber-200 transition sm:text-[18px]"
+                        : captionStyle === "bold_box"
+                          ? "line-clamp-2 rounded bg-black/85 px-3 py-1 text-center font-sans text-[13px] font-bold text-white shadow-lg sm:text-[15px]"
+                          : "line-clamp-2 rounded px-1.5 py-0.5 text-center font-sans text-[13px] font-semibold leading-snug tracking-[0.015em] text-white transition group-hover:ring-1 group-hover:ring-amber-300/60 sm:text-[15px]"
+                  }
                   style={{
                     textShadow:
                       "0 2px 5px rgba(0,0,0,0.98), 0 0 10px rgba(0,0,0,0.9), 1.2px 1.2px 0 #000, -1.2px -1.2px 0 #000, 1.2px -1.2px 0 #000, -1.2px 1.2px 0 #000",
@@ -1280,6 +1384,52 @@ export function TimelineEditorStage({
                 </div>
               );
             })()}
+
+            {/* CapCut-Style 9:16 Vertical Shorts Safe-Zone Overlay */}
+            {shortsSafeZone && (
+              <div className="pointer-events-none absolute inset-y-0 left-1/2 z-10 w-[31.6%] -translate-x-1/2 border-x-2 border-dashed border-amber-400/80 bg-amber-400/5">
+                <div className="absolute top-1 left-1/2 -translate-x-1/2 rounded bg-black/75 px-1.5 py-0.5 font-mono text-[9px] text-amber-300">
+                  9:16 SHORTS SAFE
+                </div>
+              </div>
+            )}
+
+            {/* CapCut Creator Quick Bar (Caption Styles, Speed Ramp, 9:16 Safe Zone) */}
+            <div className="absolute right-2.5 top-2.5 z-20 flex items-center gap-1 rounded bg-black/70 px-2 py-1 text-[10px] text-neutral-100 backdrop-blur-xs">
+              <select
+                value={captionStyle}
+                onChange={(e) => setCaptionStyle(e.target.value as typeof captionStyle)}
+                title="CapCut Styled Captions"
+                className="cursor-pointer bg-transparent text-[10px] font-medium text-amber-200 outline-none"
+              >
+                <option value="cinema" className="bg-[#161614] text-white">CC: Cinema</option>
+                <option value="viral_yellow" className="bg-[#161614] text-yellow-300">CC: Viral Pop</option>
+                <option value="tolkien_gold" className="bg-[#161614] text-amber-200">CC: Tolkien Gold</option>
+                <option value="bold_box" className="bg-[#161614] text-white">CC: Bold Box</option>
+              </select>
+              <span className="text-white/30">|</span>
+              <select
+                value={playbackRate}
+                onChange={(e) => setPlaybackRate(Number(e.target.value))}
+                title="Speed Ramp Preview"
+                className="cursor-pointer bg-transparent font-mono text-[10px] text-white outline-none"
+              >
+                <option value={0.5} className="bg-[#161614]">0.5x</option>
+                <option value={1} className="bg-[#161614]">1.0x</option>
+                <option value={1.25} className="bg-[#161614]">1.25x</option>
+                <option value={1.5} className="bg-[#161614]">1.5x</option>
+              </select>
+              <span className="text-white/30">|</span>
+              <button
+                onClick={() => setShortsSafeZone((v) => !v)}
+                className={`rounded px-1.5 py-0.5 font-mono text-[9px] font-semibold ${
+                  shortsSafeZone ? "bg-[#C84B31] text-white" : "text-neutral-300 hover:text-white"
+                }`}
+                title="Toggle 9:16 Shorts / Reels / TikTok Safe-Zone Frame"
+              >
+                9:16
+              </button>
+            </div>
 
             {/* Live Language & Narrator Switcher (Audio + Subtitles) */}
             <div className="absolute left-2.5 top-2.5 z-20 flex items-center gap-1.5 rounded bg-black/70 px-2 py-1 text-[10px] text-neutral-100 backdrop-blur-xs">
@@ -1340,7 +1490,21 @@ export function TimelineEditorStage({
                 <ChevronLeft className="h-3.5 w-3.5" />
               </button>
               <button
-                onClick={() => setIsPlaying((p) => !p)}
+                onClick={() => {
+                  const nextPlaying = !isPlaying;
+                  if (nextPlaying && audioRef.current && activeAudioClip?.mediaPath) {
+                    const el = audioRef.current;
+                    const desiredSrc = mediaUrl(activeAudioClip.mediaPath) || "";
+                    if (el.dataset.src !== desiredSrc) {
+                      el.dataset.src = desiredSrc;
+                      el.src = desiredSrc;
+                    }
+                    el.muted = false;
+                    el.volume = Math.min(1, Math.max(0, activeAudioClip.volume ?? 1));
+                    el.play().catch(() => {});
+                  }
+                  setIsPlaying(nextPlaying);
+                }}
                 className="flex h-7 w-7 items-center justify-center rounded-full bg-[#161614] text-white hover:bg-[#2E2E2B]"
                 title="Play / Pause (Space / K)"
               >
@@ -2350,7 +2514,57 @@ export function TimelineEditorStage({
         episodeTitle={currentEpisode?.title || "Episode"}
         exportsList={bundle.exports}
         onExportComplete={onBundleUpdate}
+        onOpenReleaseHub={onNavigateStage ? () => onNavigateStage("release") : undefined}
       />
+
+      {shortcutsOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 backdrop-blur-xs"
+          onClick={() => setShortcutsOpen(false)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Timeline Keyboard Shortcuts"
+            className="w-full max-w-md overflow-hidden rounded-xl border border-[#E5E2DA] bg-white shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-[#E5E2DA] bg-[#FAF9F6] px-5 py-3.5">
+              <div className="text-sm font-semibold text-[#161614]">Pro NLE Keyboard Shortcuts</div>
+              <button
+                type="button"
+                onClick={() => setShortcutsOpen(false)}
+                aria-label="Close shortcuts dialog"
+                className="rounded p-1 text-[#5E5C55] hover:bg-[#EFECE6]"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="grid grid-cols-2 gap-2 p-5 text-xs">
+              {[
+                ["Space / K", "Play / Pause"],
+                ["J / L", "Shuttle Back / 1.5× Forward"],
+                ["← / →", "Step 1 Frame (24fps)"],
+                ["V / C", "Select / Razor Blade"],
+                ["S", "Toggle Timeline Snapping"],
+                ["M", "Drop Timeline Marker"],
+                ["⌘Z / ⌘⇧Z", "Undo / Redo Edit"],
+                ["⌘S", "Save Timeline Now"],
+              ].map(([k, desc]) => (
+                <div
+                  key={k}
+                  className="flex items-center justify-between rounded border border-[#E5E2DA] bg-[#FAF9F6] px-2.5 py-1.5"
+                >
+                  <span className="text-[#5E5C55]">{desc}</span>
+                  <kbd className="rounded bg-white px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[#161614] border border-[#E5E2DA]">
+                    {k}
+                  </kbd>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

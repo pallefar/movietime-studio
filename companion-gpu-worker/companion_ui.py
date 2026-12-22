@@ -624,8 +624,10 @@ PRO_DASHBOARD_HTML = r"""<!doctype html>
     <div class="topbar-left">
       <h2 id="viewHeading">Command Overview</h2>
       <span class="tag ok" id="stateBadge">ONLINE · READY</span>
+      <span class="tag gold" id="featurePill" style="font-size:10.5px">v2.10.38 · Warm MLX Dual-Engine · Start→End I2V · Cloud Sync</span>
     </div>
     <div class="row">
+      <a href="https://studio.chroniclesofarda.com/#director" target="_blank" class="btn ghost sm" title="Open Cloud Studio Higgsfield Shot Director">🎥 Shot Director ↗</a>
       <div class="theme-switch" role="group" aria-label="Light / Dark Mode">
         <button id="topLightBtn" onclick="setTheme('light')">☀️ Light</button>
         <button id="topDarkBtn" onclick="setTheme('dark')">🌙 Dark</button>
@@ -794,15 +796,17 @@ PRO_DASHBOARD_HTML = r"""<!doctype html>
     <section id="view-gallery" class="view">
       <div class="card">
         <h2>
-          <span>Cinema Media Gallery (Direct Local &amp; Cloudflare R2 Streams)</span>
+          <span>Cinema Media Gallery (Launchpad &amp; Workflow Labs)</span>
           <div class="row">
             <select id="galFilter" onchange="renderGallery()" style="padding:6px 11px;font-size:12px">
+              <option value="launch">🚀 Ready for Launch (Book + Explainers + Shorts)</option>
+              <option value="book_animation">📖 Book Animations (Full Masters)</option>
+              <option value="explainer">🎙️ Explainers &amp; Documentaries</option>
+              <option value="short">⚡ 9:16 Vertical Shorts</option>
+              <option value="labs">🧪 Workflow Labs &amp; Test Outputs</option>
+              <option value="shot">🎞️ 1080p Storyboard Shots</option>
+              <option value="image">🎨 Thumbnails, Oil Plates &amp; Keyframes</option>
               <option value="all">All Generated Media</option>
-              <option value="explainer">Explainers &amp; Documentaries</option>
-              <option value="short">Global Viral Shorts</option>
-              <option value="shot">Series Motion Shots</option>
-              <option value="image">Keyframes, Plates &amp; Thumbnails</option>
-              <option value="companion">Companion Session Outputs</option>
             </select>
             <button class="btn ghost sm" onclick="loadGallery()">Refresh Vault</button>
           </div>
@@ -1476,9 +1480,12 @@ async function refresh() {
     document.getElementById('memBar').style.width = pct + '%';
     document.getElementById('gpuSub').textContent = d.gpuName || 'Detecting...';
     document.getElementById('temp').textContent = d.isAppleSilicon
-      ? (d.mlxReady ? 'Native MLX' : 'PyTorch MPS')
+      ? (d.mlxReady ? (d.mlxWarmActive ? 'Warm MLX (Resident · No-Audio)' : 'Native MLX (Warm Ready)') : 'PyTorch MPS')
       : (d.vramTotalMb ? `${d.tempC}°C · ${d.gpuUtilPct}%` : 'CUDA');
-    document.getElementById('ssdSub').textContent = `SSD Free: ${d.ssdFreeGb || '—'} GB · RAM: ${d.ramTotalGb || '—'} GB`;
+    const sceneTag = (d.assembledScenes && d.assembledScenes.length)
+      ? ` · Scenes: ${d.assembledScenes.length} ready`
+      : (d.sceneQueueDepth ? ` · Scene CPU: ${d.sceneQueueDepth}` : '');
+    document.getElementById('ssdSub').textContent = `SSD Free: ${d.ssdFreeGb || '—'} GB · RAM: ${d.ramTotalGb || '—'} GB${sceneTag}`;
     document.getElementById('jobs').textContent = d.jobsCompleted + (d.avgRenderSec ? ` (${d.avgRenderSec}s avg)` : '');
     document.getElementById('uptimeSub').textContent = 'Uptime: ' + fmtUptime(d.uptimeSec || 0);
     document.getElementById('workerUrl').textContent = d.workerUrl;
@@ -1753,19 +1760,25 @@ async function loadGallery() {
 
 function renderGallery() {
   const flt = document.getElementById('galFilter').value;
-  const items = allGallery.filter(it => flt === 'all' || it.category === flt);
+  const items = allGallery.filter(it => {
+    if (flt === 'all') return true;
+    if (flt === 'launch') return Boolean(it.launchReady);
+    return it.category === flt;
+  });
   const grid = document.getElementById('galleryGrid');
   if (!items.length) {
-    grid.innerHTML = '<div class="meta">No generated items match this filter yet.</div>';
+    grid.innerHTML = '<div class="meta">No generated items match this category yet.</div>';
     return;
   }
+  const catNames = { book_animation: 'BOOK MASTER', explainer: 'EXPLAINER', short: 'SHORT 9:16', labs: 'WORKFLOW LAB', shot: '1080P SHOT', image: 'ART / THUMB' };
   grid.innerHTML = items.map((it, gi) => {
     const mediaEl = it.isVideo
-      ? `<video controls preload="none" src="${it.localUrl}"></video>`
+      ? `<video controls preload="none" src="${it.localUrl}" style="${it.aspectHint === '9:16' ? 'object-fit:contain;background:#050608' : ''}"></video>`
       : `<img loading="lazy" style="cursor:zoom-in" onclick="openLightbox(${gi})" src="${it.localUrl}" alt="" />`;
     const cloudBtn = it.cloudUrl ? `<a class="btn accent sm" href="${it.cloudUrl}" target="_blank">Cloud R2 ↗</a>` : '';
+    const badgeTxt = catNames[it.category] || it.category;
     return `<div class="media-card">
-      <div class="media-thumb">${mediaEl}<span class="media-badge">${escHtml(it.category)}</span></div>
+      <div class="media-thumb">${mediaEl}<span class="media-badge">${escHtml(badgeTxt)}</span></div>
       <div class="media-body">
         <div class="media-title" title="${escHtml(it.title)}">${escHtml(it.title)}</div>
         <div class="meta">${it.sizeMb} MB · ${escHtml(it.modifiedAt)}</div>
@@ -1791,7 +1804,8 @@ async function loadDebug() {
       ['Local Studio Sync', d.localStudioConnected ? `OK (${d.localStudioUrl} · ${d.localLatencyMs}ms)` : `Disconnected (${d.localStudioUrl})`],
       ['Cloud Studio Sync', d.cloudStudioConnected ? `OK (${d.cloudStudioUrl} · ${d.cloudLatencyMs}ms)` : `Disconnected (${d.cloudStudioUrl})`],
       ['Worker Token Loaded', d.hasWorkerToken ? 'YES (Protected Bearer)' : 'NO (Sign in under Studio & Cloud Sync)'],
-      ['Native MLX Engines', `mflux=${d.mlxEngines?.mfluxBin ? 'OK' : 'no'} · ltx-2-mlx=${d.mlxEngines?.ltxMlxBin ? 'OK' : 'no'}`],
+      ['Native MLX Engines', `mflux=${d.mlxEngines?.mfluxBin ? 'OK' : 'no'} · ltx-2-mlx=${d.mlxEngines?.ltxMlxBin ? 'OK' : 'no'} · warm=${d.mlxWarmActive ? 'RESIDENT' : 'standby'} · lowRamStream=${d.mlxLowRamStreaming}`],
+      ['Async CPU Scenes', `${(d.assembledScenes || []).length} ready · queue=${d.sceneQueueDepth || 0} · RAM=${d.systemRamGb || '?'} GB`],
       ['CUDA / MPS PyTorch', `CUDA=${d.cudaAvailable} · MPS=${d.mpsAvailable}`],
       ['FFmpeg Available', d.ffmpegPath || 'Not found on PATH'],
       ['Proxy & SSL Hygiene', `HTTP_PROXY=${d.httpProxySet ? 'set (bypassed for LAN)' : 'none'} · SSL_CERT_OK=${d.sslCertOk}`],
@@ -2143,7 +2157,7 @@ updateThemeBtn();
 
 function openLightbox(idx) {
   const flt = document.getElementById('galFilter').value;
-  const items = allGallery.filter(it => flt === 'all' || it.category === flt);
+  const items = allGallery.filter(it => flt === 'all' || (flt === 'launch' ? Boolean(it.launchReady) : it.category === flt));
   const it = items[idx];
   if (!it) return;
   document.getElementById('lbTitle').textContent = it.title + ' (' + it.sizeMb + ' MB)';

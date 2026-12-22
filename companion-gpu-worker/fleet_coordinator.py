@@ -86,18 +86,21 @@ def should_claim_job_for_node(
         return True, "ok"
 
     if is_apple_silicon:
-        # Hard guard: NEVER pull heavy CUDA/FLUX/MiniMax-H3/LTX-CUDA weights onto the Mac!
-        if any(h in model_l for h in HEAVY_CUDA_MODELS):
+        # Hard guard: NEVER pull heavy CUDA/FLUX/MiniMax-H3/Wan/Hunyuan weights onto the Mac!
+        if any(h in model_l for h in HEAVY_CUDA_MODELS) and "ltx-video" not in model_l:
             return False, f"mac_heavy_model_blocked:{model_l}"
         if jtype in ("video", "t2v"):
             is_mlx_explicit = (tb_l == "apple_mlx_mps") or any(m in model_l for m in MLX_SAFE_VIDEO_MODELS)
-            if not is_mlx_explicit or effective_role == "image_specialist":
+            is_shared_ltx = (tb_l == "any") and ("ltx-video" in model_l or "ltx" in model_l or model_l == "")
+            if not (is_mlx_explicit or is_shared_ltx):
                 return False, "mac_video_deferred_to_rtx3090"
-        if cached_models is not None and model_l:
+        elif "ltx-video" in model_l:
+            return False, f"mac_heavy_model_blocked:{model_l}"
+        if cached_models is not None and model_l and "ltx-video" not in model_l:
             if not any(model_l in c.lower() for c in cached_models):
                 return False, f"mac_model_not_cached:{model_l}"
 
-    if effective_role == "image_specialist" and jtype in ("video", "t2v"):
+    if effective_role == "image_specialist" and jtype in ("video", "t2v") and not is_apple_silicon:
         return False, "role_image_specialist"
 
     return True, "ok"
@@ -108,14 +111,12 @@ def compute_allowed_job_types(effective_role: str, is_apple_silicon: bool) -> li
         return []
     pub = list(PUBLISHING_JOB_TYPES)
     if is_apple_silicon:
-        if effective_role in ("episode_runner", "all", "video_specialist"):
-            # Safe on Mac: Cloud Studio + should_claim_job_for_node still block all CUDA models and allow ONLY apple_mlx_mps / MLX video!
-            return ["video", "t2v", "image", "character_portrait", *pub]
-        return ["image", "character_portrait", *pub]
+        # Allow Mac M-series to assist with shared LTX->MLX video beats in addition to images & portraits!
+        return ["image", "character_portrait", "video", "t2v", "ab_video_combo", *pub]
     if effective_role == "image_specialist":
         return ["image", "character_portrait", *pub]
     # Windows RTX 3090 (video_specialist, episode_runner, all): full render + character + YouTube/profile publishing!
-    return ["video", "t2v", "image", "character_portrait", "download_model", "explainer", *pub]
+    return ["video", "t2v", "image", "character_portrait", "ab_video_combo", "download_model", "explainer", *pub]
 
 
 def classify_motion_qa(yavg: float, min_luma: float = 12.0, max_luma: float = 245.0) -> dict[str, Any]:

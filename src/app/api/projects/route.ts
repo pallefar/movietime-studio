@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { v4 as uuidv4 } from "uuid";
 import { DEFAULT_SERIES_PACKAGING, listProjects, upsertProject } from "@/lib/db";
-import type { AspectRatio, Project, SeriesPackaging } from "@/lib/types";
+import type { AspectRatio, Project, SeriesPackaging, StudioStage, VisualStyleGuide } from "@/lib/types";
 
 export async function GET() {
   try {
@@ -22,7 +22,9 @@ export async function POST(request: Request) {
       genre?: string;
       aspectRatio?: AspectRatio;
       logline?: string;
+      visualStyleGuide?: Partial<VisualStyleGuide>;
       seriesPackaging?: Partial<SeriesPackaging>;
+      initialStage?: StudioStage;
     };
     const now = new Date().toISOString();
     const project: Project = {
@@ -42,12 +44,13 @@ export async function POST(request: Request) {
         lensAndFilm: "35mm Cooke Anamorphic, fine 35mm film grain",
         directorNotes:
           "Keep facial identity, wardrobe, and lighting 100% locked across every shot.",
+        ...(body.visualStyleGuide || {}),
       },
       seriesPackaging: {
         ...DEFAULT_SERIES_PACKAGING,
         ...(body.seriesPackaging || {}),
       },
-      stage: "ingest",
+      stage: body.initialStage || "ingest",
       createdAt: now,
       updatedAt: now,
     };

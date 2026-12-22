@@ -1,11 +1,11 @@
 {
-  "worker_name": "MCXV2J4FNPQ (Apple Silicon Mac)",
+  "worker_name": "MacBook M5 Max (Apple Silicon Mac)",
   "port": 8789,
-  "studio_url": "http://192.168.1.182:3100",
+  "studio_url": "http://localhost:3100",
   "video_model": "dgrauet/ltx-2.3-mlx-q4",
   "image_model": "Tongyi-MAI/Z-Image-Turbo",
-  "model_cache_dir": "/Users/te451223/Downloads/movie time/companion-gpu-worker/models_cache",
-  "offload_dir": "/Users/te451223/Downloads/movie time/companion-gpu-worker/ssd_offload",
+  "model_cache_dir": "/Users/karstenhome/Downloads/movie time/companion-gpu-worker/models_cache",
+  "offload_dir": "/Users/karstenhome/Downloads/movie time/companion-gpu-worker/ssd_offload",
   "offload_mode": "unified",
   "worker_token": "",
   "precision": "bf16",
@@ -19,7 +19,7 @@
     "precision": "bf16",
     "ramTotalGb": 36.0,
     "cpuCores": 18,
-    "bestDrive": "/Users/te451223/Downloads/movie time/companion-gpu-worker",
+    "bestDrive": "/Users/karstenhome/Downloads/movie time/companion-gpu-worker",
     "bestDriveFreeGb": 280.5,
     "ssdWriteMbPerSec": 1753.0,
     "recommendedOffloadMode": "unified",
@@ -28,8 +28,10 @@
     "recommendedImageModel": "Tongyi-MAI/Z-Image-Turbo",
     "recommendedResolution": "768x448 (MLX LTX-2.3 4-bit) / 1024x576 (Z-Image)",
     "vaeTiling": true,
-    "modelCacheDir": "/Users/te451223/Downloads/movie time/companion-gpu-worker/models_cache",
-    "offloadDir": "/Users/te451223/Downloads/movie time/companion-gpu-worker/ssd_offload"
+    "modelCacheDir": "/Users/karstenhome/Downloads/movie time/companion-gpu-worker/models_cache",
+    "offloadDir": "/Users/karstenhome/Downloads/movie time/companion-gpu-worker/ssd_offload"
   },
-  "cloud_studio_url": "https://studio.chroniclesofarda.com"
+  "cloud_studio_url": "https://studio.chroniclesofarda.com",
+  "fleet_role": "episode_runner",
+  "mac_ram_mode": "adaptive"
 }

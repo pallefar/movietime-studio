@@ -1,23 +1,31 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import {
+  ArrowRight,
+  CheckCircle2,
+  ClipboardCheck,
   Download,
   ExternalLink,
   FileText,
   Film,
+  Flame,
   Globe,
   Headphones,
   Image as ImageIcon,
   Loader2,
+  Maximize2,
   Play,
   RefreshCw,
-  Sparkles,
   Subtitles,
+  TrendingUp,
+  Trophy,
   Youtube,
 } from "lucide-react";
+import { MediaPreviewModal } from "@/components/ui/MediaPreviewModal";
 import { mediaUrl } from "@/lib/media-url";
-import type { ProjectBundle } from "@/lib/types";
+import type { ProjectBundle, StudioStage } from "@/lib/types";
 
 interface ReleaseLanguageAsset {
   code: string;
@@ -84,15 +92,26 @@ interface ExplainerData {
   }>;
 }
 
-export function ReleaseHubStage({ bundle }: { bundle: ProjectBundle }) {
+interface ShowdownMasterItem {
+  runId: string;
+  runTitle: string;
+  variantLabel: string;
+  engine: string;
+  videoPath: string;
+  isWinner: boolean;
+}
+
+export function ReleaseHubStage({
+  bundle,
+  onNavigateStage,
+}: {
+  bundle: ProjectBundle;
+  onNavigateStage?: (stage: StudioStage) => void;
+}) {
   const [data, setData] = useState<ReleaseData | null>(null);
   const [explainerData, setExplainerData] = useState<ExplainerData | null>(null);
-  const [selectedRecipe, setSelectedRecipe] = useState<ExplainerRecipe | null>(null);
-  const [explainerTitle, setExplainerTitle] = useState("");
-  const [explainerScript, setExplainerScript] = useState("");
-  const [explainerVoice, setExplainerVoice] = useState<"Orus" | "Aoede">("Orus");
-  const [buildingExplainer, setBuildingExplainer] = useState(false);
-  const [explainerMsg, setExplainerMsg] = useState<string | null>(null);
+  const [showdownMasters, setShowdownMasters] = useState<ShowdownMasterItem[]>([]);
+  const [preview, setPreview] = useState<{ src: string; title: string; kind: "image" | "video" } | null>(null);
   const [loading, setLoading] = useState(true);
   const [activeSlug, setActiveSlug] = useState<string>("");
   const [playingAudioUrl, setPlayingAudioUrl] = useState<string | null>(null);
@@ -101,9 +120,10 @@ export function ReleaseHubStage({ bundle }: { bundle: ProjectBundle }) {
   const loadReleases = async () => {
     setLoading(true);
     try {
-      const [res, expRes] = await Promise.all([
+      const [res, expRes, sdRes] = await Promise.all([
         fetch(`/api/projects/${bundle.project.id}/releases`),
         fetch(`/api/projects/${bundle.project.id}/explainers`),
+        fetch(`/api/showdowns?projectId=${encodeURIComponent(bundle.project.id)}`),
       ]);
       if (res.ok) {
         const json = (await res.json()) as ReleaseData;
@@ -115,36 +135,28 @@ export function ReleaseHubStage({ bundle }: { bundle: ProjectBundle }) {
       if (expRes.ok) {
         setExplainerData((await expRes.json()) as ExplainerData);
       }
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleBuildExplainer = async () => {
-    if (!explainerTitle.trim() || !explainerScript.trim()) return;
-    setBuildingExplainer(true);
-    setExplainerMsg(null);
-    try {
-      const res = await fetch(`/api/projects/${bundle.project.id}/explainers`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          title: explainerTitle.trim(),
-          mode: selectedRecipe?.mode || "custom",
-          targetId: selectedRecipe?.targetId,
-          script: explainerScript.trim(),
-          voiceId: explainerVoice,
-        }),
-      });
-      const json = await res.json();
-      if (!res.ok) {
-        setExplainerMsg(json.error || "Failed to assemble explainer");
-      } else {
-        setExplainerMsg(`Built ${json.slug}.mp4 (${json.durationSec}s) using existing B-roll!`);
-        await loadReleases();
+      if (sdRes.ok) {
+        const sdJson = await sdRes.json();
+        const masters: ShowdownMasterItem[] = [];
+        for (const run of sdJson.showdowns || []) {
+          for (const v of run.variants || []) {
+            if (!v.videoPath) continue;
+            if (run.winnerVariantId === v.id || /master|final/i.test(v.videoPath)) {
+              masters.push({
+                runId: run.id,
+                runTitle: run.title,
+                variantLabel: v.label,
+                engine: v.engine,
+                videoPath: v.videoPath,
+                isWinner: run.winnerVariantId === v.id,
+              });
+            }
+          }
+        }
+        setShowdownMasters(masters);
       }
     } finally {
-      setBuildingExplainer(false);
+      setLoading(false);
     }
   };
 
@@ -162,7 +174,7 @@ export function ReleaseHubStage({ bundle }: { bundle: ProjectBundle }) {
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#E5E2DA] bg-white p-5">
         <div>
           <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-[#C84B31]">
-            08 · Global Distribution & YouTube Hub
+            Compare &amp; Launch · Global Distribution &amp; YouTube Hub
           </p>
           <h2 className="mt-0.5 font-serif text-2xl font-semibold text-[#161614]">
             {bundle.project.title} — Release Packages
@@ -172,7 +184,13 @@ export function ReleaseHubStage({ bundle }: { bundle: ProjectBundle }) {
             tracks, localized thumbnails, and synced `.srt`/`.vtt` subtitles in one place.
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <Link
+            href="/channel-analyzer"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-[#E5E2DA] bg-[#FAF9F6] px-3 py-2 text-xs font-semibold text-[#161614] hover:border-[#161614]"
+          >
+            <TrendingUp className="h-3.5 w-3.5 text-[#C84B31]" /> Channel Analyzer
+          </Link>
           {data?.channel?.channelUrl && (
             <a
               href={data.channel.channelUrl}
@@ -250,12 +268,26 @@ export function ReleaseHubStage({ bundle }: { bundle: ProjectBundle }) {
               <div className="grid gap-4 p-5 md:grid-cols-12">
                 {data.channel.bannerPath && (
                   <div className="md:col-span-7">
-                    <div className="overflow-hidden rounded-lg border border-[#E5E2DA] bg-[#0B0B0C]">
+                    <div className="relative overflow-hidden rounded-lg border border-[#E5E2DA] bg-[#0B0B0C]">
                       <img
                         src={mediaUrl(data.channel.bannerPath) || ""}
                         alt="Channel Banner 2560x1440"
                         className="aspect-video w-full object-cover"
                       />
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setPreview({
+                            src: mediaUrl(data.channel.bannerPath!) || "",
+                            title: "YouTube Channel Banner (2560×1440)",
+                            kind: "image",
+                          })
+                        }
+                        aria-label="Expand channel banner"
+                        className="absolute right-2.5 top-2.5 rounded bg-black/70 p-1.5 text-white hover:bg-[#C84B31]"
+                      >
+                        <Maximize2 className="h-3.5 w-3.5" />
+                      </button>
                     </div>
                     <div className="mt-2 flex items-center justify-between text-[11px] text-[#5E5C55]">
                       <span>YouTube Channel Banner (2560×1440)</span>
@@ -519,158 +551,197 @@ export function ReleaseHubStage({ bundle }: { bundle: ProjectBundle }) {
               )}
             </section>
           )}
+        </>
+      )}
 
-          {/* Deep-Dive Explainer & Lore Documentary Studio (Reuses Rendered B-Roll · Zero GPU!) */}
+      {/* Showdown Masters & Winners Ready for Launch */}
+          {showdownMasters.length > 0 && (
+            <section className="overflow-hidden rounded-xl border border-[#E5E2DA] bg-white">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#EFECE6] px-5 py-3.5">
+                <div className="flex items-center gap-2">
+                  <Trophy className="h-4 w-4 text-[#C84B31]" />
+                  <div>
+                    <h3 className="text-sm font-semibold text-[#161614]">
+                      Showdown Masters Ready for Channel Release
+                    </h3>
+                    <p className="text-[11px] text-[#5E5C55]">
+                      Promoted Showdown winners &amp; 60s/20s cinema masters synced directly from Showdown Lab.
+                    </p>
+                  </div>
+                </div>
+                {onNavigateStage && (
+                  <button
+                    type="button"
+                    onClick={() => onNavigateStage("showdown")}
+                    className="inline-flex items-center gap-1 rounded-md border border-[#E5E2DA] bg-[#FAF9F6] px-3 py-1.5 text-xs font-semibold text-[#161614] hover:border-[#161614]"
+                  >
+                    Open Showdown Lab <ArrowRight className="h-3.5 w-3.5" />
+                  </button>
+                )}
+              </div>
+              <div className="grid gap-3 p-5 md:grid-cols-2">
+                {showdownMasters.map((m) => (
+                  <div
+                    key={`${m.runId}_${m.variantLabel}`}
+                    className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[#E5E2DA] bg-[#FAF9F6] px-3.5 py-3"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-1.5 text-xs font-semibold text-[#161614]">
+                        <span className="truncate">{m.variantLabel}</span>
+                        {m.isWinner && (
+                          <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-800">
+                            WINNER
+                          </span>
+                        )}
+                      </div>
+                      <div className="truncate text-[11px] text-[#5E5C55]">{m.runTitle}</div>
+                      <div className="font-mono text-[10px] text-[#C84B31]">{m.engine}</div>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setPreview({
+                            src: mediaUrl(m.videoPath) || "",
+                            title: m.variantLabel,
+                            kind: "video",
+                          })
+                        }
+                        className="inline-flex items-center gap-1 rounded border border-[#E5E2DA] bg-white px-2.5 py-1 text-[11px] font-medium text-[#161614] hover:border-[#161614]"
+                      >
+                        <Maximize2 className="h-3 w-3" /> Preview
+                      </button>
+                      <a
+                        href={mediaUrl(m.videoPath) || "#"}
+                        download
+                        className="inline-flex items-center gap-1 rounded bg-[#161614] px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-[#C84B31]"
+                      >
+                        <Download className="h-3 w-3" /> MP4
+                      </a>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
+
+          {/* Explainers & Shorts Launchpad (Delegates Creation to Dedicated Studio Stage) */}
           {explainerData && (
             <section className="overflow-hidden rounded-xl border border-[#E5E2DA] bg-white">
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#EFECE6] px-5 py-3.5">
                 <div className="flex items-center gap-2">
-                  <Sparkles className="h-4 w-4 text-[#C84B31]" />
+                  <Flame className="h-4 w-4 text-[#C84B31]" />
                   <div>
                     <h3 className="text-sm font-semibold text-[#161614]">
-                      Deep-Dive Explainer & Lore Documentary Studio (20–30 min · Zero GPU)
+                      Explainers &amp; Shorts Distribution Library
                     </h3>
                     <p className="text-[11px] text-[#5E5C55]">
-                      Reuse your{" "}
                       <strong className="text-[#161614]">
                         {explainerData.brollLibrary.readyShotCount} rendered shots (
                         {explainerData.brollLibrary.totalReadyMin} min)
                       </strong>{" "}
-                      to assemble character deep-dives, book explainers, and relic lore documentaries
-                      at $0 GPU cost.
+                      available for lore documentaries &amp; 9:16 Shorts in Explainers &amp; Shorts.
                     </p>
                   </div>
                 </div>
+                {onNavigateStage && (
+                  <button
+                    type="button"
+                    onClick={() => onNavigateStage("explainers")}
+                    className="inline-flex items-center gap-1.5 rounded-md bg-[#C84B31] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#b03e26]"
+                  >
+                    Open Explainers &amp; Shorts <ArrowRight className="h-3.5 w-3.5" />
+                  </button>
+                )}
               </div>
 
-              <div className="grid gap-5 p-5 lg:grid-cols-12">
-                {/* Auto-Suggested Recipes */}
-                <div className="space-y-2 lg:col-span-5">
-                  <p className="font-mono text-[10px] font-semibold uppercase tracking-wider text-[#8A877E]">
-                    Auto-Matched Explainer Recipes
-                  </p>
-                  <div className="max-h-[320px] space-y-2 overflow-y-auto pr-1">
-                    {explainerData.recipes.map((r) => {
-                      const active = selectedRecipe?.id === r.id;
-                      return (
-                        <button
-                          key={r.id}
-                          onClick={() => {
-                            setSelectedRecipe(r);
-                            setExplainerTitle(r.title);
-                            if (!explainerScript) {
-                              setExplainerScript(
-                                `Welcome to Chronicles of Arda. In this deep-dive documentary, we explore ${r.title} — tracing its origins, pivotal moments, and lasting legacy across the Legendarium...`
-                              );
+              <div className="p-5">
+                {explainerData.explainers.length > 0 ? (
+                  <div className="grid gap-2.5 md:grid-cols-2">
+                    {explainerData.explainers.map((ex) => (
+                      <div
+                        key={ex.slug}
+                        className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#E5E2DA] bg-[#FAF9F6] px-3.5 py-2.5 text-xs"
+                      >
+                        <div className="min-w-0">
+                          <div className="truncate font-semibold text-[#161614]">{ex.title}</div>
+                          <div className="font-mono text-[10px] text-[#8A877E]">{ex.sizeMb} MB</div>
+                        </div>
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setPreview({
+                                src: mediaUrl(ex.mp4Path) || "",
+                                title: ex.title,
+                                kind: "video",
+                              })
                             }
-                          }}
-                          className={`w-full rounded-lg border p-3 text-left transition ${
-                            active
-                              ? "border-[#161614] bg-[#161614] text-white"
-                              : "border-[#E5E2DA] bg-[#FAF9F6] text-[#161614] hover:border-[#161614]"
-                          }`}
-                        >
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="text-xs font-semibold">{r.title}</span>
-                            <span
-                              className={`shrink-0 rounded px-1.5 py-0.5 font-mono text-[9px] ${
-                                active ? "bg-white/15 text-white" : "bg-[#EAE6DC] text-[#5E5C55]"
-                              }`}
-                            >
-                              {r.matchedShotCount} clips · ~{r.suggestedDurationMin}m
-                            </span>
-                          </div>
-                          <p
-                            className={`mt-1 line-clamp-2 text-[11px] ${
-                              active ? "text-neutral-300" : "text-[#5E5C55]"
-                            }`}
+                            className="inline-flex items-center gap-1 rounded border border-[#E5E2DA] bg-white px-2.5 py-1 text-[10px] font-medium text-[#161614] hover:border-[#161614]"
                           >
-                            {r.subtitle}
-                          </p>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                {/* Documentary Script & Instant Zero-GPU Assembly */}
-                <div className="space-y-3 lg:col-span-7">
-                  <div className="grid gap-2 sm:grid-cols-3">
-                    <input
-                      type="text"
-                      value={explainerTitle}
-                      onChange={(e) => setExplainerTitle(e.target.value)}
-                      placeholder="Documentary title (e.g. Melkor Explained in 25 Minutes)"
-                      className="rounded-lg border border-[#E5E2DA] bg-[#FAF9F6] px-3 py-2 text-xs text-[#161614] sm:col-span-2"
-                    />
-                    <select
-                      value={explainerVoice}
-                      onChange={(e) => setExplainerVoice(e.target.value as "Orus" | "Aoede")}
-                      className="rounded-lg border border-[#E5E2DA] bg-[#FAF9F6] px-2.5 py-2 text-xs text-[#161614]"
-                    >
-                      <option value="Orus">British Male Chronicler</option>
-                      <option value="Aoede">Ethereal Female Narrator</option>
-                    </select>
-                  </div>
-
-                  <textarea
-                    rows={6}
-                    value={explainerScript}
-                    onChange={(e) => setExplainerScript(e.target.value)}
-                    placeholder="Paste or write your 20–30 minute explainer / lore commentary script here. MovieTime Studio will synthesize Kokoro-82M neural narration and automatically cut matching B-roll clips from your rendered series with smooth 1080p crossfades..."
-                    className="w-full rounded-lg border border-[#E5E2DA] bg-[#FAF9F6] p-3 text-xs leading-relaxed text-[#161614]"
-                  />
-
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-[11px] text-[#5E5C55]">
-                      {explainerMsg ||
-                        "Outputs 1080p24 MP4 directly to youtube_release/explainers/ (zero GPU render)"}
-                    </span>
-                    <button
-                      onClick={handleBuildExplainer}
-                      disabled={buildingExplainer || !explainerTitle.trim() || !explainerScript.trim()}
-                      className="inline-flex items-center gap-1.5 rounded-lg bg-[#C84B31] px-4 py-2 text-xs font-semibold text-white hover:bg-[#A93B24] disabled:opacity-40"
-                    >
-                      {buildingExplainer ? (
-                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                      ) : (
-                        <Film className="h-3.5 w-3.5" />
-                      )}
-                      {buildingExplainer ? "Assembling 1080p Explainer..." : "Assemble 1080p Explainer"}
-                    </button>
-                  </div>
-
-                  {explainerData.explainers.length > 0 && (
-                    <div className="space-y-1.5 border-t border-[#EFECE6] pt-3">
-                      <p className="font-mono text-[10px] font-semibold uppercase tracking-wider text-[#8A877E]">
-                        Generated Explainer Documentaries
-                      </p>
-                      {explainerData.explainers.map((ex) => (
-                        <div
-                          key={ex.slug}
-                          className="flex items-center justify-between rounded-lg border border-[#E5E2DA] bg-[#FAF9F6] px-3 py-2 text-xs"
-                        >
-                          <span className="font-semibold text-[#161614]">
-                            {ex.title} <span className="font-mono text-[10px] text-[#8A877E]">({ex.sizeMb} MB)</span>
-                          </span>
+                            <Maximize2 className="h-3 w-3" /> Preview
+                          </button>
                           <a
                             href={mediaUrl(ex.mp4Path) || "#"}
                             download
                             className="inline-flex items-center gap-1 rounded bg-[#161614] px-2.5 py-1 text-[10px] font-semibold text-white hover:bg-[#C84B31]"
                           >
-                            <Download className="h-3 w-3" />
-                            Download MP4
+                            <Download className="h-3 w-3" /> MP4
                           </a>
                         </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="rounded-lg border border-dashed border-[#E5E2DA] bg-[#FAF9F6] p-5 text-center text-xs text-[#5E5C55]">
+                    No standalone Explainer documentaries built yet. Use{" "}
+                    <strong>Direct &amp; Edit → Explainers &amp; Shorts</strong> to render one in minutes.
+                  </div>
+                )}
               </div>
             </section>
           )}
-        </>
-      )}
+
+      {/* YouTube Launch Readiness Checklist */}
+      <section className="rounded-xl border border-[#E5E2DA] bg-white p-5">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <ClipboardCheck className="h-4 w-4 text-[#C84B31]" />
+            <h3 className="text-sm font-semibold text-[#161614]">YouTube Launch Readiness Checklist</h3>
+          </div>
+          <span className="font-mono text-[11px] text-[#5E5C55]">
+            {showdownMasters.length} Showdown Master(s) · {bundle.exports.length} NLE Export(s)
+          </span>
+        </div>
+        <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4 text-xs">
+          {[
+            { label: "Cinema Master Ready", ok: showdownMasters.length > 0 || bundle.exports.length > 0 },
+            { label: "Subtitle Sidecars (.srt/.vtt)", ok: Boolean(data?.packages.some((p) => p.languages.some((l) => l.srtPath))) || bundle.exports.some((e) => Boolean(e.srtPath)) },
+            { label: "Channel Banner & Avatar Kit", ok: Boolean(data?.channel?.bannerPath || data?.channel?.avatarPath) },
+            { label: "Explainer / Short Hook", ok: Boolean(explainerData?.explainers.length) },
+          ].map((chk) => (
+            <div
+              key={chk.label}
+              className="flex items-center gap-2 rounded-lg border border-[#E5E2DA] bg-[#FAF9F6] px-3 py-2"
+            >
+              <CheckCircle2
+                className={`h-4 w-4 shrink-0 ${chk.ok ? "text-emerald-600" : "text-[#CBC7BC]"}`}
+              />
+              <span className={chk.ok ? "font-semibold text-[#161614]" : "text-[#8A877E]"}>
+                {chk.label}
+              </span>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      <MediaPreviewModal
+        open={Boolean(preview)}
+        src={preview?.src}
+        title={preview?.title}
+        kind={preview?.kind}
+        onClose={() => setPreview(null)}
+      />
     </div>
   );
 }

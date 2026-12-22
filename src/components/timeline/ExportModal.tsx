@@ -1,9 +1,10 @@
 "use client";
 
-import { useState } from "react";
-import { CheckCircle2, Download, Film, Loader2, Subtitles, X } from "lucide-react";
+import { useEffect, useState } from "react";
+import { ArrowRight, CheckCircle2, Download, Film, Loader2, Maximize2, Subtitles, X } from "lucide-react";
+import { MediaPreviewModal } from "@/components/ui/MediaPreviewModal";
 import { mediaUrl } from "@/lib/media-url";
-import type { ExportJob, ProjectBundle } from "@/lib/types";
+import type { AspectRatio, ExportJob, ProjectBundle } from "@/lib/types";
 
 interface Props {
   open: boolean;
@@ -13,6 +14,7 @@ interface Props {
   episodeTitle: string;
   exportsList: ExportJob[];
   onExportComplete: (bundle: ProjectBundle) => void;
+  onOpenReleaseHub?: () => void;
 }
 
 export function ExportModal({
@@ -23,11 +25,23 @@ export function ExportModal({
   episodeTitle,
   exportsList,
   onExportComplete,
+  onOpenReleaseHub,
 }: Props) {
   const [resolution, setResolution] = useState<"720p" | "1080p" | "4k">("1080p");
+  const [aspectRatioOverride, setAspectRatioOverride] = useState<"" | AspectRatio>("");
   const [burnSubtitles, setBurnSubtitles] = useState(false);
   const [rendering, setRendering] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [previewExport, setPreviewExport] = useState<{ src: string; title: string } | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !previewExport) onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open, previewExport, onClose]);
 
   if (!open) return null;
 
@@ -40,7 +54,12 @@ export function ExportModal({
       const res = await fetch(`/api/projects/${projectId}/export`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ episodeId, resolution, burnSubtitles }),
+        body: JSON.stringify({
+          episodeId,
+          resolution,
+          aspectRatioOverride: aspectRatioOverride || undefined,
+          burnSubtitles,
+        }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Export failed");
@@ -53,8 +72,19 @@ export function ExportModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/35 p-4 backdrop-blur-[2px]">
-      <div className="w-full max-w-xl overflow-hidden rounded-xl border border-[#E5E2DA] bg-white shadow-xl">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+      <button
+        type="button"
+        aria-label="Close export dialog"
+        onClick={onClose}
+        className="fixed inset-0 bg-black/35 backdrop-blur-[2px]"
+      />
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="Export Episode Master"
+        className="relative z-10 w-full max-w-xl overflow-hidden rounded-xl border border-[#E5E2DA] bg-white shadow-xl"
+      >
         <div className="flex items-center justify-between border-b border-[#E5E2DA] bg-[#FAF9F6] px-6 py-4">
           <div className="flex items-center gap-2.5">
             <Film className="h-4 w-4 text-[#C84B31]" />
@@ -65,16 +95,80 @@ export function ExportModal({
               <p className="text-xs text-[#5E5C55]">{episodeTitle}</p>
             </div>
           </div>
-          <button
-            onClick={onClose}
-            className="rounded-md p-1.5 text-[#5E5C55] hover:bg-[#EFECE6] hover:text-[#161614]"
-          >
-            <X className="h-4 w-4" />
-          </button>
+          <div className="flex items-center gap-2">
+            {onOpenReleaseHub && (
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  onOpenReleaseHub();
+                }}
+                className="inline-flex items-center gap-1 rounded-md border border-[#E5E2DA] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#161614] hover:border-[#161614]"
+              >
+                Release Hub <ArrowRight className="h-3 w-3" />
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Close export modal"
+              className="rounded-md p-1.5 text-[#5E5C55] hover:bg-[#EFECE6] hover:text-[#161614]"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
         </div>
 
         <div className="space-y-5 p-6">
-          <div className="grid gap-4 sm:grid-cols-2">
+          {/* Quick Export Presets */}
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-[11px] font-semibold text-[#5E5C55]">Quick Presets:</span>
+            <button
+              type="button"
+              onClick={() => {
+                setResolution("1080p");
+                setAspectRatioOverride("16:9");
+                setBurnSubtitles(true);
+              }}
+              className="rounded-md border border-[#E5E2DA] bg-[#FAF9F6] px-2.5 py-1 text-[11px] font-medium text-[#161614] hover:border-[#C84B31]"
+            >
+              YouTube 1080p + Subtitles
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setResolution("1080p");
+                setAspectRatioOverride("9:16");
+                setBurnSubtitles(true);
+              }}
+              className="rounded-md border border-[#E5E2DA] bg-[#FAF9F6] px-2.5 py-1 text-[11px] font-medium text-[#161614] hover:border-[#C84B31]"
+            >
+              9:16 Shorts (1080×1920)
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setResolution("4k");
+                setAspectRatioOverride("");
+                setBurnSubtitles(true);
+              }}
+              className="rounded-md border border-[#E5E2DA] bg-[#FAF9F6] px-2.5 py-1 text-[11px] font-medium text-[#161614] hover:border-[#C84B31]"
+            >
+              YouTube 4K Cinema
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setResolution("720p");
+                setAspectRatioOverride("");
+                setBurnSubtitles(false);
+              }}
+              className="rounded-md border border-[#E5E2DA] bg-[#FAF9F6] px-2.5 py-1 text-[11px] font-medium text-[#161614] hover:border-[#C84B31]"
+            >
+              Fast 720p Review
+            </button>
+          </div>
+          <div className="grid gap-4 sm:grid-cols-3">
             <div>
               <label className="mb-1.5 block text-xs font-medium text-[#5E5C55]">
                 Output Resolution
@@ -92,6 +186,22 @@ export function ExportModal({
               </select>
             </div>
 
+            <div>
+              <label className="mb-1.5 block text-xs font-medium text-[#5E5C55]">
+                Aspect Ratio
+              </label>
+              <select
+                value={aspectRatioOverride}
+                onChange={(e) => setAspectRatioOverride(e.target.value as "" | AspectRatio)}
+                className="w-full rounded-md border border-[#E5E2DA] bg-[#FAF9F6] px-3 py-2 text-xs text-[#161614]"
+              >
+                <option value="">Project Default</option>
+                <option value="16:9">16:9 YouTube Widescreen</option>
+                <option value="9:16">9:16 Shorts / Reels Vertical</option>
+                <option value="2.39:1">2.39:1 Anamorphic Scope</option>
+              </select>
+            </div>
+
             <div className="flex items-end">
               <label className="flex cursor-pointer items-center gap-2 rounded-md border border-[#E5E2DA] bg-[#FAF9F6] px-3 py-2 text-xs text-[#161614]">
                 <input
@@ -101,7 +211,7 @@ export function ExportModal({
                   className="accent-[#161614]"
                 />
                 <Subtitles className="h-4 w-4 text-[#C84B31]" />
-                Include SRT &amp; VTT Sidecars
+                SRT &amp; VTT
               </label>
             </div>
           </div>
@@ -160,14 +270,28 @@ export function ExportModal({
 
                     <div className="flex items-center gap-2">
                       {job.outputPath && (
-                        <a
-                          href={mediaUrl(job.outputPath)}
-                          download
-                          className="flex items-center gap-1 rounded bg-[#161614] px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-[#2E2E2B]"
-                        >
-                          <Download className="h-3 w-3" />
-                          MP4
-                        </a>
+                        <>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setPreviewExport({
+                                src: mediaUrl(job.outputPath!) || "",
+                                title: `Master ${job.resolution} · ${episodeTitle}`,
+                              })
+                            }
+                            className="flex items-center gap-1 rounded border border-[#E5E2DA] bg-white px-2 py-1 text-[11px] font-medium text-[#161614] hover:border-[#161614]"
+                          >
+                            <Maximize2 className="h-3 w-3" /> Preview
+                          </button>
+                          <a
+                            href={mediaUrl(job.outputPath)}
+                            download
+                            className="flex items-center gap-1 rounded bg-[#161614] px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-[#2E2E2B]"
+                          >
+                            <Download className="h-3 w-3" />
+                            MP4
+                          </a>
+                        </>
                       )}
                       {job.srtPath && (
                         <a
@@ -195,6 +319,14 @@ export function ExportModal({
           </div>
         </div>
       </div>
+
+      <MediaPreviewModal
+        open={Boolean(previewExport)}
+        src={previewExport?.src}
+        title={previewExport?.title}
+        kind="video"
+        onClose={() => setPreviewExport(null)}
+      />
     </div>
   );
 }

@@ -1,102 +1,320 @@
+import { PARITY_MODALS_HTML, PARITY_SCRIPT_JS, PARITY_TABS_HTML } from "./parity_ui";
+import { STUDIO_CONTENT_TYPES, STUDIO_PLACES, cloudR2Url } from "./parity_data";
+
+const STUDIO_FONTS_HEAD = `<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=JetBrains+Mono:wght@500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />`;
+
+const CREST_SVG = `<svg width="24" height="24" viewBox="0 0 36 36" fill="none" aria-hidden="true"><rect x="1.5" y="1.5" width="33" height="33" rx="8.5" fill="#161513" stroke="#A17525" stroke-opacity="0.55" stroke-width="1.2"/><rect x="6" y="9" width="24" height="18" rx="2.5" stroke="#DFBC75" stroke-opacity="0.6" stroke-width="1.2"/><path d="M9.5 23.5V12.5L15 19.5L18 15.2L21 19.5L26.5 12.5V23.5" stroke="#F3EFE6" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/><circle cx="18" cy="11.5" r="1.6" fill="#C84B31"/></svg>`;
+
 export const LOGIN_HTML = `<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1" />
 <title>MovieTime Studio Cloud — Executive Sign In</title>
+${STUDIO_FONTS_HEAD}
 <style>
+  :root {
+    color-scheme: light;
+    --font-display: 'Fraunces', 'Iowan Old Style', Georgia, serif;
+    --font-sans: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    --font-mono: 'JetBrains Mono', ui-monospace, 'SFMono-Regular', Consolas, monospace;
+    --paper: #F5F3EE;
+    --surface: #FFFFFF;
+    --surface-sub: #F8F7F3;
+    --border: #D8D2C6;
+    --border-hi: #B8AE9E;
+    --ink: #141311;
+    --ink-soft: #3D3A34;
+    --ink-muted: #5C574F;
+    --accent: #C24127;
+    --accent-hi: #A6331C;
+    --accent-soft: rgba(194, 65, 39, 0.11);
+    --gold: #8A5E10;
+  }
+  html[data-theme="dark"] {
+    color-scheme: dark;
+    --paper: #0D1117;
+    --surface: #18202C;
+    --surface-sub: #1F2938;
+    --border: rgba(219, 230, 248, 0.16);
+    --border-hi: rgba(242, 195, 107, 0.45);
+    --ink: #F4F7FB;
+    --ink-soft: #C6D0E0;
+    --ink-muted: #93A2BA;
+    --accent: #DC543A;
+    --accent-hi: #EB664C;
+    --accent-soft: rgba(220, 84, 58, 0.18);
+    --gold: #F2C36B;
+  }
+  html[data-theme="noir"] {
+    color-scheme: dark;
+    --paper: #12110F;
+    --surface: #201D19;
+    --surface-sub: #28241F;
+    --border: rgba(246, 238, 224, 0.15);
+    --border-hi: rgba(232, 195, 118, 0.45);
+    --ink: #F7F3EA;
+    --ink-soft: #CFC7BA;
+    --ink-muted: #A39A8C;
+    --accent: #DC543A;
+    --accent-hi: #EB664C;
+    --accent-soft: rgba(220, 84, 58, 0.18);
+    --gold: #E8C376;
+  }
   * { box-sizing:border-box; }
+  .theme-switching, .theme-switching * { transition:none !important; }
   body {
-    font-family:-apple-system,BlinkMacSystemFont,'SF Pro Display','Inter','Segoe UI',sans-serif;
-    background:
-      radial-gradient(960px 520px at 50% -10%, rgba(226,190,120,0.16), transparent 62%),
-      radial-gradient(640px 420px at 15% 100%, rgba(224,90,63,0.12), transparent 60%),
-      #07080B;
-    color:#F4F2EC; margin:0; min-height:100vh; display:flex; align-items:center; justify-content:center; padding:24px;
+    margin:0; min-height:100vh;
+    background:var(--paper); color:var(--ink);
+    font-family:var(--font-sans); font-size:14.5px; line-height:1.55;
     -webkit-font-smoothing:antialiased;
+    display:grid; grid-template-columns:minmax(360px, 5fr) minmax(360px, 7fr);
   }
-  .card {
-    width:100%; max-width:440px;
-    background:linear-gradient(180deg, rgba(22,26,36,0.94) 0%, rgba(13,15,22,0.97) 100%);
-    border:1px solid rgba(255,255,255,0.09); border-top-color:rgba(226,190,120,0.38);
-    border-radius:20px; padding:36px 34px;
-    box-shadow:0 28px 80px rgba(0,0,0,0.65);
-    backdrop-filter:blur(18px);
-  }
-  .crest-row { display:flex; align-items:center; gap:12px; margin-bottom:20px; }
-  .crest {
-    width:40px; height:40px; border-radius:11px;
-    background:linear-gradient(135deg, rgba(226,190,120,0.28), rgba(224,90,63,0.22));
-    border:1px solid rgba(226,190,120,0.5);
-    display:flex; align-items:center; justify-content:center;
-    box-shadow:0 6px 24px rgba(226,190,120,0.2);
-  }
-  .badge {
-    display:inline-block; font-family:ui-monospace,Consolas,monospace;
-    font-size:10px; font-weight:700; letter-spacing:0.12em; text-transform:uppercase;
-    color:#E2BE78; background:rgba(226,190,120,0.12); border:1px solid rgba(226,190,120,0.32);
-    padding:4px 10px; border-radius:999px;
-  }
-  h1 { font-family:Georgia,'Times New Roman',serif; font-weight:400; font-size:28px; margin:0 0 8px; letter-spacing:-0.01em; color:#FFF; }
-  p { font-size:13px; color:#9CA3B2; margin:0 0 24px; line-height:1.55; }
-  label { display:block; font-family:ui-monospace,Consolas,monospace; font-size:10px; font-weight:700; text-transform:uppercase; letter-spacing:0.1em; color:#687082; margin-bottom:7px; }
-  input {
-    width:100%; padding:12px 14px; border-radius:11px;
-    border:1px solid rgba(255,255,255,0.1); background:#090B10;
-    font-size:14px; color:#FFF; margin-bottom:18px; outline:none; transition:border-color 0.15s;
-  }
-  input:focus { border-color:#E2BE78; }
-  button {
-    width:100%; padding:13px; border-radius:11px; border:1px solid rgba(255,240,200,0.35);
-    background:linear-gradient(135deg, #E2BE78 0%, #C89B4B 100%);
-    color:#0A0B0F; font-size:14px; font-weight:700; cursor:pointer; transition:filter 0.15s;
-  }
-  button:hover { filter:brightness(1.08); }
-  button:disabled { opacity:0.5; cursor:default; }
-  .err { display:none; margin-bottom:16px; padding:11px 13px; border-radius:10px; background:rgba(248,113,113,0.14); border:1px solid rgba(248,113,113,0.35); color:#FCA5A5; font-size:12.5px; }
-  .foot { margin-top:20px; text-align:center; font-size:11px; color:#687082; font-family:ui-monospace,Consolas,monospace; }
-  html[data-theme="light"] body {
+  a:focus-visible, button:focus-visible, input:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+  .stage {
+    position:relative; overflow:hidden;
     background:
-      radial-gradient(960px 520px at 50% -10%, rgba(217,155,43,0.14), transparent 62%),
-      radial-gradient(640px 420px at 15% 100%, rgba(194,65,12,0.08), transparent 60%),
-      #F6F7FB;
-    color:#0F172A;
+      radial-gradient(640px 380px at 15% 0%, rgba(220,84,58,0.18), transparent 62%),
+      radial-gradient(540px 380px at 88% 95%, rgba(242,195,107,0.14), transparent 60%),
+      #10141C;
+    color:#F4F7FB; padding:42px 46px;
+    display:flex; flex-direction:column; justify-content:space-between;
+    border-right:1px solid rgba(219,230,248,0.12);
   }
-  html[data-theme="light"] .card {
-    background:#FFFFFF; border:1px solid rgba(15,23,42,0.10); border-top:3px solid #B45309;
-    box-shadow:0 24px 64px rgba(15,23,42,0.10);
+  .stage-brand { display:flex; align-items:center; gap:13px; }
+  .stage-brand-title { font-family:var(--font-display); font-size:21px; font-weight:600; color:#F4F7FB; letter-spacing:-0.015em; }
+  .stage-brand-sub { font-family:var(--font-mono); font-size:10.5px; font-weight:600; letter-spacing:0.11em; text-transform:uppercase; color:#F2C36B; margin-top:2px; }
+  .stage-hero { margin:34px 0 28px; }
+  .stage-hero h1 { font-family:var(--font-display); font-weight:500; font-size:38px; line-height:1.12; letter-spacing:-0.02em; margin:0 0 14px; color:#F4F7FB; }
+  .stage-hero p { margin:0; font-size:14.5px; line-height:1.62; color:#C6D0E0; max-width:440px; }
+  .specs { display:flex; flex-direction:column; gap:14px; border-top:1px solid rgba(219,230,248,0.14); padding-top:24px; }
+  .spec { display:flex; align-items:flex-start; gap:11px; font-size:13.5px; }
+  .spec strong { display:block; color:#F4F7FB; font-weight:600; margin-bottom:2px; }
+  .spec span { color:#93A2BA; font-size:12.5px; line-height:1.5; }
+  .stage-foot { margin-top:28px; padding-top:16px; border-top:1px solid rgba(219,230,248,0.12); display:flex; justify-content:space-between; flex-wrap:wrap; gap:8px; font-family:var(--font-mono); font-size:10.5px; color:#93A2BA; letter-spacing:0.06em; }
+
+  .access { display:flex; flex-direction:column; justify-content:space-between; padding:28px 42px; min-height:100vh; }
+  .access-top { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; }
+  .env-pill { font-family:var(--font-mono); font-size:10.5px; font-weight:600; text-transform:uppercase; letter-spacing:0.08em; color:var(--ink-soft); background:var(--surface); border:1px solid var(--border); padding:5px 11px; border-radius:999px; }
+  .theme-switch { display:inline-flex; align-items:center; gap:2px; padding:3px; border-radius:999px; border:1px solid var(--border); background:var(--surface-sub); }
+  .theme-switch button { border:none; background:transparent; color:var(--ink-soft); cursor:pointer; padding:5px 11px; border-radius:999px; font-family:var(--font-sans); font-size:11.5px; font-weight:600; display:inline-flex; align-items:center; gap:5px; width:auto; }
+  .theme-switch button.active { background:var(--surface); color:var(--ink); box-shadow:0 1px 3px rgba(0,0,0,0.14); }
+  html[data-theme="dark"] .theme-switch button.active, html[data-theme="noir"] .theme-switch button.active { background:var(--gold); color:#121110; }
+
+  .card {
+    width:100%; max-width:450px; margin:32px auto;
+    background:var(--surface); border:1px solid var(--border);
+    border-radius:18px; padding:34px 32px;
+    box-shadow:0 16px 48px rgba(20,19,17,0.07);
   }
-  html[data-theme="light"] h1 { color:#0F172A; }
-  html[data-theme="light"] p { color:#475569; }
-  html[data-theme="light"] label { color:#64748B; }
-  html[data-theme="light"] .badge { color:#9A6700; background:rgba(180,120,20,0.12); border-color:rgba(180,120,20,0.3); }
-  html[data-theme="light"] input { background:#F8FAFC; border-color:rgba(15,23,42,0.16); color:#0F172A; }
-  html[data-theme="light"] input:focus { border-color:#B45309; background:#FFFFFF; }
-  html[data-theme="light"] .err { background:rgba(239,68,68,0.10); border-color:rgba(220,38,38,0.35); color:#B91C1C; }
+  html[data-theme="dark"] .card, html[data-theme="noir"] .card { box-shadow:0 24px 64px rgba(0,0,0,0.55); }
+  .badge {
+    display:inline-flex; align-items:center; gap:6px; font-family:var(--font-mono);
+    font-size:10.5px; font-weight:600; letter-spacing:0.08em; text-transform:uppercase;
+    color:var(--accent); background:var(--accent-soft); border:1px solid rgba(194,65,39,0.28);
+    padding:4px 10px; border-radius:999px; margin-bottom:16px;
+  }
+  .card h2 { font-family:var(--font-display); font-weight:500; font-size:28px; margin:0 0 8px; letter-spacing:-0.02em; color:var(--ink); }
+  .card p { font-size:13.5px; color:var(--ink-soft); margin:0 0 22px; line-height:1.55; }
+  label.fld { display:block; font-family:var(--font-sans); font-size:12.5px; font-weight:600; color:var(--ink-soft); margin-bottom:6px; }
+  .field-wrap { position:relative; margin-bottom:16px; }
+  input {
+    width:100%; padding:11px 13px; border-radius:10px; font-family:var(--font-sans);
+    border:1.5px solid var(--border); background:var(--surface-sub);
+    font-size:14.5px; color:var(--ink); transition:border-color 0.15s, background 0.15s;
+  }
+  input:focus { border-color:var(--accent); background:var(--surface); outline:none; box-shadow:0 0 0 3px var(--accent-soft); }
+  .pw-input { padding-right:42px; }
+  .pw-toggle {
+    position:absolute; right:6px; top:50%; transform:translateY(-50%);
+    width:30px; height:30px; padding:0; border:none; border-radius:7px;
+    background:transparent; color:var(--ink-soft); cursor:pointer;
+    display:inline-flex; align-items:center; justify-content:center;
+  }
+  .pw-toggle:hover { background:var(--border); color:var(--ink); }
+  .submit-btn {
+    width:100%; padding:12px 16px; border-radius:10px; border:none; font-family:var(--font-sans);
+    background:var(--accent); color:#FFFFFF; font-size:14px; font-weight:600; cursor:pointer; transition:background 0.15s;
+  }
+  .submit-btn:hover { background:var(--accent-hi); }
+  .submit-btn:disabled { opacity:0.55; cursor:default; }
+  .err { display:none; margin-bottom:16px; padding:11px 13px; border-radius:10px; background:rgba(185,28,28,0.10); border:1px solid rgba(185,28,28,0.32); color:#B91C1C; font-size:13px; }
+  html[data-theme="dark"] .err, html[data-theme="noir"] .err { background:rgba(248,113,113,0.14); border-color:rgba(248,113,113,0.35); color:#FCA5A5; }
+  .sub-links { margin-top:20px; padding-top:16px; border-top:1px solid var(--border); display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+  .sub-links a {
+    text-align:center; padding:9px 10px; border-radius:9px; border:1px solid var(--border); background:var(--surface-sub);
+    color:var(--ink); text-decoration:none; font-size:12.5px; font-weight:600; transition:border-color 0.15s;
+  }
+  .sub-links a:hover { border-color:var(--accent); }
+  .foot { text-align:center; font-size:11.5px; color:var(--ink-muted); font-family:var(--font-mono); }
+  @media (max-width: 900px) {
+    body { grid-template-columns:1fr; }
+    .stage { padding:28px 24px; border-right:none; border-bottom:1px solid rgba(255,255,255,0.08); }
+    .stage-hero h1 { font-size:30px; }
+    .access { padding:22px 18px; min-height:auto; }
+    .card { padding:26px 22px; margin:20px auto; }
+  }
+  /* Studio Visual Atlas & Cinema Motion Cards */
+  .mt-visual-frame { position:relative; overflow:hidden; background:#0b0d12; border-radius:10px; isolation:isolate; }
+  .mt-visual-frame img, .mt-visual-frame video { display:block; width:100%; height:100%; object-fit:cover; will-change:transform; }
+  .mt-visual-vignette { position:absolute; inset:0; pointer-events:none; background:linear-gradient(180deg, rgba(8,10,14,0.28) 0%, rgba(8,10,14,0.08) 45%, rgba(8,10,14,0.82) 100%); }
+  .mt-hud-pill { position:relative; z-index:2; background:rgba(10,12,17,0.82); color:#f8fafc; border:1px solid rgba(255,255,255,0.22); border-radius:999px; padding:2px 8px; font-family:var(--font-mono); font-size:9.5px; font-weight:700; letter-spacing:0.05em; backdrop-filter:blur(4px); }
+  .atlas-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(225px, 1fr)); gap:12px; }
+  .atlas-card { display:flex; flex-direction:column; text-align:left; border-radius:12px; border:1px solid var(--border); background:var(--panel-soft); overflow:hidden; transition:border-color 0.16s, transform 0.16s; cursor:pointer; padding:0; color:var(--ink); }
+  .atlas-card:hover { border-color:var(--accent); transform:translateY(-2px); }
+  .place-strip { display:grid; grid-template-columns:repeat(auto-fill, minmax(136px, 1fr)); gap:8px; margin-bottom:12px; }
+  .place-chip { position:relative; border-radius:10px; border:1.5px solid var(--border); overflow:hidden; cursor:pointer; background:#0b0d12; padding:0; text-align:left; transition:border-color 0.15s, transform 0.15s; }
+  .place-chip.active { border-color:var(--accent); box-shadow:0 0 0 2px var(--accent-soft); }
+  @keyframes mt-kf-push { 0%,100% { transform:scale(1); } 50% { transform:scale(1.09) translate3d(0,-1%,0); } }
+  @keyframes mt-kf-pan { 0%,100% { transform:scale(1.09) translate3d(-2.5%,0,0); } 50% { transform:scale(1.09) translate3d(2.5%,0,0); } }
+  @keyframes mt-kf-crane { 0%,100% { transform:scale(1.09) translate3d(0,2.5%,0); } 50% { transform:scale(1.09) translate3d(0,-2.5%,0); } }
+  @keyframes mt-kf-orbit { 0%,100% { transform:scale(1.1) translate3d(-2%,1.5%,0) rotate(-0.6deg); } 50% { transform:scale(1.12) translate3d(2%,-1.5%,0) rotate(0.6deg); } }
+  @keyframes mt-kf-earthzoom { 0%,100% { transform:scale(1.22); } 55% { transform:scale(1.01); } }
+  @keyframes mt-kf-fpv { 0%,100% { transform:scale(1.05) rotate(-1.2deg); } 50% { transform:scale(1.14) rotate(1.2deg); } }
+  @keyframes mt-kf-snap { 0%,72%,100% { transform:scale(1.02); } 82% { transform:scale(1.14); } 90% { transform:scale(1.04); } }
+  @keyframes mt-kf-ember { 0%,100% { transform:scale(1.04); filter:saturate(1); } 50% { transform:scale(1.1) translate3d(0,-1%,0); filter:saturate(1.2); } }
+  @keyframes mt-kf-sheen { 0% { transform:translateX(-130%) skewX(-22deg); } 55%,100% { transform:translateX(230%) skewX(-22deg); } }
+  @keyframes mt-kf-eq { 0%,100% { transform:scaleY(0.32); } 45% { transform:scaleY(1); } }
+  @keyframes mt-kf-wipe { 0%,100% { left:28%; } 50% { left:72%; } }
+  .mt-anim-push img { animation:mt-kf-push 13s ease-in-out infinite; }
+  .mt-anim-pan img { animation:mt-kf-pan 15s ease-in-out infinite; }
+  .mt-anim-crane img { animation:mt-kf-crane 14s ease-in-out infinite; }
+  .mt-anim-orbit img { animation:mt-kf-orbit 12s ease-in-out infinite; }
+  .mt-anim-earthzoom img { animation:mt-kf-earthzoom 9s cubic-bezier(0.22,1,0.36,1) infinite; }
+  .mt-anim-fpv img { animation:mt-kf-fpv 10s ease-in-out infinite; }
+  .mt-anim-snap img { animation:mt-kf-snap 6.5s ease-in-out infinite; }
+  .mt-anim-ember img { animation:mt-kf-ember 10s ease-in-out infinite; }
+  .mt-anim-sheen img { animation:mt-kf-push 16s ease-in-out infinite; }
+  .mt-anim-sheen::after { content:""; position:absolute; inset:0; width:48%; background:linear-gradient(90deg, transparent, rgba(255,255,255,0.28), transparent); pointer-events:none; animation:mt-kf-sheen 4.4s ease-in-out infinite; }
+  .mt-eq-bars { display:inline-flex; align-items:flex-end; gap:2px; height:14px; }
+  .mt-eq-bars span { width:3px; height:100%; border-radius:2px; background:#f59e0b; transform-origin:bottom; animation:mt-kf-eq 0.9s ease-in-out infinite; }
+  .mt-eq-bars span:nth-child(2) { animation-delay:0.18s; }
+  .mt-eq-bars span:nth-child(3) { animation-delay:0.36s; }
+  .mt-eq-bars span:nth-child(4) { animation-delay:0.12s; }
+  .mt-ab-wipe { position:absolute; top:0; bottom:0; width:2px; background:rgba(255,255,255,0.92); box-shadow:0 0 10px rgba(0,0,0,0.75); pointer-events:none; animation:mt-kf-wipe 5.5s ease-in-out infinite; }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation-duration:0.01ms !important; transition-duration:0.01ms !important; }
+  }
 </style>
-<script>(function(){document.documentElement.setAttribute('data-theme', localStorage.getItem('mt_theme') || 'light');})();</script>
+<script>(function(){try{var t=localStorage.getItem('mt_theme')||'light';if(t!=='dark'&&t!=='light'&&t!=='noir')t='light';document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();</script>
 </head>
 <body>
-  <div class="card">
-    <div class="crest-row">
-      <div class="crest">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#E2BE78" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+  <section class="stage" aria-label="MovieTime Studio Overview">
+    <div>
+      <div class="stage-brand">
+        ${CREST_SVG}
+        <div>
+          <div class="stage-brand-title">MovieTime Studio</div>
+          <div class="stage-brand-sub">Cloudflare Edge · Control Plane</div>
+        </div>
       </div>
-      <span class="badge">Cloudflare Workers + R2 · Studio Cloud</span>
+      <div class="stage-hero">
+        <h1>Direct, render, and ship cinema from anywhere.</h1>
+        <p>Executive control plane for Chronicles of Arda and your Multi-Channel Studio Empire — orchestrating Mac M5 Max MLX and RTX 3090 nodes on one fabric.</p>
+      </div>
+      <div class="specs">
+        <div class="spec">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#DFBC75" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="margin-top:2px;flex-shrink:0"><rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/><path d="M15 2v2M9 2v2M15 20v2M9 20v2M2 9h2M2 15h2M20 9h2M20 15h2"/></svg>
+          <div><strong>Dual-GPU Fleet Routing</strong><span>Balance Part V CUDA 24 GB &amp; Part VI Apple MLX renders live in D1.</span></div>
+        </div>
+        <div class="spec">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#DF5E43" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="margin-top:2px;flex-shrink:0"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14a9 3 0 0 0 18 0V5"/><path d="M3 12a9 3 0 0 0 18 0"/></svg>
+          <div><strong>Zero-Egress R2 Cinema Vault</strong><span>Keyframe sheets, 60s dual-GPU masters, subtitles &amp; YouTube syndication.</span></div>
+        </div>
+        <div class="spec">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#4ADE80" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="margin-top:2px;flex-shrink:0"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg>
+          <div><strong>Showdown Scoring &amp; AI Council</strong><span>Head-to-head model bake-offs synced directly to reusable Studio profiles.</span></div>
+        </div>
+        <div style="margin-top:6px;padding:12px 14px;border-radius:12px;border:1px solid rgba(242,195,107,0.28);background:linear-gradient(135deg,rgba(220,84,58,0.12),rgba(17,23,34,0.85));position:relative;overflow:hidden">
+          <div style="display:flex;align-items:center;justify-content:space-between;font-family:var(--font-mono);font-size:10px;color:#F2C36B;margin-bottom:6px">
+            <span>ANAMORPHIC 2.39:1 PIPELINE</span>
+            <span>MAC MLX + RTX 3090</span>
+          </div>
+          <svg viewBox="0 0 320 42" width="100%" height="36" fill="none" aria-hidden="true">
+            <rect x="1" y="3" width="318" height="36" rx="6" stroke="#F2C36B" stroke-opacity="0.35" stroke-dasharray="4 4"/>
+            <line x1="20" y1="21" x2="300" y2="21" stroke="#DC543A" stroke-opacity="0.45" stroke-width="1.5"/>
+            <circle cx="48" cy="21" r="6" fill="#DC543A"/>
+            <circle cx="160" cy="21" r="6" fill="#F2C36B"/>
+            <circle cx="272" cy="21" r="6" fill="#4ADE80"/>
+          </svg>
+        </div>
+      </div>
     </div>
-    <h1>MovieTime Studio</h1>
-    <p>Executive control plane for Chronicles of Arda — orchestrate Mac M5 Max &amp; RTX 3090 GPU nodes, zero-egress R2 cinema media, and 9-platform distribution.</p>
-    <div id="err" class="err"></div>
-    <form id="loginForm">
-      <label for="email">Admin Email</label>
-      <input id="email" type="email" autocomplete="username" required placeholder="karsten.haldan@gmail.com" />
-      <label for="password">Password</label>
-      <input id="password" type="password" autocomplete="current-password" required placeholder="Enter admin password" />
-      <button id="submitBtn" type="submit">Enter Studio Control Plane</button>
-    </form>
-    <div class="foot">PBKDF2-SHA256 · HttpOnly HMAC · Cloudflare Global Edge</div>
-  </div>
+    <div class="stage-foot">
+      <span>PBKDF2-SHA256 · HTTPONLY HMAC</span>
+      <span>STUDIO.CHRONICLESOFARDA.COM</span>
+    </div>
+  </section>
+
+  <main class="access">
+    <div class="access-top">
+      <span class="env-pill">Cloudflare Workers + D1 + R2</span>
+      <div class="theme-switch" role="group" aria-label="Theme Switcher">
+        <button type="button" id="loginLightBtn" onclick="setLoginTheme('light')" aria-pressed="true">Light</button>
+        <button type="button" id="loginDarkBtn" onclick="setLoginTheme('dark')" aria-pressed="false">Midnight</button>
+        <button type="button" id="loginNoirBtn" onclick="setLoginTheme('noir')" aria-pressed="false">Noir</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <span class="badge">Executive Authentication</span>
+      <h2>Enter Cloud Studio</h2>
+      <p>Sign in with your administrator credentials to manage GPU queues, R2 media masters, and 9-platform publishing.</p>
+      <div id="err" class="err" role="alert"></div>
+      <form id="loginForm">
+        <label class="fld" for="email">Admin Email</label>
+        <div class="field-wrap">
+          <input id="email" type="email" autocomplete="username" required placeholder="karsten.haldan@gmail.com" />
+        </div>
+        <label class="fld" for="password">Password</label>
+        <div class="field-wrap">
+          <input id="password" class="pw-input" type="password" autocomplete="current-password" required placeholder="Enter admin password" />
+          <button type="button" id="pwToggleBtn" class="pw-toggle" aria-label="Show password" onclick="togglePw()">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+          </button>
+        </div>
+        <button id="submitBtn" class="submit-btn" type="submit">Enter Studio Control Plane</button>
+      </form>
+      <div class="sub-links">
+        <a href="http://127.0.0.1:3100" target="_blank" rel="noreferrer">Local Studio (:3100)</a>
+        <a href="http://127.0.0.1:8789" target="_blank" rel="noreferrer">GPU Companion (:8789)</a>
+      </div>
+    </div>
+
+    <div class="foot">MovieTime Studio · Light, Midnight &amp; Noir Editorial Themes</div>
+  </main>
 <script>
+function updateLoginThemeBtn() {
+  var t = document.documentElement.getAttribute('data-theme') || 'light';
+  var l = document.getElementById('loginLightBtn');
+  var d = document.getElementById('loginDarkBtn');
+  var n = document.getElementById('loginNoirBtn');
+  if (l) { l.className = t === 'light' ? 'active' : ''; l.setAttribute('aria-pressed', String(t === 'light')); }
+  if (d) { d.className = t === 'dark' ? 'active' : ''; d.setAttribute('aria-pressed', String(t === 'dark')); }
+  if (n) { n.className = t === 'noir' ? 'active' : ''; n.setAttribute('aria-pressed', String(t === 'noir')); }
+}
+function setLoginTheme(mode) {
+  var next = (mode === 'dark' || mode === 'noir') ? mode : 'light';
+  var r = document.documentElement;
+  r.classList.add('theme-switching');
+  r.setAttribute('data-theme', next);
+  void r.offsetHeight;
+  requestAnimationFrame(function(){ r.classList.remove('theme-switching'); });
+  try { localStorage.setItem('mt_theme', next); } catch (e) {}
+  updateLoginThemeBtn();
+}
+function togglePw() {
+  var inp = document.getElementById('password');
+  var btn = document.getElementById('pwToggleBtn');
+  if (!inp || !btn) return;
+  var show = inp.type === 'password';
+  inp.type = show ? 'text' : 'password';
+  btn.setAttribute('aria-label', show ? 'Hide password' : 'Show password');
+}
+updateLoginThemeBtn();
 document.getElementById('loginForm').addEventListener('submit', async (e) => {
   e.preventDefault();
   const err = document.getElementById('err');
@@ -137,324 +355,631 @@ export function renderStudioDashboardHtml(adminEmail: string, mustChangePassword
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1" />
 <title>MovieTime Studio Cloud — Chronicles of Arda</title>
+${STUDIO_FONTS_HEAD}
 <style>
   :root {
-    --bg: #07080B;
-    --panel: #12151E;
-    --panel-soft: #171B26;
-    --border: rgba(255, 255, 255, 0.08);
-    --border-hi: rgba(226, 190, 120, 0.36);
-    --ink: #F4F2EC;
-    --ink-soft: #9CA3B2;
-    --ink-muted: #687082;
-    --gold: #E2BE78;
-    --gold-soft: rgba(226, 190, 120, 0.13);
-    --ember: #E05A3F;
-    --ember-soft: rgba(224, 90, 63, 0.15);
-    --ok: #22C55E;
-    --ok-bg: rgba(34, 197, 94, 0.14);
-    --err: #F87171;
-    --err-bg: rgba(248, 113, 113, 0.14);
+    color-scheme: light;
+    --font-display: 'Fraunces', 'Iowan Old Style', Georgia, serif;
+    --font-sans: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    --font-mono: 'JetBrains Mono', ui-monospace, 'SFMono-Regular', Consolas, monospace;
+
+    /* Default: Editorial Daylight (High Contrast) */
+    --bg: #F5F3EE;
+    --rail: #EBE7DE;
+    --panel: #FFFFFF;
+    --panel-soft: #F8F7F3;
+    --panel-hover: #F0ECE3;
+    --input-bg: #FFFFFF;
+    --code-bg: #F1EEE7;
+    --topbar-bg: rgba(245, 243, 238, 0.92);
+    --border: #D8D2C6;
+    --border-hi: #B8AE9E;
+    --ink: #141311;
+    --ink-soft: #3D3A34;
+    --ink-muted: #5C574F;
+    --accent: #C24127;
+    --accent-hover: #A6331C;
+    --accent-soft: rgba(194, 65, 39, 0.11);
+    --gold: #8A5E10;
+    --gold-soft: rgba(138, 94, 16, 0.12);
+    --ember: #C24127;
+    --ember-soft: rgba(194, 65, 39, 0.11);
+    --ok: #15803D;
+    --ok-bg: rgba(21, 128, 61, 0.12);
+    --err: #B91C1C;
+    --err-bg: rgba(185, 28, 28, 0.10);
+    --shadow-card: 0 2px 12px rgba(20, 19, 17, 0.05);
+    --shadow-modal: 0 24px 64px rgba(20, 19, 17, 0.22);
   }
+  html[data-theme="dark"] {
+    color-scheme: dark;
+    /* Midnight High-Contrast Default Dark */
+    --bg: #0D1117;
+    --rail: #121822;
+    --panel: #18202C;
+    --panel-soft: #1F2938;
+    --panel-hover: #263244;
+    --input-bg: #111722;
+    --code-bg: #0B0F16;
+    --topbar-bg: rgba(13, 17, 23, 0.92);
+    --border: rgba(219, 230, 248, 0.16);
+    --border-hi: rgba(242, 195, 107, 0.50);
+    --ink: #F4F7FB;
+    --ink-soft: #C6D0E0;
+    --ink-muted: #93A2BA;
+    --accent: #DC543A;
+    --accent-hover: #EB664C;
+    --accent-soft: rgba(220, 84, 58, 0.18);
+    --gold: #F2C36B;
+    --gold-soft: rgba(242, 195, 107, 0.16);
+    --ember: #DC543A;
+    --ember-soft: rgba(220, 84, 58, 0.18);
+    --ok: #4ADE80;
+    --ok-bg: rgba(74, 222, 128, 0.15);
+    --err: #F87171;
+    --err-bg: rgba(248, 113, 113, 0.16);
+    --shadow-card: 0 12px 32px rgba(0, 0, 0, 0.30);
+    --shadow-modal: 0 28px 72px rgba(0, 0, 0, 0.72);
+  }
+  html[data-theme="noir"] {
+    color-scheme: dark;
+    /* Noir Screening Room (Warm Obsidian) */
+    --bg: #12110F;
+    --rail: #181613;
+    --panel: #201D19;
+    --panel-soft: #28241F;
+    --panel-hover: #322D27;
+    --input-bg: #161411;
+    --code-bg: #110F0D;
+    --topbar-bg: rgba(18, 17, 15, 0.92);
+    --border: rgba(246, 238, 224, 0.15);
+    --border-hi: rgba(232, 195, 118, 0.48);
+    --ink: #F7F3EA;
+    --ink-soft: #CFC7BA;
+    --ink-muted: #A39A8C;
+    --accent: #DC543A;
+    --accent-hover: #EB664C;
+    --accent-soft: rgba(220, 84, 58, 0.18);
+    --gold: #E8C376;
+    --gold-soft: rgba(232, 195, 118, 0.15);
+    --ember: #DC543A;
+    --ember-soft: rgba(220, 84, 58, 0.18);
+    --ok: #4ADE80;
+    --ok-bg: rgba(74, 222, 128, 0.15);
+    --err: #F87171;
+    --err-bg: rgba(248, 113, 113, 0.16);
+    --shadow-card: 0 12px 32px rgba(0, 0, 0, 0.34);
+    --shadow-modal: 0 28px 72px rgba(0, 0, 0, 0.75);
+  }
+
   * { box-sizing:border-box; }
+  .theme-switching, .theme-switching * { transition:none !important; }
+  html, body { min-height:100%; height:auto; }
   body {
-    font-family:-apple-system,BlinkMacSystemFont,'SF Pro Display','Inter','Segoe UI',sans-serif;
-    background:
-      radial-gradient(1000px 460px at 50% -12%, rgba(226,190,120,0.11), transparent 62%),
-      radial-gradient(700px 400px at 85% 5%, rgba(224,90,63,0.08), transparent 60%),
-      var(--bg);
-    color:var(--ink); margin:0; min-height:100vh;
+    font-family:var(--font-sans); font-size:14.5px; line-height:1.55;
+    background:var(--bg); color:var(--ink); margin:0; min-height:100vh;
+    display:flex; overflow-x:hidden;
     -webkit-font-smoothing:antialiased;
   }
-  header {
-    position:sticky; top:0; z-index:25;
-    background:rgba(8,9,13,0.84); backdrop-filter:blur(20px);
-    border-bottom:1px solid var(--border); padding:13px 26px;
-  }
-  .head-in { max-width:1420px; margin:0 auto; display:flex; align-items:center; justify-content:space-between; gap:14px; flex-wrap:wrap; }
-  .brand { display:flex; align-items:center; gap:11px; }
-  .crest {
-    width:32px; height:32px; border-radius:9px;
-    background:linear-gradient(135deg, rgba(226,190,120,0.26), rgba(224,90,63,0.22));
-    border:1px solid rgba(226,190,120,0.46);
-    display:flex; align-items:center; justify-content:center;
-    box-shadow:0 4px 18px rgba(226,190,120,0.16);
-  }
-  .brand h1 { font-family:Georgia,'Times New Roman',serif; font-weight:400; font-size:19px; margin:0; color:#FFF; letter-spacing:0.01em; }
-  .pill {
-    font-family:ui-monospace,Consolas,monospace; font-size:9.5px; font-weight:700;
-    text-transform:uppercase; letter-spacing:0.1em; padding:4px 10px; border-radius:999px;
-    background:var(--gold-soft); color:var(--gold); border:1px solid rgba(226,190,120,0.32);
-  }
-  nav {
-    display:flex; gap:3px; background:rgba(255,255,255,0.04);
-    border:1px solid var(--border); padding:4px; border-radius:11px; flex-wrap:wrap;
-  }
-  nav button {
-    border:1px solid transparent; background:transparent; color:var(--ink-soft);
-    font-size:12.2px; font-weight:600; padding:7px 13px; border-radius:8px; cursor:pointer;
-    transition:all 0.15s ease;
-  }
-  nav button:hover { color:#FFF; background:rgba(255,255,255,0.05); }
-  nav button.active {
-    background:linear-gradient(135deg, rgba(226,190,120,0.2), rgba(226,190,120,0.06));
-    border-color:rgba(226,190,120,0.34); color:#FFF;
+  a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible {
+    outline:2px solid var(--accent); outline-offset:2px;
   }
 
-  .main { max-width:1420px; margin:0 auto; padding:26px 26px 52px; display:flex; flex-direction:column; gap:20px; }
-  .grid4 { display:grid; grid-template-columns:repeat(auto-fit,minmax(230px,1fr)); gap:14px; }
-  .grid2 { display:grid; grid-template-columns:repeat(auto-fit,minmax(390px,1fr)); gap:16px; }
+  /* Left Studio Navigation Rail */
+  aside.cloud-rail {
+    width:264px; flex-shrink:0;
+    background:var(--rail); border-right:1px solid var(--border);
+    display:flex; flex-direction:column; justify-content:space-between;
+    position:sticky; top:0; height:100vh; overflow-y:auto; padding:16px 12px;
+  }
+  .rail-head { padding:2px 6px 12px; border-bottom:1px solid var(--border); margin-bottom:10px; }
+  .brand { display:flex; align-items:center; gap:10px; }
+  .brand h1 { font-family:var(--font-display); font-weight:600; font-size:18px; margin:0; color:var(--ink); letter-spacing:-0.015em; }
+  .brand-sub { font-family:var(--font-mono); font-size:10px; font-weight:600; letter-spacing:0.08em; text-transform:uppercase; color:var(--gold); margin-top:2px; }
+  .rail-search-wrap { padding:0 2px 10px; }
+  #railSearchInput {
+    width:100%; padding:8px 11px; font-size:13px; border-radius:9px;
+    background:var(--input-bg); border:1.5px solid var(--border); color:var(--ink);
+  }
+  .nav-group { margin-bottom:4px; }
+  .nav-group-btn {
+    width:100%; background:transparent; border:none; cursor:pointer;
+    display:flex; align-items:center; justify-content:space-between;
+    font-family:var(--font-mono); font-size:10.5px; font-weight:600;
+    letter-spacing:0.08em; text-transform:uppercase; color:var(--ink-muted);
+    padding:10px 8px 5px; border-radius:6px;
+  }
+  .nav-group-btn:hover { color:var(--ink); }
+  .nav-group-btn .chev { transition:transform 0.15s ease; opacity:0.75; }
+  .nav-group.collapsed .nav-group-btn .chev { transform:rotate(-90deg); }
+  .nav-group.collapsed .nav-group-items { display:none; }
+  .nav-group-items { display:flex; flex-direction:column; gap:2px; }
+  nav#tabs { display:flex; flex-direction:column; gap:2px; }
+  nav#tabs button[data-tab], nav#tabs a.rail-link {
+    position:relative; width:100%; text-align:left; text-decoration:none; font-family:var(--font-sans);
+    border:1px solid transparent; background:transparent; color:var(--ink-soft);
+    font-size:13.5px; font-weight:500; padding:8px 10px; border-radius:9px; cursor:pointer;
+    display:flex; align-items:center; justify-content:space-between; gap:8px;
+    transition:background 0.14s, color 0.14s, border-color 0.14s;
+  }
+  .rail-lbl { display:inline-flex; align-items:center; gap:9px; min-width:0; }
+  .rail-lbl svg { width:15px; height:15px; flex-shrink:0; opacity:0.82; }
+  nav#tabs button[data-tab]:hover, nav#tabs a.rail-link:hover { color:var(--ink); background:var(--panel-hover); }
+  nav#tabs button[data-tab].active {
+    background:var(--panel); border-color:var(--border-hi); color:var(--ink); font-weight:600;
+    box-shadow:0 1px 4px rgba(0,0,0,0.08);
+  }
+  nav#tabs button[data-tab].active::before {
+    content:''; position:absolute; left:0; top:6px; bottom:6px; width:3px; border-radius:0 3px 3px 0; background:var(--accent);
+  }
+  nav#tabs button[data-tab].rail-hidden, nav#tabs a.rail-link.rail-hidden { display:none; }
+  .rail-badge { font-family:var(--font-mono); font-size:10px; font-weight:600; padding:2px 7px; border-radius:999px; background:var(--accent-soft); color:var(--accent); white-space:nowrap; flex-shrink:0; }
+  .rail-foot { border-top:1px solid var(--border); padding-top:12px; margin-top:12px; display:flex; flex-direction:column; gap:8px; }
+
+  /* Right Stage Column & Clean Single-Row Command Bar */
+  .cloud-shell { flex:1; min-width:0; display:flex; flex-direction:column; overflow-x:clip; }
+  header.topbar {
+    position:sticky; top:0; z-index:25; min-height:58px; height:auto; flex-shrink:0;
+    background:var(--topbar-bg); backdrop-filter:blur(16px);
+    border-bottom:1px solid var(--border); padding:8px 22px;
+    display:flex; align-items:center; justify-content:space-between; gap:10px 14px; flex-wrap:wrap;
+  }
+  .head-left { display:flex; align-items:center; gap:10px; min-width:0; flex:1 1 200px; }
+  .menu-btn { display:none; padding:6px 8px; }
+  .crumb { display:flex; align-items:center; gap:8px; min-width:0; }
+  .crumb-root { font-size:12.5px; font-weight:500; color:var(--ink-muted); white-space:nowrap; }
+  .crumb-cur { font-family:var(--font-display); font-size:18px; font-weight:600; color:var(--ink); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; letter-spacing:-0.015em; }
+  .head-right { display:flex; align-items:center; gap:8px; flex-wrap:wrap; max-width:100%; }
+  .brand-bar {
+    display:inline-flex; align-items:center; gap:4px;
+    background:var(--panel-soft); border:1px solid var(--border); padding:2px 6px; border-radius:10px;
+  }
+  .pill {
+    font-family:var(--font-mono); font-size:10.5px; font-weight:600;
+    text-transform:uppercase; letter-spacing:0.06em; padding:4px 10px; border-radius:999px;
+    background:var(--gold-soft); color:var(--gold); border:1px solid var(--border-hi);
+  }
+  .theme-switch { display:inline-flex; align-items:center; gap:2px; padding:3px; border-radius:999px; border:1px solid var(--border); background:var(--panel-soft); }
+  .theme-switch button { border:none; background:transparent; color:var(--ink-soft); cursor:pointer; padding:4px 10px; border-radius:999px; font-family:var(--font-sans); font-size:11.5px; font-weight:600; display:inline-flex; align-items:center; gap:4px; white-space:nowrap; }
+  .theme-switch button.active { background:var(--panel); color:var(--ink); box-shadow:0 1px 3px rgba(0,0,0,0.16); }
+  html[data-theme="dark"] .theme-switch button.active, html[data-theme="noir"] .theme-switch button.active { background:var(--gold); color:#121110; }
+
+  .main { max-width:1440px; width:100%; margin:0 auto; padding:24px 26px 56px; display:flex; flex-direction:column; gap:18px; overflow-x:clip; flex:1 0 auto; }
+  .grid5 { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(200px,100%),1fr)); gap:12px; }
+  .grid4 { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(210px,100%),1fr)); gap:14px; }
+  .grid2 { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(320px,100%),1fr)); gap:16px; }
 
   .card {
-    background:linear-gradient(180deg, rgba(23,27,38,0.93) 0%, rgba(15,18,26,0.96) 100%);
-    border:1px solid var(--border); border-top-color:rgba(255,255,255,0.12);
-    border-radius:15px; padding:22px 24px;
-    box-shadow:0 16px 40px rgba(0,0,0,0.32);
+    background:var(--panel); border:1px solid var(--border);
+    border-radius:14px; padding:20px 22px;
+    box-shadow:var(--shadow-card);
   }
-  .stat {
-    background:linear-gradient(180deg, rgba(23,27,38,0.95) 0%, rgba(14,17,24,0.97) 100%);
-    border:1px solid var(--border); border-top-color:rgba(255,255,255,0.11);
-    border-radius:15px; padding:18px 20px; position:relative; overflow:hidden;
+  button.stat, .stat {
+    width:100%; text-align:left; font-family:var(--font-sans);
+    background:var(--panel); border:1px solid var(--border);
+    border-radius:14px; padding:16px 18px; position:relative; overflow:hidden;
+    transition:border-color 0.16s, transform 0.16s, background 0.16s;
   }
+  button.stat { cursor:pointer; }
+  button.stat:hover { border-color:var(--border-hi); background:var(--panel-soft); transform:translateY(-1px); }
   .stat::after {
     content:''; position:absolute; top:0; left:0; right:0; height:2px;
-    background:linear-gradient(90deg, transparent, rgba(226,190,120,0.5), transparent);
-    opacity:0.65;
+    background:linear-gradient(90deg, transparent, var(--gold), transparent); opacity:0.55;
   }
-  .stat label { display:block; font-family:ui-monospace,Consolas,monospace; font-size:10px; font-weight:700; text-transform:uppercase; letter-spacing:0.09em; color:var(--ink-muted); margin-bottom:7px; }
-  .stat strong { font-size:25px; font-weight:700; color:#FFF; font-variant-numeric:tabular-nums; }
-  .stat .sub { font-size:11.8px; color:var(--ink-soft); margin-top:5px; }
+  .stat label { display:flex; justify-content:space-between; align-items:center; font-family:var(--font-sans); font-size:12px; font-weight:600; color:var(--ink-soft); margin-bottom:6px; cursor:inherit; }
+  .stat strong { display:block; font-family:var(--font-display); font-size:28px; font-weight:600; color:var(--ink); font-variant-numeric:tabular-nums; line-height:1.15; }
+  .stat .sub { font-size:12.5px; color:var(--ink-muted); margin-top:5px; }
 
-  h2 { font-size:14.8px; font-weight:600; color:#FFF; margin:0 0 14px; display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; }
-  .meta { font-size:12.2px; color:var(--ink-soft); }
+  /* Overview Interactive Launchpad */
+  .lp-card {
+    text-align:left; padding:15px 16px; border-radius:13px; border:1px solid var(--border);
+    background:var(--panel); color:var(--ink); cursor:pointer;
+    display:flex; flex-direction:column; gap:6px; transition:border-color 0.15s, background 0.15s, transform 0.15s;
+    box-shadow:var(--shadow-card); font-family:var(--font-sans);
+  }
+  .lp-card:hover { border-color:var(--accent); background:var(--panel-soft); transform:translateY(-2px); }
+  .lp-step { font-family:var(--font-mono); font-size:10.5px; font-weight:600; color:var(--accent); text-transform:uppercase; letter-spacing:0.06em; }
+  .lp-title { font-family:var(--font-display); font-size:16.5px; font-weight:600; color:var(--ink); }
+  .lp-desc { font-size:12.5px; color:var(--ink-soft); line-height:1.45; }
+
+  h2 { font-family:var(--font-display); font-size:20px; font-weight:500; letter-spacing:-0.015em; color:var(--ink); margin:0 0 14px; display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; }
+  h3 { font-family:var(--font-sans); font-weight:600; color:var(--ink); }
+  .meta { font-size:13.5px; line-height:1.5; color:var(--ink-soft); }
   .btn {
-    padding:8px 15px; border-radius:9px; border:1px solid rgba(255,255,255,0.12);
-    font-size:12.2px; font-weight:600; cursor:pointer; background:#1F2433; color:#FFF;
-    text-decoration:none; display:inline-flex; align-items:center; gap:6px; transition:all 0.15s;
+    padding:8px 15px; border-radius:9px; border:1px solid var(--border); font-family:var(--font-sans);
+    font-size:13px; font-weight:600; cursor:pointer; background:var(--panel-soft); color:var(--ink);
+    text-decoration:none; display:inline-flex; align-items:center; gap:6px; transition:background 0.14s, border-color 0.14s; white-space:nowrap;
   }
-  .btn:hover { background:#2A3145; border-color:rgba(255,255,255,0.22); }
-  .btn.accent {
-    background:linear-gradient(135deg, #E2BE78 0%, #C89B4B 100%);
-    color:#0B0C10; border-color:rgba(255,240,200,0.4); font-weight:700;
-  }
-  .btn.accent:hover { filter:brightness(1.08); }
-  .btn.ghost { background:rgba(255,255,255,0.04); color:var(--ink); border-color:var(--border); }
-  .btn.ghost:hover { background:rgba(255,255,255,0.09); border-color:var(--border-hi); }
-  .btn.sm { padding:5px 10px; font-size:11px; border-radius:7px; }
+  .btn:hover { background:var(--panel-hover); border-color:var(--border-hi); }
+  .btn.accent { background:var(--accent); color:#FFFFFF; border-color:transparent; font-weight:600; }
+  .btn.accent:hover { background:var(--accent-hover); }
+  .btn.ghost { background:var(--panel); color:var(--ink); border-color:var(--border); }
+  .btn.ghost:hover { background:var(--panel-soft); border-color:var(--border-hi); }
+  .btn.sm { padding:6px 11px; font-size:12px; border-radius:8px; }
   .row { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
 
   input, select, textarea {
-    width:100%; padding:10px 13px; border-radius:9px;
-    border:1px solid var(--border); background:#090B10; font-size:13px; color:#FFF;
-    font-family:inherit; outline:none; transition:border-color 0.15s;
+    width:100%; padding:10px 13px; border-radius:10px;
+    border:1.5px solid var(--border); background:var(--input-bg); font-size:14px; color:var(--ink);
+    font-family:var(--font-sans); transition:border-color 0.15s, box-shadow 0.15s;
   }
-  input:focus, select:focus, textarea:focus { border-color:var(--gold); }
-  textarea { resize:vertical; }
-  label.fld { display:block; font-family:ui-monospace,Consolas,monospace; font-size:10px; font-weight:700; text-transform:uppercase; letter-spacing:0.08em; color:var(--ink-muted); margin-bottom:6px; }
+  input:hover, select:hover, textarea:hover { border-color:var(--border-hi); }
+  input:focus, select:focus, textarea:focus { border-color:var(--accent); outline:none; box-shadow:0 0 0 3px var(--accent-soft); }
+  textarea { resize:vertical; line-height:1.55; }
+  label.fld { display:block; font-family:var(--font-sans); font-size:12.5px; font-weight:600; color:var(--ink-soft); margin-bottom:6px; }
 
-  table { width:100%; border-collapse:collapse; font-size:12.5px; }
-  th { text-align:left; font-family:ui-monospace,Consolas,monospace; font-size:10px; text-transform:uppercase; letter-spacing:0.08em; color:var(--ink-muted); border-bottom:1px solid var(--border); padding:9px 10px; }
-  td { padding:10px 10px; border-bottom:1px solid rgba(255,255,255,0.05); vertical-align:middle; color:var(--ink); }
-  tr:hover td { background:rgba(255,255,255,0.02); }
+  table { width:100%; border-collapse:collapse; font-size:13.5px; }
+  th { text-align:left; font-family:var(--font-mono); font-size:10.5px; font-weight:600; text-transform:uppercase; letter-spacing:0.06em; color:var(--ink-muted); border-bottom:1px solid var(--border); padding:10px 12px; }
+  td { padding:11px 12px; border-bottom:1px solid var(--border); vertical-align:middle; color:var(--ink); }
+  tr:hover td { background:var(--panel-hover); }
 
-  .tag { display:inline-block; padding:3px 9px; border-radius:999px; font-size:10px; font-weight:700; text-transform:uppercase; font-family:ui-monospace,Consolas,monospace; letter-spacing:0.04em; }
-  .tag.ok { background:var(--ok-bg); color:#4ADE80; border:1px solid rgba(34,197,94,0.28); }
-  .tag.run { background:var(--ember-soft); color:#FB927A; border:1px solid rgba(224,90,63,0.34); }
-  .tag.gold { background:var(--gold-soft); color:var(--gold); border:1px solid rgba(226,190,120,0.34); }
-  .tag.wait { background:rgba(255,255,255,0.07); color:var(--ink-soft); }
-  .tag.err { background:var(--err-bg); color:var(--err); border:1px solid rgba(248,113,113,0.3); }
+  .tag { display:inline-block; padding:3px 9px; border-radius:999px; font-size:10.5px; font-weight:600; text-transform:uppercase; font-family:var(--font-mono); letter-spacing:0.04em; }
+  .tag.ok { background:var(--ok-bg); color:var(--ok); border:1px solid rgba(21,128,61,0.28); }
+  html[data-theme="dark"] .tag.ok, html[data-theme="noir"] .tag.ok { border-color:rgba(74,222,128,0.32); }
+  .tag.run { background:var(--ember-soft); color:var(--accent); border:1px solid rgba(220,84,58,0.36); }
+  .tag.gold { background:var(--gold-soft); color:var(--gold); border:1px solid var(--border-hi); }
+  .tag.wait { background:var(--panel-soft); color:var(--ink-soft); border:1px solid var(--border); }
+  .tag.err { background:var(--err-bg); color:var(--err); border:1px solid rgba(248,113,113,0.35); }
 
-  .dot { display:inline-block; width:8px; height:8px; border-radius:50%; margin-right:7px; background:#4B5563; }
-  .dot.on { background:var(--ok); box-shadow:0 0 10px rgba(34,197,94,0.75); }
-  .dot.busy { background:#F59E0B; box-shadow:0 0 10px rgba(245,158,11,0.85); }
+  .dot { display:inline-block; width:8px; height:8px; border-radius:50%; margin-right:6px; background:var(--ink-muted); }
+  .dot.on { background:var(--ok); box-shadow:0 0 8px rgba(74,222,128,0.65); }
+  .dot.busy { background:#F59E0B; box-shadow:0 0 8px rgba(245,158,11,0.75); }
 
   .tab { display:none; }
   .tab.active { display:flex; flex-direction:column; gap:18px; }
 
-  .prog-track { height:6px; border-radius:999px; background:rgba(255,255,255,0.08); overflow:hidden; width:120px; display:inline-block; vertical-align:middle; margin-right:8px; }
+  .prog-track { height:6px; border-radius:999px; background:var(--border); overflow:hidden; width:120px; display:inline-block; vertical-align:middle; margin-right:8px; }
   .prog-fill { height:100%; background:linear-gradient(90deg, var(--gold), var(--ember)); border-radius:999px; }
 
   .media-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(275px,1fr)); gap:16px; }
-  .media-card {
-    border:1px solid var(--border); border-radius:13px; overflow:hidden; background:#0D1017;
-    transition:transform 0.16s, border-color 0.16s, box-shadow 0.16s;
+  .media-card { border:1px solid var(--border); border-radius:13px; overflow:hidden; background:var(--panel); transition:border-color 0.16s, box-shadow 0.16s; box-shadow:var(--shadow-card); }
+  .media-card:hover { border-color:var(--border-hi); }
+  .media-card img, .media-card video { width:100%; height:164px; object-fit:cover; background:#090B10; display:block; }
+  .media-body { padding:12px 14px; }
+  code { background:var(--code-bg); border:1px solid var(--border); padding:2px 7px; border-radius:6px; font-size:12px; color:var(--gold); font-family:var(--font-mono); }
+  pre.cloud-code { margin:0; padding:13px 14px; border-radius:10px; background:var(--code-bg); color:var(--ink); border:1px solid var(--border); font-family:var(--font-mono); font-size:12px; line-height:1.5; overflow:auto; max-height:260px; }
+  .notice { padding:12px 16px; border-radius:11px; font-size:13.5px; display:none; font-weight:500; }
+  .notice.ok { background:var(--ok-bg); border:1px solid var(--ok); color:var(--ok); }
+  .notice.err { background:var(--err-bg); border:1px solid var(--err); color:var(--err); }
+  .sub-box { border:1px solid var(--border); border-radius:12px; padding:16px; background:var(--panel-soft); }
+
+  /* Interactive Cinema Studio Cards, Modality Pills, & Stepper */
+  .mod-tabs { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:14px; }
+  .mod-pill {
+    padding:7px 14px; border-radius:999px; border:1px solid var(--border); background:var(--panel-soft);
+    color:var(--ink-soft); font-family:var(--font-sans); font-size:13px; font-weight:600; cursor:pointer;
+    display:inline-flex; align-items:center; gap:7px; transition:background 0.14s, color 0.14s, border-color 0.14s;
   }
-  .media-card:hover { transform:translateY(-2px); border-color:var(--border-hi); box-shadow:0 14px 34px rgba(0,0,0,0.45); }
-  .media-card img, .media-card video { width:100%; height:164px; object-fit:cover; background:#050608; display:block; }
-  .media-body { padding:11px 13px; }
-  code { background:rgba(255,255,255,0.07); border:1px solid rgba(255,255,255,0.08); padding:2px 6px; border-radius:5px; font-size:11.2px; color:var(--gold); font-family:ui-monospace,Consolas,monospace; }
-  .notice { padding:12px 16px; border-radius:11px; font-size:12.8px; display:none; font-weight:500; }
-  .notice.ok { background:rgba(34,197,94,0.14); border:1px solid rgba(34,197,94,0.34); color:#86EFAC; }
-  .notice.err { background:rgba(248,113,113,0.14); border:1px solid rgba(248,113,113,0.35); color:#FCA5A5; }
-  .sub-box { border:1px solid var(--border); border-radius:12px; padding:16px; background:rgba(7,8,11,0.52); }
-  @keyframes goldFlash { 0% { box-shadow:0 0 0 2px #E2BE78, 0 0 28px rgba(226,190,120,0.55); } 100% { box-shadow:none; } }
+  .mod-pill:hover { border-color:var(--border-hi); color:var(--ink); }
+  .mod-pill.active { background:var(--accent); color:#FFFFFF; border-color:transparent; }
+  .mod-pill .cnt { font-family:var(--font-mono); font-size:11px; opacity:0.85; }
+  .model-card-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(220px,1fr)); gap:10px; margin-bottom:14px; max-height:255px; overflow-y:auto; padding:2px; }
+  .model-pick {
+    text-align:left; padding:11px 13px; border-radius:11px; border:1.5px solid var(--border);
+    background:var(--panel-soft); color:var(--ink); cursor:pointer; font-family:var(--font-sans);
+    display:flex; flex-direction:column; gap:4px; transition:border-color 0.14s, background 0.14s;
+  }
+  .model-pick:hover { border-color:var(--border-hi); background:var(--panel-hover); }
+  .model-pick.active { border-color:var(--accent); background:var(--accent-soft); }
+  .model-pick strong { font-size:13.5px; font-weight:600; color:var(--ink); line-height:1.3; }
+  .model-pick .mp-sub { font-size:11.5px; color:var(--ink-soft); display:flex; justify-content:space-between; gap:6px; flex-wrap:wrap; }
+  .chip-row { display:flex; flex-wrap:wrap; gap:7px; margin-bottom:12px; }
+  .recipe-chip {
+    padding:6px 12px; border-radius:999px; border:1px solid var(--border); background:var(--panel-soft);
+    color:var(--ink-soft); font-size:12px; font-weight:600; cursor:pointer; font-family:var(--font-sans);
+    transition:border-color 0.14s, background 0.14s, color 0.14s;
+  }
+  .recipe-chip:hover { border-color:var(--gold); color:var(--ink); }
+  .recipe-chip.active { background:var(--gold-soft); border-color:var(--gold); color:var(--gold); }
+  .rig-preview {
+    padding:10px 14px; border-radius:10px; border:1px dashed var(--border-hi); background:var(--panel-soft);
+    font-size:12.5px; color:var(--ink-soft); margin-bottom:12px; display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap;
+  }
+  .wiz-steps { display:grid; grid-template-columns:repeat(4,1fr); gap:8px; margin-bottom:16px; }
+  .wiz-step-btn {
+    padding:8px 10px; border-radius:10px; border:1px solid var(--border); background:var(--panel-soft);
+    color:var(--ink-soft); font-family:var(--font-sans); font-size:12px; font-weight:600; cursor:pointer; text-align:left;
+  }
+  .wiz-step-btn.active { background:var(--accent-soft); border-color:var(--accent); color:var(--ink); }
+
+  /* Viral Trends & 1-Click Style Studio */
+  .trends-layout { display:grid; grid-template-columns:minmax(0,1.35fr) minmax(350px,1fr); gap:18px; align-items:start; }
+  .trend-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(235px,1fr)); gap:12px; }
+  .trend-card {
+    position:relative; text-align:left; padding:14px 15px 13px; border-radius:12px;
+    border:1.5px solid var(--border); background:var(--panel-soft); color:var(--ink);
+    cursor:pointer; display:flex; flex-direction:column; gap:7px; font-family:var(--font-sans);
+    overflow:hidden; transition:border-color 0.14s, background 0.14s, transform 0.14s;
+  }
+  .trend-card:hover { border-color:var(--border-hi); background:var(--panel-hover); transform:translateY(-1px); }
+  .trend-card.active { border-color:var(--accent); background:var(--accent-soft); }
+  .trend-accent { position:absolute; top:0; left:0; right:0; height:3px; opacity:0.9; }
+  .trend-card-title { font-family:var(--font-display); font-size:15.5px; font-weight:600; color:var(--ink); line-height:1.25; }
+  .trend-remix-panel { position:sticky; top:74px; border:1.5px solid var(--border-hi); border-radius:14px; padding:18px; background:var(--panel); box-shadow:var(--shadow-card); }
+  @media (max-width: 1220px) {
+    .trends-layout { grid-template-columns:1fr; }
+    .trend-remix-panel { position:static; }
+  }
+
+  @keyframes goldFlash { 0% { box-shadow:0 0 0 2px var(--gold), 0 0 28px rgba(223,188,117,0.45); } 100% { box-shadow:none; } }
   .fresh-flash { animation:goldFlash 1.8s ease-out; }
   .dl-bar {
     display:none; cursor:pointer; padding:13px 18px; border-radius:13px;
-    background:linear-gradient(135deg, rgba(245,158,11,0.16) 0%, rgba(226,190,120,0.08) 100%);
-    border:1px solid rgba(245,158,11,0.45); box-shadow:0 12px 30px rgba(0,0,0,0.34);
-    transition:border-color 0.16s, transform 0.15s;
+    background:var(--gold-soft); border:1px solid var(--border-hi); transition:border-color 0.16s;
   }
   .dl-bar.show { display:flex; flex-direction:column; gap:8px; }
-  .dl-bar:hover { border-color:var(--gold); transform:translateY(-1px); }
-  .dl-track { height:7px; border-radius:999px; background:rgba(255,255,255,0.09); overflow:hidden; width:100%; }
-  .dl-fill { height:100%; border-radius:999px; background:linear-gradient(90deg, #F59E0B, #E2BE78, #4ADE80); transition:width 0.5s ease; }
-  .toast-wrap { position:fixed; right:22px; bottom:22px; z-index:120; display:flex; flex-direction:column; gap:8px; pointer-events:none; }
-  .toast {
-    pointer-events:auto; min-width:260px; max-width:440px; padding:11px 15px; border-radius:11px;
-    font-size:12.4px; font-weight:500; background:rgba(18,21,30,0.96); backdrop-filter:blur(12px);
-    border:1px solid rgba(226,190,120,0.45); color:#FFF; box-shadow:0 14px 36px rgba(0,0,0,0.55);
-  }
-  .toast.err { border-color:rgba(248,113,113,0.58); color:#FECACA; }
-  .cmd-item {
-    display:flex; align-items:center; justify-content:space-between; gap:10px; width:100%;
-    padding:10px 13px; border-radius:10px; border:1px solid transparent;
-    background:rgba(255,255,255,0.03); color:#EAECEF; cursor:pointer; text-align:left; font-size:12.8px;
-  }
-  .cmd-item:hover { background:rgba(226,190,120,0.14); border-color:rgba(226,190,120,0.34); color:#FFF; }
-  .brand-hero {
-    display:flex; align-items:center; justify-content:space-between; gap:16px; flex-wrap:wrap;
-    padding:18px 22px; border-radius:15px;
-    background:linear-gradient(135deg, rgba(226,190,120,0.14) 0%, rgba(18,21,30,0.96) 55%, rgba(224,90,63,0.1) 100%);
-    border:1px solid rgba(226,190,120,0.35); box-shadow:0 14px 36px rgba(0,0,0,0.34);
-  }
+  .dl-bar:hover { border-color:var(--gold); }
+  .dl-track { height:7px; border-radius:999px; background:var(--border); overflow:hidden; width:100%; }
+  .dl-fill { height:100%; border-radius:999px; background:linear-gradient(90deg, #F59E0B, var(--gold), var(--ok)); transition:width 0.5s ease; }
 
-  /* ===== LUXURY EXECUTIVE LIGHT THEME (Default) ===== */
-  html[data-theme="light"] {
-    --bg: #F6F7FB;
-    --panel: #FFFFFF;
-    --panel-soft: #F1F5F9;
-    --border: rgba(15, 23, 42, 0.10);
-    --border-hi: rgba(180, 120, 20, 0.42);
-    --ink: #0F172A;
-    --ink-soft: #475569;
-    --ink-muted: #64748B;
-    --gold: #9A6700;
-    --gold-soft: rgba(180, 120, 20, 0.12);
-    --ember: #C2410C;
-    --ember-soft: rgba(194, 65, 12, 0.10);
-    --ok: #047857;
-    --ok-bg: rgba(16, 185, 129, 0.14);
-    --err: #B91C1C;
-    --err-bg: rgba(239, 68, 68, 0.12);
+  /* Persistent Generation Queue Progress Banner & Unified Generations Page */
+  .gen-q-banner {
+    cursor:pointer; display:flex; flex-direction:column; gap:8px; padding:12px 16px;
+    border-radius:13px; border:1.5px solid var(--border-hi);
+    background:linear-gradient(135deg, var(--panel) 0%, var(--panel-soft) 100%);
+    box-shadow:var(--shadow-card); transition:border-color 0.16s, transform 0.14s, background 0.16s;
   }
-  html[data-theme="light"] body {
-    background:
-      radial-gradient(1000px 460px at 50% -12%, rgba(217,155,43,0.10), transparent 62%),
-      radial-gradient(700px 400px at 85% 5%, rgba(194,65,12,0.06), transparent 60%),
-      var(--bg);
-    color: var(--ink);
+  .gen-q-banner.is-active {
+    background:linear-gradient(135deg, var(--accent-soft) 0%, var(--panel) 55%, var(--gold-soft) 100%);
+    border-color:var(--accent);
   }
-  html[data-theme="light"] header {
-    background: rgba(255, 255, 255, 0.90);
-    border-bottom: 1px solid rgba(15, 23, 42, 0.09);
-    box-shadow: 0 2px 14px rgba(15, 23, 42, 0.04);
+  .gen-q-banner:hover { border-color:var(--accent); transform:translateY(-1px); }
+  .gen-q-top { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; }
+  .gen-q-left { display:flex; align-items:center; gap:9px; min-width:0; flex:1 1 280px; flex-wrap:wrap; }
+  .gen-q-headline { font-size:13.5px; font-weight:700; color:var(--ink); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:560px; }
+  .gen-q-right { display:flex; align-items:center; gap:9px; flex-wrap:wrap; }
+  .gen-q-meta { font-family:var(--font-mono); font-size:11.5px; color:var(--ink-soft); font-variant-numeric:tabular-nums; }
+  .gen-q-cta {
+    font-size:12px; font-weight:600; padding:5px 11px; border-radius:999px;
+    background:var(--accent); color:#FFFFFF; white-space:nowrap;
   }
-  html[data-theme="light"] .brand h1,
-  html[data-theme="light"] .card h2,
-  html[data-theme="light"] .card h3,
-  html[data-theme="light"] .stat .val,
-  html[data-theme="light"] .stat strong,
-  html[data-theme="light"] td strong { color: #0F172A !important; }
-  html[data-theme="light"] nav button { color: #475569; }
-  html[data-theme="light"] nav button:hover { background: rgba(15,23,42,0.05); color: #0F172A; }
-  html[data-theme="light"] nav button.active {
-    background: rgba(180,120,20,0.14); border-color: rgba(180,120,20,0.34); color: #0F172A;
+  .gen-q-track-row { display:flex; align-items:center; gap:10px; }
+  .gen-q-track { flex:1; height:7px; border-radius:999px; background:var(--border); overflow:hidden; min-width:80px; }
+  .gen-q-fill {
+    height:100%; border-radius:999px;
+    background:linear-gradient(90deg, var(--accent), var(--gold), var(--ok));
+    transition:width 0.45s ease;
   }
-  html[data-theme="light"] .card,
-  html[data-theme="light"] .stat {
-    background: #FFFFFF !important;
-    border-color: rgba(15, 23, 42, 0.10) !important;
-    box-shadow: 0 4px 18px rgba(15, 23, 42, 0.045) !important;
+  .gen-q-pct { font-family:var(--font-mono); font-size:11.5px; font-weight:700; color:var(--gold); min-width:38px; text-align:right; font-variant-numeric:tabular-nums; }
+  .gen-active-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(320px,100%),1fr)); gap:12px; }
+  .gen-job-card {
+    border:1.5px solid var(--border-hi); border-radius:12px; padding:13px 14px;
+    background:linear-gradient(135deg, var(--gold-soft) 0%, var(--panel) 65%);
+    display:flex; gap:12px; align-items:center;
   }
-  html[data-theme="light"] .sub-box {
-    background: #F8FAFC !important;
-    border-color: rgba(15, 23, 42, 0.09) !important;
+  .gen-job-thumb { width:96px; height:58px; object-fit:cover; border-radius:8px; border:1px solid var(--border); background:#090B10; flex-shrink:0; }
+  .gen-subtabs { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; }
+  .toast-wrap { position:fixed; right:22px; bottom:22px; z-index:120; display:flex; flex-direction:column; gap:8px; pointer-events:none; }
+  .toast { pointer-events:auto; min-width:260px; max-width:440px; padding:12px 16px; border-radius:11px; font-size:13px; font-weight:500; background:var(--panel); border:1px solid var(--border-hi); color:var(--ink); box-shadow:var(--shadow-modal); }
+  .toast.err { border-color:var(--err); color:var(--err); }
+  .cmd-item { display:flex; align-items:center; justify-content:space-between; gap:10px; width:100%; padding:10px 13px; border-radius:10px; border:1px solid transparent; background:var(--panel-soft); color:var(--ink); cursor:pointer; text-align:left; font-size:13.5px; font-family:var(--font-sans); }
+  .cmd-item:hover { background:var(--gold-soft); border-color:var(--border-hi); }
+  .brand-hero { display:flex; align-items:center; justify-content:space-between; gap:16px; flex-wrap:wrap; padding:18px 22px; border-radius:14px; background:linear-gradient(135deg, var(--gold-soft) 0%, var(--panel) 55%, var(--accent-soft) 100%); border:1px solid var(--border-hi); }
+
+  /* Semantic Modal Shell Class */
+  .cloud-modal-bg { display:none; position:fixed; inset:0; z-index:97; background:rgba(5,6,9,0.72); backdrop-filter:blur(8px); align-items:center; justify-content:center; padding:24px; }
+  .cloud-modal-panel { width:100%; max-height:90vh; overflow-y:auto; background:var(--panel); color:var(--ink); border:1px solid var(--border-hi); border-radius:18px; padding:24px 26px; box-shadow:var(--shadow-modal); }
+
+  /* Legacy inline dark hex adaptation for Light Mode only */
+  html[data-theme="light"] [style*="color:#FFF"], html[data-theme="light"] [style*="color: #FFF"],
+  html[data-theme="light"] [style*="color:#fff"], html[data-theme="light"] [style*="color:#F4F2EC"],
+  html[data-theme="light"] [style*="color:#E5E1D6"], html[data-theme="light"] [style*="color:#F3F4F6"] { color:var(--ink) !important; }
+  html[data-theme="light"] [style*="color:#E2BE78"], html[data-theme="light"] [style*="color: #E2BE78"] { color:var(--gold) !important; }
+  html[data-theme="light"] [style*="color:#4ADE80"], html[data-theme="light"] [style*="color: #4ADE80"] { color:var(--ok) !important; }
+  html[data-theme="light"] [style*="background:#080A0F"], html[data-theme="light"] [style*="background:#090B10"], html[data-theme="light"] [style*="background:#0A0C12"],
+  html[data-theme="light"] [style*="background:#111622"], html[data-theme="light"] [style*="background:rgba(8,10,16"],
+  html[data-theme="light"] [style*="background:rgba(255,255,255,0.03)"] { background:var(--panel-soft) !important; color:var(--ink) !important; border-color:var(--border) !important; }
+
+  .rail-backdrop { display:none; position:fixed; inset:0; z-index:85; background:rgba(5,6,9,0.58); backdrop-filter:blur(3px); }
+  .rail-backdrop.open { display:block; }
+  .rail-collapse-btn {
+    margin-left:auto; flex-shrink:0; width:28px; height:28px; padding:0;
+    border-radius:7px; border:1px solid var(--border); background:var(--panel);
+    color:var(--ink-soft); cursor:pointer; display:inline-flex; align-items:center; justify-content:center;
   }
-  html[data-theme="light"] .brand-hero {
-    background: linear-gradient(135deg, rgba(217,155,43,0.14) 0%, #FFFFFF 55%, rgba(194,65,12,0.07) 100%);
-    border-color: rgba(180,120,20,0.36);
-    box-shadow: 0 12px 30px rgba(15,23,42,0.07);
+  .rail-collapse-btn:hover { color:var(--ink); border-color:var(--border-hi); }
+  body.rail-collapsed aside.cloud-rail { width:64px; padding:14px 8px; }
+  body.rail-collapsed aside.cloud-rail .brand > div,
+  body.rail-collapsed aside.cloud-rail .rail-search-wrap,
+  body.rail-collapsed aside.cloud-rail .nav-group-btn,
+  body.rail-collapsed aside.cloud-rail .rail-lbl > span,
+  body.rail-collapsed aside.cloud-rail .rail-badge,
+  body.rail-collapsed aside.cloud-rail .rail-foot .meta { display:none; }
+  body.rail-collapsed aside.cloud-rail .rail-head { padding:2px 0 12px; display:flex; flex-direction:column; align-items:center; gap:8px; }
+  body.rail-collapsed aside.cloud-rail .brand { justify-content:center; }
+  body.rail-collapsed aside.cloud-rail .rail-collapse-btn { margin-left:0; transform:rotate(180deg); }
+  body.rail-collapsed aside.cloud-rail nav#tabs button[data-tab],
+  body.rail-collapsed aside.cloud-rail nav#tabs a.rail-link { justify-content:center; padding:9px 6px; }
+  body.rail-collapsed aside.cloud-rail .rail-foot button { font-size:0; padding:8px 4px; }
+  body.rail-collapsed aside.cloud-rail .rail-foot .row { flex-direction:column; }
+
+  @media (min-width: 640px) {
+    .menu-btn { display:none !important; }
   }
-  html[data-theme="light"] .btn.ghost { background:#FFFFFF; color:#1E293B; border-color:rgba(15,23,42,0.15); }
-  html[data-theme="light"] .btn.ghost:hover { background:#F1F5F9; border-color:var(--border-hi); color:#0F172A; }
-  html[data-theme="light"] input,
-  html[data-theme="light"] select,
-  html[data-theme="light"] textarea {
-    background:#FFFFFF !important; color:#0F172A !important; border-color:rgba(15,23,42,0.16) !important;
+  @media (max-width: 1080px) {
+    aside.cloud-rail { width:218px; padding:12px 10px; }
+    header.topbar { height:auto; min-height:54px; padding:8px 16px; flex-wrap:wrap; gap:8px; }
+    .head-right { flex-wrap:wrap; flex-shrink:1; max-width:100%; }
+    .brand-bar { flex-wrap:wrap; max-width:100%; }
+    .grid2 { grid-template-columns:1fr; }
+    .main { padding:18px 16px 48px; }
   }
-  html[data-theme="light"] #brandSelect { background:transparent !important; color:#9A6700 !important; border:none !important; }
-  html[data-theme="light"] code { background:rgba(15,23,42,0.06) !important; color:#9A6700 !important; }
-  html[data-theme="light"] th { color:#475569; border-bottom-color:rgba(15,23,42,0.10); }
-  html[data-theme="light"] td { border-bottom-color:rgba(15,23,42,0.07); color:#1E293B; }
-  html[data-theme="light"] .tag.wait { background:rgba(15,23,42,0.06); color:#475569; border-color:rgba(15,23,42,0.12); }
-  html[data-theme="light"] .toast { background:#FFFFFF; color:#0F172A; border-color:var(--border-hi); box-shadow:0 14px 36px rgba(15,23,42,0.16); }
-  html[data-theme="light"] .cmd-item { background:#F8FAFC; color:#0F172A; }
-  html[data-theme="light"] [id$="Modal"] > div {
-    background:#FFFFFF !important; color:#0F172A !important; border-color:rgba(180,120,20,0.35) !important;
-    box-shadow:0 24px 64px rgba(15,23,42,0.2) !important;
+  @media (max-width: 639px) {
+    aside.cloud-rail {
+      position:fixed; left:0; top:0; bottom:0; z-index:90; width:264px;
+      transform:translateX(-102%); transition:transform 0.2s ease;
+    }
+    aside.cloud-rail.open { transform:translateX(0); box-shadow:18px 0 48px rgba(0,0,0,0.45); }
+    .menu-btn { display:inline-flex; }
+    .wiz-steps { grid-template-columns:repeat(2,1fr); }
   }
-  html[data-theme="light"] [style*="color:#FFF"],
-  html[data-theme="light"] [style*="color: #FFF"],
-  html[data-theme="light"] [style*="color:#fff"],
-  html[data-theme="light"] [style*="color:#F4F2EC"],
-  html[data-theme="light"] [style*="color:#E5E1D6"] { color:#0F172A !important; }
-  html[data-theme="light"] [style*="color:#E2BE78"],
-  html[data-theme="light"] [style*="color: #E2BE78"] { color:#9A6700 !important; }
-  html[data-theme="light"] [style*="color:#4ADE80"],
-  html[data-theme="light"] [style*="color: #4ADE80"] { color:#047857 !important; }
-  html[data-theme="light"] [style*="background:#080A0F"],
-  html[data-theme="light"] [style*="background:#0A0C12"],
-  html[data-theme="light"] [style*="background:#111622"],
-  html[data-theme="light"] [style*="background:rgba(255,255,255,0.03)"] { background:#F1F5F9 !important; color:#1E293B !important; }
+  /* Studio Visual Atlas & Cinema Motion Cards */
+  .mt-visual-frame { position:relative; overflow:hidden; background:#0b0d12; border-radius:10px; isolation:isolate; }
+  .mt-visual-frame img, .mt-visual-frame video { display:block; width:100%; height:100%; object-fit:cover; will-change:transform; }
+  .mt-visual-vignette { position:absolute; inset:0; pointer-events:none; background:linear-gradient(180deg, rgba(8,10,14,0.28) 0%, rgba(8,10,14,0.08) 45%, rgba(8,10,14,0.82) 100%); }
+  .mt-hud-pill { position:relative; z-index:2; background:rgba(10,12,17,0.82); color:#f8fafc; border:1px solid rgba(255,255,255,0.22); border-radius:999px; padding:2px 8px; font-family:var(--font-mono); font-size:9.5px; font-weight:700; letter-spacing:0.05em; backdrop-filter:blur(4px); }
+  .atlas-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(225px, 1fr)); gap:12px; }
+  .atlas-card { display:flex; flex-direction:column; text-align:left; border-radius:12px; border:1px solid var(--border); background:var(--panel-soft); overflow:hidden; transition:border-color 0.16s, transform 0.16s; cursor:pointer; padding:0; color:var(--ink); }
+  .atlas-card:hover { border-color:var(--accent); transform:translateY(-2px); }
+  .place-strip { display:grid; grid-template-columns:repeat(auto-fill, minmax(136px, 1fr)); gap:8px; margin-bottom:12px; }
+  .place-chip { position:relative; border-radius:10px; border:1.5px solid var(--border); overflow:hidden; cursor:pointer; background:#0b0d12; padding:0; text-align:left; transition:border-color 0.15s, transform 0.15s; }
+  .place-chip.active { border-color:var(--accent); box-shadow:0 0 0 2px var(--accent-soft); }
+  @keyframes mt-kf-push { 0%,100% { transform:scale(1); } 50% { transform:scale(1.09) translate3d(0,-1%,0); } }
+  @keyframes mt-kf-pan { 0%,100% { transform:scale(1.09) translate3d(-2.5%,0,0); } 50% { transform:scale(1.09) translate3d(2.5%,0,0); } }
+  @keyframes mt-kf-crane { 0%,100% { transform:scale(1.09) translate3d(0,2.5%,0); } 50% { transform:scale(1.09) translate3d(0,-2.5%,0); } }
+  @keyframes mt-kf-orbit { 0%,100% { transform:scale(1.1) translate3d(-2%,1.5%,0) rotate(-0.6deg); } 50% { transform:scale(1.12) translate3d(2%,-1.5%,0) rotate(0.6deg); } }
+  @keyframes mt-kf-earthzoom { 0%,100% { transform:scale(1.22); } 55% { transform:scale(1.01); } }
+  @keyframes mt-kf-fpv { 0%,100% { transform:scale(1.05) rotate(-1.2deg); } 50% { transform:scale(1.14) rotate(1.2deg); } }
+  @keyframes mt-kf-snap { 0%,72%,100% { transform:scale(1.02); } 82% { transform:scale(1.14); } 90% { transform:scale(1.04); } }
+  @keyframes mt-kf-ember { 0%,100% { transform:scale(1.04); filter:saturate(1); } 50% { transform:scale(1.1) translate3d(0,-1%,0); filter:saturate(1.2); } }
+  @keyframes mt-kf-sheen { 0% { transform:translateX(-130%) skewX(-22deg); } 55%,100% { transform:translateX(230%) skewX(-22deg); } }
+  @keyframes mt-kf-eq { 0%,100% { transform:scaleY(0.32); } 45% { transform:scaleY(1); } }
+  @keyframes mt-kf-wipe { 0%,100% { left:28%; } 50% { left:72%; } }
+  .mt-anim-push img { animation:mt-kf-push 13s ease-in-out infinite; }
+  .mt-anim-pan img { animation:mt-kf-pan 15s ease-in-out infinite; }
+  .mt-anim-crane img { animation:mt-kf-crane 14s ease-in-out infinite; }
+  .mt-anim-orbit img { animation:mt-kf-orbit 12s ease-in-out infinite; }
+  .mt-anim-earthzoom img { animation:mt-kf-earthzoom 9s cubic-bezier(0.22,1,0.36,1) infinite; }
+  .mt-anim-fpv img { animation:mt-kf-fpv 10s ease-in-out infinite; }
+  .mt-anim-snap img { animation:mt-kf-snap 6.5s ease-in-out infinite; }
+  .mt-anim-ember img { animation:mt-kf-ember 10s ease-in-out infinite; }
+  .mt-anim-sheen img { animation:mt-kf-push 16s ease-in-out infinite; }
+  .mt-anim-sheen::after { content:""; position:absolute; inset:0; width:48%; background:linear-gradient(90deg, transparent, rgba(255,255,255,0.28), transparent); pointer-events:none; animation:mt-kf-sheen 4.4s ease-in-out infinite; }
+  .mt-eq-bars { display:inline-flex; align-items:flex-end; gap:2px; height:14px; }
+  .mt-eq-bars span { width:3px; height:100%; border-radius:2px; background:#f59e0b; transform-origin:bottom; animation:mt-kf-eq 0.9s ease-in-out infinite; }
+  .mt-eq-bars span:nth-child(2) { animation-delay:0.18s; }
+  .mt-eq-bars span:nth-child(3) { animation-delay:0.36s; }
+  .mt-eq-bars span:nth-child(4) { animation-delay:0.12s; }
+  .mt-ab-wipe { position:absolute; top:0; bottom:0; width:2px; background:rgba(255,255,255,0.92); box-shadow:0 0 10px rgba(0,0,0,0.75); pointer-events:none; animation:mt-kf-wipe 5.5s ease-in-out infinite; }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation-duration:0.01ms !important; transition-duration:0.01ms !important; }
+  }
 </style>
-<script>(function(){document.documentElement.setAttribute('data-theme', localStorage.getItem('mt_theme') || 'light');})();</script>
+<script>(function(){try{var t=localStorage.getItem('mt_theme')||'light';if(t!=='dark'&&t!=='light'&&t!=='noir')t='light';document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();</script>
 </head>
 <body>
-<header>
-  <div class="head-in">
-    <div class="brand">
-      <div class="crest">
-        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#E2BE78" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+<div id="cloudRailBackdrop" class="rail-backdrop" onclick="document.getElementById('cloudRail').classList.remove('open');this.classList.remove('open')"></div>
+<aside class="cloud-rail" id="cloudRail" aria-label="Studio Sidebar Menu">
+  <div>
+    <div class="rail-head">
+      <div class="brand">
+        ${CREST_SVG}
+        <div>
+          <h1>MovieTime Studio</h1>
+          <div class="brand-sub">Cloud Edge · R2 Vault</div>
+        </div>
+        <button type="button" id="railCollapseBtn" class="rail-collapse-btn" onclick="toggleCloudRailCollapse()" aria-label="Collapse or expand sidebar menu" title="Collapse / expand sidebar">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>
+        </button>
       </div>
-      <h1>MovieTime Studio</h1>
-      <span class="pill">Cloud Edge · R2 Cinema Vault</span>
     </div>
-    <nav id="tabs">
-      <button class="active" onclick="showTab('overview', this)">Overview &amp; Links</button>
-      <button onclick="showTab('ai', this)">AI Director Chat</button>
-      <button onclick="showTab('cast', this)">Cast &amp; Characters</button>
-      <button onclick="showTab('storyboard', this)">Storyboard &amp; QA</button>
-      <button onclick="showTab('explainers', this)">Explainer Studio</button>
-      <button onclick="showTab('lab', this)">Workflow Lab &amp; AI Council</button>
-      <a href="/showdown" target="_blank" style="padding:7px 12px;border-radius:9px;text-decoration:none;font-size:12px;font-weight:700;background:rgba(226,190,120,0.16);color:#E2BE78;border:1px solid rgba(226,190,120,0.4);display:inline-flex;align-items:center;gap:5px">⚔️ Showdown Lab ↗</a>
-      <button onclick="showTab('wizard', this)">API Hub &amp; Mix-Match</button>
-      <button onclick="showTab('fleet', this)">GPU Fleet &amp; Models</button>
-      <button onclick="showTab('queue', this)">Render Queue</button>
-      <button onclick="showTab('media', this)">R2 Vault</button>
-      <button onclick="showTab('syndication', this)">Growth, Social &amp; Paid Ads</button>
-      <button onclick="showTab('admin', this)">Admin</button>
-      <button onclick="showTab('debug', this)">Debug Hub</button>
-    </nav>
-    <div class="row">
-      <div class="row" style="gap:6px;background:rgba(226,190,120,0.08);border:1px solid rgba(226,190,120,0.3);padding:3px 7px;border-radius:10px">
-        <select id="brandSelect" onchange="switchBrand(this.value)" style="width:auto;min-width:155px;padding:4px 8px;font-size:12px;border:none;background:transparent;color:#E2BE78;font-weight:700"></select>
-        <button class="btn ghost sm" onclick="openBrandModal(false)" title="Edit Active Brand & Export Blueprint">Brand</button>
-        <button class="btn ghost sm" onclick="openBrandModal(true, true)" title="Analyze Any YouTube Channel & Model Its Style">🔍 Analyze Channel</button>
-        <button class="btn accent sm" onclick="openBrandModal(true)" title="Launch a New Channel / Brand / Website">+ Channel</button>
+
+    <div class="rail-search-wrap">
+      <input id="railSearchInput" type="search" aria-label="Filter Studio tools" placeholder="Filter tools... (/)" oninput="filterRailNav()" onkeydown="if(event.key==='Enter'){const b=document.querySelector('#tabs button[data-tab]:not(.rail-hidden)');if(b){b.click();}}" />
+    </div>
+
+    <nav id="tabs" aria-label="Cloud Studio Stages">
+      <div class="nav-group">
+        <button type="button" class="nav-group-btn" onclick="toggleNavGroup(this)"><span>Story &amp; Pre-Prod</span><svg class="chev" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg></button>
+        <div class="nav-group-items">
+          <button type="button" data-tab="overview" class="active" onclick="showTab('overview', this)"><span class="rail-lbl"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg><span>Overview &amp; Launchpad</span></span></button>
+          <button type="button" data-tab="manuscript" onclick="showTab('manuscript', this)"><span class="rail-lbl"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg><span>Manuscript &amp; Bible</span></span></button>
+          <button type="button" data-tab="cast" onclick="showTab('cast', this)"><span class="rail-lbl"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg><span>Cast &amp; Characters</span></span></button>
+          <button type="button" data-tab="storyboard" onclick="showTab('storyboard', this)"><span class="rail-lbl"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M2 10h20M10 4v16"/></svg><span>Storyboard &amp; QA</span></span></button>
+        </div>
       </div>
-      <button class="btn ghost sm" id="cloudThemeBtn" onclick="toggleCloudTheme()" title="Switch Light / Dark Theme">🌙 Dark</button>
-      <button class="btn ghost sm" onclick="openCloudCmd()" title="Quick Jump & Actions (Cmd/Ctrl+K)">⌘K Jump</button>
-      <button class="btn ghost sm" id="cloudDlNavBtn" onclick="openCloudDlModal()" style="display:none"><span class="dot busy"></span><span id="cloudDlNavTxt">Downloads</span></button>
-      <span class="meta">${safeEmail}</span>
-      <button class="btn ghost sm" onclick="loadAll()">Sync</button>
-      <button class="btn ghost sm" onclick="logout()">Sign Out</button>
+
+      <div class="nav-group">
+        <button type="button" class="nav-group-btn" onclick="toggleNavGroup(this)"><span>Direct &amp; Edit</span><svg class="chev" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg></button>
+        <div class="nav-group-items">
+          <button type="button" data-tab="help_coach" onclick="showTab('help_coach', this)"><span class="rail-lbl"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 2a4 4 0 0 0-4 4v2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8a2 2 0 0 0-2-2h-2V6a4 4 0 0 0-4-4z"/><circle cx="9" cy="14" r="1"/><circle cx="15" cy="14" r="1"/></svg><span>Help Coach &amp; MCP</span></span><span class="rail-badge">AI</span></button>
+          <button type="button" data-tab="timeline" onclick="showTab('timeline', this)"><span class="rail-lbl"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 7h18M3 12h18M3 17h18"/><circle cx="9" cy="7" r="2" fill="currentColor"/><circle cx="15" cy="12" r="2" fill="currentColor"/><circle cx="11" cy="17" r="2" fill="currentColor"/></svg><span>Video Editor</span></span></button>
+          <button type="button" data-tab="cinema_studio" onclick="showTab('cinema_studio', this)"><span class="rail-lbl"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="2" y="6" width="14" height="12" rx="2"/><path d="m16 10 6-3v10l-6-3z"/></svg><span>Cinema Studio</span></span><span class="rail-badge">31</span></button>
+          <button type="button" data-tab="trends" onclick="showTab('trends', this)"><span class="rail-lbl"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/><polyline points="17 6 23 6 23 12"/></svg><span>Viral Trends</span></span><span class="rail-badge">18</span></button>
+          <button type="button" data-tab="explainers" onclick="showTab('explainers', this)"><span class="rail-lbl"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><polygon points="5 3 19 12 5 21 5 3"/></svg><span>Explainers &amp; Shorts</span></span></button>
+          <button type="button" data-tab="queue" onclick="showTab('queue', this)"><span class="rail-lbl"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg><span>Generations &amp; Queue</span></span><span class="rail-badge" id="railQueueBadge">Live</span></button>
+        </div>
+      </div>
+
+      <div class="nav-group">
+        <button type="button" class="nav-group-btn" onclick="toggleNavGroup(this)"><span>Compare &amp; Launch</span><svg class="chev" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg></button>
+        <div class="nav-group-items">
+          <button type="button" data-tab="showdown_embed" onclick="showTab('showdown_embed', this)"><span class="rail-lbl"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="8" height="16" rx="1.5"/><rect x="13" y="4" width="8" height="16" rx="1.5"/></svg><span>Showdown Lab</span></span><span class="rail-badge">A/B</span></button>
+          <a href="/showdown" target="_blank" rel="noreferrer" class="rail-link">
+            <span class="rail-lbl"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg><span>Full Showdown View</span></span>
+            <span class="rail-badge">2.39:1 ↗</span>
+          </a>
+          <button type="button" data-tab="lab" onclick="showTab('lab', this)"><span class="rail-lbl"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M9 3h6M10 3v5l-4.5 9A2 2 0 0 0 7.3 20h9.4a2 2 0 0 0 1.8-3L14 8V3"/></svg><span>Workflow Lab &amp; Council</span></span></button>
+          <button type="button" data-tab="media" onclick="showTab('media', this)"><span class="rail-lbl"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14a9 3 0 0 0 18 0V5"/></svg><span>R2 Vault</span></span></button>
+          <button type="button" data-tab="syndication" onclick="showTab('syndication', this)"><span class="rail-lbl"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4M15.4 6.5l-6.8 4"/></svg><span>Growth, Social &amp; Ads</span></span></button>
+        </div>
+      </div>
+
+      <div class="nav-group">
+        <button type="button" class="nav-group-btn" onclick="toggleNavGroup(this)"><span>Backend Workflows</span><svg class="chev" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg></button>
+        <div class="nav-group-items">
+          <button type="button" data-tab="motion_guide" onclick="showTab('motion_guide', this)"><span class="rail-lbl"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 2 2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/></svg><span>C++ 3D Motion</span></span></button>
+          <button type="button" data-tab="comfyui" onclick="showTab('comfyui', this)"><span class="rail-lbl"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="6" cy="6" r="3"/><circle cx="18" cy="18" r="3"/><circle cx="18" cy="6" r="3"/><path d="M8.6 7.5 15.4 16.5M9 6h6"/></svg><span>ComfyUI Pro</span></span></button>
+          <button type="button" data-tab="lora_manager" onclick="showTab('lora_manager', this)"><span class="rail-lbl"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/></svg><span>Models &amp; LoRAs</span></span></button>
+          <button type="button" data-tab="wizard" onclick="showTab('wizard', this)"><span class="rail-lbl"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 12h16M4 6h10M10 18h10"/></svg><span>API Hub &amp; Mix</span></span></button>
+          <button type="button" data-tab="fleet" onclick="showTab('fleet', this)"><span class="rail-lbl"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/></svg><span>GPU Fleet</span></span></button>
+        </div>
+      </div>
+
+      <div class="nav-group">
+        <button type="button" class="nav-group-btn" onclick="toggleNavGroup(this)"><span>System</span><svg class="chev" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg></button>
+        <div class="nav-group-items">
+          <button type="button" data-tab="ai" onclick="showTab('ai', this)"><span class="rail-lbl"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg><span>AI Director Chat</span></span></button>
+          <button type="button" data-tab="admin" onclick="showTab('admin', this)"><span class="rail-lbl"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.78 1 1.41 1H21a2 2 0 0 1 0 4h-.09c-.64 0-1.15.4-1.51 1z"/></svg><span>Admin</span></span></button>
+          <button type="button" data-tab="debug" onclick="showTab('debug', this)"><span class="rail-lbl"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m8 2 1.88 1.88M14.12 3.88 16 2M9 7.13v-1a3.003 3.003 0 1 1 6 0v1"/><path d="M12 20c-3.3 0-6-2.7-6-6v-3a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v3c0 3.3-2.7 6-6 6"/></svg><span>Debug Hub</span></span></button>
+        </div>
+      </div>
+    </nav>
+  </div>
+
+  <div class="rail-foot">
+    <button type="button" class="btn accent sm" style="width:100%;justify-content:center" onclick="toggleCloudAiDrawer(true)">AI Director &amp; Vision Copilot</button>
+    <div class="meta" style="padding:0 4px;font-family:var(--font-mono);font-size:11px;overflow:hidden;text-overflow:ellipsis">${safeEmail}</div>
+    <div class="row" style="gap:6px">
+      <button type="button" class="btn ghost sm" style="flex:1;justify-content:center" onclick="loadAll()">Sync</button>
+      <button type="button" class="btn ghost sm" style="flex:1;justify-content:center" onclick="logout()">Sign Out</button>
+    </div>
+  </div>
+</aside>
+
+<div class="cloud-shell">
+<header class="topbar">
+  <div class="head-left" style="flex:1 1 200px;min-width:180px">
+    <button type="button" class="btn ghost sm menu-btn" aria-label="Open Studio sidebar menu" onclick="document.getElementById('cloudRail').classList.add('open');document.getElementById('cloudRailBackdrop')?.classList.add('open')">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 6h18M3 12h18M3 18h18"/></svg>
+      <span>Menu</span>
+    </button>
+    <div class="crumb" style="min-width:0;flex:1">
+      <span class="crumb-cur" id="cloudTopHeading">Overview &amp; Launchpad</span>
+    </div>
+  </div>
+
+  <div class="head-right">
+    <div class="brand-bar">
+      <select id="brandSelect" aria-label="Active Brand Workspace" onchange="switchBrand(this.value)" style="width:auto;min-width:120px;max-width:155px;padding:4px 8px;font-size:12px;border:none;background:transparent;color:var(--gold);font-weight:700"></select>
+      <button type="button" class="btn ghost sm" onclick="openBrandModal(false)" title="Edit Active Brand &amp; Channel Modeler">Brand</button>
+      <button type="button" class="btn accent sm" onclick="openBrandModal(true)" title="Launch a New Channel / Brand / Website">+ Channel</button>
+    </div>
+    <button type="button" class="btn ghost sm" id="cloudLiveFleetPill" onclick="jumpTab('fleet')" title="Inspect Online GPU Workers &amp; Routing"><span class="dot" id="cloudLiveFleetDot"></span><span id="cloudLiveFleetTxt">Fleet</span></button>
+    <button type="button" class="btn accent sm" onclick="openCloudWizard()" title="4-Step Guided Video Production Wizard">Wizard</button>
+    <button type="button" class="btn ghost sm" onclick="openCloudCmd()" title="Quick Jump &amp; Actions (Cmd/Ctrl+K)">⌘K</button>
+    <button type="button" class="btn ghost sm" id="cloudDlNavBtn" onclick="openCloudDlModal()" style="display:none"><span class="dot busy"></span><span id="cloudDlNavTxt">Downloads</span></button>
+    <div class="theme-switch" role="group" aria-label="Studio Theme Switcher">
+      <button type="button" id="cloudLightBtn" onclick="setCloudTheme('light')" aria-pressed="true">Light</button>
+      <button type="button" id="cloudDarkBtn" onclick="setCloudTheme('dark')" aria-pressed="false">Midnight</button>
+      <button type="button" id="cloudNoirBtn" onclick="setCloudTheme('noir')" aria-pressed="false">Noir</button>
     </div>
   </div>
 </header>
 
-<div id="brandModal" onclick="if(event.target===this)closeBrandModal()" style="display:none;position:fixed;inset:0;z-index:97;background:rgba(5,6,9,0.84);backdrop-filter:blur(10px);align-items:center;justify-content:center;padding:24px">
-  <div style="width:100%;max-width:860px;max-height:90vh;overflow-y:auto;background:linear-gradient(180deg,#161A24,#0E1017);border:1px solid rgba(226,190,120,0.45);border-radius:18px;padding:24px 26px;box-shadow:0 28px 72px rgba(0,0,0,0.7)">
+<div id="brandModal" class="cloud-modal-bg" onclick="if(event.target===this)closeBrandModal()">
+  <div class="cloud-modal-panel" style="max-width:860px">
     <div class="row" style="justify-content:space-between;margin-bottom:14px">
       <div>
         <span class="tag gold">MULTI-CHANNEL EMPIRE OS · STYLE MODELER</span>
@@ -516,56 +1041,72 @@ export function renderStudioDashboardHtml(adminEmail: string, mustChangePassword
   </div>
 </div>
 
-<div id="cloudDlModal" onclick="if(event.target===this)closeCloudDlModal()" style="display:none;position:fixed;inset:0;z-index:96;background:rgba(5,6,9,0.82);backdrop-filter:blur(10px);align-items:center;justify-content:center;padding:24px">
-  <div style="width:100%;max-width:700px;max-height:86vh;overflow-y:auto;background:linear-gradient(180deg,#161A24,#0E1017);border:1px solid rgba(226,190,120,0.42);border-radius:18px;padding:24px 26px;box-shadow:0 28px 70px rgba(0,0,0,0.68)">
+<div id="cloudDlModal" class="cloud-modal-bg" onclick="if(event.target===this)closeCloudDlModal()">
+  <div class="cloud-modal-panel" style="max-width:700px">
     <div class="row" style="justify-content:space-between;margin-bottom:14px">
-      <div><span class="tag gold">LIVE FLEET DOWNLOADS</span><h2 style="margin:6px 0 0;font-size:18px">GPU Model Downloads Across Your Fleet</h2></div>
-      <button class="btn ghost sm" onclick="closeCloudDlModal()">Close ✕</button>
+      <div><span class="tag gold">LIVE FLEET DOWNLOADS</span><h2 style="margin:6px 0 0;font-size:20px">GPU Model Downloads Across Your Fleet</h2></div>
+      <button type="button" class="btn ghost sm" onclick="closeCloudDlModal()">Close ✕</button>
     </div>
     <div id="cloudDlModalBody" style="display:flex;flex-direction:column;gap:12px"></div>
   </div>
 </div>
 
-<div id="cloudModelModal" onclick="if(event.target===this)closeCloudModelModal()" style="display:none;position:fixed;inset:0;z-index:96;background:rgba(5,6,9,0.82);backdrop-filter:blur(10px);align-items:center;justify-content:center;padding:24px">
-  <div style="width:100%;max-width:680px;max-height:86vh;overflow-y:auto;background:linear-gradient(180deg,#161A24,#0E1017);border:1px solid rgba(226,190,120,0.42);border-radius:18px;padding:24px 26px;box-shadow:0 28px 70px rgba(0,0,0,0.68)">
+<div id="cloudModelModal" class="cloud-modal-bg" onclick="if(event.target===this)closeCloudModelModal()">
+  <div class="cloud-modal-panel" style="max-width:680px">
     <div class="row" style="justify-content:space-between;margin-bottom:14px">
       <div>
         <span class="tag gold" id="cmTierTag">AI MODEL GUIDE</span>
-        <h2 id="cmTitle" style="margin:6px 0 0;font-size:18px">Model Details</h2>
+        <h2 id="cmTitle" style="margin:6px 0 0;font-size:20px">Model Details</h2>
         <div class="meta" style="margin-top:4px"><code id="cmRepo"></code></div>
       </div>
-      <button class="btn ghost sm" onclick="closeCloudModelModal()">Close ✕</button>
+      <button type="button" class="btn ghost sm" onclick="closeCloudModelModal()">Close ✕</button>
     </div>
     <div id="cmBody" style="display:flex;flex-direction:column;gap:12px"></div>
   </div>
 </div>
 
-<div id="cloudCmdModal" onclick="if(event.target===this)closeCloudCmd()" style="display:none;position:fixed;inset:0;z-index:98;background:rgba(5,6,9,0.82);backdrop-filter:blur(10px);align-items:center;justify-content:center;padding:24px">
-  <div style="width:100%;max-width:560px;background:linear-gradient(180deg,#161A24,#0E1017);border:1px solid rgba(226,190,120,0.42);border-radius:18px;padding:22px 24px;box-shadow:0 28px 70px rgba(0,0,0,0.68)">
-    <div class="row" style="justify-content:space-between;margin-bottom:10px">
-      <strong style="color:#E2BE78;font-size:12px;letter-spacing:0.08em;text-transform:uppercase">Studio Command Palette (⌘K)</strong>
-      <button class="btn ghost sm" onclick="closeCloudCmd()">ESC</button>
+<div id="cloudMediaModal" class="cloud-modal-bg" onclick="if(event.target===this)closeCloudMediaModal()">
+  <div class="cloud-modal-panel" style="max-width:900px">
+    <div class="row" style="justify-content:space-between;margin-bottom:12px">
+      <div>
+        <span class="tag gold">GENERATED ASSET PREVIEW</span>
+        <h2 id="cmmTitle" style="margin:6px 0 0;font-size:18px">Generated Media</h2>
+      </div>
+      <div class="row">
+        <a id="cmmOpenLink" href="#" target="_blank" class="btn ghost sm">Open Full Tab ↗</a>
+        <button type="button" class="btn ghost sm" onclick="closeCloudMediaModal()">Close ✕</button>
+      </div>
     </div>
-    <input id="cloudCmdSearch" oninput="filterCloudCmd()" placeholder="Jump to tab, switch brand, open Workflow Lab, launch new channel..." />
+    <div id="cmmBody" style="display:flex;justify-content:center;align-items:center;background:#090B10;border-radius:12px;overflow:hidden;border:1px solid var(--border)"></div>
+  </div>
+</div>
+
+<div id="cloudCmdModal" class="cloud-modal-bg" style="z-index:98" onclick="if(event.target===this)closeCloudCmd()">
+  <div class="cloud-modal-panel" style="max-width:560px">
+    <div class="row" style="justify-content:space-between;margin-bottom:10px">
+      <strong style="color:var(--gold);font-family:var(--font-mono);font-size:12px;letter-spacing:0.06em;text-transform:uppercase">Studio Command Palette (⌘K)</strong>
+      <button type="button" class="btn ghost sm" onclick="closeCloudCmd()">ESC</button>
+    </div>
+    <input id="cloudCmdSearch" aria-label="Search Studio commands" oninput="filterCloudCmd()" placeholder="Jump to tab, switch brand, open Workflow Lab, launch new channel..." />
     <div id="cloudCmdList" style="display:flex;flex-direction:column;gap:6px;margin-top:12px;max-height:360px;overflow-y:auto"></div>
   </div>
 </div>
 
 <div class="toast-wrap" id="cloudToastWrap"></div>
 
-<div id="firstLoginModal" style="display:${mustChangePassword ? "flex" : "none"};position:fixed;inset:0;z-index:99;background:rgba(5,6,9,0.82);backdrop-filter:blur(10px);align-items:center;justify-content:center;padding:24px">
-  <div style="width:100%;max-width:440px;background:linear-gradient(180deg,#161A24,#0E1017);border:1px solid rgba(226,190,120,0.4);border-radius:20px;padding:30px;box-shadow:0 28px 70px rgba(0,0,0,0.65)">
+<div id="firstLoginModal" class="cloud-modal-bg" style="display:${mustChangePassword ? "flex" : "none"};z-index:99">
+  <div class="cloud-modal-panel" style="max-width:440px;padding:30px">
     <div class="pill" style="margin-bottom:14px">One-Time Login Security Check</div>
-    <h2 style="font-family:Georgia,serif;font-weight:400;font-size:23px;margin:0 0 8px">Set Your Permanent Admin Password</h2>
+    <h2 style="font-size:23px;margin:0 0 8px">Set Your Permanent Admin Password</h2>
     <p class="meta" style="margin:0 0 18px;line-height:1.55">You signed in with a one-time temporary password. Choose your own permanent password (at least 10 characters) — the one-time code will be invalidated immediately.</p>
     <div id="flErr" class="notice err" style="margin-bottom:12px"></div>
     <div style="display:flex;flex-direction:column;gap:12px">
       <div>
-        <label class="fld">New Permanent Password (min 10 chars)</label>
+        <label class="fld" for="flNewPw">New Permanent Password (min 10 chars)</label>
         <input id="flNewPw" type="password" autocomplete="new-password" placeholder="Choose a strong password" />
       </div>
       <div>
-        <label class="fld">Confirm New Password</label>
+        <label class="fld" for="flConfPw">Confirm New Password</label>
         <input id="flConfPw" type="password" autocomplete="new-password" placeholder="Re-enter your new password" />
       </div>
       <button id="flSaveBtn" class="btn accent" style="padding:12px;justify-content:center" onclick="completeFirstLoginPassword()">Save Permanent Password &amp; Enter Studio</button>
@@ -575,6 +1116,23 @@ export function renderStudioDashboardHtml(adminEmail: string, mustChangePassword
 
 <div class="main">
   <div id="banner" class="notice"></div>
+  <div class="gen-q-banner" id="cloudGenBanner" onclick="openCloudGenerationsPage()" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openCloudGenerationsPage();}" role="button" tabindex="0" aria-label="Live Generation Queue Progress — click to view all generated and generating jobs">
+    <div class="gen-q-top">
+      <div class="gen-q-left">
+        <span class="dot" id="cloudGenDot"></span>
+        <span class="tag gold" id="cloudGenTag">GENERATION QUEUE</span>
+        <span class="gen-q-headline" id="cloudGenHeadline">Checking active GPU &amp; Cloud generations...</span>
+      </div>
+      <div class="gen-q-right">
+        <span class="gen-q-meta" id="cloudGenMeta">—</span>
+        <span class="gen-q-cta">View Generating &amp; Generated →</span>
+      </div>
+    </div>
+    <div class="gen-q-track-row">
+      <div class="gen-q-track"><div class="gen-q-fill" id="cloudGenFill" style="width:0%"></div></div>
+      <span class="gen-q-pct" id="cloudGenPct">0%</span>
+    </div>
+  </div>
   <div class="dl-bar" id="cloudDlBar" onclick="openCloudDlModal()" role="button" tabindex="0">
     <div class="row" style="justify-content:space-between">
       <div class="row" style="gap:9px">
@@ -670,7 +1228,7 @@ export function renderStudioDashboardHtml(adminEmail: string, mustChangePassword
       <div id="mmCostSummary" class="sub-box" style="margin-bottom:14px;border-color:rgba(226,190,120,0.38)"></div>
       <div class="row">
         <button class="btn accent" onclick="saveMixMatchWorkflow()">Save Mix-and-Match Recipe as Reusable Workflow</button>
-        <button class="btn ghost" onclick="showTab('lab', document.querySelectorAll('#tabs button')[5])">Compare Local vs Kling / Seedance in A/B Lab ↗</button>
+        <button class="btn ghost" onclick="jumpTab('lab')">Compare Local vs Kling / Seedance in A/B Lab ↗</button>
       </div>
     </div>
 
@@ -690,18 +1248,103 @@ export function renderStudioDashboardHtml(adminEmail: string, mustChangePassword
   <section id="tab-overview" class="tab active">
     <div class="brand-hero" id="brandHeroBox">
       <div>
-        <div class="row" style="gap:8px;margin-bottom:5px"><span class="tag gold" id="bhNiche">CINEMA BRAND</span><span class="tag ok" id="bhStats">LIVE</span></div>
-        <div style="font-family:Georgia,serif;font-size:22px;color:#FFF" id="bhName">Chronicles of Arda</div>
+        <div class="row" style="gap:8px;margin-bottom:6px"><span class="tag gold" id="bhNiche">CINEMA BRAND</span><span class="tag ok" id="bhStats">LIVE</span></div>
+        <div style="font-family:var(--font-display);font-size:25px;font-weight:600;color:var(--ink);letter-spacing:-0.015em" id="bhName">Chronicles of Arda</div>
         <div class="meta" id="bhTagline" style="margin-top:4px">Loading brand workspace...</div>
       </div>
-      <div class="row" id="bhLinks"></div>
+      <div class="row" id="bhLinks">
+        <button type="button" class="btn ghost sm" onclick="openBrandModal(false, true)">Analyze Reference Channel</button>
+        <button type="button" class="btn accent sm" onclick="openCloudWizard()">Launch Guided Wizard</button>
+      </div>
+    </div>
+
+    <div class="grid5" aria-label="Quick Studio Launchpad">
+      <button type="button" class="lp-card" onclick="openCloudWizard()">
+        <div class="mt-visual-frame mt-anim-push" style="height:66px;margin-bottom:8px"><img src="/api/r2/object/projects/5c5af5a5-878c-466f-b648-4421502771f7/motion_guides/turin-glaurung-60s/kf_04.png" alt="Wizard" loading="lazy" /><div class="mt-visual-vignette"></div></div>
+        <span class="lp-step">Step 1 · Guided</span>
+        <span class="lp-title">Production Wizard</span>
+        <span class="lp-desc">4-step Codex / DeepSeek pipeline to Cloud fleet launch.</span>
+      </button>
+      <button type="button" class="lp-card" onclick="jumpTab('help_coach')">
+        <div class="mt-visual-frame mt-anim-crane" style="height:66px;margin-bottom:8px"><img src="/api/r2/object/projects/5c5af5a5-878c-466f-b648-4421502771f7/characters/series_canon/galadriel.jpg" alt="Help Coach" loading="lazy" /><div class="mt-visual-vignette"></div></div>
+        <span class="lp-step">Step 2 · Coach</span>
+        <span class="lp-title">Help Coach &amp; MCP</span>
+        <span class="lp-desc">Describe any goal — plan, fetch LoRAs &amp; run 10 tools.</span>
+      </button>
+      <button type="button" class="lp-card" onclick="jumpTab('cinema_studio')">
+        <div class="mt-visual-frame mt-anim-pan" style="height:66px;margin-bottom:8px"><img src="/api/r2/object/projects/5c5af5a5-878c-466f-b648-4421502771f7/plates/doriath.jpg" alt="Cinema Studio" loading="lazy" /><div class="mt-visual-vignette"></div></div>
+        <span class="lp-step">Step 3 · Direct</span>
+        <span class="lp-title">Cinema Studio · 31</span>
+        <span class="lp-desc">Pick engines visually, camera optics, music &amp; clone reels.</span>
+      </button>
+      <button type="button" class="lp-card" onclick="jumpTab('trends')">
+        <div class="mt-visual-frame mt-anim-sheen" style="height:66px;margin-bottom:8px"><img src="/api/r2/object/projects/5c5af5a5-878c-466f-b648-4421502771f7/characters/series_canon/t_rin_turambar.jpg" alt="Viral Trends" loading="lazy" /><div class="mt-visual-vignette"></div></div>
+        <span class="lp-step">Step 4 · Viral Trends</span>
+        <span class="lp-title">Trends Style Studio · 18</span>
+        <span class="lp-desc">1-click Action Figure, Ghibli, VFX &amp; Shorts remixing.</span>
+      </button>
+      <button type="button" class="lp-card" onclick="jumpTab('showdown_embed')">
+        <div class="mt-visual-frame mt-anim-orbit" style="height:66px;margin-bottom:8px"><img src="/api/r2/object/projects/5c5af5a5-878c-466f-b648-4421502771f7/motion_guides/turin-glaurung-60s/kf_08.png" alt="Showdown" loading="lazy" /><div class="mt-visual-vignette"></div><div class="mt-ab-wipe"></div></div>
+        <span class="lp-step">Step 5 · Compare</span>
+        <span class="lp-title">60s A/B Showdown</span>
+        <span class="lp-desc">Side-by-side playback across Mac M5 Max &amp; RTX 3090.</span>
+      </button>
+    </div>
+
+    <div class="card">
+      <h2>
+        <span>Visual Atlas: Production Types (8) &amp; Realms / Places (9)</span>
+        <span class="tag gold">Hover Clips for Live Motion · Click to Direct</span>
+      </h2>
+      <p class="meta" style="margin:0 0 12px">Every production format and iconic Middle-earth location is previewed with live camera motion and R2 clips — click any type to jump straight to its studio or any place to launch it in the Wizard.</p>
+      <div class="atlas-grid" style="margin-bottom:16px">
+        ${STUDIO_CONTENT_TYPES.map((ct) => {
+          const img = cloudR2Url(ct.r2Key);
+          const vid = ct.videoR2Key ? cloudR2Url(ct.videoR2Key) : "";
+          const act = ct.openWizard ? "openCloudWizard()" : `jumpTab('${ct.cloudTab}')`;
+          return `<button type="button" class="atlas-card" onclick="${act}">
+            <div class="mt-visual-frame ${ct.motionClass}" style="height:108px;border-bottom:2px solid ${ct.accentHex}" onmouseenter="var v=this.querySelector('video');if(v)v.play().catch(function(){})" onmouseleave="var v=this.querySelector('video');if(v){v.pause();v.style.opacity='0'}">
+              <img src="${img}" alt="${ct.name}" loading="lazy" />
+              ${vid ? `<video src="${vid}" poster="${img}" muted loop playsinline preload="none" style="position:absolute;inset:0;opacity:0;transition:opacity 0.25s" onplay="this.style.opacity='1'"></video>` : ""}
+              <div class="mt-visual-vignette"></div>
+              ${ct.hudKind === "split" ? `<div class="mt-ab-wipe"></div>` : ""}
+              <div style="position:absolute;inset:7px 8px auto;display:flex;justify-content:space-between;gap:6px;z-index:2">
+                <span class="mt-hud-pill">${ct.badge}</span>
+                <span class="mt-hud-pill">${ct.aspect}</span>
+              </div>
+            </div>
+            <div style="padding:10px 12px">
+              <strong style="display:block;font-family:var(--font-display);font-size:14.5px;margin-bottom:3px">${ct.name}</strong>
+              <span class="meta" style="font-size:11.5px;display:block;line-height:1.4">${ct.tagline}</span>
+            </div>
+          </button>`;
+        }).join("")}
+      </div>
+
+      <h3 style="margin:6px 0 8px;font-size:12px;text-transform:uppercase;letter-spacing:0.08em;color:var(--ink-muted)">Iconic Realms &amp; Places (Click Any Location to Open Wizard / Direct Here)</h3>
+      <div class="place-strip">
+        ${STUDIO_PLACES.map((pl) => {
+          const img = cloudR2Url(pl.r2Key);
+          return `<button type="button" class="place-chip" onclick="openCloudWizardWithPlace('${pl.id}')" title="${pl.tagline}">
+            <div class="mt-visual-frame ${pl.motionClass}" style="height:76px;border-radius:0;border-bottom:2px solid ${pl.accentHex}">
+              <img src="${img}" alt="${pl.name}" loading="lazy" />
+              <div class="mt-visual-vignette"></div>
+              <span class="mt-hud-pill" style="position:absolute;top:5px;left:5px;font-size:8.5px">${pl.recommendedLens.split(" ")[0]}</span>
+            </div>
+            <div style="padding:6px 8px;background:var(--panel-soft)">
+              <strong style="display:block;font-size:11.5px;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${pl.name.split("—")[0].trim()}</strong>
+              <span class="meta" style="font-size:10px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${pl.era}</span>
+            </div>
+          </button>`;
+        }).join("")}
+      </div>
     </div>
 
     <div class="grid4">
-      <div class="stat"><label>Online GPU Fleet</label><strong id="st-workers">0</strong><div class="sub" id="st-workers-sub">Mac M5 Max + Windows RTX 3090</div></div>
-      <div class="stat"><label>Active Render Queue</label><strong id="st-jobs">0</strong><div class="sub" id="st-jobs-sub">Pull-queue ready ($0 GPU cloud fees)</div></div>
-      <div class="stat"><label>Cloudflare R2 Vault</label><strong id="st-media">0</strong><div class="sub" id="st-media-sub">movietime-studio-media · $0 egress</div></div>
-      <div class="stat"><label>Published Links &amp; Channels</label><strong id="st-links">0</strong><div class="sub" id="st-comp">Companion v2.9.0</div></div>
+      <button type="button" class="stat" onclick="jumpTab('fleet')"><label><span>Online GPU Fleet</span><span>Open →</span></label><strong id="st-workers">0</strong><div class="sub" id="st-workers-sub">Mac M5 Max + Windows RTX 3090</div></button>
+      <button type="button" class="stat" onclick="jumpTab('queue')"><label><span>Active Render Queue</span><span>Open →</span></label><strong id="st-jobs">0</strong><div class="sub" id="st-jobs-sub">Pull-queue ready ($0 GPU cloud fees)</div></button>
+      <button type="button" class="stat" onclick="jumpTab('media')"><label><span>Cloudflare R2 Vault</span><span>Open →</span></label><strong id="st-media">0</strong><div class="sub" id="st-media-sub">movietime-studio-media · $0 egress</div></button>
+      <button type="button" class="stat" onclick="document.getElementById('publishedLinksBody')?.scrollIntoView({behavior:'smooth'})"><label><span>Published Links &amp; Channels</span><span>View ↓</span></label><strong id="st-links">0</strong><div class="sub" id="st-comp">Companion v2.9.0</div></button>
     </div>
 
     <div class="card">
@@ -751,7 +1394,7 @@ export function renderStudioDashboardHtml(adminEmail: string, mustChangePassword
           <option value="social">TikTok / IG / X / Podcast</option>
         </select>
       </h2>
-      <div style="max-height:290px;overflow-y:auto;border:1px solid var(--border);border-radius:10px;background:#090B10">
+      <div style="max-height:290px;overflow-y:auto;border:1px solid var(--border);border-radius:10px;background:var(--panel-soft)">
         <table>
           <thead><tr><th>Platform</th><th>Published Title</th><th>Views</th><th>Status</th><th>Direct Link</th></tr></thead>
           <tbody id="publishedLinksBody"><tr><td colspan="5" class="meta">Loading published ecosystem links...</td></tr></tbody>
@@ -773,7 +1416,7 @@ export function renderStudioDashboardHtml(adminEmail: string, mustChangePassword
           <span>Executive AI Film Director Chat (Brainstorm &amp; Auto-Generate)</span>
           <button class="btn ghost sm" onclick="clearAiChat()">Clear Chat</button>
         </h2>
-        <div id="aiChatStream" style="height:430px;overflow-y:auto;display:flex;flex-direction:column;gap:12px;padding:14px;border-radius:12px;background:#080A0F;border:1px solid var(--border);margin-bottom:14px">
+        <div id="aiChatStream" style="height:430px;overflow-y:auto;display:flex;flex-direction:column;gap:12px;padding:14px;border-radius:12px;background:var(--code-bg);border:1px solid var(--border);margin-bottom:14px">
           <div class="meta">Tell the AI Director what to create — e.g. <code>Generate a next-gen Explainer portrait of Galadriel on my RTX 3090</code> or <code>Write a 9:16 viral Short script about Morgoth vs Fingolfin</code>.</div>
         </div>
         <div class="row" style="gap:8px;margin-bottom:10px">
@@ -797,6 +1440,8 @@ export function renderStudioDashboardHtml(adminEmail: string, mustChangePassword
             <label class="fld">AI Provider</label>
             <select id="aiProvider">
               <option value="local_director">Built-In Smart Studio Director ($0 · No Key Needed)</option>
+              <option value="codex">OpenAI Codex API (GPT-4.1 / o4-mini / Codex)</option>
+              <option value="deepseek">DeepSeek AI API (V3 Chat / R1 Reasoner)</option>
               <option value="openai">OpenAI API (GPT-4o / GPT-4.1)</option>
               <option value="gemini">Google Gemini API (2.5 Flash / Pro · Free Tier)</option>
               <option value="custom_openai">Custom OpenAI-Compatible / Local Ollama</option>
@@ -839,6 +1484,21 @@ export function renderStudioDashboardHtml(adminEmail: string, mustChangePassword
       </h2>
       <div id="castCollectionBanner" class="sub-box" style="margin-bottom:16px"></div>
 
+      <div class="atlas-grid" style="margin-bottom:14px">
+        <div class="atlas-card">
+          <div class="mt-visual-frame mt-anim-push" style="height:120px"><img src="${cloudR2Url("projects/5c5af5a5-878c-466f-b648-4421502771f7/plates/nargothrond.jpg")}" loading="lazy" alt="" /><div class="mt-visual-vignette"></div><div style="position:absolute;top:8px;left:8px;z-index:2"><span class="mt-hud-pill">CANON LOCK</span></div></div>
+          <div style="padding:8px 11px"><strong style="font-size:12.5px">Series Canon Protection</strong><div class="meta" style="font-size:11px">Preserves First Age character identity across Parts I-XII.</div></div>
+        </div>
+        <div class="atlas-card">
+          <div class="mt-visual-frame mt-anim-orbit" style="height:120px"><img src="${cloudR2Url("projects/5c5af5a5-878c-466f-b648-4421502771f7/plates/gondolin.jpg")}" loading="lazy" alt="" /><div class="mt-visual-vignette"></div><div style="position:absolute;top:8px;left:8px;z-index:2"><span class="mt-hud-pill">3-ANGLE</span></div></div>
+          <div style="padding:8px 11px"><strong style="font-size:12.5px">3-Angle Turnaround Sheets</strong><div class="meta" style="font-size:11px">Front, 3/4, and profile plates for LoRA consistency.</div></div>
+        </div>
+        <div class="atlas-card">
+          <div class="mt-visual-frame mt-anim-ember" style="height:120px"><img src="${cloudR2Url("projects/5c5af5a5-878c-466f-b648-4421502771f7/plates/angband.jpg")}" loading="lazy" alt="" /><div class="mt-visual-vignette"></div><div style="position:absolute;top:8px;left:8px;z-index:2"><span class="mt-hud-pill">65MM PORTRAIT</span></div></div>
+          <div style="padding:8px 11px"><strong style="font-size:12.5px">FLUX.1 / Z-Image Casting</strong><div class="meta" style="font-size:11px">Polish portrait DNA with Codex or DeepSeek before rendering.</div></div>
+        </div>
+      </div>
+
       <div id="castActionRow" class="row" style="justify-content:space-between;margin-bottom:16px">
         <div class="row">
           <select id="castTargetNode" style="width:auto;padding:7px 12px;font-size:12px">
@@ -867,7 +1527,20 @@ export function renderStudioDashboardHtml(adminEmail: string, mustChangePassword
           <div><label class="fld">Character Name</label><input id="ncName" placeholder="e.g. Tom Bombadil, Gandalf the Grey, Gothmog" /></div>
           <div><label class="fld">Role</label><input id="ncRole" placeholder="e.g. Explainer Lead / Enigma" /></div>
         </div>
-        <div style="margin-bottom:10px"><label class="fld">65mm Portrait Prompt DNA</label><textarea id="ncPrompt" rows="2" placeholder="Ultra-detailed 65mm cinematic documentary portrait..."></textarea></div>
+        <div style="margin-bottom:10px">
+          <div class="row" style="justify-content:space-between;margin-bottom:5px">
+            <label class="fld" style="margin:0">65mm Portrait Prompt DNA</label>
+            <div class="row" style="gap:6px">
+              <select id="castLlmSel" aria-label="Cast Prompt Engine" style="width:auto;padding:4px 8px;font-size:11px">
+                <option value="codex">Codex</option>
+                <option value="deepseek">DeepSeek V3</option>
+                <option value="deepseek_r1">DeepSeek R1</option>
+              </select>
+              <button type="button" class="btn ghost sm" onclick="enhanceCastPrompt()">✨ Polish Portrait DNA</button>
+            </div>
+          </div>
+          <textarea id="ncPrompt" rows="2" placeholder="Ultra-detailed 65mm cinematic documentary portrait..."></textarea>
+        </div>
         <div class="row">
           <button class="btn accent sm" onclick="createNewCastChar()">Create Character</button>
           <button class="btn ghost sm" onclick="toggleNewCharBox()">Cancel</button>
@@ -902,16 +1575,30 @@ export function renderStudioDashboardHtml(adminEmail: string, mustChangePassword
         </div>
       </h2>
       <div id="sbSummary" class="meta" style="margin-bottom:14px">Every new keyframe generated by Companion v2.2.0 automatically runs the Laplacian sharpness + luma + contrast QA gate (auto-retrying failed frames before wasting 10 min of GPU video time).</div>
+      <div class="atlas-grid" style="margin-bottom:14px">
+        <div class="atlas-card">
+          <div class="mt-visual-frame mt-anim-crane" style="height:118px"><img src="${cloudR2Url("projects/5c5af5a5-878c-466f-b648-4421502771f7/plates/doriath.jpg")}" loading="lazy" alt="" /><div class="mt-visual-vignette"></div><div style="position:absolute;top:8px;left:8px;z-index:2"><span class="mt-hud-pill">KEYFRAME</span></div></div>
+          <div style="padding:8px 11px"><strong style="font-size:12.5px">65mm Master Stills</strong><div class="meta" style="font-size:11px">Synced FLUX &amp; Z-Image shot frames across Parts I-VI.</div></div>
+        </div>
+        <div class="atlas-card">
+          <div class="mt-visual-frame mt-anim-sheen" style="height:118px"><img src="${cloudR2Url("projects/5c5af5a5-878c-466f-b648-4421502771f7/plates/numenor.jpg")}" loading="lazy" alt="" /><div class="mt-visual-vignette"></div><div style="position:absolute;top:8px;left:8px;z-index:2"><span class="mt-hud-pill">VISION QA</span></div></div>
+          <div style="padding:8px 11px"><strong style="font-size:12.5px">Automated Sharpness Gate</strong><div class="meta" style="font-size:11px">Flags blurry or watermarked keyframes before video rendering.</div></div>
+        </div>
+        <div class="atlas-card">
+          <div class="mt-visual-frame mt-anim-push" style="height:118px"><img src="${cloudR2Url("projects/5c5af5a5-878c-466f-b648-4421502771f7/plates/nargothrond.jpg")}" loading="lazy" alt="" /><div class="mt-visual-vignette"></div><div style="position:absolute;top:8px;left:8px;z-index:2"><span class="mt-hud-pill">I2V SHOT PASS</span></div></div>
+          <div style="padding:8px 11px"><strong style="font-size:12.5px">1-Click GPU Animation</strong><div class="meta" style="font-size:11px">Dispatches passing frames straight to Mac MLX or RTX 3090.</div></div>
+        </div>
+      </div>
       <div id="storyboardGrid" class="media-grid"></div>
     </div>
   </section>
 
   <!-- 1-CLICK PUBLISH TO YOUTUBE MODAL -->
-  <div id="ytPubModal" style="display:none;position:fixed;inset:0;z-index:98;background:rgba(5,6,9,0.82);backdrop-filter:blur(10px);align-items:center;justify-content:center;padding:24px">
-    <div style="width:100%;max-width:540px;background:linear-gradient(180deg,#161A24,#0E1017);border:1px solid rgba(226,190,120,0.42);border-radius:18px;padding:26px;box-shadow:0 28px 70px rgba(0,0,0,0.68)">
+  <div id="ytPubModal" class="cloud-modal-bg" onclick="if(event.target===this)closeYtPubModal()">
+    <div class="cloud-modal-panel" style="max-width:540px">
       <div class="row" style="justify-content:space-between;margin-bottom:12px">
         <span class="pill">1-Click YouTube Publisher · @ChroniclesOfArdaTV</span>
-        <button class="btn ghost sm" onclick="closeYtPubModal()">Close</button>
+        <button class="btn ghost sm" onclick="closeYtPubModal()">Close ✕</button>
       </div>
       <h2 style="margin:0 0 12px">Publish R2 Video Directly to YouTube</h2>
       <div class="meta" style="margin-bottom:12px">Source R2 Key: <code id="ytPubKey"></code></div>
@@ -949,6 +1636,20 @@ export function renderStudioDashboardHtml(adminEmail: string, mustChangePassword
           </select>
         </h2>
         <div class="meta" style="margin-bottom:12px">Select a ready-made blueprint or write a custom script — Companion renders 1080p24 video on CPU (zero GPU contention!) with Cinema Foley sidechain mastering (-14 LUFS) and streams the finished MP4 directly into Cloudflare R2.</div>
+        <div class="atlas-grid" style="margin-bottom:12px">
+          <div class="atlas-card">
+            <div class="mt-visual-frame mt-anim-pan" style="height:105px"><img src="${cloudR2Url("projects/5c5af5a5-878c-466f-b648-4421502771f7/plates/numenor.jpg")}" loading="lazy" alt="" /><div class="mt-visual-vignette"></div><div style="position:absolute;top:7px;left:7px;z-index:2"><span class="mt-hud-pill">16:9 DOC</span></div></div>
+            <div style="padding:7px 10px"><strong style="font-size:12px">Chapter Documentary</strong></div>
+          </div>
+          <div class="atlas-card">
+            <div class="mt-visual-frame mt-anim-snap" style="height:105px"><img src="${cloudR2Url("projects/5c5af5a5-878c-466f-b648-4421502771f7/plates/angband.jpg")}" loading="lazy" alt="" /><div class="mt-visual-vignette"></div><div style="position:absolute;top:7px;left:7px;z-index:2"><span class="mt-hud-pill">9:16 SHORT</span></div></div>
+            <div style="padding:7px 10px"><strong style="font-size:12px">Viral Lore Short</strong></div>
+          </div>
+          <div class="atlas-card">
+            <div class="mt-visual-frame mt-anim-push" style="height:105px"><img src="${cloudR2Url("projects/5c5af5a5-878c-466f-b648-4421502771f7/plates/gondolin.jpg")}" loading="lazy" alt="" /><div class="mt-visual-vignette"></div><div style="position:absolute;top:7px;left:7px;z-index:2"><span class="mt-hud-pill">-14 LUFS</span></div></div>
+            <div style="padding:7px 10px"><strong style="font-size:12px">Broadcast Foley Mix</strong></div>
+          </div>
+        </div>
         <div class="row" style="margin-bottom:12px">
           <button class="btn ghost sm" onclick="loadCloudBlueprint('nirnaeth')">Load: Nirnaeth Tactical Battle</button>
           <button class="btn ghost sm" onclick="loadCloudBlueprint('power')">Load: Cosmic Power Hierarchy</button>
@@ -999,7 +1700,20 @@ export function renderStudioDashboardHtml(adminEmail: string, mustChangePassword
               <option value="none">No Procedural Foley</option>
             </select>
           </div>
-          <div><label class="fld">Narration Script (Blank lines create Documentary Chapters &amp; B-Roll Cuts)</label><textarea id="expScript" rows="7" placeholder="Paste or write your script here..."></textarea></div>
+          <div>
+            <div class="row" style="justify-content:space-between;margin-bottom:5px">
+              <label class="fld" style="margin:0">Narration Script (Blank lines create Documentary Chapters &amp; B-Roll Cuts)</label>
+              <div class="row" style="gap:6px">
+                <select id="expLlmSel" aria-label="Explainer Script AI Engine" style="width:auto;padding:4px 8px;font-size:11px">
+                  <option value="codex">Codex</option>
+                  <option value="deepseek">DeepSeek V3</option>
+                  <option value="deepseek_r1">DeepSeek R1</option>
+                </select>
+                <button type="button" class="btn ghost sm" onclick="enhanceExplainerScript()">✨ AI Draft Script</button>
+              </div>
+            </div>
+            <textarea id="expScript" rows="7" placeholder="Paste or write your script here..."></textarea>
+          </div>
           <div><label class="fld">Pinned Debate Comment Question</label><input id="expDebate" placeholder="e.g. Could Maedhros have won without Uldor's treachery?" /></div>
           <button class="btn accent" style="justify-content:center;padding:11px" onclick="dispatchCloudExplainer()">Queue Explainer Render to Companion (Zero GPU)</button>
         </div>
@@ -1012,7 +1726,7 @@ export function renderStudioDashboardHtml(adminEmail: string, mustChangePassword
           <div class="meta" style="line-height:1.6">Explainers &amp; Documentaries pull from your <strong>Explainer &amp; Doc Cast</strong> collection and pure First Age oil plates — while your <strong>Animated Series Canon</strong> stays 100% locked to <em>The Silmarillion Illustrated</em> Parts I–XII.</div>
         </div>
         <div class="sub-box">
-          <div style="font-weight:700;color:#FFF;margin-bottom:6px">3-Layer Cinema Broadcast Audio</div>
+          <div style="font-weight:700;color:var(--ink);margin-bottom:6px">3-Layer Cinema Broadcast Audio</div>
           <div class="meta" style="line-height:1.6">Every cloud explainer automatically applies procedural foley + Valinor orchestral score ducked cleanly beneath narration via FFmpeg <code>sidechaincompress</code> and mastered to YouTube/Spotify <code>-14 LUFS</code>.</div>
         </div>
       </div>
@@ -1038,6 +1752,20 @@ export function renderStudioDashboardHtml(adminEmail: string, mustChangePassword
         </div>
       </h2>
       <div class="meta" style="margin-bottom:14px">Lock in your proven winning model + prompt + audio recipes per format. Any winning A/B test below can be promoted to a Saved Workflow in 1 click.</div>
+      <div class="atlas-grid" style="margin-bottom:14px">
+        <div class="atlas-card">
+          <div class="mt-visual-frame mt-anim-push" style="height:108px"><img src="${cloudR2Url("projects/5c5af5a5-878c-466f-b648-4421502771f7/plates/nargothrond.jpg")}" loading="lazy" alt="" /><div class="mt-visual-vignette"></div><div class="mt-ab-wipe"></div><div style="position:absolute;top:7px;left:7px;z-index:2"><span class="mt-hud-pill">A/B MATRIX</span></div></div>
+          <div style="padding:8px 10px"><strong style="font-size:12px">Model Matrix Recipes</strong><div class="meta" style="font-size:11px">Save winning image + video + foley pairs per format.</div></div>
+        </div>
+        <div class="atlas-card">
+          <div class="mt-visual-frame mt-anim-orbit" style="height:108px"><img src="${cloudR2Url("projects/5c5af5a5-878c-466f-b648-4421502771f7/plates/doriath.jpg")}" loading="lazy" alt="" /><div class="mt-visual-vignette"></div><div style="position:absolute;top:7px;left:7px;z-index:2"><span class="mt-hud-pill">AI COUNCIL</span></div></div>
+          <div style="padding:8px 10px"><strong style="font-size:12px">3-Agent Greenlight</strong><div class="meta" style="font-size:11px">Automated Director, Continuity &amp; Audio audit before batching.</div></div>
+        </div>
+        <div class="atlas-card">
+          <div class="mt-visual-frame mt-anim-ember" style="height:108px"><img src="${cloudR2Url("projects/5c5af5a5-878c-466f-b648-4421502771f7/plates/angband.jpg")}" loading="lazy" alt="" /><div class="mt-visual-vignette"></div><div style="position:absolute;top:7px;left:7px;z-index:2"><span class="mt-hud-pill">SHOWDOWN ↗</span></div></div>
+          <div style="padding:8px 10px"><strong style="font-size:12px">Promote Showdown Winners</strong><div class="meta" style="font-size:11px">Crowned Showdown models auto-sync into global presets.</div></div>
+        </div>
+      </div>
 
       <div id="newWfForm" class="sub-box" style="display:none;margin-bottom:16px;border-color:rgba(226,190,120,0.4)">
         <div class="row" style="justify-content:space-between;margin-bottom:10px">
@@ -1119,7 +1847,17 @@ export function renderStudioDashboardHtml(adminEmail: string, mustChangePassword
             </select>
           </div>
           <div style="grid-column:span 3">
-            <label class="fld">Reusable Prompt Template (use {SCENE} placeholder)</label>
+            <div class="row" style="justify-content:space-between;margin-bottom:5px">
+              <label class="fld" style="margin:0">Reusable Prompt Template (use {SCENE} placeholder)</label>
+              <div class="row" style="gap:6px">
+                <select id="wfLlmSel" aria-label="Workflow Template AI Engine" style="width:auto;padding:4px 8px;font-size:11px">
+                  <option value="codex">Codex</option>
+                  <option value="deepseek">DeepSeek V3</option>
+                  <option value="deepseek_r1">DeepSeek R1</option>
+                </select>
+                <button type="button" class="btn ghost sm" onclick="enhanceWfPromptTpl()">✨ Polish Template</button>
+              </div>
+            </div>
             <textarea id="wfPromptTpl" rows="2" placeholder="65mm anamorphic cinema frame: {SCENE}. Chiaroscuro gold rim lighting, zero text..."></textarea>
           </div>
         </div>
@@ -1285,72 +2023,139 @@ export function renderStudioDashboardHtml(adminEmail: string, mustChangePassword
     </div>
   </section>
 
-  <!-- TAB 3: RENDER QUEUE -->
+  <!-- TAB 3: UNIFIED GENERATIONS & LIVE RENDER QUEUE -->
   <section id="tab-queue" class="tab">
-    <div class="grid2">
-      <div class="card">
-        <h2>
-          <span>Dispatch Cloud-to-GPU Render Job</span>
-          <select id="queueWfApply" onchange="applyWorkflowPreset('queue', this.value)" style="width:auto;min-width:210px;padding:5px 10px;font-size:11.5px">
-            <option value="">Apply Saved Workflow Preset...</option>
-          </select>
-        </h2>
-        <div style="display:flex;flex-direction:column;gap:12px">
-          <div class="row">
-            <div style="flex:1">
-              <label class="fld">Job Type</label>
-              <select id="jType">
-                <option value="image">Keyframe Image (Text-to-Image -> PNG)</option>
-                <option value="video">Cinema Video Shot (Image-to-Video -> MP4)</option>
-                <option value="t2v">Pure Text-to-Video Shot (T2V, No Keyframe -> MP4)</option>
-              </select>
-            </div>
-            <div style="flex:1">
-              <label class="fld">Target Compute Node</label>
-              <select id="jBackend">
-                <option value="any">Auto (Fastest Free Local GPU · $0)</option>
-                <option value="apple_mlx_mps">MacBook Pro (Apple Silicon MLX · $0)</option>
-                <option value="nvidia_cuda">Windows Desktop (RTX 3090 CUDA · $0)</option>
-                <option value="hero_cloud_cinema">Hero Cloud Cinema Tier (Veo 3.1 / Seedance / Kling Pro)</option>
-              </select>
-            </div>
-          </div>
-          <div>
-            <label class="fld">Shot / Scene Label</label>
-            <input id="jLabel" placeholder="e.g. Part V Scene 1 — Beren Meets Lúthien" />
-          </div>
-          <div>
-            <label class="fld">Cinematic Direction Prompt</label>
-            <textarea id="jPrompt" rows="4" placeholder="Epic 65mm mythic fantasy cinema still or moving shot prompt..."></textarea>
-          </div>
-          <div class="row">
-            <div style="flex:1">
-              <label class="fld">Resolution</label>
-              <select id="jSize">
-                <option value="1024x576">1024x576 (16:9 Keyframe)</option>
-                <option value="768x448">768x448 (LTX-2.3 Video)</option>
-                <option value="1280x720">1280x720 (HD 720p)</option>
-                <option value="576x1024">576x1024 (9:16 Short)</option>
-              </select>
-            </div>
-            <div style="flex:1">
-              <label class="fld">Input Keyframe R2 Key (Video I2V)</label>
-              <input id="jInputKey" placeholder="Optional: projects/.../kf.png" />
-            </div>
-          </div>
-          <button class="btn accent" style="justify-content:center;padding:11px" onclick="enqueueJob()">Dispatch Job to GPU Fleet</button>
+    <div class="card">
+      <div class="gen-subtabs" style="margin-bottom:14px">
+        <div>
+          <span class="tag gold">LIVE PRODUCTION PIPELINE</span>
+          <h2 style="margin:6px 0 2px">All Being Generated &amp; All Generated Media</h2>
+          <div class="meta">Watch active Mac M5 Max, RTX 3090 &amp; Cloud API renders live, manage queued jobs, and browse every completed image and video output in one place.</div>
+        </div>
+        <div class="row">
+          <button type="button" class="btn ghost sm" onclick="loadAll()">↻ Sync Queue</button>
+          <button type="button" class="btn ghost sm" onclick="fetch('/api/jobs/reclaim-stale',{method:'POST'}).then(r=>r.json()).then(x=>{showBanner('Reclaimed stale jobs: '+(x.reclaimed||0));loadAll();})">♻️ Reclaim Stale</button>
+          <button type="button" class="btn ghost sm" onclick="fetch('/api/jobs/retry-failed',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'}).then(r=>r.json()).then(x=>{showBanner('Retried failed jobs: '+(x.retried||0));loadAll();})">↻ Retry Failed</button>
+          <button type="button" class="btn accent sm" id="gqDispatchToggleBtn" onclick="toggleGqDispatch()">+ Dispatch Render Job</button>
         </div>
       </div>
 
-      <div class="card">
-        <h2>Live Pull-Queue Jobs</h2>
-        <div style="overflow-x:auto">
-          <table>
-            <thead><tr><th>Job</th><th>Node</th><th>Status</th><th>Output</th><th>Actions</th></tr></thead>
-            <tbody id="jobsBody"><tr><td colspan="5" class="meta">No jobs queued yet.</td></tr></tbody>
-          </table>
-        </div>
+      <div class="grid4" style="margin-bottom:14px">
+        <div class="stat"><label><span>Generating Right Now</span><span>LIVE</span></label><strong id="gqStatRunning">0</strong><div class="sub" id="gqStatRunningSub">Active GPU / Cloud workers</div></div>
+        <div class="stat"><label><span>Waiting in Queue</span><span>QUEUE</span></label><strong id="gqStatQueued">0</strong><div class="sub">Queued pull-queue jobs</div></div>
+        <div class="stat"><label><span>Failed / Retryable</span><span>HEALTH</span></label><strong id="gqStatFailed">0</strong><div class="sub">One-click retry ready</div></div>
+        <div class="stat"><label><span>All Generated Assets</span><span>R2 VAULT</span></label><strong id="gqStatDone">0</strong><div class="sub" id="gqStatDoneSub">Completed renders &amp; media</div></div>
       </div>
+
+      <div class="mod-tabs" style="margin-bottom:0">
+        <button type="button" class="mod-pill active" data-gqview="all" onclick="setGqViewMode('all')">All (Generating + Generated)</button>
+        <button type="button" class="mod-pill" data-gqview="active" onclick="setGqViewMode('active')">Being Generated &amp; Queued</button>
+        <button type="button" class="mod-pill" data-gqview="generated" onclick="setGqViewMode('generated')">All Generated Media</button>
+      </div>
+    </div>
+
+    <div class="card" id="gqDispatchDrawer" style="display:none">
+      <h2>
+        <span>Dispatch Cloud-to-GPU Render Job</span>
+        <div class="row">
+          <select id="queueWfApply" onchange="applyWorkflowPreset('queue', this.value)" style="width:auto;min-width:210px;padding:5px 10px;font-size:11.5px">
+            <option value="">Apply Saved Workflow Preset...</option>
+          </select>
+          <button type="button" class="btn ghost sm" onclick="toggleGqDispatch()">Close ✕</button>
+        </div>
+      </h2>
+      <div style="display:flex;flex-direction:column;gap:12px">
+        <div class="row">
+          <div style="flex:1;min-width:200px">
+            <label class="fld">Job Type</label>
+            <select id="jType">
+              <option value="image">Keyframe Image (Text-to-Image -> PNG)</option>
+              <option value="video">Cinema Video Shot (Image-to-Video -> MP4)</option>
+              <option value="t2v">Pure Text-to-Video Shot (T2V, No Keyframe -> MP4)</option>
+            </select>
+          </div>
+          <div style="flex:1;min-width:200px">
+            <label class="fld">Target Compute Node</label>
+            <select id="jBackend">
+              <option value="any">Auto (Fastest Free Local GPU · $0)</option>
+              <option value="apple_mlx_mps">MacBook Pro (Apple Silicon MLX · $0)</option>
+              <option value="nvidia_cuda">Windows Desktop (RTX 3090 CUDA · $0)</option>
+              <option value="hero_cloud_cinema">Hero Cloud Cinema Tier (Veo 3.1 / Seedance / Kling Pro)</option>
+            </select>
+          </div>
+        </div>
+        <div>
+          <label class="fld">Shot / Scene Label</label>
+          <input id="jLabel" placeholder="e.g. Part V Scene 1 — Beren Meets Lúthien" />
+        </div>
+        <div>
+          <div class="row" style="justify-content:space-between;margin-bottom:6px">
+            <label class="fld" style="margin:0">Cinematic Direction Prompt</label>
+            <div class="row" style="gap:6px">
+              <select id="qLlmEngine" aria-label="Render Queue Prompt Engine" style="width:auto;padding:4px 8px;font-size:11px">
+                <option value="codex">Codex</option>
+                <option value="deepseek">DeepSeek V3</option>
+                <option value="deepseek_r1">DeepSeek R1</option>
+              </select>
+              <button type="button" class="btn ghost sm" onclick="enhanceQueuePrompt()">✨ Generate / Polish Prompt</button>
+            </div>
+          </div>
+          <textarea id="jPrompt" rows="4" placeholder="Epic 65mm mythic fantasy cinema still or moving shot prompt..."></textarea>
+        </div>
+        <div class="row">
+          <div style="flex:1;min-width:200px">
+            <label class="fld">Resolution</label>
+            <select id="jSize">
+              <option value="1024x576">1024x576 (16:9 Keyframe)</option>
+              <option value="768x448">768x448 (LTX-2.3 Video)</option>
+              <option value="1280x720">1280x720 (HD 720p)</option>
+              <option value="576x1024">576x1024 (9:16 Short)</option>
+            </select>
+          </div>
+          <div style="flex:1;min-width:200px">
+            <label class="fld">Input Keyframe R2 Key (Video I2V)</label>
+            <input id="jInputKey" placeholder="Optional: projects/.../kf.png" />
+          </div>
+        </div>
+        <button class="btn accent" style="justify-content:center;padding:11px" onclick="enqueueJob()">Dispatch Job to GPU Fleet</button>
+      </div>
+    </div>
+
+    <div class="card" id="gqActiveSection">
+      <h2>
+        <span>All Being Generated &amp; Active Queue</span>
+        <select id="gqJobStatusFilter" onchange="renderUnifiedGenerationsTab(true)" style="width:auto;padding:6px 12px;font-size:12px">
+          <option value="active_first">Running, Queued &amp; Failed (Active First)</option>
+          <option value="running">Actively Running Only</option>
+          <option value="queued">Waiting in Queue Only</option>
+          <option value="failed">Failed Jobs Only</option>
+          <option value="all">All Recent Queue History</option>
+        </select>
+      </h2>
+      <div id="gqLiveCards" class="gen-active-grid" style="margin-bottom:16px"></div>
+      <div style="overflow-x:auto">
+        <table>
+          <thead><tr><th>Job &amp; Prompt</th><th>Worker / Backend</th><th>Status &amp; Progress</th><th>Output</th><th>Actions</th></tr></thead>
+          <tbody id="jobsBody"><tr><td colspan="5" class="meta">No jobs queued yet.</td></tr></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card" id="gqGeneratedSection">
+      <h2>
+        <span>All Generated Media &amp; Completed Renders</span>
+        <div class="row">
+          <input id="gqMediaSearch" aria-label="Search generated assets" oninput="renderUnifiedGenerationsTab(true)" placeholder="Filter by title, part, model, or key..." style="width:220px;padding:6px 11px;font-size:12.5px" />
+          <select id="gqMediaFilter" aria-label="Filter generated asset type" onchange="renderUnifiedGenerationsTab(true)" style="width:auto;padding:6px 12px;font-size:12px">
+            <option value="all">All Generated Assets</option>
+            <option value="video">Videos &amp; Explainers</option>
+            <option value="image">Images, Keyframes &amp; Cast</option>
+            <option value="short">Global Shorts</option>
+            <option value="recent_jobs">Completed Queue Renders</option>
+          </select>
+        </div>
+      </h2>
+      <div id="gqGeneratedGrid" class="media-grid"></div>
     </div>
   </section>
 
@@ -1549,14 +2354,40 @@ function showBanner(msg, ok = true) {
 }
 function showTab(name, btn) {
   document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
-  document.getElementById('tab-' + name).classList.add('active');
+  const target = document.getElementById('tab-' + name);
+  if (target) target.classList.add('active');
   document.querySelectorAll('#tabs button').forEach(b => b.classList.remove('active'));
-  if (btn) btn.classList.add('active');
+  const resolvedBtn = btn || document.querySelector('#tabs button[data-tab="' + name + '"]');
+  if (resolvedBtn) {
+    resolvedBtn.classList.add('active');
+    const h = document.getElementById('cloudTopHeading');
+    if (h) {
+      const lbl = resolvedBtn.querySelector('.rail-lbl > span') || resolvedBtn.querySelector('span') || resolvedBtn;
+      h.textContent = (lbl.textContent || '').trim();
+    }
+  }
+  const rail = document.getElementById('cloudRail');
+  if (rail) rail.classList.remove('open');
+  const bd = document.getElementById('cloudRailBackdrop');
+  if (bd) bd.classList.remove('open');
+  try {
+    const u = new URL(location.href);
+    u.searchParams.set('tab', name);
+    history.replaceState({}, '', u.toString());
+  } catch {}
   if (name === 'storyboard' && !window.__sbLoaded) loadStoryboard(true);
   if (name === 'lab' && !window.__labLoaded) loadWorkflowLab();
   if (name === 'admin') loadSiteAdminOverview(false);
   if (name === 'debug') loadDebugHub(true);
+  if (name === 'help_coach' && typeof loadCloudHelpCoach === 'function') loadCloudHelpCoach(false);
+  if (name === 'cinema_studio' && typeof loadCloudCinemaStudio === 'function') loadCloudCinemaStudio();
+  if (name === 'trends' && typeof loadCloudTrends === 'function') loadCloudTrends();
+  if (name === 'lora_manager' && typeof lmLoadAll === 'function') lmLoadAll();
+  if (name === 'timeline' && typeof loadCloudTimeline === 'function') loadCloudTimeline();
+  if (name === 'showdown_embed' && typeof loadCloudEmbeddedShowdown === 'function') loadCloudEmbeddedShowdown();
+  if (name === 'comfyui' && typeof loadCloudComfyUi === 'function') loadCloudComfyUi();
 }
+function jumpTab(name) { showTab(name, null); }
 
 function esc(s) {
   return String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
@@ -1623,7 +2454,7 @@ async function loadDebugHub(force) {
       if (ov) ov.prepend(sdBanner);
     }
     const ls = d.latestShowdown;
-    sdBanner.innerHTML = '<div><strong style="color:#E2BE78">⚔️ Workflow Showdown Ready to Compare &amp; Score:</strong> <span style="color:#FFF">' + ls.title + '</span> <span class="meta">(' + ls.imageModel + ' · updated ' + ls.updatedAt + ' UTC' + (ls.winnerEngine ? ' · 🏆 Winner: ' + ls.winnerEngine : '') + ')</span></div><a class="btn accent sm" href="/showdown" target="_blank">Open Side-by-Side Showdown Page ↗</a>';
+    sdBanner.innerHTML = '<div><strong style="color:var(--gold)">⚔️ Workflow Showdown Ready to Compare &amp; Score:</strong> <span style="color:var(--ink)">' + ls.title + '</span> <span class="meta">(' + ls.imageModel + ' · updated ' + ls.updatedAt + ' UTC' + (ls.winnerEngine ? ' · 🏆 Winner: ' + ls.winnerEngine : '') + ')</span></div><a class="btn accent sm" href="/showdown" target="_blank">Open Side-by-Side Showdown Page ↗</a>';
   }
     const web = d.website || {};
     const cmds = d.commands || [];
@@ -2243,15 +3074,26 @@ async function loadAll() {
       if (ov) ov.prepend(sdBanner);
     }
     const ls = d.latestShowdown;
-    sdBanner.innerHTML = '<div><strong style="color:#E2BE78">⚔️ Workflow Showdown Ready to Compare &amp; Score:</strong> <span style="color:#FFF">' + ls.title + '</span> <span class="meta">(' + ls.imageModel + ' · updated ' + ls.updatedAt + ' UTC' + (ls.winnerEngine ? ' · 🏆 Winner: ' + ls.winnerEngine : '') + ')</span></div><a class="btn accent sm" href="/showdown" target="_blank">Open Side-by-Side Showdown Page ↗</a>';
+    sdBanner.innerHTML = '<div><strong style="color:var(--gold)">⚔️ Workflow Showdown Ready to Compare &amp; Score:</strong> <span style="color:var(--ink)">' + ls.title + '</span> <span class="meta">(' + ls.imageModel + ' · updated ' + ls.updatedAt + ' UTC' + (ls.winnerEngine ? ' · 🏆 Winner: ' + ls.winnerEngine : '') + ')</span></div><a class="btn accent sm" href="/showdown" target="_blank">Open Side-by-Side Showdown Page ↗</a>';
   }
-  const activeJobsCount = (d.jobs || []).filter(j => j.status === 'queued' || j.status === 'claimed').length;
+  const qs = d.queueStats || {};
+  const runningCount = Math.max(
+    (Number(qs.claimed || 0) + Number(qs.running || 0)) || (d.jobs || []).filter(j => j.status === 'claimed' || j.status === 'running').length,
+    workers.filter(w => w.busy && isOnline(w.last_seen_at)).length
+  );
+  const queuedCount = typeof qs.queued === 'number' ? qs.queued : (d.jobs || []).filter(j => j.status === 'queued').length;
+  const activeJobsCount = runningCount + queuedCount;
   const onlineCount = workers.filter(w => isOnline(w.last_seen_at)).length;
   document.getElementById('st-workers').textContent = onlineCount + ' / ' + workers.length;
+  const fpTxt = document.getElementById('cloudLiveFleetTxt');
+  const fpDot = document.getElementById('cloudLiveFleetDot');
+  if (fpTxt) fpTxt.textContent = 'Fleet ' + onlineCount + '/' + workers.length;
+  if (fpDot) fpDot.className = 'dot ' + (onlineCount > 0 ? 'on' : '');
   document.getElementById('st-jobs').textContent = activeJobsCount;
   document.getElementById('st-media').textContent = (d.media || []).length;
   document.getElementById('st-links').textContent = (d.publishedLinks || []).length;
   document.getElementById('st-comp').textContent = 'Companion v' + (d.companionVersion || '2.9.0');
+  window.__queueStats = qs;
 
   window.__links = d.publishedLinks || [];
   window.__cast = d.castProfiles || [];
@@ -2296,7 +3138,9 @@ async function loadAll() {
   // GPU Fleet + Full Per-Machine Model Inventory (preserves scroll position when unchanged!)
   window.__workers = workers;
   window.__jobs = d.jobs || [];
+  window.__allMedia = d.media || [];
   renderCloudDownloadBar(workers, d.jobs || []);
+  renderCloudGenBanner(workers, d.jobs || [], d.queueStats || {}, d.media || []);
   const fleetSig = JSON.stringify(workers.map(w => [w.worker_id, w.version, w.busy, w.paused, w.active_job, isOnline(w.last_seen_at), w.vram_used_mb, w.activeRender?.phase, w.activeRender?.step, w.activeRender?.pct, w.activeRender?.lastCompleted?.time, w.dependencyAudit?.ok, (w.dependencyAudit?.missingPip || []).join(','), (w.models || []).map(m => [m.id, m.downloaded, m.verifiedReady, m.readiness?.state, m.downloading, m.active, m.diskSizeGb, m.downloadProgress?.percent])]));
   setIfChanged('fleet', fleetSig, () => {
     const fg = document.getElementById('fleetGrid');
@@ -2385,28 +3229,8 @@ async function loadAll() {
     }
   });
 
-  // Jobs Table (only re-renders when a job status changes!)
-  const jobsSig = JSON.stringify((d.jobs || []).map(j => [j.id, j.status, j.output_r2_key, j.render_sec, j.error]));
-  setIfChanged('jobs', jobsSig, () => {
-    const jb = document.getElementById('jobsBody');
-    if (!d.jobs?.length) {
-      jb.innerHTML = '<tr><td colspan="5" class="meta">No jobs queued yet — dispatch a keyframe or shot on the left.</td></tr>';
-    } else {
-      jb.innerHTML = d.jobs.map(j => {
-        const outLink = j.output_r2_key ? '<a href="/api/r2/object/' + encodeURI(j.output_r2_key) + '" target="_blank" style="color:#E2BE78;font-weight:600">Open R2 ↗</a>' : (j.error ? '<span class="meta" style="color:#F87171">' + j.error.slice(0, 60) + '</span>' : '—');
-        const acts = j.status === 'failed'
-          ? '<button class="btn ghost sm" onclick="jobAction(\\'' + j.id + '\\',\\'retry\\')">Retry</button>'
-          : (j.status === 'queued' ? '<button class="btn ghost sm" onclick="jobAction(\\'' + j.id + '\\',\\'cancel\\')">Cancel</button>' : '');
-        return '<tr><td><strong>' + j.label + '</strong><div class="meta">' + j.job_type + ' · ' + (j.prompt || '').slice(0, 70) + '</div></td>' +
-          '<td><code>' + (j.claimed_by || j.target_backend) + '</code></td>' +
-          '<td>' + statusTag(j.status) + (j.render_sec ? '<div class="meta">' + j.render_sec.toFixed(1) + 's</div>' : '') + '</td>' +
-          '<td>' + outLink + '</td><td>' + acts + '</td></tr>';
-      }).join('');
-    }
-  });
-
-  // R2 Media Grid (PER-CARD SURGICAL PATCHING — NEVER reloads videos you are watching!)
-  window.__allMedia = d.media || [];
+  // Unified Generations & Queue + R2 Media Grid (PER-CARD SURGICAL PATCHING — NEVER reloads videos you are watching!)
+  renderUnifiedGenerationsTab(false);
   renderMedia(false);
 
   // Podcast RSS & 9-Platform Syndication (NEVER kills playing <audio> tags!)
@@ -2441,15 +3265,49 @@ async function loadAll() {
 
 function updateCloudThemeBtn() {
   const cur = document.documentElement.getAttribute('data-theme') || 'light';
-  const btn = document.getElementById('cloudThemeBtn');
-  if (btn) btn.textContent = cur === 'light' ? '🌙 Dark' : '☀️ Light';
+  const l = document.getElementById('cloudLightBtn');
+  const d = document.getElementById('cloudDarkBtn');
+  const n = document.getElementById('cloudNoirBtn');
+  if (l) { l.className = cur === 'light' ? 'active' : ''; l.setAttribute('aria-pressed', String(cur === 'light')); }
+  if (d) { d.className = cur === 'dark' ? 'active' : ''; d.setAttribute('aria-pressed', String(cur === 'dark')); }
+  if (n) { n.className = cur === 'noir' ? 'active' : ''; n.setAttribute('aria-pressed', String(cur === 'noir')); }
+}
+function setCloudTheme(mode) {
+  const next = (mode === 'dark' || mode === 'noir') ? mode : 'light';
+  const r = document.documentElement;
+  r.classList.add('theme-switching');
+  r.setAttribute('data-theme', next);
+  void r.offsetHeight;
+  requestAnimationFrame(() => r.classList.remove('theme-switching'));
+  try { localStorage.setItem('mt_theme', next); } catch {}
+  updateCloudThemeBtn();
 }
 function toggleCloudTheme() {
   const cur = document.documentElement.getAttribute('data-theme') || 'light';
-  const next = cur === 'light' ? 'dark' : 'light';
-  document.documentElement.setAttribute('data-theme', next);
-  try { localStorage.setItem('mt_theme', next); } catch {}
-  updateCloudThemeBtn();
+  setCloudTheme(cur === 'light' ? 'dark' : cur === 'dark' ? 'noir' : 'light');
+}
+function toggleNavGroup(btn) {
+  const grp = btn.closest('.nav-group');
+  if (grp) grp.classList.toggle('collapsed');
+}
+function toggleCloudRailCollapse() {
+  const next = !document.body.classList.contains('rail-collapsed');
+  document.body.classList.toggle('rail-collapsed', next);
+  try { localStorage.setItem('mt_rail_collapsed', next ? '1' : '0'); } catch {}
+}
+function filterRailNav() {
+  const q = (document.getElementById('railSearchInput')?.value || '').trim().toLowerCase();
+  document.querySelectorAll('#tabs .nav-group').forEach(grp => {
+    let visCount = 0;
+    grp.querySelectorAll('button[data-tab], a.rail-link').forEach(el => {
+      const txt = (el.textContent || '').toLowerCase();
+      const match = !q || txt.includes(q);
+      el.classList.toggle('rail-hidden', !match);
+      if (match) visCount++;
+    });
+    grp.style.display = visCount > 0 ? '' : 'none';
+    if (q && visCount > 0) grp.classList.remove('collapsed');
+  });
 }
 updateCloudThemeBtn();
 
@@ -2768,43 +3626,319 @@ async function markSyndPosted(id) {
   loadAll();
 }
 
+function parseCloudStepPct(labelText, activeRender) {
+  if (activeRender && typeof activeRender.pct === 'number' && activeRender.pct > 0) {
+    return Math.max(4, Math.min(99, Math.round(activeRender.pct)));
+  }
+  if (activeRender && activeRender.totalSteps > 0 && activeRender.step >= 0) {
+    return Math.max(4, Math.min(99, Math.round((activeRender.step / activeRender.totalSteps) * 100)));
+  }
+  const s = String(labelText || '');
+  const pctMatch = s.match(/(\\d+(?:\\.\\d+)?)\\s*%/);
+  if (pctMatch) return Math.max(4, Math.min(99, Math.round(Number(pctMatch[1]))));
+  const stepMatch = s.match(/\\b(\\d+)\\s*\\/\\s*(\\d+)\\b/);
+  if (stepMatch) {
+    const num = Number(stepMatch[1]);
+    const den = Number(stepMatch[2]);
+    if (den > 0 && den <= 500 && num <= den) {
+      return Math.max(8, Math.min(96, Math.round(((num - 0.35) / den) * 100)));
+    }
+  }
+  return 45;
+}
+
+function openCloudGenerationsPage() {
+  jumpTab('queue');
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+function setGqViewMode(mode) {
+  window.__gqViewMode = mode || 'all';
+  document.querySelectorAll('[data-gqview]').forEach(b => {
+    b.classList.toggle('active', b.getAttribute('data-gqview') === window.__gqViewMode);
+  });
+  const actSec = document.getElementById('gqActiveSection');
+  const genSec = document.getElementById('gqGeneratedSection');
+  if (actSec) actSec.style.display = (window.__gqViewMode === 'generated') ? 'none' : 'block';
+  if (genSec) genSec.style.display = (window.__gqViewMode === 'active') ? 'none' : 'block';
+}
+
+function toggleGqDispatch(forceOpen) {
+  const dr = document.getElementById('gqDispatchDrawer');
+  if (!dr) return;
+  const open = typeof forceOpen === 'boolean' ? forceOpen : (dr.style.display === 'none');
+  dr.style.display = open ? 'block' : 'none';
+}
+
+function openCloudMediaModal(url, title, isVid) {
+  const m = document.getElementById('cloudMediaModal');
+  const body = document.getElementById('cmmBody');
+  const t = document.getElementById('cmmTitle');
+  const lnk = document.getElementById('cmmOpenLink');
+  if (!m || !body) return;
+  if (t) t.textContent = title || 'Generated Media';
+  if (lnk) lnk.href = url || '#';
+  body.innerHTML = isVid
+    ? '<video controls autoplay style="max-width:100%;max-height:76vh;width:100%;background:#000" src="' + esc(url) + '"></video>'
+    : '<img src="' + esc(url) + '" alt="" style="max-width:100%;max-height:76vh;object-fit:contain;display:block" />';
+  m.style.display = 'flex';
+}
+function closeCloudMediaModal() {
+  const m = document.getElementById('cloudMediaModal');
+  const body = document.getElementById('cmmBody');
+  if (body) body.innerHTML = '';
+  if (m) m.style.display = 'none';
+}
+
+function renderCloudGenBanner(workers, jobs, queueStats, media) {
+  const banner = document.getElementById('cloudGenBanner');
+  if (!banner) return;
+  const qs = queueStats || {};
+  const busyWorkers = (workers || []).filter(w => w.busy || (w.active_job && isOnline(w.last_seen_at)));
+  const activeJobs = (jobs || []).filter(j => j.status === 'claimed' || j.status === 'running');
+  const queuedCount = typeof qs.queued === 'number' ? qs.queued : (jobs || []).filter(j => j.status === 'queued').length;
+  const completedCount = typeof qs.completed === 'number' ? qs.completed : (jobs || []).filter(j => j.status === 'completed').length;
+  const runningCount = Math.max(busyWorkers.length, activeJobs.length, Number(qs.claimed || 0) + Number(qs.running || 0));
+  const mediaTotal = Math.max((media || []).length, completedCount);
+
+  let headline = 'All GPU Workers & APIs Idle — ' + mediaTotal + ' Generated Assets Ready';
+  let pct = 100;
+  let tagText = 'QUEUE IDLE';
+  let tagCls = 'tag ok';
+  let dotCls = 'dot on';
+  let isActive = false;
+
+  if (runningCount > 0) {
+    isActive = true;
+    const w = busyWorkers[0];
+    const j = activeJobs[0];
+    if (w) {
+      const lbl = (w.activeRender && w.activeRender.label) || w.active_job || (j && j.label) || 'Rendering on GPU';
+      headline = (w.worker_name || 'GPU Node') + ': ' + lbl;
+      pct = parseCloudStepPct(w.active_job || lbl, w.activeRender);
+    } else if (j) {
+      headline = (j.claimed_by || j.target_backend || 'GPU') + ': ' + (j.label || j.job_type);
+      pct = parseCloudStepPct(j.label, null);
+    }
+    if (runningCount > 1) headline += ' (+' + (runningCount - 1) + ' more running)';
+    tagText = 'GENERATING LIVE';
+    tagCls = 'tag run';
+    dotCls = 'dot busy';
+  } else if (queuedCount > 0) {
+    isActive = true;
+    const nextJob = (jobs || []).find(j => j.status === 'queued');
+    headline = nextJob ? ('Queued Next: ' + (nextJob.label || nextJob.job_type)) : (queuedCount + ' Render Jobs Waiting in Queue');
+    const denom = queuedCount + completedCount;
+    pct = denom > 0 ? Math.max(6, Math.min(95, Math.round((completedCount / denom) * 100))) : 12;
+    tagText = queuedCount + ' QUEUED';
+    tagCls = 'tag gold';
+    dotCls = 'dot busy';
+  }
+
+  banner.className = 'gen-q-banner' + (isActive ? ' is-active' : '');
+  document.getElementById('cloudGenDot').className = dotCls;
+  const tg = document.getElementById('cloudGenTag');
+  tg.className = tagCls;
+  tg.textContent = tagText;
+  document.getElementById('cloudGenHeadline').textContent = headline;
+  document.getElementById('cloudGenMeta').textContent =
+    runningCount + ' Running · ' + queuedCount + ' Queued · ' + completedCount + ' Completed';
+  document.getElementById('cloudGenFill').style.width = (isActive ? Math.max(5, Math.min(100, pct)) : 100) + '%';
+  document.getElementById('cloudGenPct').textContent = (isActive ? pct : 100) + '%';
+
+  const rb = document.getElementById('railQueueBadge');
+  if (rb) {
+    const activeTot = runningCount + queuedCount;
+    rb.textContent = activeTot > 0 ? (activeTot + ' Active') : (mediaTotal + ' Done');
+  }
+}
+
+function renderUnifiedGenerationsTab(forceRebuild) {
+  const workers = window.__workers || [];
+  const jobs = window.__jobs || [];
+  const qs = window.__queueStats || {};
+  const media = window.__allMedia || [];
+  const busyWorkers = workers.filter(w => w.busy || (w.active_job && isOnline(w.last_seen_at)));
+  const activeJobs = jobs.filter(j => j.status === 'claimed' || j.status === 'running');
+  const runningCount = Math.max(busyWorkers.length, activeJobs.length, Number(qs.claimed || 0) + Number(qs.running || 0));
+  const queuedCount = typeof qs.queued === 'number' ? qs.queued : jobs.filter(j => j.status === 'queued').length;
+  const failedCount = typeof qs.failed === 'number' ? qs.failed : jobs.filter(j => j.status === 'failed').length;
+  const completedJobsCount = typeof qs.completed === 'number' ? qs.completed : jobs.filter(j => j.status === 'completed').length;
+
+  const sRun = document.getElementById('gqStatRunning');
+  const sRunSub = document.getElementById('gqStatRunningSub');
+  const sQue = document.getElementById('gqStatQueued');
+  const sFail = document.getElementById('gqStatFailed');
+  const sDone = document.getElementById('gqStatDone');
+  const sDoneSub = document.getElementById('gqStatDoneSub');
+  if (sRun) sRun.textContent = String(runningCount);
+  if (sRunSub) sRunSub.textContent = busyWorkers.length ? busyWorkers.map(w => w.worker_name).join(', ') : 'Workers ready for jobs';
+  if (sQue) sQue.textContent = String(queuedCount);
+  if (sFail) sFail.textContent = String(failedCount);
+  if (sDone) sDone.textContent = String(Math.max(media.length, completedJobsCount));
+  if (sDoneSub) sDoneSub.textContent = media.length + ' R2 Vault files · ' + completedJobsCount + ' jobs completed';
+
+  // Live Active Worker & Running Job Cards
+  const liveEl = document.getElementById('gqLiveCards');
+  if (liveEl) {
+    const liveSig = JSON.stringify([
+      busyWorkers.map(w => [w.worker_id, w.active_job, w.activeRender?.step, w.activeRender?.pct, w.activeRender?.phase]),
+      activeJobs.map(j => [j.id, j.status, j.claimed_by, j.label]),
+    ]);
+    if (forceRebuild || liveEl.dataset.sig !== liveSig) {
+      liveEl.dataset.sig = liveSig;
+      const cards = [];
+      const seenWorkerIds = new Set();
+      busyWorkers.forEach(w => {
+        seenWorkerIds.add(w.worker_id);
+        const ar = w.activeRender || null;
+        const lbl = (ar && ar.label) || w.active_job || 'Rendering on GPU';
+        const pct = parseCloudStepPct(w.active_job || lbl, ar);
+        const stepTxt = (ar && ar.totalSteps) ? ('Step ' + (ar.step || 0) + '/' + ar.totalSteps) : (w.active_job || 'Active');
+        cards.push(
+          '<div class="gen-job-card">' +
+            (ar && ar.preview ? '<img class="gen-job-thumb" src="' + esc(ar.preview) + '" alt="" />' : '') +
+            '<div style="flex:1;min-width:0">' +
+              '<div class="row" style="justify-content:space-between;margin-bottom:4px">' +
+                '<strong style="font-size:13px;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + esc(lbl) + '</strong>' +
+                '<span class="tag run">' + pct + '%</span>' +
+              '</div>' +
+              '<div class="meta" style="font-size:11.5px;margin-bottom:6px">' + esc(w.worker_name) + ' · <code>' + esc(stepTxt) + '</code>' + (ar && ar.phase ? (' · ' + esc(ar.phase)) : '') + '</div>' +
+              '<div class="gen-q-track"><div class="gen-q-fill" style="width:' + pct + '%"></div></div>' +
+            '</div>' +
+          '</div>'
+        );
+      });
+      activeJobs.forEach(j => {
+        if (j.claimed_by && seenWorkerIds.has(j.claimed_by)) return;
+        const pct = parseCloudStepPct(j.label, null);
+        cards.push(
+          '<div class="gen-job-card">' +
+            '<div style="flex:1;min-width:0">' +
+              '<div class="row" style="justify-content:space-between;margin-bottom:4px">' +
+                '<strong style="font-size:13px;color:var(--ink)">' + esc(j.label || j.job_type) + '</strong>' +
+                '<span class="tag run">' + esc(j.status) + ' · ' + pct + '%</span>' +
+              '</div>' +
+              '<div class="meta" style="font-size:11.5px;margin-bottom:6px"><code>' + esc(j.claimed_by || j.target_backend) + '</code> · ' + esc((j.prompt || '').slice(0, 80)) + '</div>' +
+              '<div class="gen-q-track"><div class="gen-q-fill" style="width:' + pct + '%"></div></div>' +
+            '</div>' +
+          '</div>'
+        );
+      });
+      liveEl.innerHTML = cards.length
+        ? cards.join('')
+        : '<div class="sub-box" style="grid-column:1/-1"><strong style="color:var(--ink)">No active GPU/API jobs running right now.</strong> <span class="meta">Queue a new keyframe or video render above, or check your queued items below.</span></div>';
+    }
+  }
+
+  // Pull-Queue Table
+  const jf = document.getElementById('gqJobStatusFilter')?.value || 'active_first';
+  const filteredJobs = jobs.filter(j => {
+    if (jf === 'running') return j.status === 'claimed' || j.status === 'running';
+    if (jf === 'queued') return j.status === 'queued';
+    if (jf === 'failed') return j.status === 'failed';
+    if (jf === 'active_first') return j.status !== 'completed' && j.status !== 'cancelled';
+    return true;
+  });
+  const jobsSig = JSON.stringify([jf, filteredJobs.map(j => [j.id, j.status, j.priority, j.output_r2_key, j.render_sec, j.error])]);
+  setIfChanged('jobs', jobsSig, () => {
+    const jb = document.getElementById('jobsBody');
+    if (!jb) return;
+    if (!filteredJobs.length) {
+      jb.innerHTML = '<tr><td colspan="5" class="meta">No queue jobs match this filter right now.</td></tr>';
+    } else {
+      jb.innerHTML = filteredJobs.map(j => {
+        const outUrl = j.output_r2_key ? ('/api/r2/object/' + encodeURI(j.output_r2_key)) : '';
+        const isVidOut = /\\.(mp4|webm|mov)(\\?|$)/i.test(j.output_r2_key || '');
+        const outLink = outUrl
+          ? '<div class="row" style="gap:6px"><button type="button" class="btn ghost sm" onclick="openCloudMediaModal(\\'' + outUrl + '\\',\\'' + esc(j.label || 'Output').replace(/'/g, '') + '\\',' + isVidOut + ')">Preview</button><a href="' + outUrl + '" target="_blank" style="color:var(--gold);font-weight:600;font-size:12px">Open ↗</a></div>'
+          : (j.error ? '<span class="meta" style="color:var(--err)">' + esc(j.error.slice(0, 65)) + '</span>' : '—');
+        let acts = '';
+        if (j.status === 'failed' || j.status === 'cancelled') {
+          acts = '<button class="btn ghost sm" onclick="jobAction(\\'' + j.id + '\\',\\'retry\\')">Retry</button>';
+        } else if (j.status === 'queued') {
+          acts = '<div class="row" style="gap:5px"><button class="btn ghost sm" onclick="jobAction(\\'' + j.id + '\\',\\'boost\\')" title="Boost priority to front of queue">⚡ Boost</button><button class="btn ghost sm" onclick="jobAction(\\'' + j.id + '\\',\\'cancel\\')">Cancel</button></div>';
+        } else if (j.status === 'claimed' || j.status === 'running') {
+          acts = '<button class="btn ghost sm" onclick="jobAction(\\'' + j.id + '\\',\\'cancel\\')">Cancel</button>';
+        }
+        return '<tr><td><strong style="color:var(--ink)">' + esc(j.label || j.job_type) + '</strong><div class="meta">' + esc(j.job_type) + ' · p' + Number(j.priority || 10) + ' · ' + esc((j.prompt || '').slice(0, 75)) + '</div></td>' +
+          '<td><code>' + esc(j.claimed_by || j.target_backend) + '</code></td>' +
+          '<td>' + statusTag(j.status) + (j.render_sec ? '<div class="meta">' + Number(j.render_sec).toFixed(1) + 's</div>' : '') + '</td>' +
+          '<td>' + outLink + '</td><td>' + acts + '</td></tr>';
+      }).join('');
+    }
+  });
+
+  // All Generated Unified Grid (merges R2 Vault + completed queue outputs)
+  const gg = document.getElementById('gqGeneratedGrid');
+  if (!gg) return;
+  const gFlt = document.getElementById('gqMediaFilter')?.value || 'all';
+  const gQuery = (document.getElementById('gqMediaSearch')?.value || '').trim().toLowerCase();
+  const seenKeys = new Set(media.map(m => m.r2_key));
+  const merged = media.slice();
+  jobs.forEach(j => {
+    if (j.status === 'completed' && j.output_r2_key && !seenKeys.has(j.output_r2_key)) {
+      seenKeys.add(j.output_r2_key);
+      const isVid = /\\.(mp4|webm|mov)(\\?|$)/i.test(j.output_r2_key);
+      merged.unshift({
+        r2_key: j.output_r2_key,
+        title: j.label || j.output_r2_key.split('/').pop() || 'Completed Render',
+        kind: j.job_type || (isVid ? 'video' : 'image'),
+        content_type: isVid ? 'video/mp4' : 'image/png',
+        size_bytes: 0,
+        from_job: true,
+      });
+    }
+  });
+  const items = merged.filter(m => {
+    if (gFlt === 'video' && !String(m.content_type || '').startsWith('video/')) return false;
+    if (gFlt === 'image' && !String(m.content_type || '').startsWith('image/')) return false;
+    if (gFlt === 'short' && !String(m.r2_key || '').includes('/shorts/')) return false;
+    if (gFlt === 'recent_jobs' && !m.from_job && !jobs.some(j => j.output_r2_key === m.r2_key)) return false;
+    if (gQuery) {
+      const hay = (String(m.title || '') + ' ' + String(m.r2_key || '') + ' ' + String(m.kind || '')).toLowerCase();
+      if (!hay.includes(gQuery)) return false;
+    }
+    return true;
+  });
+  renderMediaGridInto(gg, items, gFlt + '|' + gQuery, Boolean(forceRebuild));
+}
+
 function buildMediaCardEl(m, flash) {
   const card = document.createElement('div');
   card.className = 'media-card' + (flash ? ' fresh-flash' : '');
   card.dataset.r2Key = m.r2_key;
   card.dataset.size = String(m.size_bytes || 0);
   const url = '/api/r2/object/' + encodeURI(m.r2_key);
-  const isVid = m.content_type.startsWith('video/');
+  const isVid = String(m.content_type || '').startsWith('video/');
+  const isImg = String(m.content_type || '').startsWith('image/');
   const preview = isVid
-    ? '<video controls preload="none" src="' + url + '"></video>'
-    : (m.content_type.startsWith('image/')
-      ? '<img src="' + url + '" loading="lazy" alt="" />'
-      : '<div style="height:164px;display:flex;align-items:center;justify-content:center;background:#090B10;color:#E2BE78;font-family:monospace;font-size:12px">' + m.kind.toUpperCase() + '</div>');
-  const mb = ((m.size_bytes || 0) / (1024 * 1024)).toFixed(2);
-  const ytBtn = isVid ? '<button class="btn accent sm" data-yt-pub="1">Publish YT ↗</button>' : '';
+    ? '<video controls preload="metadata" src="' + url + '"></video>'
+    : (isImg
+      ? '<img src="' + url + '" loading="lazy" alt="" style="cursor:pointer" data-preview="1" />'
+      : '<div style="height:164px;display:flex;align-items:center;justify-content:center;background:var(--code-bg);color:var(--gold);font-family:var(--font-mono);font-size:12px">' + esc(String(m.kind || 'MEDIA').toUpperCase()) + '</div>');
+  const mb = m.size_bytes ? (((m.size_bytes || 0) / (1024 * 1024)).toFixed(2) + ' MB') : esc(m.kind || 'Render');
+  const ytBtn = isVid ? '<button type="button" class="btn accent sm" data-yt-pub="1">Publish YT ↗</button>' : '';
+  const prevBtn = '<button type="button" class="btn ghost sm" data-preview="1">Preview</button>';
   card.innerHTML = preview +
-    '<div class="media-body"><strong style="font-size:12.5px;color:#FFF;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + m.title + '</strong>' +
-    '<div class="row" style="justify-content:space-between;margin-top:7px"><span class="meta">' + mb + ' MB</span>' +
-    '<div class="row" style="gap:6px">' + ytBtn + '<a href="' + url + '" target="_blank" class="btn ghost sm">Open ↗</a></div></div></div>';
+    '<div class="media-body"><strong style="font-size:12.5px;color:var(--ink);display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + esc(m.title) + '</strong>' +
+    '<div class="row" style="justify-content:space-between;margin-top:7px"><span class="meta">' + mb + '</span>' +
+    '<div class="row" style="gap:6px">' + prevBtn + ytBtn + '<a href="' + url + '" target="_blank" class="btn ghost sm">Open ↗</a></div></div></div>';
   const pb = card.querySelector('[data-yt-pub]');
   if (pb) pb.addEventListener('click', () => openYtPubModal(m.r2_key, m.title));
+  card.querySelectorAll('[data-preview]').forEach(el => {
+    el.addEventListener('click', () => openCloudMediaModal(url, m.title, isVid));
+  });
   return card;
 }
 
-function renderMedia(forceRebuild = true) {
-  const mg = document.getElementById('mediaGrid');
-  const flt = document.getElementById('mediaFilter')?.value || 'all';
-  const items = (window.__allMedia || []).filter(m => {
-    if (flt === 'video') return m.content_type.startsWith('video/') && !m.r2_key.includes('/shorts/');
-    if (flt === 'short') return m.r2_key.includes('/shorts/');
-    if (flt === 'image') return m.content_type.startsWith('image/');
-    return true;
-  });
-  if (forceRebuild || mg.dataset.filter !== flt || !mg.querySelector('.media-card')) {
-    mg.dataset.filter = flt;
+function renderMediaGridInto(mg, items, filterSig, forceRebuild) {
+  if (!mg) return;
+  if (forceRebuild || mg.dataset.filter !== filterSig || !mg.querySelector('.media-card')) {
+    mg.dataset.filter = filterSig;
     mg.innerHTML = '';
     if (!items.length) {
-      mg.innerHTML = '<div class="meta">No R2 assets match this filter yet.</div>';
+      mg.innerHTML = '<div class="meta">No generated assets match this filter yet.</div>';
       return;
     }
     const frag = document.createDocumentFragment();
@@ -2826,6 +3960,95 @@ function renderMedia(forceRebuild = true) {
       const fresh = buildMediaCardEl(m, true);
       cur.replaceWith(fresh);
     }
+  }
+}
+
+function renderMedia(forceRebuild = true) {
+  const mg = document.getElementById('mediaGrid');
+  const flt = document.getElementById('mediaFilter')?.value || 'all';
+  const items = (window.__allMedia || []).filter(m => {
+    if (flt === 'video') return String(m.content_type || '').startsWith('video/') && !String(m.r2_key || '').includes('/shorts/');
+    if (flt === 'short') return String(m.r2_key || '').includes('/shorts/');
+    if (flt === 'image') return String(m.content_type || '').startsWith('image/');
+    return true;
+  });
+  renderMediaGridInto(mg, items, flt, forceRebuild);
+}
+
+async function enhanceCastPrompt() {
+  const backend = document.getElementById('castLlmSel')?.value || 'codex';
+  const name = document.getElementById('ncName')?.value.trim() || 'Hero Character';
+  const role = document.getElementById('ncRole')?.value.trim() || 'Lead';
+  const prEl = document.getElementById('ncPrompt');
+  const idea = (prEl?.value || '').trim() || (name + ' (' + role + ') — 65mm cinematic portrait');
+  try {
+    const d = await fetch('/api/prompt-enhancer', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ idea, backend, mode: 'sfw', targetArchitecture: 'FLUX.1-dev Portrait DNA' }),
+    }).then(r => r.json());
+    if (!d.ok) throw new Error(d.error || 'Prompt enhance failed');
+    if (prEl && d.positivePrompt) prEl.value = d.positivePrompt;
+    showBanner('Polished portrait DNA via ' + (d.backendUsed || backend) + '!');
+  } catch (e) { showBanner(String(e.message || e), false); }
+}
+
+async function enhanceExplainerScript() {
+  const backend = document.getElementById('expLlmSel')?.value || 'codex';
+  const title = document.getElementById('expTitle')?.value.trim() || 'Fall of Nargothrond';
+  const scEl = document.getElementById('expScript');
+  const idea = (scEl?.value || '').trim() || ('Write a gripping 3-beat mythic documentary script for: ' + title);
+  try {
+    const d = await fetch('/api/prompt-enhancer', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ idea, backend, mode: 'sfw', targetArchitecture: 'Documentary Narration Script' }),
+    }).then(r => r.json());
+    if (!d.ok) throw new Error(d.error || 'Script draft failed');
+    if (scEl && d.positivePrompt) scEl.value = (d.dialogueBeat ? (d.dialogueBeat + '\\n\\n') : '') + d.positivePrompt;
+    showBanner('Drafted script via ' + (d.backendUsed || backend) + '!');
+  } catch (e) { showBanner(String(e.message || e), false); }
+}
+
+async function enhanceWfPromptTpl() {
+  const backend = document.getElementById('wfLlmSel')?.value || 'codex';
+  const wfEl = document.getElementById('wfPromptTpl');
+  const name = document.getElementById('wfName')?.value.trim() || 'Anamorphic Cinema Preset';
+  const idea = (wfEl?.value || '').trim() || (name + ' featuring {SCENE} with volumetric rim lighting');
+  try {
+    const d = await fetch('/api/prompt-enhancer', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ idea, backend, mode: 'sfw', targetArchitecture: 'Reusable Workflow Prompt Template' }),
+    }).then(r => r.json());
+    if (!d.ok) throw new Error(d.error || 'Template polish failed');
+    if (wfEl && d.positivePrompt) wfEl.value = d.positivePrompt + (d.positivePrompt.includes('{SCENE}') ? '' : ' :: {SCENE}');
+    showBanner('Polished workflow template via ' + (d.backendUsed || backend) + '!');
+  } catch (e) { showBanner(String(e.message || e), false); }
+}
+
+async function enhanceQueuePrompt() {
+  const backend = document.getElementById('qLlmEngine')?.value || 'codex';
+  const lbl = document.getElementById('jLabel')?.value.trim() || '';
+  const prEl = document.getElementById('jPrompt');
+  const idea = (prEl?.value || '').trim() || lbl || 'Mythic 65mm confrontation on the bridge of Nargothrond at dusk';
+  try {
+    const r = await fetch('/api/prompt-enhancer', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        idea,
+        mode: 'sfw',
+        backend,
+        targetArchitecture: document.getElementById('jType')?.value === 'image' ? 'FLUX.1-dev' : 'LTX-2.3 / Wan 2.1',
+      }),
+    });
+    const d = await r.json();
+    if (!d.ok) throw new Error(d.error || 'Prompt enhance failed');
+    if (prEl && d.positivePrompt) prEl.value = d.positivePrompt;
+    showBanner('Generated prompt via ' + d.backendUsed + '!', true);
+  } catch (e) {
+    showBanner(String(e.message || e), false);
   }
 }
 
@@ -4118,15 +5341,25 @@ async function logout() {
 
 function getCloudCommands() {
   const cmds = [
-    { label: 'Workflow Lab & 3-Agent AI Council (A/B Bake-Off + Greenlight)', tag: 'LAB', fn: () => showTab('lab', document.querySelectorAll('#tabs button')[5]) },
-    { label: 'API Hub & Mix-Match (Kling · Seedance 2.5 · ElevenLabs · HeyGen · fal.ai)', tag: 'API', fn: () => showTab('wizard', document.querySelectorAll('#tabs button')[6]) },
-    { label: 'GPU Fleet, Model Integrity Audit & Remote Downloads', tag: 'GPU', fn: () => showTab('fleet', document.querySelectorAll('#tabs button')[7]) },
-    { label: 'Cast & Characters Vault (Locked Series vs Explainer HD)', tag: 'CAST', fn: () => showTab('cast', document.querySelectorAll('#tabs button')[2]) },
-    { label: 'Storyboard & Vision QA Grid', tag: 'QA', fn: () => showTab('storyboard', document.querySelectorAll('#tabs button')[3]) },
-    { label: 'Explainer & Documentary Builder', tag: 'EXP', fn: () => showTab('explainers', document.querySelectorAll('#tabs button')[4]) },
-    { label: 'AI Director Chat', tag: 'AI', fn: () => showTab('ai', document.querySelectorAll('#tabs button')[1]) },
-    { label: 'R2 Cinema Vault & 1-Click YouTube Publish', tag: 'R2', fn: () => showTab('media', document.querySelectorAll('#tabs button')[9]) },
-    { label: 'Growth, Social Profiles & Paid Ads Command Center', tag: 'GROWTH', fn: () => showTab('syndication', document.querySelectorAll('#tabs button')[10]) },
+    { label: 'Help Coach & Cloud MCP Server (10 Tools)', tag: 'COACH', fn: () => jumpTab('help_coach') },
+    { label: 'Viral Trends & 1-Click Style Studio (18 Image + Video Formats)', tag: 'TREND', fn: () => jumpTab('trends') },
+    { label: 'Cinema Studio (31 External Models · 24 Camera Moves · Music Videos · Reverse-Engineer)', tag: 'CINE', fn: () => jumpTab('cinema_studio') },
+    { label: 'Models & LoRAs Manager (Civitai · HuggingFace · 18+ NSFW · DeepSeek)', tag: 'LORA', fn: () => jumpTab('lora_manager') },
+    { label: 'Side-by-Side Showdown Lab (Variant A vs B Dropdown Compare)', tag: 'SHOW', fn: () => jumpTab('showdown_embed') },
+    { label: 'Guided Video Production Wizard & Presets', tag: 'WIZ', fn: () => openCloudWizard() },
+    { label: 'C++ 3D Motion Guide Engine (Metal / DX11)', tag: 'CPP', fn: () => jumpTab('motion_guide') },
+    { label: 'ComfyUI Pro Node Graph Engine', tag: 'COMFY', fn: () => jumpTab('comfyui') },
+    { label: 'Video Editor & Multi-Track Timeline Assembly', tag: 'EDIT', fn: () => jumpTab('timeline') },
+    { label: 'Manuscript Ingest & Series Bible', tag: 'BOOK', fn: () => jumpTab('manuscript') },
+    { label: 'Workflow Lab & 3-Agent AI Council (A/B Bake-Off + Greenlight)', tag: 'LAB', fn: () => jumpTab('lab') },
+    { label: 'API Hub & Mix-Match (Kling · Seedance 2.5 · ElevenLabs · HeyGen · fal.ai)', tag: 'API', fn: () => jumpTab('wizard') },
+    { label: 'GPU Fleet, Model Integrity Audit & Remote Downloads', tag: 'GPU', fn: () => jumpTab('fleet') },
+    { label: 'Cast & Characters Vault (Locked Series vs Explainer HD)', tag: 'CAST', fn: () => jumpTab('cast') },
+    { label: 'Storyboard & Vision QA Grid', tag: 'QA', fn: () => jumpTab('storyboard') },
+    { label: 'Explainer & Documentary Builder', tag: 'EXP', fn: () => jumpTab('explainers') },
+    { label: 'AI Director & Vision Copilot Drawer', tag: 'AI', fn: () => toggleCloudAiDrawer(true) },
+    { label: 'R2 Cinema Vault & 1-Click YouTube Publish', tag: 'R2', fn: () => jumpTab('media') },
+    { label: 'Growth, Social Profiles & Paid Ads Command Center', tag: 'GROWTH', fn: () => jumpTab('syndication') },
     { label: 'Repurpose & Queue All Existing Shorts -> 6 Social Platforms', tag: 'PROMO', fn: () => triggerRepurposeShorts() },
     { label: 'Open Live Fleet Downloads Modal', tag: 'DL', fn: () => openCloudDlModal() },
     { label: 'Launch New Channel / Brand Workspace (+ Channel)', tag: 'BRAND', fn: () => openBrandModal(true) },
@@ -4157,7 +5390,11 @@ function filterCloudCmd() {
 function execCloudCmd(i) { closeCloudCmd(); window.__cmdCache?.[i]?.fn(); }
 document.addEventListener('keydown', (e) => {
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); openCloudCmd(); }
-  if (e.key === 'Escape') { closeCloudCmd(); closeCloudDlModal(); closeCloudModelModal(); closeBrandModal(); closeYtPubModal(); }
+  if (e.key === '/' && !['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName || '')) {
+    const rs = document.getElementById('railSearchInput');
+    if (rs) { e.preventDefault(); rs.focus(); }
+  }
+  if (e.key === 'Escape') { closeCloudCmd(); closeCloudDlModal(); closeCloudModelModal(); closeCloudMediaModal(); closeBrandModal(); closeYtPubModal(); closeCloudWizard(); closeCloudAgeModal(); toggleCloudAiDrawer(false); }
 });
 
 const FW_WORKLOADS = [
@@ -4331,7 +5568,29 @@ async function applyFleetWizard() {
 
 loadAll();
 loadFleetWizard(false);
+setInterval(() => { if (!document.hidden) loadAll().catch(() => {}); }, 10000);
 </script>
+${PARITY_TABS_HTML}
+${PARITY_MODALS_HTML}
+<script>
+${PARITY_SCRIPT_JS}
+(function initSidebarAndDeepLink(){
+  try {
+    if (localStorage.getItem('mt_rail_collapsed') === '1' && window.innerWidth >= 640) {
+      document.body.classList.add('rail-collapsed');
+    }
+    document.querySelectorAll('#tabs button[data-tab], #tabs a.rail-link').forEach(el => {
+      if (!el.title) {
+        const lbl = el.querySelector('.rail-lbl > span') || el.querySelector('span') || el;
+        el.title = (lbl.textContent || '').trim();
+      }
+    });
+    const initTab = new URLSearchParams(location.search).get('tab');
+    if (initTab && document.getElementById('tab-' + initTab)) showTab(initTab, null);
+  } catch {}
+})();
+</script>
+</div>
 </body>
 </html>`;
 }

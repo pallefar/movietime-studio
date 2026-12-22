@@ -31,11 +31,14 @@ GITHUB_REPO = "pallefar/movietime-studio"
 
 UPDATABLE_FILES = {
     "worker_rtx3090.py",
+    "mlx_warm_worker.py",
+    "mflux_warm_worker.py",
     "companion_ui.py",
     "companion_launcher.py",
     "fleet_coordinator.py",
     "cloud_video_api_bridge.py",
     "cloud_youtube_publish.py",
+    "sync_youtube_keys_and_upload.py",
     "social_auto_poster.py",
     "social_profile_sync.py",
     "update_companion.py",

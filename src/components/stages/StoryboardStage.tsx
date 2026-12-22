@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { ArrowRight, Camera, Clapperboard, Code2 } from "lucide-react";
+import { ArrowRight, Box, Camera, Clapperboard, Code2, Maximize2, Search, Trophy } from "lucide-react";
+import { MediaPreviewModal } from "@/components/ui/MediaPreviewModal";
 import { mediaUrl } from "@/lib/media-url";
 import type {
   CameraMove,
@@ -9,6 +10,7 @@ import type {
   ProjectBundle,
   Shot,
   ShotType,
+  StudioStage,
 } from "@/lib/types";
 
 const CAMERA_PATHS: MotionControlConfig["cameraPath"][] = [
@@ -74,6 +76,7 @@ interface Props {
   ) => Promise<void>;
   onOpenProduction?: () => void;
   onSelectCharacter?: (characterId: string) => void;
+  onNavigateStage?: (stage: StudioStage) => void;
 }
 
 const SHOT_TYPES: ShotType[] = [
@@ -106,19 +109,38 @@ export function StoryboardStage({
   onRunPipeline,
   onOpenProduction,
   onSelectCharacter,
+  onNavigateStage,
 }: Props) {
   const [expandedPromptId, setExpandedPromptId] = useState<string | null>(null);
   const [planningKf, setPlanningKf] = useState(false);
-  const scenes = bundle.scenes.filter((s) => s.episodeId === selectedEpisodeId);
-  const shots = bundle.shots.filter((s) => s.episodeId === selectedEpisodeId);
-  const totalKeyframes = shots.reduce(
+  const [sceneFilter, setSceneFilter] = useState<string>("all");
+  const [shotSearch, setShotSearch] = useState("");
+  const [preview, setPreview] = useState<{ src: string; title: string; kind: "image" | "video" } | null>(null);
+  const allScenes = bundle.scenes.filter((s) => s.episodeId === selectedEpisodeId);
+  const allShots = bundle.shots.filter((s) => s.episodeId === selectedEpisodeId);
+  const q = shotSearch.trim().toLowerCase();
+  const shots = allShots.filter((sh) => {
+    if (sceneFilter !== "all" && sh.sceneId !== sceneFilter) return false;
+    if (!q) return true;
+    const chars = sh.characterIds
+      .map((cid) => bundle.characters.find((c) => c.id === cid)?.name || "")
+      .join(" ");
+    const hay = `shot ${sh.shotNumber} ${sh.actionPrompt} ${chars} ${sh.dialogue.map((d) => d.text).join(" ")}`.toLowerCase();
+    return hay.includes(q);
+  });
+  const scenes = allScenes.filter((sc) => {
+    if (sceneFilter !== "all" && sc.id !== sceneFilter) return false;
+    if (!q) return true;
+    return shots.some((sh) => sh.sceneId === sc.id);
+  });
+  const totalKeyframes = allShots.reduce(
     (sum, s) => sum + (s.keyframes?.length || 0),
     0
   );
   const partMin = Math.round(
-    shots.reduce((acc, s) => acc + (s.durationSec || 0), 0) / 60
+    allShots.reduce((acc, s) => acc + (s.durationSec || 0), 0) / 60
   );
-  const readyCount = shots.filter((s) => s.status === "ready").length;
+  const readyCount = allShots.filter((s) => s.status === "ready").length;
 
   const handlePlanKeyframes = async () => {
     setPlanningKf(true);
@@ -178,8 +200,32 @@ export function StoryboardStage({
             })}
           </select>
           <span className="font-mono text-xs text-[#8A877E]">
-            {scenes.length} scenes · {shots.length} shots · {totalKeyframes} keyframes · ~{partMin}m
+            {scenes.length} scenes · {shots.length} shots · {totalKeyframes} keyframes · ~{partMin}m ({readyCount} ready)
           </span>
+          <select
+            aria-label="Filter by scene"
+            value={sceneFilter}
+            onChange={(e) => setSceneFilter(e.target.value)}
+            className="max-w-[190px] truncate rounded-md border border-[#E5E2DA] bg-[#FAF9F6] px-2.5 py-1 text-xs font-medium text-[#161614]"
+          >
+            <option value="all">All Scenes ({allScenes.length})</option>
+            {allScenes.map((sc) => (
+              <option key={sc.id} value={sc.id}>
+                Sc {sc.sceneNumber}: {sc.heading}
+              </option>
+            ))}
+          </select>
+          <div className="relative">
+            <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3 w-3 -translate-y-1/2 text-[#8A877E]" />
+            <input
+              type="search"
+              aria-label="Filter storyboard shots"
+              value={shotSearch}
+              onChange={(e) => setShotSearch(e.target.value)}
+              placeholder="Search shots..."
+              className="w-36 rounded-md border border-[#E5E2DA] bg-[#FAF9F6] py-1 pl-7 pr-2 text-xs text-[#161614] placeholder:text-[#8A877E] focus:border-[#161614] focus:bg-white focus:outline-none"
+            />
+          </div>
         </div>
 
         <div className="flex items-center gap-2">
@@ -205,6 +251,26 @@ export function StoryboardStage({
               : "Rebuild Storyboard"}
           </button>
 
+          {onNavigateStage && (
+            <>
+              <button
+                type="button"
+                onClick={() => onNavigateStage("motion_guide")}
+                className="hidden sm:inline-flex items-center gap-1 rounded-md border border-[#E5E2DA] bg-white px-2.5 py-1.5 text-xs font-medium text-[#5E5C55] hover:border-[#161614] hover:text-[#161614]"
+                title="Open C++ 3D Motion Guide Backend Workflow"
+              >
+                <Box className="h-3.5 w-3.5 text-[#C84B31]" /> C++ 3D
+              </button>
+              <button
+                type="button"
+                onClick={() => onNavigateStage("showdown")}
+                className="hidden sm:inline-flex items-center gap-1 rounded-md border border-[#E5E2DA] bg-white px-2.5 py-1.5 text-xs font-medium text-[#5E5C55] hover:border-[#161614] hover:text-[#161614]"
+                title="Compare renders in Showdown Lab"
+              >
+                <Trophy className="h-3.5 w-3.5 text-[#C84B31]" /> Showdown
+              </button>
+            </>
+          )}
           <button
             onClick={() =>
               onOpenProduction
@@ -257,8 +323,9 @@ export function StoryboardStage({
                         {shot.videoPath || shot.proxyPath ? (
                           <video
                             src={mediaUrl(shot.proxyPath || shot.videoPath!)}
+                            poster={getFallbackVisual(shot) ? mediaUrl(getFallbackVisual(shot)!) : undefined}
                             controls
-                            preload="metadata"
+                            preload="none"
                             className="h-full w-full object-contain"
                           />
                         ) : getFallbackVisual(shot) ? (
@@ -279,6 +346,25 @@ export function StoryboardStage({
                             </span>
                           )}
                         </div>
+                        {(shot.videoPath || shot.proxyPath || getFallbackVisual(shot)) && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setPreview({
+                                src:
+                                  mediaUrl(
+                                    shot.proxyPath || shot.videoPath || getFallbackVisual(shot)!
+                                  ) || "",
+                                title: `Scene ${scene.sceneNumber} · Shot ${shot.shotNumber}`,
+                                kind: shot.videoPath || shot.proxyPath ? "video" : "image",
+                              })
+                            }
+                            aria-label={`Expand Shot ${shot.shotNumber}`}
+                            className="absolute right-2.5 top-2.5 rounded bg-black/75 p-1.5 text-white hover:bg-[#C84B31]"
+                          >
+                            <Maximize2 className="h-3.5 w-3.5" />
+                          </button>
+                        )}
                       </div>
 
                       <div className="flex flex-1 flex-col space-y-3 p-4">
@@ -581,6 +667,14 @@ export function StoryboardStage({
           })}
         </div>
       )}
+
+      <MediaPreviewModal
+        open={Boolean(preview)}
+        src={preview?.src}
+        title={preview?.title}
+        kind={preview?.kind}
+        onClose={() => setPreview(null)}
+      />
     </div>
   );
 }

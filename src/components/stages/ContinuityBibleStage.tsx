@@ -5,19 +5,24 @@ import {
   ArrowRight,
   BookOpen,
   Box,
+  Check,
   CheckCircle2,
   Compass,
+  Copy,
   Loader2,
   Lock,
   MapPin,
+  Maximize2,
   Mic,
   Pencil,
   RefreshCw,
   Save,
+  Search,
   Unlock,
   Users,
 } from "lucide-react";
 import { GenieWorldModal } from "@/components/world/GenieWorldModal";
+import { MediaPreviewModal } from "@/components/ui/MediaPreviewModal";
 import { mediaUrl } from "@/lib/media-url";
 import type {
   CharacterAsset,
@@ -93,6 +98,9 @@ export function ContinuityBibleStage({
     focusedCharacterId || bundle.characters[0]?.id || ""
   );
   const [partFilter, setPartFilter] = useState<string>("all");
+  const [charSearch, setCharSearch] = useState("");
+  const [copiedPromptId, setCopiedPromptId] = useState<string | null>(null);
+  const [mediaPreview, setMediaPreview] = useState<{ src: string; title: string } | null>(null);
   const [activeAngle, setActiveAngle] = useState<keyof CharacterReferenceSheets>("front");
   const [editMode, setEditMode] = useState(false);
   const [edits, setEdits] = useState<Record<string, CharacterAsset>>({});
@@ -110,11 +118,18 @@ export function ContinuityBibleStage({
   }, [focusedCharacterId]);
 
   const filteredCharacters = useMemo(() => {
-    if (partFilter === "all") return bundle.characters;
-    return bundle.characters.filter((ch) =>
-      getCharacterParts(ch, bundle).some((ep) => ep.id === partFilter)
+    const byPart =
+      partFilter === "all"
+        ? bundle.characters
+        : bundle.characters.filter((ch) =>
+            getCharacterParts(ch, bundle).some((ep) => ep.id === partFilter)
+          );
+    const q = charSearch.trim().toLowerCase();
+    if (!q) return byPart;
+    return byPart.filter((ch) =>
+      `${ch.name} ${ch.role} ${ch.bio}`.toLowerCase().includes(q)
     );
-  }, [bundle, partFilter]);
+  }, [bundle, partFilter, charSearch]);
 
   const rawSelectedChar =
     filteredCharacters.find((c) => c.id === selectedCharId) ||
@@ -205,24 +220,38 @@ export function ContinuityBibleStage({
             <div className="grid gap-5 lg:grid-cols-12">
               {/* Left Rail: Cast Roster + Part Filter */}
               <aside className="flex flex-col space-y-3 lg:col-span-4 xl:col-span-3">
-                <div className="rounded-xl border border-[#E5E2DA] bg-white p-3">
-                  <label className="mb-1.5 block font-mono text-[10px] font-semibold uppercase tracking-wider text-[#8A877E]">
-                    Filter Cast by Part
-                  </label>
-                  <select
-                    value={partFilter}
-                    onChange={(e) => setPartFilter(e.target.value)}
-                    className="w-full rounded-md border border-[#E5E2DA] bg-[#FAF9F6] px-2.5 py-1.5 text-xs text-[#161614]"
-                  >
-                    <option value="all">
-                      All Parts ({bundle.characters.length} cast)
-                    </option>
-                    {bundle.episodes.map((ep) => (
-                      <option key={ep.id} value={ep.id}>
-                        Part {ep.episodeNumber}: {ep.title}
+                <div className="rounded-xl border border-[#E5E2DA] bg-white p-3 space-y-2">
+                  <div>
+                    <label htmlFor="cast-part-filter" className="mb-1 block font-mono text-[10px] font-semibold uppercase tracking-wider text-[#8A877E]">
+                      Filter Cast by Part
+                    </label>
+                    <select
+                      id="cast-part-filter"
+                      value={partFilter}
+                      onChange={(e) => setPartFilter(e.target.value)}
+                      className="w-full rounded-md border border-[#E5E2DA] bg-[#FAF9F6] px-2.5 py-1.5 text-xs text-[#161614]"
+                    >
+                      <option value="all">
+                        All Parts ({bundle.characters.length} cast)
                       </option>
-                    ))}
-                  </select>
+                      {bundle.episodes.map((ep) => (
+                        <option key={ep.id} value={ep.id}>
+                          Part {ep.episodeNumber}: {ep.title}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="relative">
+                    <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3 w-3 -translate-y-1/2 text-[#8A877E]" />
+                    <input
+                      type="search"
+                      aria-label="Search cast or location"
+                      value={charSearch}
+                      onChange={(e) => setCharSearch(e.target.value)}
+                      placeholder="Search actor or role..."
+                      className="w-full rounded-md border border-[#E5E2DA] bg-[#FAF9F6] py-1.5 pl-7 pr-2.5 text-xs text-[#161614] placeholder:text-[#8A877E]"
+                    />
+                  </div>
                 </div>
 
                 <div className="space-y-1.5">
@@ -453,8 +482,44 @@ export function ContinuityBibleStage({
 
                         <div className="grid gap-4 md:grid-cols-3">
                           <div className="rounded-lg border border-[#ECE9E2] bg-white p-4">
-                            <div className="mb-1 text-[11px] font-semibold uppercase tracking-wider text-[#8A877E]">
-                              How They Look (Visual DNA)
+                            <div className="mb-1 flex items-center justify-between gap-2">
+                              <span className="text-[11px] font-semibold uppercase tracking-wider text-[#8A877E]">
+                                How They Look (Visual DNA)
+                              </span>
+                              <div className="flex items-center gap-1">
+                                {selectedChar.referenceImages?.[activeAngle] && (
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setMediaPreview({
+                                        src: mediaUrl(selectedChar.referenceImages[activeAngle]!) || "",
+                                        title: `${selectedChar.name} · ${activeAngle}`,
+                                      })
+                                    }
+                                    aria-label={`Expand ${selectedChar.name} image`}
+                                    className="rounded border border-[#E5E2DA] p-1 text-[#5E5C55] hover:border-[#161614] hover:text-[#161614]"
+                                  >
+                                    <Maximize2 className="h-3 w-3" />
+                                  </button>
+                                )}
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    navigator.clipboard.writeText(selectedChar.promptDna);
+                                    setCopiedPromptId(selectedChar.id);
+                                    setTimeout(() => setCopiedPromptId(null), 1500);
+                                  }}
+                                  aria-label={`Copy Visual DNA for ${selectedChar.name}`}
+                                  className="inline-flex items-center gap-1 rounded border border-[#E5E2DA] px-1.5 py-0.5 text-[10px] font-medium text-[#5E5C55] hover:border-[#161614] hover:text-[#161614]"
+                                >
+                                  {copiedPromptId === selectedChar.id ? (
+                                    <Check className="h-2.5 w-2.5 text-emerald-600" />
+                                  ) : (
+                                    <Copy className="h-2.5 w-2.5" />
+                                  )}
+                                  {copiedPromptId === selectedChar.id ? "Copied" : "Copy"}
+                                </button>
+                              </div>
                             </div>
                             <p className="text-xs leading-relaxed text-[#161614]">
                               {selectedChar.promptDna}
@@ -671,6 +736,13 @@ export function ContinuityBibleStage({
         location={genieLocation}
         shots={bundle.shots}
         onTakeSaved={onBundleUpdate}
+      />
+      <MediaPreviewModal
+        open={Boolean(mediaPreview)}
+        src={mediaPreview?.src}
+        title={mediaPreview?.title}
+        kind="image"
+        onClose={() => setMediaPreview(null)}
       />
     </div>
   );

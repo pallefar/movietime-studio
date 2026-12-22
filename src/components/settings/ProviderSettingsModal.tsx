@@ -11,7 +11,7 @@ import {
   Trash2,
   X,
 } from "lucide-react";
-import type { McpServerConfig, ProviderTarget, StudioSettings } from "@/lib/types";
+import type { ExternalApiSettings, McpServerConfig, ProviderTarget, StudioSettings } from "@/lib/types";
 
 interface Props {
   open: boolean;
@@ -24,6 +24,13 @@ export function ProviderSettingsModal({ open, onClose }: Props) {
   const [discoveringId, setDiscoveringId] = useState<string | null>(null);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [health, setHealth] = useState<{
+    mfluxReady?: boolean;
+    ltxReady?: boolean;
+    codexAvailable?: boolean;
+    comfyRunning?: boolean;
+    onlineGpus?: number;
+  } | null>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -31,7 +38,26 @@ export function ProviderSettingsModal({ open, onClose }: Props) {
       .then((r) => r.json())
       .then((d) => setSettings(d.settings))
       .catch(() => setErrorMsg("Failed to load provider settings."));
-  }, [open]);
+    Promise.all([
+      fetch("/api/local-engines/status").then((r) => r.json()).catch(() => null),
+      fetch("/api/ai-assistant").then((r) => r.json()).catch(() => null),
+      fetch("/api/comfyui").then((r) => r.json()).catch(() => null),
+      fetch("/api/workers").then((r) => r.json()).catch(() => null),
+    ]).then(([le, ai, cf, wk]) => {
+      setHealth({
+        mfluxReady: Boolean(le?.mfluxReady),
+        ltxReady: Boolean(le?.ltxWeightsReady),
+        codexAvailable: Boolean(ai?.codexAvailable),
+        comfyRunning: Boolean(cf?.status?.running),
+        onlineGpus: 1 + ((wk?.workers || []).filter((w: { online?: boolean }) => w.online).length || 0),
+      });
+    });
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open, onClose]);
 
   if (!open) return null;
 
@@ -44,7 +70,7 @@ export function ProviderSettingsModal({ open, onClose }: Props) {
       ...settings,
       capabilityMap: {
         ...settings.capabilityMap,
-        [cap]: { ...settings.capabilityMap[cap], ...patch },
+        [cap]: { ...(settings.capabilityMap[cap] || { provider: "mock" }), ...patch },
       },
     });
   };
@@ -130,8 +156,19 @@ export function ProviderSettingsModal({ open, onClose }: Props) {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/35 p-4 backdrop-blur-[2px]">
-      <div className="flex max-h-[90vh] w-full max-w-3xl flex-col overflow-hidden rounded-xl border border-[#E5E2DA] bg-white shadow-xl">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+      <button
+        type="button"
+        aria-label="Close provider settings"
+        onClick={onClose}
+        className="fixed inset-0 bg-black/35 backdrop-blur-[2px]"
+      />
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="MCP and Model Routing Settings"
+        className="relative z-10 flex max-h-[90vh] w-full max-w-3xl flex-col overflow-hidden rounded-xl border border-[#E5E2DA] bg-white shadow-xl"
+      >
         {/* Header */}
         <div className="flex items-center justify-between border-b border-[#E5E2DA] bg-[#FAF9F6] px-6 py-4">
           <div className="flex items-center gap-2.5">
@@ -173,6 +210,32 @@ export function ProviderSettingsModal({ open, onClose }: Props) {
                 </div>
               )}
 
+              {health && (
+                <div className="flex flex-wrap items-center gap-2 rounded-lg border border-[#E5E2DA] bg-[#FAF9F6] px-3.5 py-2.5 text-[11px]">
+                  <span className="font-semibold text-[#161614]">System Diagnostics:</span>
+                  {[
+                    ["Z-Image MLX", health.mfluxReady],
+                    ["LTX-2.3 MLX", health.ltxReady],
+                    ["Codex CLI", health.codexAvailable],
+                    ["ComfyUI :8188", health.comfyRunning],
+                  ].map(([lbl, ok]) => (
+                    <span
+                      key={String(lbl)}
+                      className={`rounded-full border px-2 py-0.5 font-mono text-[10px] font-semibold ${
+                        ok
+                          ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                          : "border-[#E5E2DA] bg-white text-[#8A877E]"
+                      }`}
+                    >
+                      {lbl}: {ok ? "READY" : "IDLE"}
+                    </span>
+                  ))}
+                  <span className="rounded-full border border-[#E5E2DA] bg-white px-2 py-0.5 font-mono text-[10px] font-semibold text-[#161614]">
+                    GPU Nodes: {health.onlineGpus} live
+                  </span>
+                </div>
+              )}
+
               {/* Capability Routing Matrix */}
               <section className="space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -189,6 +252,7 @@ export function ProviderSettingsModal({ open, onClose }: Props) {
                           image: { provider: "antigravity" },
                           video: { provider: "antigravity" },
                           tts: { provider: "antigravity" },
+                          music: { provider: "antigravity" },
                         },
                       })
                     }
@@ -203,11 +267,12 @@ export function ProviderSettingsModal({ open, onClose }: Props) {
                     [
                       ["text", "Screenplay, Bible & Storyboard"],
                       ["image", "Character Sheets & Keyframes"],
-                      ["video", "Video Generation (Veo / Gemini 4 Neon)"],
-                      ["tts", "Character Voices (TTS)"],
+                      ["video", "Video Generation (Veo / Kling / LTX)"],
+                      ["tts", "Character Voices (TTS / ElevenLabs)"],
+                      ["music", "Music Score & Sound Effects (Lyria / Suno)"],
                     ] as const
                   ).map(([cap, label]) => {
-                    const target = settings.capabilityMap[cap];
+                    const target = settings.capabilityMap[cap] || { provider: "mock" };
                     const selectedServer = settings.mcpServers.find(
                       (s) => s.id === target.mcpServerId
                     );
@@ -221,21 +286,25 @@ export function ProviderSettingsModal({ open, onClose }: Props) {
                         </div>
                         <div className="flex flex-wrap gap-2">
                           <select
+                            aria-label={`${label} provider`}
                             value={target.provider}
                             onChange={(e) =>
                               updateCapability(cap, {
                                 provider: e.target.value as ProviderTarget["provider"],
                               })
                             }
-                            className="w-full rounded-md border border-[#DDD9CE] bg-white px-2.5 py-1.5 text-xs text-[#161614] focus:border-[#161614] focus:outline-none"
+                            className="w-full rounded-md border border-[#DDD9CE] bg-white px-2.5 py-1.5 text-xs text-[#161614]"
                           >
                             <option value="antigravity">
                               Antigravity MCP Queue (Generate in Antigravity)
                             </option>
-                            <option value="mock">Studio Mock (Local FFmpeg)</option>
+                            <option value="mock">Studio Mock (Local FFmpeg / Edge-TTS)</option>
+                            <option value="fal">fal.ai Unified Queue (Veo 3.1 / Kling / Seedance / Lyria)</option>
+                            <option value="replicate">Replicate Cloud (50k+ Models)</option>
+                            <option value="openai">OpenAI (GPT Image 1 / Sora 2 / GPT-4o TTS)</option>
                             {cap === "image" && (
                               <option value="local_mlx">
-                                Local Apple Silicon MLX (mflux · $0/img)
+                                Local Apple Silicon MLX (Z-Image-Turbo · $0/img)
                               </option>
                             )}
                             {cap === "video" && (
@@ -243,6 +312,10 @@ export function ProviderSettingsModal({ open, onClose }: Props) {
                                 <option value="local_ltx">
                                   Local LTX-2.3 4-bit MLX (Video + Audio · $0/s)
                                 </option>
+                                <option value="higgsfield">Higgsfield Cinema Studio 4.0</option>
+                                <option value="kling">Direct Kling AI API</option>
+                                <option value="runway">Runway Gen-4.5 / Gen-4 Turbo API</option>
+                                <option value="luma">Luma Ray 3 Dream Machine API</option>
                                 <option value="minimax_h3">
                                   MiniMax H3 Cloud API ($0.08/s · Native Audio)
                                 </option>
@@ -250,6 +323,12 @@ export function ProviderSettingsModal({ open, onClose }: Props) {
                                   Local MiniMax H3 Metal (h3-metal · $0/s)
                                 </option>
                               </>
+                            )}
+                            {(cap === "tts" || cap === "music") && (
+                              <option value="elevenlabs">ElevenLabs v3 Voice & Cinema SFX</option>
+                            )}
+                            {cap === "music" && (
+                              <option value="suno">Suno v5 Music & Choir</option>
                             )}
                             <option value="gemini">Direct Gemini / Veo API</option>
                             <option value="mcp">External MCP Server Tool</option>
@@ -276,6 +355,7 @@ export function ProviderSettingsModal({ open, onClose }: Props) {
                               </select>
                               <input
                                 type="text"
+                                aria-label={`MCP tool name for ${cap}`}
                                 list={`tools-${cap}`}
                                 placeholder="Tool name"
                                 value={target.mcpToolName || ""}
@@ -351,6 +431,88 @@ export function ProviderSettingsModal({ open, onClose }: Props) {
                       />
                     </div>
                   ))}
+                </div>
+              </section>
+
+              {/* External AI Model APIs (Video, Image, Music & Voice) */}
+              <section className="space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="text-xs font-semibold uppercase tracking-wider text-[#5E5C55]">
+                    External AI Model APIs (Video, Image, Music &amp; Voice)
+                  </h3>
+                  <span className="rounded-full border border-[#E5C9C2] bg-[#FDF6F4] px-2.5 py-0.5 text-[10px] font-semibold text-[#C84B31]">
+                    1 fal.ai Key Unlocks 20+ Models (Kling · Veo 3.1 · Seedance · FLUX Kontext · Lyria)
+                  </span>
+                </div>
+                <div className="grid gap-3 rounded-lg border border-[#E5E2DA] bg-[#FAF9F6] p-4 md:grid-cols-2">
+                  {(
+                    [
+                      ["falApiKey", "fal.ai API Key (Unified Gateway)", "Key ... (FAL_KEY)", true],
+                      ["replicateApiToken", "Replicate API Token", "r8_... (REPLICATE_API_TOKEN)", true],
+                      ["elevenlabsApiKey", "ElevenLabs API Key (v3 Voice & SFX)", "sk_... (ELEVENLABS_API_KEY)", true],
+                      ["openaiApiKey", "OpenAI API Key (Sora 2 · GPT Image · TTS)", "sk-... (OPENAI_API_KEY)", true],
+                      ["runwayApiKey", "Runway API Secret (Gen-4.5 / Aleph)", "key_... (RUNWAYML_API_SECRET)", true],
+                      ["lumaApiKey", "Luma Ray 3 API Key", "luma-... (LUMAAI_API_KEY)", true],
+                      ["higgsfieldApiKey", "Higgsfield API Key (Cinema 4 / Soul ID)", "hf_... (HIGGSFIELD_API_KEY)", true],
+                      ["higgsfieldApiSecret", "Higgsfield API Secret", "secret (HIGGSFIELD_API_SECRET)", true],
+                      ["klingAccessKey", "Kling Access Key (Direct)", "ak_... (KLING_ACCESS_KEY)", true],
+                      ["klingSecretKey", "Kling Secret Key (Direct)", "sk_... (KLING_SECRET_KEY)", true],
+                      ["sunoApiKey", "Suno API Key (Choir & Song)", "suno_... (SUNO_API_KEY)", true],
+                      ["sunoBaseUrl", "Suno Gateway Base URL", "https://api.sunoapi.org", false],
+                      ["civitaiApiKey", "Civitai API Key (Gated & 18+ LoRA/Model Downloads)", "civitai_... (CIVITAI_API_KEY)", true],
+                      ["hfToken", "Hugging Face Token (Gated Flux / LTX / Wan Weights)", "hf_... (HF_TOKEN)", true],
+                      ["deepseekApiKey", "DeepSeek API Key (Uncensored 18+ & Cinema Prompting)", "sk-... (DEEPSEEK_API_KEY)", true],
+                      ["deepseekBaseUrl", "DeepSeek Base URL (API / OpenRouter / Local)", "https://api.deepseek.com", false],
+                      ["deepseekModel", "DeepSeek Default Model", "deepseek-chat or deepseek-reasoner", false],
+                    ] as Array<[keyof ExternalApiSettings, string, string, boolean]>
+                  ).map(([field, lbl, ph, isSecret]) => {
+                    const ext = settings.externalApis || {
+                      falApiKey: "",
+                      replicateApiToken: "",
+                      openaiApiKey: "",
+                      runwayApiKey: "",
+                      klingAccessKey: "",
+                      klingSecretKey: "",
+                      lumaApiKey: "",
+                      higgsfieldApiKey: "",
+                      higgsfieldApiSecret: "",
+                      elevenlabsApiKey: "",
+                      sunoApiKey: "",
+                      sunoBaseUrl: "https://api.sunoapi.org",
+                      civitaiApiKey: "",
+                      hfToken: "",
+                      deepseekApiKey: "",
+                      deepseekBaseUrl: "https://api.deepseek.com",
+                      deepseekModel: "deepseek-chat",
+                    };
+                    return (
+                      <div key={field}>
+                        <label
+                          htmlFor={`ext-api-${field}`}
+                          className="mb-1 block text-[11px] font-medium text-[#5E5C55]"
+                        >
+                          {lbl}
+                        </label>
+                        <input
+                          id={`ext-api-${field}`}
+                          aria-label={lbl}
+                          type={isSecret ? "password" : "text"}
+                          value={ext[field] || ""}
+                          onChange={(e) =>
+                            setSettings({
+                              ...settings,
+                              externalApis: {
+                                ...ext,
+                                [field]: e.target.value,
+                              },
+                            })
+                          }
+                          placeholder={ph}
+                          className="w-full rounded-md border border-[#DDD9CE] bg-white px-3 py-1.5 font-mono text-xs text-[#161614]"
+                        />
+                      </div>
+                    );
+                  })}
                 </div>
               </section>
 
@@ -624,6 +786,7 @@ export function ProviderSettingsModal({ open, onClose }: Props) {
                           <div className="grid gap-2 md:grid-cols-3">
                             <input
                               type="text"
+                              aria-label={`Command for ${srv.name || "MCP server"}`}
                               placeholder="Command"
                               value={srv.command || ""}
                               onChange={(e) =>
@@ -633,6 +796,7 @@ export function ProviderSettingsModal({ open, onClose }: Props) {
                             />
                             <input
                               type="text"
+                              aria-label={`Arguments for ${srv.name || "MCP server"}`}
                               placeholder="Args"
                               value={(srv.args || []).join(" ")}
                               onChange={(e) =>
@@ -646,6 +810,7 @@ export function ProviderSettingsModal({ open, onClose }: Props) {
                         ) : (
                           <input
                             type="text"
+                            aria-label={`Server URL for ${srv.name || "MCP server"}`}
                             placeholder="https://..."
                             value={srv.url || ""}
                             onChange={(e) =>

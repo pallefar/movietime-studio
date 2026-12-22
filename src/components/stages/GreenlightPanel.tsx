@@ -3,19 +3,29 @@
 import { useEffect, useState } from "react";
 import {
   AlertTriangle,
+  ArrowRight,
   CheckCircle2,
   ClipboardCheck,
   RefreshCw,
   Sparkles,
 } from "lucide-react";
+import type { StudioStage } from "@/lib/types";
 
 interface GreenlightCheckItem {
   id: string;
-  category: string;
+  category: "story" | "cast" | "voices" | "visuals" | "production";
   severity: "pass" | "warning" | "action";
   title: string;
   detail: string;
 }
+
+const CATEGORY_TARGET_STAGE: Record<GreenlightCheckItem["category"], StudioStage> = {
+  story: "bible",
+  cast: "continuity",
+  voices: "continuity",
+  visuals: "continuity",
+  production: "storyboard",
+};
 
 interface GreenlightData {
   scorePct: number;
@@ -41,9 +51,11 @@ interface GreenlightData {
 export function GreenlightPanel({
   projectId,
   refreshKey,
+  onNavigateStage,
 }: {
   projectId: string;
   refreshKey?: number | string;
+  onNavigateStage?: (stage: StudioStage) => void;
 }) {
   const [data, setData] = useState<GreenlightData | null>(null);
   const [loading, setLoading] = useState(false);
@@ -121,23 +133,34 @@ export function GreenlightPanel({
           {data.checks.map((c) => (
             <div
               key={c.id}
-              className="flex items-start gap-2.5 rounded-lg border border-[#ECE9E2] bg-[#FAF9F6] p-3"
+              className="flex items-start justify-between gap-2.5 rounded-lg border border-[#ECE9E2] bg-[#FAF9F6] p-3"
             >
-              {c.severity === "pass" ? (
-                <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
-              ) : c.severity === "action" ? (
-                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-[#C84B31]" />
-              ) : (
-                <Sparkles className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
-              )}
-              <div className="min-w-0">
-                <div className="text-xs font-semibold text-[#161614]">
-                  {c.title}
+              <div className="flex min-w-0 items-start gap-2.5">
+                {c.severity === "pass" ? (
+                  <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
+                ) : c.severity === "action" ? (
+                  <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-[#C84B31]" />
+                ) : (
+                  <Sparkles className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+                )}
+                <div className="min-w-0">
+                  <div className="text-xs font-semibold text-[#161614]">
+                    {c.title}
+                  </div>
+                  <p className="mt-0.5 text-[11px] leading-relaxed text-[#5E5C55]">
+                    {c.detail}
+                  </p>
                 </div>
-                <p className="mt-0.5 text-[11px] leading-relaxed text-[#5E5C55]">
-                  {c.detail}
-                </p>
               </div>
+              {c.severity !== "pass" && onNavigateStage && (
+                <button
+                  type="button"
+                  onClick={() => onNavigateStage(CATEGORY_TARGET_STAGE[c.category] || "storyboard")}
+                  className="inline-flex shrink-0 items-center gap-1 rounded border border-[#E5E2DA] bg-white px-2 py-1 text-[10px] font-semibold text-[#C84B31] hover:border-[#C84B31]"
+                >
+                  Fix <ArrowRight className="h-2.5 w-2.5" />
+                </button>
+              )}
             </div>
           ))}
         </div>

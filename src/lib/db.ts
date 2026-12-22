@@ -234,6 +234,25 @@ export const DEFAULT_SETTINGS: StudioSettings = {
     videoModel: "MiniMax-H3",
     resolution: "768P",
   },
+  externalApis: {
+    falApiKey: process.env.FAL_KEY || "",
+    replicateApiToken: process.env.REPLICATE_API_TOKEN || "",
+    openaiApiKey: process.env.OPENAI_API_KEY || "",
+    runwayApiKey: process.env.RUNWAYML_API_SECRET || "",
+    klingAccessKey: process.env.KLING_ACCESS_KEY || "",
+    klingSecretKey: process.env.KLING_SECRET_KEY || "",
+    lumaApiKey: process.env.LUMAAI_API_KEY || "",
+    higgsfieldApiKey: process.env.HIGGSFIELD_API_KEY || "",
+    higgsfieldApiSecret: process.env.HIGGSFIELD_API_SECRET || "",
+    elevenlabsApiKey: process.env.ELEVENLABS_API_KEY || "",
+    sunoApiKey: process.env.SUNO_API_KEY || "",
+    sunoBaseUrl: process.env.SUNO_BASE_URL || "https://api.sunoapi.org",
+    civitaiApiKey: process.env.CIVITAI_API_KEY || "",
+    hfToken: process.env.HF_TOKEN || "",
+    deepseekApiKey: process.env.DEEPSEEK_API_KEY || "",
+    deepseekBaseUrl: process.env.DEEPSEEK_BASE_URL || "https://api.deepseek.com",
+    deepseekModel: process.env.DEEPSEEK_MODEL || "deepseek-chat",
+  },
   localMedia: {
     mfluxBin: "/Users/te451223/.local/bin/mflux-generate",
     mfluxModel: "z-image-turbo",
@@ -250,6 +269,7 @@ export const DEFAULT_SETTINGS: StudioSettings = {
     image: { provider: "mock" },
     video: { provider: "mock" },
     tts: { provider: "mock" },
+    music: { provider: "mock" },
   },
 };
 
@@ -267,6 +287,10 @@ export async function getSettings(): Promise<StudioSettings> {
   return {
     gemini: { ...DEFAULT_SETTINGS.gemini, ...(saved.gemini || {}) },
     minimax: { ...DEFAULT_SETTINGS.minimax!, ...(saved.minimax || {}) },
+    externalApis: {
+      ...DEFAULT_SETTINGS.externalApis!,
+      ...(saved.externalApis || {}),
+    },
     localMedia: { ...DEFAULT_SETTINGS.localMedia!, ...(saved.localMedia || {}) },
     mcpServers: saved.mcpServers || [],
     capabilityMap: {

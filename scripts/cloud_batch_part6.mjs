@@ -124,7 +124,7 @@ async function main() {
   // Step 2: Check local PostgreSQL for Part VI shots
   const { rows: shots } = await pool.query(
     `SELECT s.id, s.shot_number, s.action_prompt, s.duration_sec, s.keyframes_json, s.dialogue_json,
-            sc.scene_number, sc.title AS scene_title
+            sc.scene_number, sc.heading AS scene_title
      FROM shots s
      LEFT JOIN scenes sc ON sc.id = s.scene_id
      WHERE s.episode_id = $1

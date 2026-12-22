@@ -1,25 +1,40 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   ArrowRight,
   BookOpen,
   Check,
+  Compass,
   Film,
   Loader2,
+  Music,
   Plug,
   Plus,
+  Sparkles,
   Trash2,
+  TrendingUp,
   Upload,
   X,
+  Zap,
 } from "lucide-react";
 import { ProviderSettingsModal } from "@/components/settings/ProviderSettingsModal";
+import { GpuWorkersBadge } from "@/components/ui/GpuWorkersBadge";
+import { MovieTimeCrest, ThemeToggle } from "@/components/ui/StudioBrand";
+import { StudioAppSidebar } from "@/components/ui/StudioAppSidebar";
+import { StudioVisualMedia } from "@/components/ui/StudioVisualCard";
+import {
+  STUDIO_CONTENT_TYPES,
+  STUDIO_PLACES,
+} from "@/lib/studio-visual-atlas";
 import { mediaUrl } from "@/lib/media-url";
 import type {
   AnalyzedCharacterProfile,
   BookAnalysisResult,
 } from "@/app/api/projects/analyze-book/route";
+import { CHANNEL_ARCHETYPES, type ChannelArchetype } from "@/lib/channel-blueprints";
 import type { AspectRatio, DivisionMode, Project } from "@/lib/types";
 
 const SAMPLE_BOOK = `# Chapter 1: The Glass Observatory
@@ -43,6 +58,8 @@ export default function DashboardPage() {
   const [projects, setProjects] = useState<Project[]>([]);
   const [loading, setLoading] = useState(true);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [channelTitleDraft, setChannelTitleDraft] = useState("");
+  const [launchingArchetypeId, setLaunchingArchetypeId] = useState<string | null>(null);
 
   // Upload & AI Analyze flow
   const [analyzing, setAnalyzing] = useState(false);
@@ -67,6 +84,17 @@ export default function DashboardPage() {
   const [manualTitle, setManualTitle] = useState("");
   const [manualAuthor, setManualAuthor] = useState("");
   const [manualAspect, setManualAspect] = useState<AspectRatio>("16:9");
+  const [deleteTarget, setDeleteTarget] = useState<Project | null>(null);
+  const [deleting, setDeleting] = useState(false);
+
+  useEffect(() => {
+    if (!deleteTarget) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !deleting) setDeleteTarget(null);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [deleteTarget, deleting]);
 
   const loadProjects = async () => {
     setLoading(true);
@@ -216,6 +244,31 @@ export default function DashboardPage() {
     }
   };
 
+  const handleLaunchChannel = async (arch: ChannelArchetype) => {
+    setLaunchingArchetypeId(arch.id);
+    setError(null);
+    try {
+      const res = await fetch("/api/projects", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          title: channelTitleDraft.trim() || arch.sampleTitle,
+          genre: arch.genre,
+          logline: arch.tagline,
+          aspectRatio: arch.aspectRatio,
+          visualStyleGuide: arch.visualStyleGuide,
+          initialStage: arch.recommendedStage,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Failed creating channel");
+      router.push(`/projects/${data.project.id}?stage=${arch.recommendedStage}`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed launching channel");
+      setLaunchingArchetypeId(null);
+    }
+  };
+
   const handleManualCreate = async () => {
     setCreating(true);
     setError(null);
@@ -237,55 +290,80 @@ export default function DashboardPage() {
     }
   };
 
-  const handleDelete = async (id: string, e: React.MouseEvent) => {
-    e.stopPropagation();
-    await fetch(`/api/projects/${id}`, { method: "DELETE" });
-    loadProjects();
+  const handleConfirmDelete = async () => {
+    if (!deleteTarget) return;
+    setDeleting(true);
+    try {
+      await fetch(`/api/projects/${deleteTarget.id}`, { method: "DELETE" });
+      setDeleteTarget(null);
+      await loadProjects();
+    } finally {
+      setDeleting(false);
+    }
   };
 
   return (
-    <div className="min-h-screen bg-[#F6F5F1] text-[#161614]">
+    <StudioAppSidebar
+      activeNav="home"
+      projects={projects}
+      onOpenSettings={() => setSettingsOpen(true)}
+      onNewBlankProject={() => setShowManual((v) => !v)}
+    >
+      <div className="min-h-screen bg-[#F6F5F1] text-[#161614]">
       {/* Quiet Editorial Header */}
-      <header className="border-b border-[#E5E2DA] bg-[#F6F5F1]/90 backdrop-blur">
-        <div className="mx-auto flex max-w-6xl items-center justify-between px-6 py-4">
+      <header className="sticky top-0 z-30 border-b border-[#E5E2DA] bg-[#F6F5F1]/90 backdrop-blur">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-6 py-3.5">
           <div className="flex items-center gap-3">
-            <div className="flex h-8 w-8 items-center justify-center rounded-md bg-[#161614] text-white">
-              <Film className="h-4 w-4" />
+            <MovieTimeCrest size={30} />
+            <div className="flex items-baseline gap-2">
+              <span className="font-editorial text-lg font-normal tracking-tight text-[#161614]">
+                MovieTime Studio
+              </span>
+              <span className="hidden text-xs text-[#8A877E] sm:inline">
+                / Book-to-Series Atelier
+              </span>
             </div>
-            <span className="text-sm font-semibold tracking-tight text-[#161614]">
-              MovieTime Studio
-            </span>
-            <span className="hidden text-xs text-[#8A877E] sm:inline">
-              / Book-to-Series Production
-            </span>
           </div>
 
-          <div className="flex items-center gap-2">
-            <a
+          <div className="flex flex-wrap items-center gap-2">
+            <Link
               href="/channel-analyzer"
-              className="flex items-center gap-1.5 rounded-md border border-[#E5E2DA] bg-white px-3 py-1.5 text-xs font-semibold text-[#161614] transition hover:border-[#C8A15A] hover:bg-[#FAF6EE]"
+              className="flex items-center gap-1.5 rounded-md border border-[#E5E2DA] bg-white px-3 py-1.5 text-xs font-semibold text-[#161614] transition hover:border-[#C84B31] hover:bg-[#FAF6EE]"
             >
-              🔍 Channel Analyzer
-            </a>
-            <a
+              <TrendingUp className="h-3.5 w-3.5 text-[#C84B31]" />
+              Channel Analyzer
+            </Link>
+            <Link
               href="/fleet"
-              className="flex items-center gap-1.5 rounded-md border border-[#C8A15A] bg-[#161614] px-3 py-1.5 text-xs font-semibold text-[#F3D598] transition hover:bg-[#26231D]"
+              className="flex items-center gap-1.5 rounded-md border border-[#C84B31]/35 bg-[#FDF6F4] px-3 py-1.5 text-xs font-semibold text-[#C84B31] transition hover:border-[#C84B31] hover:bg-[#C84B31] hover:text-white"
             >
-              ⚡ GPU Fleet Wizard
-            </a>
+              <Zap className="h-3.5 w-3.5" />
+              GPU Fleet
+            </Link>
+            <GpuWorkersBadge />
             <button
+              type="button"
               onClick={() => setShowManual((v) => !v)}
               className="rounded-md border border-[#E5E2DA] bg-white px-3 py-1.5 text-xs font-medium text-[#161614] transition hover:border-[#CBC7BC]"
             >
               Blank Project
             </button>
             <button
+              type="button"
               onClick={() => setSettingsOpen(true)}
               className="flex items-center gap-1.5 rounded-md border border-[#E5E2DA] bg-white px-3 py-1.5 text-xs font-medium text-[#161614] transition hover:border-[#CBC7BC]"
             >
               <Plug className="h-3.5 w-3.5 text-[#C84B31]" />
-              MCP &amp; Models
+              Models
             </button>
+            <Link
+              href="/login"
+              className="rounded-md border border-[#E5E2DA] bg-white px-2.5 py-1.5 text-xs font-medium text-[#5E5C55] transition hover:border-[#CBC7BC] hover:text-[#161614]"
+              title="Cloud Studio Access & Node Pairing"
+            >
+              Cloud Access
+            </Link>
+            <ThemeToggle compact />
           </div>
         </div>
       </header>
@@ -719,6 +797,7 @@ export default function DashboardPage() {
                             type="text"
                             value={char.name}
                             onChange={(e) => updateChar({ name: e.target.value })}
+                            aria-label="Character name"
                             placeholder="Character name"
                             className="font-editorial flex-1 rounded border border-[#E5E2DA] bg-[#FAF9F6] px-2.5 py-1 text-base text-[#161614] focus:border-[#161614] focus:bg-white focus:outline-none"
                           />
@@ -726,6 +805,7 @@ export default function DashboardPage() {
                             type="text"
                             value={char.role}
                             onChange={(e) => updateChar({ role: e.target.value })}
+                            aria-label="Character role"
                             placeholder="Role"
                             className="w-28 rounded border border-[#E5E2DA] bg-[#FAF9F6] px-2 py-1 text-xs text-[#5E5C55] focus:border-[#161614] focus:bg-white focus:outline-none"
                           />
@@ -835,6 +915,7 @@ export default function DashboardPage() {
               <div className="grid gap-3 sm:grid-cols-4">
                 <input
                   type="text"
+                  aria-label="Project title"
                   placeholder="Project Title"
                   value={manualTitle}
                   onChange={(e) => setManualTitle(e.target.value)}
@@ -842,6 +923,7 @@ export default function DashboardPage() {
                 />
                 <input
                   type="text"
+                  aria-label="Author"
                   placeholder="Author (optional)"
                   value={manualAuthor}
                   onChange={(e) => setManualAuthor(e.target.value)}
@@ -873,6 +955,191 @@ export default function DashboardPage() {
           )}
         </section>
 
+        {/* Launch a Channel by Format (RAVNIR Music Videos, Sagas, Loops, Docs & Shorts) */}
+        <section className="space-y-4">
+          <div className="flex flex-col justify-between gap-3 border-b border-[#E5E2DA] pb-3 sm:flex-row sm:items-center">
+            <div>
+              <h2 className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#5E5C55]">
+                <Music className="h-3.5 w-3.5 text-[#C84B31]" />
+                Launch a Channel by Format (Music Videos, Sagas, Loops, Docs &amp; Shorts)
+              </h2>
+              <p className="mt-0.5 text-xs text-[#5E5C55]">
+                Pick a proven YouTube archetype—like <strong className="text-[#161614]">RAVNIR-style dark folk &amp; battle music videos</strong>, ambient 3h world loops, or 9:16 hook shorts—with pre-tuned optics &amp; models.
+              </p>
+            </div>
+            <div className="flex items-center gap-2">
+              <label htmlFor="home-channel-title" className="sr-only">
+                Optional custom channel title
+              </label>
+              <input
+                id="home-channel-title"
+                aria-label="New channel title"
+                type="text"
+                value={channelTitleDraft}
+                onChange={(e) => setChannelTitleDraft(e.target.value)}
+                placeholder="Optional channel name..."
+                className="w-56 rounded-md border border-[#E5E2DA] bg-white px-3 py-1.5 text-xs text-[#161614]"
+              />
+            </div>
+          </div>
+
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            {CHANNEL_ARCHETYPES.map((arch, idx) => (
+              <div
+                key={arch.id}
+                className={`flex flex-col justify-between overflow-hidden rounded-xl border bg-white transition hover:border-[#161614] ${
+                  idx === 0 ? "border-[#C84B31]/50 ring-1 ring-[#C84B31]/15" : "border-[#E5E2DA]"
+                }`}
+              >
+                <div>
+                  <StudioVisualMedia
+                    r2Key={arch.previewR2Key}
+                    videoR2Key={arch.previewVideoR2Key}
+                    motionClass={arch.motionClass || "mt-anim-push"}
+                    alt={arch.name}
+                    heightClass="h-28"
+                    hudBadge={arch.category}
+                    rightBadge={arch.aspectRatio}
+                    hudKind={arch.category === "Music Video" ? "eq" : undefined}
+                  />
+                  <div className="space-y-1.5 p-4 pb-2">
+                    <h3 className="font-editorial text-base leading-snug text-[#161614]">
+                      {arch.name}
+                    </h3>
+                    <p className="text-[11px] font-medium text-[#5E5C55]">
+                      Ref: {arch.referenceChannel}
+                    </p>
+                    <p className="line-clamp-2 text-[11px] leading-relaxed text-[#5E5C55]">
+                      {arch.tagline}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="space-y-2 border-t border-[#F0EDE6] p-4 pt-2.5">
+                  <div className="truncate font-mono text-[10px] text-[#5E5C55]">
+                    {arch.modelStack.video}
+                  </div>
+                  <button
+                    type="button"
+                    disabled={launchingArchetypeId === arch.id}
+                    onClick={() => handleLaunchChannel(arch)}
+                    className="inline-flex w-full items-center justify-center gap-1.5 rounded-md bg-[#161614] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#C84B31] disabled:opacity-50"
+                  >
+                    {launchingArchetypeId === arch.id ? (
+                      <Loader2 className="h-3 w-3 animate-spin" />
+                    ) : (
+                      <Plus className="h-3 w-3" />
+                    )}
+                    Launch Channel
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+
+        {/* Visual Atlas: Production Types (8) & Iconic Places / Realms (9) */}
+        <section className="space-y-6">
+          <div className="space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E5E2DA] pb-2.5">
+              <div>
+                <h2 className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#5E5C55]">
+                  <Sparkles className="h-3.5 w-3.5 text-[#C84B31]" />
+                  Production Types &amp; Studio Workflows (Hover Cards for Motion)
+                </h2>
+                <p className="mt-0.5 text-xs text-[#5E5C55]">
+                  Every workflow format is previewed visually with live motion — jump directly into that stage on your active project.
+                </p>
+              </div>
+            </div>
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              {STUDIO_CONTENT_TYPES.map((ct) => {
+                const targetProjId = projects[0]?.id;
+                const destHref = targetProjId
+                  ? `/projects/${targetProjId}?stage=${ct.localStage}`
+                  : "#";
+                return (
+                  <Link
+                    key={ct.id}
+                    href={destHref}
+                    className="group flex flex-col justify-between overflow-hidden rounded-xl border border-[#E5E2DA] bg-white transition hover:border-[#C84B31]"
+                  >
+                    <div>
+                      <StudioVisualMedia
+                        r2Key={ct.r2Key}
+                        videoR2Key={ct.videoR2Key}
+                        motionClass={ct.motionClass}
+                        alt={ct.name}
+                        heightClass="h-28"
+                        hudBadge={ct.badge}
+                        rightBadge={ct.aspect}
+                        hudKind={ct.hudKind}
+                        accentHex={ct.accentHex}
+                      />
+                      <div className="p-3.5 space-y-1">
+                        <h3 className="font-editorial text-sm font-semibold text-[#161614] group-hover:text-[#C84B31]">
+                          {ct.name}
+                        </h3>
+                        <p className="line-clamp-2 text-[11px] leading-relaxed text-[#5E5C55]">
+                          {ct.tagline}
+                        </p>
+                      </div>
+                    </div>
+                  </Link>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E5E2DA] pb-2.5">
+              <div>
+                <h2 className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#5E5C55]">
+                  <Compass className="h-3.5 w-3.5 text-[#C84B31]" />
+                  Iconic Places &amp; Realms of Arda ({STUDIO_PLACES.length})
+                </h2>
+                <p className="mt-0.5 text-xs text-[#5E5C55]">
+                  Each world location carries pre-tuned lens optics, color grade, and live camera animation — click to open directly in Cinema Studio.
+                </p>
+              </div>
+            </div>
+            <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-3">
+              {STUDIO_PLACES.map((pl) => {
+                const targetProjId = projects[0]?.id;
+                const destHref = targetProjId
+                  ? `/projects/${targetProjId}?stage=cinema_studio`
+                  : "#";
+                return (
+                  <Link
+                    key={pl.id}
+                    href={destHref}
+                    className="group overflow-hidden rounded-xl border border-[#E5E2DA] bg-white transition hover:border-[#C84B31]"
+                  >
+                    <StudioVisualMedia
+                      r2Key={pl.r2Key}
+                      videoR2Key={pl.videoR2Key}
+                      motionClass={pl.motionClass}
+                      alt={pl.name}
+                      heightClass="h-32"
+                      hudBadge={pl.era}
+                      rightBadge={pl.recommendedLens}
+                      accentHex={pl.accentHex}
+                    />
+                    <div className="p-3.5 space-y-1">
+                      <h3 className="font-editorial text-sm font-semibold text-[#161614] group-hover:text-[#C84B31]">
+                        {pl.name}
+                      </h3>
+                      <p className="line-clamp-2 text-[11px] leading-relaxed text-[#5E5C55]">
+                        {pl.tagline}
+                      </p>
+                    </div>
+                  </Link>
+                );
+              })}
+            </div>
+          </div>
+        </section>
+
         {/* Projects Library */}
         <section className="space-y-4">
           <div className="flex items-center justify-between border-b border-[#E5E2DA] pb-3">
@@ -892,20 +1159,38 @@ export default function DashboardPage() {
             </div>
           ) : (
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              {projects.map((p) => (
-                <div
+              {projects.map((p, pIdx) => {
+                const coverPlace = STUDIO_PLACES[pIdx % STUDIO_PLACES.length];
+                return (
+                <article
                   key={p.id}
-                  onClick={() => router.push(`/projects/${p.id}`)}
-                  className="group flex cursor-pointer flex-col justify-between rounded-xl border border-[#E5E2DA] bg-white p-5 transition hover:border-[#161614]"
+                  className="group flex flex-col justify-between overflow-hidden rounded-xl border border-[#E5E2DA] bg-white transition hover:border-[#161614]"
                 >
                   <div>
+                    <Link href={`/projects/${p.id}`} className="block">
+                      <StudioVisualMedia
+                        r2Key={coverPlace.r2Key}
+                        videoR2Key={coverPlace.videoR2Key}
+                        motionClass={coverPlace.motionClass}
+                        alt={p.title}
+                        heightClass="h-28"
+                        hudBadge={p.stage}
+                        rightBadge={p.aspectRatio}
+                      />
+                    </Link>
+                    <div className="p-5 pb-2">
                     <div className="mb-2 flex items-start justify-between gap-2">
-                      <h3 className="font-editorial text-lg font-normal text-[#161614] group-hover:text-[#C84B31]">
+                      <Link
+                        href={`/projects/${p.id}`}
+                        className="font-editorial text-lg font-normal text-[#161614] hover:text-[#C84B31] focus-visible:outline-2 focus-visible:outline-[#C84B31]"
+                      >
                         {p.title}
-                      </h3>
+                      </Link>
                       <button
-                        onClick={(e) => handleDelete(p.id, e)}
-                        className="rounded p-1 text-[#8A877E] opacity-0 transition hover:bg-[#FDF2F0] hover:text-[#C84B31] group-hover:opacity-100"
+                        type="button"
+                        onClick={() => setDeleteTarget(p)}
+                        aria-label={`Delete ${p.title}`}
+                        className="rounded p-1 text-[#8A877E] opacity-70 transition hover:bg-[#FDF2F0] hover:text-[#C84B31] group-hover:opacity-100"
                         title="Delete project"
                       >
                         <Trash2 className="h-3.5 w-3.5" />
@@ -919,25 +1204,105 @@ export default function DashboardPage() {
                         {p.logline}
                       </p>
                     )}
+                    {/* Direct Stage Deep Links */}
+                    <div className="mt-3 flex flex-wrap gap-1.5">
+                      {(
+                        [
+                          ["showdown", "Showdown"],
+                          ["timeline", "Editor"],
+                          ["production", "Production"],
+                          ["release", "Release"],
+                        ] as const
+                      ).map(([st, lbl]) => (
+                        <Link
+                          key={st}
+                          href={`/projects/${p.id}?stage=${st}`}
+                          className="rounded border border-[#E5E2DA] bg-[#FAF9F6] px-2 py-0.5 text-[10px] font-medium text-[#5E5C55] transition hover:border-[#C84B31] hover:text-[#C84B31]"
+                        >
+                          {lbl}
+                        </Link>
+                      ))}
+                    </div>
+                    </div>
                   </div>
 
-                  <div className="mt-5 flex items-center justify-between border-t border-[#F0EEE8] pt-3 font-mono text-[11px] text-[#8A877E]">
+                  <div className="mx-5 mt-2 mb-4 flex items-center justify-between border-t border-[#F0EEE8] pt-3 font-mono text-[11px] text-[#8A877E]">
                     <span className="uppercase text-[#161614]">
                       {p.stage} · {p.aspectRatio}
                     </span>
-                    <span>{new Date(p.updatedAt).toLocaleDateString()}</span>
+                    <Link
+                      href={`/projects/${p.id}`}
+                      className="inline-flex items-center gap-1 font-sans text-[11px] font-semibold text-[#C84B31] hover:underline"
+                    >
+                      Open Studio <ArrowRight className="h-3 w-3" />
+                    </Link>
                   </div>
-                </div>
-              ))}
+                </article>
+                );
+              })}
             </div>
           )}
         </section>
       </main>
+
+      {deleteTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <button
+            type="button"
+            aria-label="Dismiss delete project confirmation"
+            onClick={() => !deleting && setDeleteTarget(null)}
+            className="fixed inset-0 bg-black/60 backdrop-blur-xs"
+          />
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Confirm delete project"
+            className="relative z-10 w-full max-w-md overflow-hidden rounded-xl border border-[#E5E2DA] bg-white shadow-2xl"
+          >
+            <div className="flex items-center justify-between border-b border-[#E5E2DA] bg-[#FAF9F6] px-5 py-3.5">
+              <div className="text-sm font-semibold text-[#161614]">Delete Studio Project?</div>
+              <button
+                type="button"
+                onClick={() => !deleting && setDeleteTarget(null)}
+                aria-label="Close delete confirmation"
+                className="rounded p-1 text-[#5E5C55] hover:bg-[#EFECE6]"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="space-y-2 p-5 text-xs text-[#5E5C55]">
+              <p>
+                This will permanently remove{" "}
+                <strong className="text-[#161614]">{deleteTarget.title}</strong> and its database records.
+              </p>
+            </div>
+            <div className="flex items-center justify-end gap-2 border-t border-[#E5E2DA] bg-[#FAF9F6] px-5 py-3">
+              <button
+                type="button"
+                onClick={() => setDeleteTarget(null)}
+                disabled={deleting}
+                className="rounded-md border border-[#E5E2DA] bg-white px-3 py-1.5 text-xs font-medium text-[#161614]"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmDelete}
+                disabled={deleting}
+                className="rounded-md bg-[#9E2A1C] px-4 py-1.5 text-xs font-semibold text-white hover:bg-[#7F2015] disabled:opacity-50"
+              >
+                {deleting ? "Deleting..." : "Delete Project"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       <ProviderSettingsModal
         open={settingsOpen}
         onClose={() => setSettingsOpen(false)}
       />
     </div>
+    </StudioAppSidebar>
   );
 }
