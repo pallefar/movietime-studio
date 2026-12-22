@@ -23,6 +23,27 @@ export function normalizeWorkerTarget(rawWorker) {
   return s;
 }
 
+export function parseWorkerTargets(rawWorkers) {
+  const parts = String(rawWorkers || "")
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean)
+    .map((s) => normalizeWorkerTarget(s));
+  return [...new Set(parts.length ? parts : [normalizeWorkerTarget("")])];
+}
+
+function shouldPreferDirectFetch(workerUrl) {
+  if (isCloudRelayUrl(workerUrl)) return false;
+  const hasProxy = Boolean(process.env.HTTP_PROXY || process.env.HTTPS_PROXY || process.env.http_proxy || process.env.https_proxy);
+  if (!hasProxy) return true;
+  try {
+    const host = new URL(workerUrl).hostname.toLowerCase();
+    return host === "127.0.0.1" || host === "localhost" || host === "::1";
+  } catch {
+    return false;
+  }
+}
+
 export function isCloudRelayUrl(workerUrl) {
   const u = String(workerUrl || "").toLowerCase();
   return u.startsWith("https://") && (u.includes("studio.chroniclesofarda.com") || u.includes(".workers.dev") || process.env.COMPANION_RELAY_MODE === "cloud");
@@ -98,6 +119,12 @@ async function downloadCloudR2ToFile(cloudUrl, r2Key, outAbsPath) {
 
 export async function getWorkerDiagnostics(workerUrl) {
   if (!isCloudRelayUrl(workerUrl)) {
+    if (shouldPreferDirectFetch(workerUrl)) {
+      try {
+        const res = await fetch(`${workerUrl}/diagnostics`, { signal: AbortSignal.timeout(10_000) });
+        if (res.ok) return await res.json();
+      } catch {}
+    }
     const { stdout } = await execFileAsync(
       "curl",
       ["--noproxy", "*", "-sS", "--max-time", "10", `${workerUrl}/diagnostics`],
@@ -135,12 +162,21 @@ export async function waitForWorkerHealthy(workerUrl, maxWaitSec = 180) {
           console.log(`  [WAIT] No active unpaused nvidia_cuda worker visible on ${workerUrl} — waiting 10s...`);
         }
       } else {
-        const { stdout } = await execFileAsync(
-          "curl",
-          ["--noproxy", "*", "-sS", "--max-time", "5", `${workerUrl}/health`],
-          { maxBuffer: 5 * 1024 * 1024 }
-        );
-        const j = JSON.parse(stdout);
+        let j = null;
+        if (shouldPreferDirectFetch(workerUrl)) {
+          try {
+            const res = await fetch(`${workerUrl}/health`, { signal: AbortSignal.timeout(5000) });
+            if (res.ok) j = await res.json();
+          } catch {}
+        }
+        if (!j) {
+          const { stdout } = await execFileAsync(
+            "curl",
+            ["--noproxy", "*", "-sS", "--max-time", "5", `${workerUrl}/health`],
+            { maxBuffer: 5 * 1024 * 1024 }
+          );
+          j = JSON.parse(stdout);
+        }
         if (j && j.ok && !j.busy) return true;
         console.log(`  [WAIT] Worker ${workerUrl} busy=${j?.busy} (${j?.activeJob || "starting"}) — waiting 10s...`);
       }
@@ -152,44 +188,119 @@ export async function waitForWorkerHealthy(workerUrl, maxWaitSec = 180) {
   return false;
 }
 
+export async function renderRemoteImagesBatch(workerUrl, items, timeoutSec = 900) {
+  if (!Array.isArray(items) || items.length === 0) return [];
+  if (isCloudRelayUrl(workerUrl)) {
+    throw new Error("Batch image endpoint is only for direct LAN/localhost workers");
+  }
+  const res = await fetch(`${workerUrl}/render/images-batch`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ items }),
+    signal: AbortSignal.timeout(timeoutSec * 1000),
+  });
+  if (!res.ok) {
+    const errTxt = (await res.text()).slice(0, 400);
+    throw new Error(`HTTP ${res.status} from ${workerUrl}/render/images-batch: ${errTxt}`);
+  }
+  const data = await res.json();
+  return data.results || [];
+}
+
 export async function renderRemoteBinary(workerUrl, endpoint, payload, outAbsPath, timeoutSec = 900) {
   if (!isCloudRelayUrl(workerUrl)) {
-    const payloadFile = `${outAbsPath}.req.json`;
-    const hdrFile = `${outAbsPath}.hdr.txt`;
-    fs.writeFileSync(payloadFile, JSON.stringify(payload), "utf-8");
-    try {
-      const { stdout } = await execFileAsync(
-        "curl",
-        [
-          "--noproxy", "*",
-          "-sS",
-          "--max-time", String(timeoutSec),
-          "-D", hdrFile,
-          "-o", outAbsPath,
-          "-w", "%{http_code}",
-          "-X", "POST",
-          "-H", "Content-Type: application/json",
-          "--data-binary", `@${payloadFile}`,
-          `${workerUrl}${endpoint}`,
-        ],
-        { maxBuffer: 10 * 1024 * 1024 }
-      );
-      const httpCode = Number(stdout.trim());
-      if (httpCode < 200 || httpCode >= 300) {
-        const errBody = fs.existsSync(outAbsPath) ? fs.readFileSync(outAbsPath, "utf-8").slice(0, 500) : "";
-        if (fs.existsSync(outAbsPath)) fs.unlinkSync(outAbsPath);
-        throw new Error(`HTTP ${httpCode} from ${workerUrl}${endpoint}: ${errBody}`);
+    const busyRetriesMax = 30;
+    let busyCount = 0;
+    let transientCount = 0;
+
+    while (true) {
+      let errToHandle = null;
+      const preferFetch = shouldPreferDirectFetch(workerUrl) && timeoutSec <= 240 && !endpoint.includes("video");
+      if (preferFetch) {
+        try {
+          const res = await fetch(`${workerUrl}${endpoint}`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload),
+            signal: AbortSignal.timeout(timeoutSec * 1000),
+          });
+          if (!res.ok) {
+            const errBody = (await res.text()).slice(0, 500);
+            throw new Error(`HTTP ${res.status} from ${workerUrl}${endpoint}: ${errBody}`);
+          }
+          const buf = Buffer.from(await res.arrayBuffer());
+          if (buf.length < 10_000) {
+            throw new Error(`Empty/tiny response (${buf.length} bytes) from ${workerUrl}${endpoint}`);
+          }
+          fs.writeFileSync(outAbsPath, buf);
+          const hdr = res.headers.get("x-render-seconds");
+          return hdr ? Number(hdr) : null;
+        } catch (fetchErr) {
+          const msg = String(fetchErr?.message || "");
+          if (/^HTTP \d+|^Empty\/tiny/.test(msg) || fetchErr?.name === "TimeoutError" || fetchErr?.name === "AbortError") {
+            errToHandle = fetchErr;
+          }
+          // Otherwise fall through to curl --noproxy *
+        }
       }
-      if (!fs.existsSync(outAbsPath) || fs.statSync(outAbsPath).size < 10_000) {
-        throw new Error(`Empty/tiny response from ${workerUrl}${endpoint}`);
+
+      if (!errToHandle) {
+        const payloadFile = `${outAbsPath}.req.json`;
+        const hdrFile = `${outAbsPath}.hdr.txt`;
+        fs.writeFileSync(payloadFile, JSON.stringify(payload), "utf-8");
+        try {
+          const { stdout } = await execFileAsync(
+            "curl",
+            [
+              "--noproxy", "*",
+              "-sS",
+              "--max-time", String(timeoutSec),
+              "-D", hdrFile,
+              "-o", outAbsPath,
+              "-w", "%{http_code}",
+              "-X", "POST",
+              "-H", "Content-Type: application/json",
+              "--data-binary", `@${payloadFile}`,
+              `${workerUrl}${endpoint}`,
+            ],
+            { maxBuffer: 10 * 1024 * 1024 }
+          );
+          const httpCode = Number(stdout.trim());
+          if (httpCode < 200 || httpCode >= 300) {
+            const errBody = fs.existsSync(outAbsPath) ? fs.readFileSync(outAbsPath, "utf-8").slice(0, 500) : "";
+            if (fs.existsSync(outAbsPath)) fs.unlinkSync(outAbsPath);
+            throw new Error(`HTTP ${httpCode} from ${workerUrl}${endpoint}: ${errBody}`);
+          }
+          if (!fs.existsSync(outAbsPath) || fs.statSync(outAbsPath).size < 10_000) {
+            throw new Error(`Empty/tiny response from ${workerUrl}${endpoint}`);
+          }
+          const hdr = fs.existsSync(hdrFile) ? fs.readFileSync(hdrFile, "utf-8") : "";
+          const m = hdr.match(/x-render-seconds:\s*([0-9.]+)/i);
+          return m ? Number(m[1]) : null;
+        } catch (curlErr) {
+          errToHandle = curlErr;
+        } finally {
+          for (const f of [payloadFile, hdrFile]) {
+            try { if (fs.existsSync(f)) fs.unlinkSync(f); } catch {}
+          }
+        }
       }
-      const hdr = fs.existsSync(hdrFile) ? fs.readFileSync(hdrFile, "utf-8") : "";
-      const m = hdr.match(/x-render-seconds:\s*([0-9.]+)/i);
-      return m ? Number(m[1]) : null;
-    } finally {
-      for (const f of [payloadFile, hdrFile]) {
-        try { if (fs.existsSync(f)) fs.unlinkSync(f); } catch {}
+
+      const msg = String(errToHandle?.message || "");
+      const isBusy = /^HTTP (429|503)\b/.test(msg);
+      if (isBusy && busyCount < busyRetriesMax) {
+        busyCount++;
+        console.log(`    [Worker Busy ${busyCount}/${busyRetriesMax}] ${workerUrl} busy — waiting 10s...`);
+        await new Promise((r) => setTimeout(r, 10_000));
+        continue;
       }
+      if (!isBusy && transientCount < 2) {
+        transientCount++;
+        console.log(`    [Render Retry ${transientCount}/2] ${msg.slice(0, 140)} — waiting 5s...`);
+        await new Promise((r) => setTimeout(r, 5_000));
+        continue;
+      }
+      throw errToHandle;
     }
   }
 

@@ -1,5 +1,9 @@
 # MovieTime GPU Companion — Release Notes
 
+## v2.10.42 — Cloud-Verified Auto Storage Cleanup Across All Nodes
+- **Cloud-Verified Local Storage Cleanup (`cloud_storage_cleanup.py` + `scripts/cleanup_cloud_synced_local.py`):** Verifies deliverables byte-for-byte on Cloud Studio R2 (direct `HEAD` or chunked `.chunks.json` + first/last chunk verification) before cleaning local completed masters, intermediates, Vivix pilot renders, and Ep <= 6 shot caches — while strictly protecting active episodes (`Ep >= 7`), `characters/`, and unverified `audio/`.
+- **Bounded Rolling `generated_outputs/` Archive & Auto-Prune:** Automatically bounds `companion-gpu-worker/generated_outputs/` to the latest 16 previews (`<= 250 MB`), runs cloud-verified cleanup automatically after cloud sync on boot + every 6h (or whenever SSD free < 80 GB), adds 1-click **Clean Cloud-Backed Files** in Companion UI (`POST /storage/cleanup-cloud-synced`), and supports remote fleet cleanup via `cleanup_cloud_synced` / `sync_studio_to_cloud(cleanup=true)`.
+
 ## v2.10.41 — Parts VII–IX Always-In-Sync Canon Transfer & Universal RTX Batch Pipeline
 - **Parts VII, VIII & IX Canon Auto-Sync (`worker_rtx3090.py`):** Extends Always-In-Sync `_sync_local_part5_canon_to_cloud_r2()` and the `sync_canon_to_cloud` debug command (`params.episodes`) to upload Parts VII, VIII, and IX Postgres scenes/shots + locked canon `dlg_*.wav` audio to Cloud Studio R2 (`migrations/part7_canon`, `part8_canon`, `part9_canon`) so the Windows RTX 3090 can render the final trilogy immediately.
 - **Universal Episode Transfer & RTX Cloud Feeder:** Adds `scripts/transfer_episode_via_cloud.py` (`--episode 5..9` / `--all-remaining --pull|--push`) and `scripts/cloud_batch_episode.mjs` (`--episodes 7,8,9 --backend nvidia_cuda --watch`) with v2.10.40 zero-text keyframe prompts, wordless pure-motion LTX I2V prompts, persistent beat caching, and 400ms inter-speaker 1080p24 muxing.

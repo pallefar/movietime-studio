@@ -101,6 +101,22 @@ interface ShowdownMasterItem {
   isWinner: boolean;
 }
 
+interface UnifiedGalleryItem {
+  id: string;
+  title: string;
+  category: "book_animation" | "explainers" | "shorts" | "labs" | "assets";
+  sub: string;
+  launchReady: boolean;
+  aspectHint: "16:9" | "9:16";
+  source: "local" | "cloud" | "hybrid";
+  streamUrl: string;
+  r2Key?: string;
+  suggestedThumbR2Key?: string;
+  localRelPath?: string;
+  sizeMb: number;
+  updatedAt: string;
+}
+
 export function ReleaseHubStage({
   bundle,
   onNavigateStage,
@@ -112,6 +128,11 @@ export function ReleaseHubStage({
   const [explainerData, setExplainerData] = useState<ExplainerData | null>(null);
   const [showdownMasters, setShowdownMasters] = useState<ShowdownMasterItem[]>([]);
   const [preview, setPreview] = useState<{ src: string; title: string; kind: "image" | "video" } | null>(null);
+  const [galleryItems, setGalleryItems] = useState<UnifiedGalleryItem[]>([]);
+  const [galCat, setGalCat] = useState<"launch" | "book_animation" | "explainers" | "shorts" | "labs">("launch");
+  const [galSub, setGalSub] = useState<string>("all");
+  const [galQuery, setGalQuery] = useState("");
+  const [galStatusMsg, setGalStatusMsg] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [activeSlug, setActiveSlug] = useState<string>("");
   const [playingAudioUrl, setPlayingAudioUrl] = useState<string | null>(null);
@@ -120,10 +141,11 @@ export function ReleaseHubStage({
   const loadReleases = async () => {
     setLoading(true);
     try {
-      const [res, expRes, sdRes] = await Promise.all([
+      const [res, expRes, sdRes, galRes] = await Promise.all([
         fetch(`/api/projects/${bundle.project.id}/releases`),
         fetch(`/api/projects/${bundle.project.id}/explainers`),
         fetch(`/api/showdowns?projectId=${encodeURIComponent(bundle.project.id)}`),
+        fetch(`/api/projects/${bundle.project.id}/gallery`),
       ]);
       if (res.ok) {
         const json = (await res.json()) as ReleaseData;
@@ -155,9 +177,48 @@ export function ReleaseHubStage({
         }
         setShowdownMasters(masters);
       }
+      if (galRes.ok) {
+        const gJson = (await galRes.json()) as { items?: UnifiedGalleryItem[] };
+        setGalleryItems(gJson.items || []);
+      }
     } finally {
       setLoading(false);
     }
+  };
+
+  const handleGalleryAction = async (
+    action: "push_youtube" | "move_category",
+    item: UnifiedGalleryItem,
+    nextCategory?: string
+  ) => {
+    if (!item.r2Key) {
+      setGalStatusMsg("This file is local-only right now — sync to Cloud R2 first to publish or recategorize remotely.");
+      return;
+    }
+    setGalStatusMsg(action === "push_youtube" ? `Queuing "${item.title}" to Cloud YouTube Publisher...` : `Moving "${item.title}"...`);
+    const res = await fetch(`/api/projects/${bundle.project.id}/gallery`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action,
+        r2Key: item.r2Key,
+        title: item.title,
+        thumbnailR2Key: item.suggestedThumbR2Key || "",
+        category: nextCategory || item.category,
+        privacy: "public",
+      }),
+    });
+    const d = await res.json();
+    if (!res.ok) {
+      setGalStatusMsg(d.error || "Action failed");
+      return;
+    }
+    setGalStatusMsg(
+      action === "push_youtube"
+        ? `Queued YouTube upload (${String(d.id || "").slice(0, 8)}) cleanly!`
+        : `Moved "${item.title}" to ${(nextCategory || "auto").toUpperCase()}.`
+    );
+    await loadReleases();
   };
 
   useEffect(() => {
@@ -223,6 +284,207 @@ export function ReleaseHubStage({
           </button>
         </div>
       </div>
+
+      {/* CATEGORIZED CINEMA GALLERY & LAUNCHPAD (Unified Local + Cloud R2) */}
+      <section className="rounded-xl border border-[#E5E2DA] bg-white p-5">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#EFECE6] pb-3.5">
+          <div>
+            <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-[#C84B31]">
+              Categorized Media Vault · Launchpad vs Workflow Labs
+            </p>
+            <h3 className="font-serif text-lg font-semibold text-[#161614]">
+              Cinema Gallery ({galleryItems.length} assets synced across Local + Cloud R2)
+            </h3>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <input
+              type="text"
+              value={galQuery}
+              onChange={(e) => setGalQuery(e.target.value)}
+              placeholder="Search title, part, language..."
+              className="rounded-lg border border-[#E5E2DA] bg-[#FAF9F6] px-3 py-1.5 text-xs text-[#161614]"
+            />
+          </div>
+        </div>
+
+        {/* Top Category Tabs */}
+        <div className="mt-3.5 flex flex-wrap gap-2">
+          {(
+            [
+              ["launch", "🚀 Ready for Launch", galleryItems.filter((x) => x.launchReady).length],
+              ["book_animation", "📖 Book Animations", galleryItems.filter((x) => x.category === "book_animation").length],
+              ["explainers", "🎙️ Explainers & Docs", galleryItems.filter((x) => x.category === "explainers").length],
+              ["shorts", "⚡ Shorts (9:16)", galleryItems.filter((x) => x.category === "shorts").length],
+              ["labs", "🧪 Workflow Labs", galleryItems.filter((x) => x.category === "labs").length],
+            ] as const
+          ).map(([id, label, cnt]) => {
+            const active = galCat === id;
+            return (
+              <button
+                key={id}
+                onClick={() => {
+                  setGalCat(id);
+                  setGalSub(id === "book_animation" ? "masters" : id === "labs" ? "experiments" : "all");
+                }}
+                className={`flex items-center gap-2 rounded-lg border px-3 py-1.5 text-xs font-semibold transition ${
+                  active
+                    ? "border-[#161614] bg-[#161614] text-white"
+                    : "border-[#E5E2DA] bg-[#FAF9F6] text-[#161614] hover:border-[#161614]"
+                }`}
+              >
+                <span>{label}</span>
+                <span className={`rounded-full px-1.5 py-0.5 font-mono text-[10px] ${active ? "bg-white/20 text-white" : "bg-white text-[#5E5C55]"}`}>
+                  {cnt}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Sub-filters */}
+        {galCat === "book_animation" && (
+          <div className="mt-2.5 flex flex-wrap gap-1.5">
+            {([["masters", "🎬 Episode Masters"], ["shots", "🎞️ 1080p Storyboard Shots"], ["all", "All Book Video"]] as const).map(([s, lbl]) => (
+              <button
+                key={s}
+                onClick={() => setGalSub(s)}
+                className={`rounded-md px-2.5 py-1 text-[11px] font-medium ${galSub === s ? "bg-[#C84B31] text-white" : "bg-[#EFECE6] text-[#5E5C55] hover:text-[#161614]"}`}
+              >
+                {lbl}
+              </button>
+            ))}
+          </div>
+        )}
+        {galCat === "shorts" && (
+          <div className="mt-2.5 flex flex-wrap gap-1.5">
+            {([["all", "All 9:16 Shorts"], ["hooks", "Saga & Explainer Hooks"], ["en", "EN"], ["es", "ES"], ["pt", "PT-BR"]] as const).map(([s, lbl]) => (
+              <button
+                key={s}
+                onClick={() => setGalSub(s)}
+                className={`rounded-md px-2.5 py-1 text-[11px] font-medium ${galSub === s ? "bg-[#C84B31] text-white" : "bg-[#EFECE6] text-[#5E5C55] hover:text-[#161614]"}`}
+              >
+                {lbl}
+              </button>
+            ))}
+          </div>
+        )}
+        {galCat === "labs" && (
+          <div className="mt-2.5 flex flex-wrap gap-1.5">
+            {([["experiments", "🧪 Showdowns & Workflow Tests"], ["raw_beats", "⚙️ Raw Pipeline Micro-Beats"], ["all", "All Lab Outputs"]] as const).map(([s, lbl]) => (
+              <button
+                key={s}
+                onClick={() => setGalSub(s)}
+                className={`rounded-md px-2.5 py-1 text-[11px] font-medium ${galSub === s ? "bg-[#C84B31] text-white" : "bg-[#EFECE6] text-[#5E5C55] hover:text-[#161614]"}`}
+              >
+                {lbl}
+              </button>
+            ))}
+          </div>
+        )}
+
+        {galStatusMsg && (
+          <div className="mt-3 rounded-lg border border-[#E2BE78] bg-[#FFFBEB] px-3 py-2 text-xs font-medium text-[#7C4D00]">
+            {galStatusMsg}
+          </div>
+        )}
+
+        {(() => {
+          const q = galQuery.trim().toLowerCase();
+          const filtered = galleryItems.filter((it) => {
+            if (galCat === "launch") {
+              if (!it.launchReady) return false;
+            } else {
+              if (it.category !== galCat) return false;
+              if (galSub !== "all" && it.sub !== galSub) return false;
+            }
+            if (q && !(it.title.toLowerCase().includes(q) || (it.r2Key || "").toLowerCase().includes(q))) return false;
+            return true;
+          });
+          if (filtered.length === 0) {
+            return (
+              <div className="mt-4 rounded-lg border border-dashed border-[#D6D2C7] bg-[#FAF9F6] p-6 text-center text-xs text-[#5E5C55]">
+                No videos match this category filter yet.
+              </div>
+            );
+          }
+          return (
+            <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              {filtered.slice(0, 60).map((it) => (
+                <div key={it.id} className="flex flex-col overflow-hidden rounded-xl border border-[#E5E2DA] bg-[#FAF9F6]">
+                  <div className="relative bg-black">
+                    <video
+                      controls
+                      preload="none"
+                      src={it.streamUrl}
+                      className={it.aspectHint === "9:16" ? "h-72 w-full object-contain" : "aspect-video w-full object-cover"}
+                    />
+                    <span className="absolute left-2 top-2 rounded-full bg-black/75 px-2 py-0.5 font-mono text-[10px] font-semibold uppercase text-[#E2BE78]">
+                      {it.category === "book_animation" ? (it.sub === "shots" ? "1080P SHOT" : "BOOK MASTER") : it.category.toUpperCase()}
+                    </span>
+                    <span className="absolute right-2 top-2 rounded-full bg-white/90 px-2 py-0.5 font-mono text-[10px] font-semibold text-[#161614]">
+                      {it.source.toUpperCase()}
+                    </span>
+                  </div>
+                  <div className="flex flex-1 flex-col justify-between p-3">
+                    <div>
+                      <p className="truncate text-xs font-semibold text-[#161614]" title={it.title}>
+                        {it.title}
+                      </p>
+                      <p className="mt-0.5 font-mono text-[10px] text-[#8A877E]">
+                        {it.sizeMb} MB · {it.sub}
+                      </p>
+                      <div className="mt-1.5 flex flex-wrap gap-1">
+                        <span className="rounded bg-[#EFECE6] px-1.5 py-0.5 font-mono text-[9px] font-semibold text-[#3F3E39]">
+                          {it.aspectHint === "9:16" ? "9:16 Vertical" : "1080p24 Cinema"}
+                        </span>
+                        {it.launchReady && (
+                          <span className="rounded bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 font-mono text-[9px] font-semibold text-emerald-800">
+                            -14 LUFS · OAuth-Safe
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                    <div className="mt-2.5 flex flex-wrap items-center justify-between gap-1.5">
+                      <div className="flex items-center gap-1.5">
+                        {it.r2Key && (
+                          <button
+                            onClick={() => handleGalleryAction("push_youtube", it)}
+                            className="inline-flex items-center gap-1 rounded-md bg-[#C84B31] px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-[#A93B24]"
+                          >
+                            <Youtube className="h-3 w-3" />
+                            Push YT
+                          </button>
+                        )}
+                        <a
+                          href={it.streamUrl}
+                          download
+                          className="inline-flex items-center gap-1 rounded-md border border-[#E5E2DA] bg-white px-2 py-1 text-[11px] font-medium text-[#161614] hover:border-[#161614]"
+                        >
+                          <Download className="h-3 w-3" />
+                          Save
+                        </a>
+                      </div>
+                      {it.r2Key && (
+                        <select
+                          value={it.category}
+                          onChange={(e) => handleGalleryAction("move_category", it, e.target.value)}
+                          className="rounded border border-[#E5E2DA] bg-white px-1.5 py-0.5 text-[10px] text-[#5E5C55]"
+                          title="Move category in Cloud Studio"
+                        >
+                          <option value="book_animation">Book</option>
+                          <option value="explainers">Explainer</option>
+                          <option value="shorts">Short</option>
+                          <option value="labs">Labs</option>
+                        </select>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          );
+        })()}
+      </section>
 
       {loading && !data ? (
         <div className="flex items-center justify-center rounded-xl border border-[#E5E2DA] bg-white py-16 text-sm text-[#5E5C55]">

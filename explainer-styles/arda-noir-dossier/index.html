@@ -1,0 +1,248 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>The Two Blue Wizards · Arda Hybrid Noir Dossier</title>
+</head>
+<body>
+<script type="module">
+import { ExplainerStage } from "/core/runtime/stage.js";
+import { clamp, lerp, smoothstep } from "/core/runtime/motion.js";
+
+const params = new URLSearchParams(window.location.search);
+const overlayMode = params.get("overlay") === "1";
+
+let loadedCaptions = null;
+if (params.get("captions") === "1") {
+  try {
+    const res = await fetch("./captions.json", { cache: "no-store" });
+    if (res.ok) loadedCaptions = await res.json();
+  } catch {}
+}
+
+const defaultCues = [
+  { start: 0.0, end: 5.8, text: "Five Wizards sailed to Middle-earth — Tolkien hid the last two." },
+  { start: 5.8, end: 11.4, text: "Alatar and Pallando wore sea-blue and vanished into the uncharted East." },
+  { start: 11.4, end: 17.5, text: "In Letter #211, Tolkien feared they founded secret magic cults." },
+  { start: 17.5, end: 23.5, text: "Decades later, he rewrote their fate: spies sabotaging Sauron from within." },
+  { start: 23.5, end: 30.0, text: "Without their hidden rebellion, Gondor would have drowned in Easterling armies." },
+];
+
+const durParam = Number(params.get("dur") || 0);
+const totalDuration = Math.max(16, durParam || (loadedCaptions && loadedCaptions.duration) || 30.0);
+const cues = (loadedCaptions && Array.isArray(loadedCaptions.cues) && loadedCaptions.cues.length)
+  ? loadedCaptions.cues
+  : defaultCues;
+
+const st = new ExplainerStage({
+  id: "arda-noir-dossier",
+  title: "Why Sauron Never Found the Two Blue Wizards",
+  duration: totalDuration,
+  fps: 30,
+  bg: "#090A0E",
+  chapters: [
+    { start: 0, end: totalDuration * 0.25, title: "File 04–05" },
+    { start: totalDuration * 0.25, end: totalDuration * 0.54, title: "Rhûn" },
+    { start: totalDuration * 0.54, end: totalDuration * 0.80, title: "Letter #211" },
+    { start: totalDuration * 0.80, end: totalDuration, title: "Verdict" },
+  ],
+  captions: cues,
+});
+
+if (overlayMode) {
+  document.documentElement.style.background = "transparent";
+  document.body.style.background = "transparent";
+  st.wrapper.style.background = "transparent";
+  st.wrapper.style.boxShadow = "none";
+}
+
+function loadImg(src) {
+  return new Promise((resolve) => {
+    const im = new Image();
+    im.onload = () => (im.decode ? im.decode().catch(() => {}).then(() => resolve(im)) : resolve(im));
+    im.onerror = () => resolve(null);
+    im.src = src;
+  });
+}
+
+const bgImages = overlayMode
+  ? []
+  : await Promise.all(["./media/beat1.jpg", "./media/beat2.jpg", "./media/beat3.jpg", "./media/beat4.jpg"].map(loadImg));
+
+const ctx = st.ctx;
+
+function drawCoverImage(img, phaseOffset, zoomStart, zoomEnd, alpha) {
+  if (!img || alpha <= 0.005) return;
+  const s = Math.max(st.W / img.width, st.H / img.height) * lerp(zoomStart, zoomEnd, phaseOffset);
+  const dw = img.width * s;
+  const dh = img.height * s;
+  const dx = (st.W - dw) * 0.5 + lerp(14, -14, phaseOffset);
+  const dy = (st.H - dh) * 0.5;
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.drawImage(img, dx, dy, dw, dh);
+  ctx.restore();
+}
+
+function drawExhibitCard(x, y, w, h, tag, title, body, accent, alpha) {
+  if (alpha <= 0.04) return;
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.fillStyle = "rgba(10, 13, 22, 0.80)";
+  ctx.strokeStyle = accent;
+  ctx.lineWidth = 1.8;
+  ctx.beginPath();
+  ctx.roundRect(x, y, w, h, 8);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.fillStyle = accent;
+  ctx.fillRect(x, y + 8, 4, h - 16);
+  ctx.restore();
+
+  st.drawText(tag, x + 18, y + 10, {
+    size: 12,
+    weight: 800,
+    letterSpacing: 2.0,
+    family: '"Courier New", ui-monospace, monospace',
+    color: accent,
+    baseline: "top",
+    maxWidth: w - 32,
+    alpha,
+    role: "card-tag",
+  });
+  st.drawText(title, x + 18, y + 29, {
+    size: st.isPortrait ? 21 : 22,
+    weight: 800,
+    family: '"Georgia", serif',
+    color: "#F8F4EA",
+    baseline: "top",
+    maxWidth: w - 32,
+    alpha,
+    role: "card-title",
+  });
+  st.drawText(body, x + 18, y + 57, {
+    size: 14,
+    weight: 500,
+    color: "#CBD5E1",
+    baseline: "top",
+    maxWidth: w - 32,
+    alpha: alpha * 0.94,
+    role: "card-body",
+  });
+}
+
+st.start((t) => {
+  const p = clamp(t / totalDuration, 0, 1);
+  const isP = st.isPortrait;
+
+  if (!overlayMode && bgImages.length === 4) {
+    const cuts = [0, 0.25, 0.54, 0.80, 1.01];
+    let idx = 0;
+    for (let i = 0; i < 4; i++) {
+      if (p >= cuts[i] && p < cuts[i + 1]) { idx = i; break; }
+    }
+    const segStart = cuts[idx];
+    const segLen = Math.max(0.1, cuts[idx + 1] - segStart);
+    const segP = clamp((p - segStart) / segLen, 0, 1);
+    drawCoverImage(bgImages[idx], segP, 1.01, 1.06, 1);
+    if (idx > 0 && segP < 0.14) {
+      drawCoverImage(bgImages[idx - 1], 1, 1.04, 1.07, 1 - smoothstep(0, 0.14, segP));
+    }
+  }
+
+  // Editorial top/bottom scrims preserving crisp middle film visibility
+  ctx.save();
+  const topG = ctx.createLinearGradient(0, 0, 0, st.safe.top + (isP ? 240 : 210));
+  topG.addColorStop(0, "rgba(7, 9, 14, 0.90)");
+  topG.addColorStop(0.7, "rgba(7, 9, 14, 0.48)");
+  topG.addColorStop(1, "rgba(7, 9, 14, 0)");
+  ctx.fillStyle = topG;
+  ctx.fillRect(0, 0, st.W, st.safe.top + (isP ? 240 : 210));
+
+  const botStart = st.H - (isP ? 245 : 175);
+  const botG = ctx.createLinearGradient(0, botStart, 0, st.H);
+  botG.addColorStop(0, "rgba(7, 9, 14, 0)");
+  botG.addColorStop(0.45, "rgba(7, 9, 14, 0.52)");
+  botG.addColorStop(1, "rgba(7, 9, 14, 0.92)");
+  ctx.fillStyle = botG;
+  ctx.fillRect(0, botStart, st.W, st.H - botStart);
+  ctx.restore();
+
+  // Classification header
+  st.drawText("ARCHIVE FILE // ITHRYN LUIN · THE BLUE WIZARDS", st.safe.left, st.safe.top + 4, {
+    size: isP ? 19 : 18,
+    weight: 700,
+    family: '"Courier New", ui-monospace, monospace',
+    letterSpacing: 2.1,
+    color: "#60A5FA",
+    baseline: "top",
+    role: "kicker",
+  });
+
+  st.drawText("WHY SAURON NEVER FOUND THEM", st.safe.left, st.safe.top + 32, {
+    size: isP ? 42 : 46,
+    weight: 900,
+    family: '"Georgia", serif',
+    color: "#F3EDE0",
+    baseline: "top",
+    maxWidth: st.safe.w,
+    role: "title",
+  });
+
+  // Compact upper-band evidence exhibit card (leaves middle 58% open!)
+  const cardW = isP ? st.safe.w : Math.min(760, st.safe.w * 0.50);
+  const cardY = st.safe.top + (isP ? 112 : 96);
+  const cardH = 88;
+
+  if (p < 0.25) {
+    drawExhibitCard(
+      st.safe.left, cardY, cardW, cardH,
+      "DOSSIER 01 · AMAN EXPEDITION (ORDER OF ISTARI)",
+      "ALATAR & PALLANDO — THE SEA-BLUE TWO",
+      "Gandalf, Saruman & Radagast stayed West; two vanished East.",
+      "#60A5FA",
+      smoothstep(0.03, 0.11, p)
+    );
+  } else if (p < 0.54) {
+    drawExhibitCard(
+      st.safe.left, cardY, cardW, cardH,
+      "FIELD REPORT · BEYOND THE SEA OF RHÛN",
+      "MARCHED INTO THE UNCHARTED EAST",
+      "Zero Western sightings recorded after leaving Lindon.",
+      "#F5D06B",
+      smoothstep(0.25, 0.31, p)
+    );
+  } else if (p < 0.80) {
+    drawExhibitCard(
+      st.safe.left, cardY, cardW, cardH,
+      "EXHIBIT A · TOLKIEN LETTER #211 (1958)",
+      "FEARED FAILURE: SECRET MAGIC CULTS",
+      "\"I fear they failed, and founded secret cults in the East.\"",
+      "#EF4444",
+      smoothstep(0.54, 0.60, p)
+    );
+  } else {
+    drawExhibitCard(
+      st.safe.left, cardY, cardW, cardH,
+      "EXHIBIT B · PEOPLES OF MIDDLE-EARTH (LATE REVISION)",
+      "THE HIDDEN EASTERN REBELLION",
+      "Arrived S.A. 1600 — starved Sauron's vast eastern armies.",
+      "#34D399",
+      smoothstep(0.80, 0.85, p)
+    );
+  }
+
+  st.drawCaptions(t, cues, {
+    y: st.H - (isP ? 165 : 108),
+    size: isP ? 32 : 30,
+    accent: "#60A5FA",
+    bg: "rgba(9, 10, 14, 0.88)",
+  });
+
+  st.drawChapterRail(t, st.meta.chapters, { accent: "#60A5FA" });
+});
+</script>
+</body>
+</html>

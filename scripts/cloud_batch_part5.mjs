@@ -15,6 +15,7 @@ import crypto from "node:crypto";
 import { execFile } from "node:child_process";
 import fs from "node:fs";
 import { createRequire } from "node:module";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
@@ -195,11 +196,13 @@ async function runPool(items, concurrency, workerFn) {
 
 async function stitchAndMuxShot({ segPaths, wavPaths, targetDur, outVideoAbs, outProxyAbs }) {
   const concatFile = `${outVideoAbs}.concat.txt`;
+  const tmpVideoAbs = `${outVideoAbs}.tmp.${process.pid}.mp4`;
+  const tmpProxyAbs = `${outProxyAbs}.tmp.${process.pid}.mp4`;
   fs.writeFileSync(concatFile, segPaths.map((p) => `file '${p.replace(/'/g, "'\\''")}'`).join("\n"), "utf-8");
   const validWavs = wavPaths.filter((p) => p && fs.existsSync(p));
   const ffArgs = ["-y", "-f", "concat", "-safe", "0", "-i", concatFile];
-  // Cinema 1080p Lanczos upscale + subtle adaptive sharpening (cas=0.30) preserving native 16:9 framing
-  const masterVf = "scale=1920:1080:flags=lanczos:force_original_aspect_ratio=increase,crop=1920:1080,cas=0.30,fps=24";
+  // Cinema 1080p Lanczos upscale + cas=0.30 + simultaneous 720p proxy in ONE FFmpeg pass (S8: halves CPU encode overhead)
+  const vSplitFilter = "[0:v]scale=1920:1080:flags=lanczos:force_original_aspect_ratio=increase,crop=1920:1080,cas=0.30,fps=24,split=2[v1080][v720in];[v720in]scale='min(1280,iw)':-2[v720]";
 
   if (validWavs.length > 0) {
     const subFilters = [];
@@ -214,38 +217,91 @@ async function stitchAndMuxShot({ segPaths, wavPaths, targetDur, outVideoAbs, ou
         ? `${voiceLabels.join("")}concat=n=${voiceLabels.length}:v=0:a=1[vall]`
         : `${voiceLabels[0]}anull[vall]`;
     ffArgs.push(
-      "-filter_complex", [...subFilters, concatAudio, "[vall]adelay=250|250,apad[aout]"].join(";"),
-      "-map", "0:v:0", "-map", "[aout]", "-t", String(targetDur),
-      "-vf", masterVf,
+      "-filter_complex", [vSplitFilter, ...subFilters, concatAudio, "[vall]adelay=250|250,apad,asplit=2[a1080][a720]"].join(";"),
+      "-map", "[v1080]", "-map", "[a1080]", "-t", String(targetDur),
       "-c:v", "libx264", "-preset", "veryfast", "-crf", "18", "-pix_fmt", "yuv420p",
-      "-c:a", "aac", "-ar", "48000", "-ac", "2", "-b:a", "192k",
-      "-movflags", "+faststart", outVideoAbs
+      "-c:a", "aac", "-ar", "48000", "-ac", "2", "-b:a", "192k", "-movflags", "+faststart", tmpVideoAbs,
+      "-map", "[v720]", "-map", "[a720]", "-t", String(targetDur),
+      "-c:v", "libx264", "-preset", "ultrafast", "-crf", "28", "-g", "12", "-pix_fmt", "yuv420p",
+      "-c:a", "aac", "-b:a", "96k", "-movflags", "+faststart", tmpProxyAbs
     );
   } else {
     ffArgs.push(
       "-f", "lavfi", "-i", "anullsrc=channel_layout=stereo:sample_rate=48000",
-      "-map", "0:v:0", "-map", "1:a:0", "-t", String(targetDur),
-      "-vf", masterVf,
+      "-filter_complex", `${vSplitFilter};[1:a]asplit=2[a1080][a720]`,
+      "-map", "[v1080]", "-map", "[a1080]", "-t", String(targetDur),
       "-c:v", "libx264", "-preset", "veryfast", "-crf", "18", "-pix_fmt", "yuv420p",
-      "-c:a", "aac", "-ar", "48000", "-ac", "2", "-b:a", "192k",
-      "-movflags", "+faststart", outVideoAbs
+      "-c:a", "aac", "-ar", "48000", "-ac", "2", "-b:a", "192k", "-movflags", "+faststart", tmpVideoAbs,
+      "-map", "[v720]", "-map", "[a720]", "-t", String(targetDur),
+      "-c:v", "libx264", "-preset", "ultrafast", "-crf", "28", "-g", "12", "-pix_fmt", "yuv420p",
+      "-c:a", "aac", "-b:a", "96k", "-movflags", "+faststart", tmpProxyAbs
     );
   }
   try {
     await execFileAsync(FFMPEG_BIN, ffArgs, { maxBuffer: 25 * 1024 * 1024 });
+    fs.renameSync(tmpVideoAbs, outVideoAbs);
+    fs.renameSync(tmpProxyAbs, outProxyAbs);
   } finally {
     try { if (fs.existsSync(concatFile)) fs.unlinkSync(concatFile); } catch {}
+    try { if (fs.existsSync(tmpVideoAbs)) fs.unlinkSync(tmpVideoAbs); } catch {}
+    try { if (fs.existsSync(tmpProxyAbs)) fs.unlinkSync(tmpProxyAbs); } catch {}
   }
-  await execFileAsync(FFMPEG_BIN, [
-    "-y", "-i", outVideoAbs, "-vf", "scale='min(1280,iw)':-2",
-    "-c:v", "libx264", "-preset", "ultrafast", "-crf", "28", "-g", "12", "-pix_fmt", "yuv420p",
-    "-c:a", "aac", "-b:a", "96k", "-movflags", "+faststart", outProxyAbs,
-  ], { maxBuffer: 25 * 1024 * 1024 });
+}
+
+async function fetchBatchJobStatuses(jobIds) {
+  const out = {};
+  for (let i = 0; i < jobIds.length; i += 250) {
+    const chunk = jobIds.slice(i, i + 250);
+    if (!chunk.length) continue;
+    try {
+      const res = await apiJson("/api/jobs/batch-status", {
+        method: "POST",
+        body: { jobIds: chunk },
+      });
+      Object.assign(out, res?.statuses || {});
+    } catch {}
+  }
+  return out;
 }
 
 async function main() {
+  const lockPath = path.join(PROJ_DIR, "_part5_cloud_batch.lock");
+  if (fs.existsSync(lockPath)) {
+    try {
+      const prev = JSON.parse(fs.readFileSync(lockPath, "utf-8"));
+      const prevPid = Number(prev?.pid || 0);
+      const ageMs = Date.now() - Number(prev?.startedAt || 0);
+      if (prevPid && prevPid !== process.pid && ageMs < 45 * 60_000) {
+        process.kill(prevPid, 0);
+        console.log(`[Lock] cloud_batch_part5.mjs already running (PID ${prevPid}); skipping overlapping pass.`);
+        await pool.end();
+        return;
+      }
+    } catch {}
+  }
+  fs.mkdirSync(PROJ_DIR, { recursive: true });
+  fs.writeFileSync(lockPath, JSON.stringify({ pid: process.pid, startedAt: Date.now() }), "utf-8");
+
+  try {
   const tStart = Date.now();
   const manifest = loadManifest();
+  manifest.wavDurCache = manifest.wavDurCache || {};
+  const wavDurCache = manifest.wavDurCache;
+
+  const getWavDurCached = async (absPath) => {
+    try {
+      const st = fs.statSync(absPath);
+      const cacheKey = `${absPath}:${Math.round(st.mtimeMs)}`;
+      if (typeof wavDurCache[cacheKey] === "number" && wavDurCache[cacheKey] > 0) {
+        return wavDurCache[cacheKey];
+      }
+      const d = await probeDuration(absPath);
+      wavDurCache[cacheKey] = d;
+      return d;
+    } catch {
+      return 0;
+    }
+  };
 
   // 0. Ensure Part V new & evolved character portraits exist (never overwrites locked series_canon!)
   if (!argv.includes("--skip-characters") && (!manifest.characterEvolutionChecked || argv.includes("--check-characters"))) {
@@ -271,22 +327,45 @@ async function main() {
     }
   }
 
-  const [locRes, charRes, scRes] = await Promise.all([
+  const [locRes, charRes, scRes, allShotsRes] = await Promise.all([
     pool.query("SELECT id, name, description, lighting_mood FROM locations WHERE project_id = $1", [PROJECT_ID]),
     pool.query("SELECT id, name, prompt_dna, wardrobe FROM characters WHERE project_id = $1", [PROJECT_ID]),
     pool.query("SELECT id, scene_number, heading, location_id FROM scenes WHERE episode_id = $1 ORDER BY scene_number", [EP5_ID]),
+    pool.query("SELECT * FROM shots WHERE episode_id = $1 ORDER BY shot_number", [EP5_ID]),
   ]);
   const locMap = new Map(locRes.rows.map((r) => [r.id, r]));
   const charMap = new Map(charRes.rows.map((r) => [r.id, r]));
+  const shotsByScene = new Map();
+  for (const row of allShotsRes.rows) {
+    const list = shotsByScene.get(row.scene_id) || [];
+    list.push(row);
+    shotsByScene.set(row.scene_id, list);
+  }
 
-  // 1. Collect newly finished keyframes & video segments from deterministic R2 keys (20-way concurrent!)
+  // 1. Bulk D1 job-status pre-filter -> download ONLY completed keyframes & videos from R2 (eliminates hundreds of 404 roundtrips!)
   let collectedKf = 0, collectedVid = 0;
   const pendingKfEntries = Object.entries(manifest.kfJobs).filter(([, e]) => !e.done);
-  await runPool(pendingKfEntries, 20, async ([, entry]) => {
-    if (fs.existsSync(entry.outAbs) && fs.statSync(entry.outAbs).size > 15_000) {
-      entry.done = true;
-      return;
-    }
+  const pendingVidEntries = Object.entries(manifest.vidJobs).filter(([, e]) => !e.done);
+
+  for (const [, entry] of pendingKfEntries) {
+    if (fs.existsSync(entry.outAbs) && fs.statSync(entry.outAbs).size > 15_000) entry.done = true;
+  }
+  for (const [, entry] of pendingVidEntries) {
+    if (fs.existsSync(entry.outAbs) && fs.statSync(entry.outAbs).size > 25_000) entry.done = true;
+  }
+
+  const allPendingIds = [
+    ...pendingKfEntries.filter(([, e]) => !e.done).map(([, e]) => e.jobId),
+    ...pendingVidEntries.filter(([, e]) => !e.done).map(([, e]) => e.jobId),
+  ].filter(Boolean);
+  const statusMap = allPendingIds.length > 0 ? await fetchBatchJobStatuses(allPendingIds) : {};
+
+  const downloadKfList = pendingKfEntries.filter(([, e]) => {
+    if (e.done) return false;
+    const st = statusMap[e.jobId]?.status;
+    return !st || st === "completed";
+  });
+  await runPool(downloadKfList, 20, async ([, entry]) => {
     const r2Key = `projects/${PROJECT_ID}/cloud_renders/${entry.jobId}.png`;
     try {
       if (await tryDownloadR2(r2Key, entry.outAbs, 15_000)) {
@@ -295,12 +374,13 @@ async function main() {
       }
     } catch {}
   });
-  const pendingVidEntries = Object.entries(manifest.vidJobs).filter(([, e]) => !e.done);
-  await runPool(pendingVidEntries, 20, async ([, entry]) => {
-    if (fs.existsSync(entry.outAbs) && fs.statSync(entry.outAbs).size > 25_000) {
-      entry.done = true;
-      return;
-    }
+
+  const downloadVidList = pendingVidEntries.filter(([, e]) => {
+    if (e.done) return false;
+    const st = statusMap[e.jobId]?.status;
+    return !st || st === "completed";
+  });
+  await runPool(downloadVidList, 20, async ([, entry]) => {
     const r2Key = `projects/${PROJECT_ID}/cloud_renders/${entry.jobId}.mp4`;
     try {
       if (await tryDownloadR2(r2Key, entry.outAbs, 25_000)) {
@@ -310,17 +390,18 @@ async function main() {
     } catch {}
   });
 
-  // 2. Scan all 181 active Part V shots, update Postgres for collected KFs, mux ready shots, and list pending jobs
+  // 2. Scan all active Part V shots, update Postgres for collected KFs, queue 4-way parallel muxing & list pending jobs
   const missingKfs = [];
   const missingVids = [];
+  const muxTasks = [];
   let totalShots = 0, shotsDone = 0, muxedNow = 0, kfReadyCount = 0, kfTotalCount = 0, vidReadyCount = 0, vidTotalCount = 0;
 
   for (const sc of scRes.rows) {
     if (/CHAPTER CUT-OVER/i.test(sc.heading || "")) continue;
-    const shRes = await pool.query("SELECT * FROM shots WHERE scene_id = $1 ORDER BY shot_number", [sc.id]);
+    const sceneShots = shotsByScene.get(sc.id) || [];
     const loc = locMap.get(sc.location_id);
 
-    for (const sh of shRes.rows) {
+    for (const sh of sceneShots) {
       totalShots++;
       const kfs = Array.isArray(sh.keyframes_json) ? sh.keyframes_json : [];
       const dlg = Array.isArray(sh.dialogue_json) ? sh.dialogue_json : [];
@@ -328,10 +409,25 @@ async function main() {
         .map((d) => (d.audioPath ? path.join(DATA_DIR, String(d.audioPath).replace(/^\/+/, "")) : ""))
         .filter((p) => p && fs.existsSync(p));
 
+      // Fast-path skip completed muxed shots BEFORE probing WAV durations (S2)!
+      const vpRel = sh.video_path ? String(sh.video_path).replace(/^\/+/, "") : "";
+      const vpAbs = vpRel ? path.join(DATA_DIR, vpRel) : "";
+      const shotAlreadyDone =
+        vpAbs && fs.existsSync(vpAbs) && fs.statSync(vpAbs).mtimeMs >= AI_CUTOFF_MS && fs.statSync(vpAbs).size > 50_000;
+      if (shotAlreadyDone) {
+        const fastSegCount = Math.max(1, kfs.length);
+        kfReadyCount += fastSegCount;
+        kfTotalCount += fastSegCount;
+        vidReadyCount += fastSegCount;
+        vidTotalCount += fastSegCount;
+        shotsDone++;
+        continue;
+      }
+
       let targetDur = Number(sh.duration_sec || 6);
       if (wavPaths.length > 0) {
         let sumAudio = 0;
-        for (const w of wavPaths) sumAudio += (await probeDuration(w)) + 0.25;
+        for (const w of wavPaths) sumAudio += (await getWavDurCached(w)) + 0.25;
         const hasChar = dlg.some((d) => d.characterName && d.characterName !== "Narrator");
         targetDur = Number((sumAudio + (hasChar ? 1.5 : 0.5)).toFixed(2));
       }
@@ -396,19 +492,6 @@ async function main() {
         );
       }
 
-      // Check final muxed video
-      const vpRel = sh.video_path ? String(sh.video_path).replace(/^\/+/, "") : "";
-      const vpAbs = vpRel ? path.join(DATA_DIR, vpRel) : "";
-      const shotAlreadyDone =
-        vpAbs && fs.existsSync(vpAbs) && fs.statSync(vpAbs).mtimeMs >= AI_CUTOFF_MS && fs.statSync(vpAbs).size > 50_000;
-      if (shotAlreadyDone) {
-        shotsDone++;
-        vidTotalCount += segCount;
-        vidReadyCount += segCount;
-        continue;
-      }
-
-      // Check per-segment video clips
       const readySegPaths = [];
       for (let i = 0; i < segCount; i++) {
         vidTotalCount++;
@@ -425,40 +508,55 @@ async function main() {
             missingVids.push({
               vKey, sh, sc, segIdx: i, segCount, segDur, isHeroBeat,
               kfAbs,
-              prompt: `Subtle slow cinematic camera drift, gentle wind in cloaks and hair, soft flickering starlight and drifting mist, characters remain completely stable and consistent with natural micro-expressions. ${kfs[i].prompt}`,
+              prompt: `Subtle slow cinematic camera drift, gentle wind in cloaks and hair, soft flickering starlight and drifting mist, authentic First Age Tolkien world with no modern structures, characters remain completely stable with natural micro-expressions. ${kfs[i].prompt}`,
               outAbs: segOut,
             });
           }
         }
       }
 
-      // If all segments for this shot are collected, mux at 1080p Lanczos with locked canon dlg_*.wav untouched!
-      if (readySegPaths.length === segCount) {
+      if (readySegPaths.length === segCount && !argv.includes("--skip-mux")) {
         const outVideoRel = path.join("projects", PROJECT_ID, "videos", `shot_${sh.id}.mp4`);
         const outProxyRel = path.join("projects", PROJECT_ID, "proxies", `proxy_${sh.id}.mp4`);
-        const outVideoAbs = path.join(DATA_DIR, outVideoRel);
-        const outProxyAbs = path.join(DATA_DIR, outProxyRel);
-        await stitchAndMuxShot({ segPaths: readySegPaths, wavPaths, targetDur, outVideoAbs, outProxyAbs });
-        const finalDur = await probeDuration(outVideoAbs);
-        await pool.query(
-          "UPDATE shots SET video_path = $1, proxy_path = $2, duration_sec = $3, status = 'ready', error = NULL WHERE id = $4",
-          [outVideoRel, outProxyRel, Number((finalDur || targetDur).toFixed(2)), sh.id]
-        );
-        shotsDone++;
-        muxedNow++;
-        console.log(`  [MUXED-1080P] Part 5 Sc${sc.scene_number} Sh${sh.shot_number} (${segCount} segs -> ${finalDur.toFixed(1)}s w/ locked canon audio)`);
+        muxTasks.push({
+          sh, sc, segCount, readySegPaths, wavPaths, targetDur,
+          outVideoRel, outProxyRel,
+          outVideoAbs: path.join(DATA_DIR, outVideoRel),
+          outProxyAbs: path.join(DATA_DIR, outProxyRel),
+        });
       }
     }
   }
 
-  // 3. Enqueue Part V Keyframes: Dual-GPU Split!
-  //    Standard Z-Image-Turbo -> targetBackend:'any' (Mac M5 Max + RTX 3090 share in parallel!)
-  //    Hero beats (when --hero-flux enabled) -> FLUX.1-dev on nvidia_cuda
+  // Run CPU-adaptive parallel single-pass 1080p+720p FFmpeg muxing!
+  if (muxTasks.length > 0) {
+    const muxConcurrency = Math.max(2, Math.min(4, os.cpus().length));
+    console.log(`[FastMux] Encoding ${muxTasks.length} ready Part V shots across ${muxConcurrency} parallel FFmpeg workers...`);
+    await runPool(muxTasks, muxConcurrency, async (t) => {
+      await stitchAndMuxShot({
+        segPaths: t.readySegPaths,
+        wavPaths: t.wavPaths,
+        targetDur: t.targetDur,
+        outVideoAbs: t.outVideoAbs,
+        outProxyAbs: t.outProxyAbs,
+      });
+      const finalDur = await probeDuration(t.outVideoAbs);
+      await pool.query(
+        "UPDATE shots SET video_path = $1, proxy_path = $2, duration_sec = $3, status = 'ready', error = NULL WHERE id = $4",
+        [t.outVideoRel, t.outProxyRel, Number((finalDur || t.targetDur).toFixed(2)), t.sh.id]
+      );
+      shotsDone++;
+      muxedNow++;
+      console.log(`  [MUXED-1080P] Part 5 Sc${t.sc.scene_number} Sh${t.sh.shot_number} (${t.segCount} segs -> ${finalDur.toFixed(1)}s w/ locked canon audio)`);
+    });
+  }
+
+  // 3. Enqueue Part V Keyframes (Dual-GPU Split + First-Age Era Guardrails)
   const useHeroFlux = argv.includes("--hero-flux");
   const useHeroH3 = argv.includes("--hero-h3");
   let enqueuedKf = 0;
   for (const item of missingKfs.slice(0, MAX_KF_ENQUEUE)) {
-    const fullPrompt = `Epic live-action mythic fantasy film still, ${item.prompt} Photorealistic natural lighting, rich cinematic textures, completely wordless pure photography with no text, no letters, no titles, no captions, and no watermarks.`;
+    const fullPrompt = `Epic live-action mythic fantasy film still, ${item.prompt} Authentic First Age medieval stone, timber, wool and ironwork, photorealistic natural lighting, completely wordless pure photography with no glass sash windows, no modern architecture, no text, no letters, no titles, and no watermarks.`;
     const promoteFlux = useHeroFlux && item.isHeroBeat;
     const modelId = promoteFlux ? "black-forest-labs/FLUX.1-dev" : IMAGE_MODEL;
     const label = `Part 5 · Sc${item.sc.scene_number} Sh${item.sh.shot_number} · KF ${item.beatIdx + 1}/${item.segCount}${promoteFlux ? " [HERO-FLUX]" : ""}`;
@@ -485,7 +583,8 @@ async function main() {
     enqueuedKf++;
   }
 
-  // 4. Enqueue Part V Native 16:9 (896x512) Anti-Morphing Video Clips (priority 15 on RTX 3090)
+  // 4. Enqueue Part V Native 16:9 (896x512) Anti-Morphing Video Clips:
+  //    Standard LTX -> targetBackend:'any' so RTX 3090 (LTX-0.9.7-distilled) & Mac M5 Max (ltx-2.3-mlx-q4) co-render in parallel!
   let enqueuedVid = 0;
   for (const item of missingVids.slice(0, MAX_VID_ENQUEUE)) {
     const r2InKey = `projects/${PROJECT_ID}/cloud_inputs/p5_sh${item.sh.shot_number}_seg${item.segIdx}_${crypto.randomUUID().slice(0, 8)}.png`;
@@ -498,7 +597,7 @@ async function main() {
       body: {
         projectId: PROJECT_ID,
         jobType: "video",
-        targetBackend: "nvidia_cuda",
+        targetBackend: promoteH3 ? "nvidia_cuda" : "any",
         priority: 15,
         label,
         prompt: item.prompt.slice(0, 1500),
@@ -512,6 +611,7 @@ async function main() {
           seed: 42 + item.sh.shot_number * 100 + item.segIdx * 17,
           model: vModel,
           modelOverride: vModel,
+          allowMlxCoRender: !promoteH3,
           autoQa: true,
         },
       },
@@ -527,7 +627,13 @@ async function main() {
   console.log(`  Shots Muxed (1080p v2.10.23) : ${shotsDone}/${totalShots} (muxedThisPass=${muxedNow})`);
   console.log(`  Beat Keyframes (Dual-GPU)    : ${kfReadyCount}/${kfTotalCount} ready | collected=${collectedKf} | enqueuedNow=${enqueuedKf} | queuedTotal=${Object.values(manifest.kfJobs).filter(x => !x.done).length}`);
   console.log(`  Anti-Morph Video (896x512)   : ${vidReadyCount}/${vidTotalCount} ready | collected=${collectedVid} | enqueuedNow=${enqueuedVid} | queuedTotal=${Object.values(manifest.vidJobs).filter(x => !x.done).length}`);
-  await pool.end();
+  } finally {
+    try {
+      const cur = JSON.parse(fs.readFileSync(lockPath, "utf-8"));
+      if (Number(cur?.pid) === process.pid) fs.unlinkSync(lockPath);
+    } catch {}
+    await pool.end();
+  }
 }
 
 main().catch((err) => {

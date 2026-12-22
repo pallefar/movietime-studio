@@ -245,6 +245,220 @@ def run_veo_gemini(api_key: str, base_url: str, model_name: str, prompt: str, im
     raise RuntimeError("Veo Gemini job timed out")
 
 
+def _detect_mime(path: Path) -> tuple[str, str]:
+    head = path.read_bytes()[:32]
+    if head[:4] == b"\x89PNG":
+        return "image/png", ".png"
+    if head[:3] == b"\xff\xd8\xff":
+        return "image/jpeg", ".jpg"
+    if head[:4] == b"RIFF" and head[8:12] == b"WEBP":
+        return "image/webp", ".webp"
+    if head[:4] == b"RIFF" and head[8:12] == b"WAVE":
+        return "audio/wav", ".wav"
+    if head[:3] == b"ID3" or (len(head) >= 2 and head[0] == 0xFF and (head[1] & 0xE0) == 0xE0):
+        return "audio/mpeg", ".mp3"
+    if head[:4] == b"OggS":
+        return "audio/ogg", ".ogg"
+    if head[4:8] == b"ftyp":
+        brand = head[8:12].decode("ascii", errors="ignore").lower()
+        if brand.startswith("m4a"):
+            return "audio/mp4", ".m4a"
+        if brand.startswith("qt"):
+            return "video/quicktime", ".mov"
+        return "video/mp4", ".mp4"
+    ext = path.suffix.lower()
+    return {
+        ".png": ("image/png", ".png"),
+        ".jpg": ("image/jpeg", ".jpg"),
+        ".jpeg": ("image/jpeg", ".jpg"),
+        ".webp": ("image/webp", ".webp"),
+        ".wav": ("audio/wav", ".wav"),
+        ".mp3": ("audio/mpeg", ".mp3"),
+    }.get(ext, ("application/octet-stream", ext or ".bin"))
+
+
+def _vivix_upload(api_key: str, base_url: str, file_path: Path, kind: str) -> str:
+    import uuid
+
+    raw = file_path.read_bytes()
+    sha = hashlib.sha256(raw).hexdigest()
+    cache_path = Path(__file__).resolve().parent.parent / "data" / ".vivix_upload_cache.json"
+    cache = {}
+    if cache_path.exists():
+        try:
+            cache = json.loads(cache_path.read_text(encoding="utf-8"))
+        except Exception:
+            cache = {}
+    ck = f"{base_url}:{kind}:{sha}"
+    if ck in cache and cache[ck].get("url"):
+        return str(cache[ck]["url"])
+
+    mime, ext = _detect_mime(file_path)
+    endpoint = {"image": "/v1/files/images", "audio": "/v1/files/audios", "video": "/v1/files/videos"}[kind]
+    boundary = f"----VivixBridge{uuid.uuid4().hex}"
+    fname = f"{file_path.stem}{ext}"
+    body = (
+        f"--{boundary}\r\n"
+        f'Content-Disposition: form-data; name="file"; filename="{fname}"\r\n'
+        f"Content-Type: {mime}\r\n\r\n"
+    ).encode("utf-8") + raw + f"\r\n--{boundary}--\r\n".encode("utf-8")
+
+    req = urllib.request.Request(
+        f"{base_url}{endpoint}",
+        data=body,
+        headers={
+            "Authorization": f"Bearer {api_key}",
+            "User-Agent": UA,
+            "Content-Type": f"multipart/form-data; boundary={boundary}",
+        },
+        method="POST",
+    )
+    with urllib.request.urlopen(req, timeout=120) as resp:
+        res = json.loads(resp.read().decode("utf-8"))
+    if res.get("code") != 0 or not (res.get("data") or {}).get("url"):
+        raise RuntimeError(f"Vivix {endpoint} upload failed: {res}")
+    url = str(res["data"]["url"])
+    try:
+        cache_path.parent.mkdir(parents=True, exist_ok=True)
+        cache[ck] = {"url": url, "fileId": res["data"].get("file_id"), "uploadedAt": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
+        cache_path.write_text(json.dumps(cache, indent=2), encoding="utf-8")
+    except Exception:
+        pass
+    return url
+
+
+def run_vivix_direct(
+    api_key: str,
+    base_url: str,
+    model_name: str,
+    prompt: str,
+    keyframe_path: Path,
+    duration: int,
+    out_mp4: Path,
+    last_image_path: Path | None = None,
+    ref_image_paths: list[Path] | None = None,
+    ref_audio_paths: list[Path] | None = None,
+    ref_video_paths: list[Path] | None = None,
+    loop_mode: bool = False,
+    resolution: str = "1080p",
+    aspect_ratio: str = "16:9",
+    pe_mode: str = "enhanced",
+    seed: int | None = None,
+) -> Path:
+    base = (base_url or "https://api.vivix.ai").rstrip("/")
+    hdrs = {"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"}
+    dur = max(5, min(15, int(duration)))
+
+    job: dict = {
+        "prompt": prompt[:1900],
+        "duration": dur,
+        "aspect_ratio": aspect_ratio or "16:9",
+        "resolution": resolution or "1080p",
+        "output_format": "mp4",
+    }
+
+    # Vivix rule (20004): never combine first_frame_image/last_frame_image with ref_*
+    if ref_image_paths or ref_audio_paths or ref_video_paths:
+        if ref_image_paths:
+            job["ref_images"] = [{"url": _vivix_upload(api_key, base, p, "image")} for p in ref_image_paths[:8]]
+        if ref_audio_paths:
+            job["ref_audios"] = [{"url": _vivix_upload(api_key, base, p, "audio")} for p in ref_audio_paths[:4]]
+        if ref_video_paths:
+            job["ref_videos"] = [{"url": _vivix_upload(api_key, base, p, "video")} for p in ref_video_paths[:4]]
+    else:
+        first_url = _vivix_upload(api_key, base, keyframe_path, "image")
+        job["first_frame_image"] = first_url
+        if loop_mode:
+            job["last_frame_image"] = first_url
+        elif last_image_path and last_image_path.exists():
+            job["last_frame_image"] = _vivix_upload(api_key, base, last_image_path, "image")
+
+    payload: dict = {
+        "model": (model_name or "vivix-w1.2").strip(),
+        "pe_mode": pe_mode or "enhanced",
+        "jobs": [job],
+    }
+    if seed is not None:
+        payload["seed"] = max(0, min(2147483647, int(seed)))
+
+    sub = http_json(f"{base}/v1/videos/jobs", hdrs, payload, method="POST", timeout=60)
+    if sub.get("code") != 0:
+        raise RuntimeError(f"Vivix W1.2 submit failed: {sub}")
+    results = (sub.get("data") or {}).get("results") or []
+    job_id = results[0].get("job_id") if results else None
+    if not job_id:
+        raise RuntimeError(f"Vivix W1.2 returned no job_id: {sub}")
+
+    t0 = time.time()
+    while time.time() - t0 < 600:
+        time.sleep(4)
+        st = http_json(f"{base}/v1/videos/jobs/{job_id}", hdrs, method="GET", timeout=30)
+        d = st.get("data") or {}
+        status = str(d.get("status") or "").lower()
+        if status == "succeeded" and d.get("video_url"):
+            return download_file(d["video_url"], out_mp4)
+        if status == "failed":
+            raise RuntimeError(f"Vivix W1.2 job {job_id} failed: {d.get('error') or st}")
+    raise RuntimeError(f"Vivix W1.2 job {job_id} timed out")
+
+
+def run_vivix_a1(
+    api_key: str,
+    base_url: str,
+    prompt: str,
+    keyframe_path: Path,
+    audio_path: Path,
+    out_mp4: Path,
+    aspect_ratio: str = "16:9",
+) -> Path:
+    import subprocess
+
+    base = (base_url or "https://api.vivix.ai").rstrip("/")
+    hdrs = {"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"}
+    frame_url = _vivix_upload(api_key, base, keyframe_path, "image")
+    audio_url = _vivix_upload(api_key, base, audio_path, "audio")
+    sub = http_json(
+        f"{base}/v1/videos/generations",
+        hdrs,
+        {
+            "model": "vivix-a1",
+            "prompt": prompt[:1800],
+            "first_frame_image": frame_url,
+            "audio": audio_url,
+            "resolution": "720p",
+            "video_ratio": aspect_ratio or "16:9",
+        },
+        method="POST",
+        timeout=60,
+    )
+    d = sub.get("data") or {}
+    if sub.get("code") != 0 or d.get("error_code", 0) != 0 or not d.get("video_id"):
+        raise RuntimeError(f"Vivix A1 submit failed: {sub}")
+    vid_id = d["video_id"]
+
+    t0 = time.time()
+    while time.time() - t0 < 600:
+        time.sleep(4.5)
+        st = http_json(f"{base}/v1/videos/generations/{vid_id}", hdrs, method="GET", timeout=30)
+        items = (st.get("data") or {}).get("items") or []
+        if not items:
+            continue
+        it = items[0]
+        status = str(it.get("status") or "").lower()
+        if status == "succeeded" and it.get("playback_url"):
+            purl = str(it["playback_url"])
+            if ".m3u8" in purl:
+                subprocess.run(
+                    ["ffmpeg", "-y", "-i", purl, "-c", "copy", "-bsf:a", "aac_adtstoasc", "-movflags", "+faststart", str(out_mp4)],
+                    check=True,
+                )
+                return out_mp4
+            return download_file(purl, out_mp4)
+        if status in ("failed", "timeout"):
+            raise RuntimeError(f"Vivix A1 {vid_id} {status}: {it.get('watch_error') or it}")
+    raise RuntimeError(f"Vivix A1 {vid_id} timed out")
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--provider", required=True)
@@ -254,18 +468,56 @@ def main():
     ap.add_argument("--model", default="")
     ap.add_argument("--base-url", default="")
     ap.add_argument("--duration", type=int, default=5)
+    ap.add_argument("--last-image", default="", help="Optional closing frame for Vivix W1.2 first+last interpolation")
+    ap.add_argument("--ref-images", default="", help="Comma-separated reference image paths for Vivix W1.2 multimodal_refs mode")
+    ap.add_argument("--ref-audios", default="", help="Comma-separated reference audio paths (<=15s each) for Vivix W1.2")
+    ap.add_argument("--ref-videos", default="", help="Comma-separated reference video paths (<=15s each) for Vivix W1.2")
+    ap.add_argument("--loop", action="store_true", help="Pin first_frame_image === last_frame_image for seamless infinite loop")
+    ap.add_argument("--audio", default="", help="Driving WAV/MP3 path for Vivix A1 lip-sync avatar mode")
+    ap.add_argument("--resolution", default="1080p", help="720p | 1080p | 1440p (Vivix W1.2)")
+    ap.add_argument("--aspect-ratio", default="16:9", help="16:9 | 9:16 | 1:1 | 4:3 | 3:4")
+    ap.add_argument("--pe-mode", default="enhanced", help="standard | enhanced (Vivix W1.2)")
+    ap.add_argument("--seed", type=int, default=None)
     args = ap.parse_args()
 
-    api_key = os.environ.get("BRIDGE_API_KEY", "").strip()
+    api_key = os.environ.get("BRIDGE_API_KEY", "").strip() or os.environ.get("VIVIX_API_KEY", "").strip()
     api_secret = os.environ.get("BRIDGE_API_SECRET", "").strip()
     if not api_key:
         raise RuntimeError(f"No API key configured for {args.provider} — add it in Cloud Studio -> API Hub & Mix-Match!")
 
-    img_b64 = base64.b64encode(Path(args.keyframe).read_bytes()).decode("ascii")
+    kf_path = Path(args.keyframe)
+    img_b64 = base64.b64encode(kf_path.read_bytes()).decode("ascii")
     out_mp4 = Path(args.out)
     prov = args.provider.strip().lower()
 
-    if prov in ("fal_kling", "fal_seedance", "fal_veo", "fal_gateway"):
+    if prov in ("vivix_direct", "vivix_w1", "vivix"):
+        refs = [Path(p.strip()) for p in args.ref_images.split(",") if p.strip() and Path(p.strip()).exists()]
+        ref_auds = [Path(p.strip()) for p in args.ref_audios.split(",") if p.strip() and Path(p.strip()).exists()]
+        ref_vids = [Path(p.strip()) for p in args.ref_videos.split(",") if p.strip() and Path(p.strip()).exists()]
+        last_img = Path(args.last_image) if args.last_image and Path(args.last_image).exists() else None
+        run_vivix_direct(
+            api_key,
+            args.base_url,
+            args.model,
+            args.prompt,
+            kf_path,
+            args.duration,
+            out_mp4,
+            last_image_path=last_img,
+            ref_image_paths=refs or None,
+            ref_audio_paths=ref_auds or None,
+            ref_video_paths=ref_vids or None,
+            loop_mode=bool(args.loop),
+            resolution=args.resolution,
+            aspect_ratio=args.aspect_ratio,
+            pe_mode=args.pe_mode,
+            seed=args.seed,
+        )
+    elif prov == "vivix_a1":
+        if not args.audio or not Path(args.audio).exists():
+            raise RuntimeError("vivix_a1 requires --audio <path_to_wav_or_mp3>")
+        run_vivix_a1(api_key, args.base_url, args.prompt, kf_path, Path(args.audio), out_mp4, aspect_ratio=args.aspect_ratio)
+    elif prov in ("fal_kling", "fal_seedance", "fal_veo", "fal_gateway"):
         default_slugs = {
             "fal_kling": "fal-ai/kling-video/v2.1/pro/image-to-video",
             "fal_seedance": "fal-ai/bytedance/seedance/v1/pro/image-to-video",

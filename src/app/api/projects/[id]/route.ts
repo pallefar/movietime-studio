@@ -20,11 +20,15 @@ import type {
 } from "@/lib/types";
 
 export async function GET(
-  _req: Request,
+  req: Request,
   context: { params: Promise<{ id: string }> }
 ) {
   const { id } = await context.params;
-  const bundle = await getProjectBundle(id);
+  const url = new URL(req.url);
+  const slim = url.searchParams.get("slim") === "1";
+  const episodeId = url.searchParams.get("episodeId") || undefined;
+  const includeManuscript = url.searchParams.get("includeManuscript") === "1";
+  const bundle = await getProjectBundle(id, { slim, episodeId, includeManuscript });
   if (!bundle) {
     return NextResponse.json({ error: "Project not found" }, { status: 404 });
   }
@@ -40,6 +44,7 @@ export async function PATCH(
   if (!existing) {
     return NextResponse.json({ error: "Project not found" }, { status: 404 });
   }
+  const returnEntityOnly = new URL(req.url).searchParams.get("returnEntityOnly") === "1";
 
   try {
     const body = (await req.json()) as {
@@ -47,29 +52,30 @@ export async function PATCH(
       data: Record<string, unknown>;
     };
 
+    let savedItem: unknown = null;
     if (body.entity === "project") {
-      await upsertProject({
+      savedItem = await upsertProject({
         ...existing,
         ...(body.data as Partial<Project>),
         id,
         updatedAt: new Date().toISOString(),
       });
     } else if (body.entity === "episode") {
-      await upsertEpisode({ ...(body.data as unknown as Episode), projectId: id });
+      savedItem = await upsertEpisode({ ...(body.data as unknown as Episode), projectId: id });
     } else if (body.entity === "character") {
-      await upsertCharacter({
+      savedItem = await upsertCharacter({
         ...(body.data as unknown as CharacterAsset),
         projectId: id,
       });
     } else if (body.entity === "location") {
-      await upsertLocation({
+      savedItem = await upsertLocation({
         ...(body.data as unknown as LocationAsset),
         projectId: id,
       });
     } else if (body.entity === "prop") {
-      await upsertProp({ ...(body.data as unknown as PropAsset), projectId: id });
+      savedItem = await upsertProp({ ...(body.data as unknown as PropAsset), projectId: id });
     } else if (body.entity === "shot") {
-      await upsertShot({ ...(body.data as unknown as Shot), projectId: id });
+      savedItem = await upsertShot({ ...(body.data as unknown as Shot), projectId: id });
     } else {
       return NextResponse.json(
         { error: "Unsupported entity type" },
@@ -77,6 +83,9 @@ export async function PATCH(
       );
     }
 
+    if (returnEntityOnly) {
+      return NextResponse.json({ ok: true, entity: body.entity, item: savedItem });
+    }
     return NextResponse.json(await getProjectBundle(id));
   } catch (err) {
     return NextResponse.json(

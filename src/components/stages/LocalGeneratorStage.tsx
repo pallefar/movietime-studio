@@ -20,6 +20,7 @@ import {
   Video,
   Zap,
 } from "lucide-react";
+import { HiggsfieldDirectorDeck } from "@/components/ui/HiggsfieldDirectorDeck";
 import { mediaUrl } from "@/lib/media-url";
 import type {
   CharacterReferenceSheets,
@@ -48,6 +49,16 @@ interface EngineStatus {
   h3ModelDir: string;
   minimaxKeyReady: boolean;
   minimaxResolution: string;
+  vivixKeyReady?: boolean;
+  vivixModel?: string;
+  vivixResolution?: string;
+  vivixMode?: string;
+  vivixBalance?: {
+    wCredits: number;
+    aCredits: number;
+    wUsdApprox: number;
+    aUsdApprox: number;
+  } | null;
   imageProvider: string;
   videoProvider: string;
 }
@@ -89,6 +100,8 @@ const ANGLES: Array<{
 const isRaster = (p?: string) =>
   Boolean(p && /\.(jpe?g|png|webp)$/i.test(p));
 
+import { VivixFlowPlannerPanel } from "./VivixFlowPlannerPanel";
+
 export function LocalGeneratorStage({
   bundle,
   selectedEpisodeId,
@@ -97,9 +110,9 @@ export function LocalGeneratorStage({
   onOpenSettings,
   onNavigateStage,
 }: Props) {
-  const [subTab, setSubTab] = useState<"characters" | "keyframes" | "video">(
-    "characters"
-  );
+  const [subTab, setSubTab] = useState<
+    "characters" | "keyframes" | "video" | "vivix"
+  >("characters");
   const [status, setStatus] = useState<EngineStatus | null>(null);
   const [fleetWorkers, setFleetWorkers] = useState<Array<{ id: string; name: string; online?: boolean; busy?: boolean; gpuName?: string }>>([]);
   const [jobs, setJobs] = useState<LiveGenJob[]>([]);
@@ -314,6 +327,7 @@ export function LocalGeneratorStage({
         </div>
       </div>
 
+      <HiggsfieldDirectorDeck bundle={bundle} selectedEpisodeId={selectedEpisodeId} />
       {/* Engine Hardware Status Strip */}
       <div className="grid gap-3 md:grid-cols-3">
         <div className="rounded-xl border border-[#E5E2DA] bg-white p-4">
@@ -379,6 +393,35 @@ export function LocalGeneratorStage({
           <div className="flex items-center justify-between">
             <span className="flex items-center gap-1.5 text-xs font-semibold text-[#161614]">
               <Video className="h-3.5 w-3.5 text-[#C84B31]" />
+              Vivix W1.2 + A1 Cinema API
+            </span>
+            <button
+              onClick={onOpenSettings}
+              className={`rounded-full border px-2 py-0.5 font-mono text-[10px] font-semibold ${
+                status?.vivixKeyReady
+                  ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                  : "border-[#E5E2DA] bg-[#FAF9F6] text-[#161614] hover:border-[#161614]"
+              }`}
+            >
+              {status?.vivixKeyReady ? "API READY" : "CONFIGURE"}
+            </button>
+          </div>
+          <p className="mt-1.5 text-[11px] text-[#5E5C55]">
+            <strong className="font-mono text-[#161614]">
+              {status?.vivixModel || "vivix-w1.2"}
+            </strong>{" "}
+            · {status?.vivixResolution || "1080p"} ·{" "}
+            <span className="font-mono">{status?.vivixMode || "auto"}</span>
+            {status?.vivixBalance
+              ? ` · ${status.vivixBalance.wCredits.toLocaleString()} W / ${status.vivixBalance.aCredits.toLocaleString()} A cr`
+              : " · 5–15s · First+Last Frame · A1 Lip-Sync"}
+          </p>
+        </div>
+
+        <div className="rounded-xl border border-[#E5E2DA] bg-white p-4">
+          <div className="flex items-center justify-between">
+            <span className="flex items-center gap-1.5 text-xs font-semibold text-[#161614]">
+              <Video className="h-3.5 w-3.5 text-[#C84B31]" />
               MiniMax H3 Cloud API
             </span>
             <button
@@ -436,6 +479,17 @@ export function LocalGeneratorStage({
           >
             <Film className="h-3.5 w-3.5 text-[#C84B31]" />
             H3 Moving Video ({heroShots.length} Hero)
+          </button>
+          <button
+            onClick={() => setSubTab("vivix")}
+            className={`flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold ${
+              subTab === "vivix"
+                ? "bg-white text-[#161614] shadow-xs"
+                : "text-[#5E5C55]"
+            }`}
+          >
+            <Video className="h-3.5 w-3.5 text-[#C84B31]" />
+            Vivix W1.2 + A1 Flows
           </button>
         </div>
 
@@ -889,6 +943,17 @@ export function LocalGeneratorStage({
             );
           })}
         </div>
+      )}
+
+      {subTab === "vivix" && (
+        <VivixFlowPlannerPanel
+          projectId={bundle.project.id}
+          episodeId={selectedEpisodeId}
+          episodeNumber={
+            bundle.episodes.find((e) => e.id === selectedEpisodeId)
+              ?.episodeNumber || 7
+          }
+        />
       )}
     </div>
   );

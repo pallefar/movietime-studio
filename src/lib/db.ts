@@ -7,6 +7,7 @@ import type {
   Episode,
   ExportJob,
   LocationAsset,
+  MotionControlConfig,
   Project,
   ProjectBundle,
   PropAsset,
@@ -21,6 +22,8 @@ declare global {
   var __movietimePgPool: Pool | undefined;
   // eslint-disable-next-line no-var
   var __movietimePgReady: Promise<void> | undefined;
+  // eslint-disable-next-line no-var
+  var __movietimeIndexesReady: Promise<void> | undefined;
 }
 
 const DEFAULT_DATABASE_URL =
@@ -37,6 +40,21 @@ function getPool(): Pool {
   return globalThis.__movietimePgPool;
 }
 
+async function ensureIndexes(pool: Pool): Promise<void> {
+  await pool.query(`
+    CREATE INDEX IF NOT EXISTS idx_chapters_project_idx ON chapters(project_id, chapter_index);
+    CREATE INDEX IF NOT EXISTS idx_episodes_project_num ON episodes(project_id, episode_number);
+    CREATE INDEX IF NOT EXISTS idx_characters_project ON characters(project_id);
+    CREATE INDEX IF NOT EXISTS idx_locations_project ON locations(project_id);
+    CREATE INDEX IF NOT EXISTS idx_props_project ON props(project_id);
+    CREATE INDEX IF NOT EXISTS idx_scenes_project_ep_num ON scenes(project_id, episode_id, scene_number);
+    CREATE INDEX IF NOT EXISTS idx_shots_project_ep_num ON shots(project_id, episode_id, shot_number);
+    CREATE INDEX IF NOT EXISTS idx_shots_scene_num ON shots(scene_id, shot_number);
+    CREATE INDEX IF NOT EXISTS idx_exports_project_created ON exports(project_id, created_at DESC);
+    CREATE INDEX IF NOT EXISTS idx_agent_jobs_project_created ON agent_jobs(project_id, created_at DESC);
+  `);
+}
+
 async function ensureSchema(): Promise<Pool> {
   const pool = getPool();
   if (!globalThis.__movietimePgReady) {
@@ -46,6 +64,13 @@ async function ensureSchema(): Promise<Pool> {
     });
   }
   await globalThis.__movietimePgReady;
+  if (!globalThis.__movietimeIndexesReady) {
+    globalThis.__movietimeIndexesReady = ensureIndexes(pool).catch((err) => {
+      globalThis.__movietimeIndexesReady = undefined;
+      throw err;
+    });
+  }
+  await globalThis.__movietimeIndexesReady;
   return pool;
 }
 
@@ -200,6 +225,17 @@ async function initSchema(pool: Pool): Promise<void> {
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
       updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
+
+    CREATE INDEX IF NOT EXISTS idx_chapters_project_idx ON chapters(project_id, chapter_index);
+    CREATE INDEX IF NOT EXISTS idx_episodes_project_num ON episodes(project_id, episode_number);
+    CREATE INDEX IF NOT EXISTS idx_characters_project ON characters(project_id);
+    CREATE INDEX IF NOT EXISTS idx_locations_project ON locations(project_id);
+    CREATE INDEX IF NOT EXISTS idx_props_project ON props(project_id);
+    CREATE INDEX IF NOT EXISTS idx_scenes_project_ep_num ON scenes(project_id, episode_id, scene_number);
+    CREATE INDEX IF NOT EXISTS idx_shots_project_ep_num ON shots(project_id, episode_id, shot_number);
+    CREATE INDEX IF NOT EXISTS idx_shots_scene_num ON shots(scene_id, shot_number);
+    CREATE INDEX IF NOT EXISTS idx_exports_project_created ON exports(project_id, created_at DESC);
+    CREATE INDEX IF NOT EXISTS idx_agent_jobs_project_created ON agent_jobs(project_id, created_at DESC);
   `);
 }
 
@@ -253,6 +289,21 @@ export const DEFAULT_SETTINGS: StudioSettings = {
     deepseekBaseUrl: process.env.DEEPSEEK_BASE_URL || "https://api.deepseek.com",
     deepseekModel: process.env.DEEPSEEK_MODEL || "deepseek-chat",
   },
+  vivix: {
+    apiKey: process.env.VIVIX_API_KEY || "",
+    baseUrl: "https://api.vivix.ai",
+    videoModel: "vivix-w1.2",
+    resolution: "1080p",
+    peMode: "enhanced",
+    conditioningMode: "auto",
+    chainLastFrame: true,
+    useA1ForDialogue: true,
+    useRefAudioPacing: false,
+    qaAutoRetry: true,
+    audioBlendMode: "replace_with_canon",
+    fallbackToLocalLtx: true,
+    maxCreditsPerRun: 5000,
+  },
   localMedia: {
     mfluxBin: "/Users/te451223/.local/bin/mflux-generate",
     mfluxModel: "z-image-turbo",
@@ -291,6 +342,7 @@ export async function getSettings(): Promise<StudioSettings> {
       ...DEFAULT_SETTINGS.externalApis!,
       ...(saved.externalApis || {}),
     },
+    vivix: { ...DEFAULT_SETTINGS.vivix!, ...(saved.vivix || {}) },
     localMedia: { ...DEFAULT_SETTINGS.localMedia!, ...(saved.localMedia || {}) },
     mcpServers: saved.mcpServers || [],
     capabilityMap: {
@@ -459,6 +511,24 @@ export async function listChapters(projectId: string): Promise<Chapter[]> {
     chapterIndex: Number(r.chapter_index),
     title: String(r.title),
     content: String(r.content),
+    wordCount: Number(r.word_count),
+    summary: String(r.summary || ""),
+    keyEntities: asJson<string[]>(r.key_entities_json, []),
+  }));
+}
+
+export async function listChaptersSummary(projectId: string): Promise<Chapter[]> {
+  const pool = await ensureSchema();
+  const res = await pool.query<Record<string, unknown>>(
+    "SELECT id, project_id, chapter_index, title, word_count, summary, key_entities_json FROM chapters WHERE project_id = $1 ORDER BY chapter_index ASC",
+    [projectId]
+  );
+  return res.rows.map((r) => ({
+    id: String(r.id),
+    projectId: String(r.project_id),
+    chapterIndex: Number(r.chapter_index),
+    title: String(r.title),
+    content: "",
     wordCount: Number(r.word_count),
     summary: String(r.summary || ""),
     keyEntities: asJson<string[]>(r.key_entities_json, []),
@@ -774,6 +844,84 @@ export async function listShots(
   return res.rows.map(rowToShot);
 }
 
+export async function listShotsSlim(
+  projectId: string,
+  fullEpisodeId?: string
+): Promise<Shot[]> {
+  const pool = await ensureSchema();
+  const res = await pool.query<Record<string, unknown>>(
+    `WITH target_ep AS (
+       SELECT COALESCE(
+         $2::text,
+         (SELECT id FROM episodes WHERE project_id = $1 ORDER BY episode_number ASC LIMIT 1)
+       ) AS ep_id
+     )
+     SELECT
+       s.id, s.scene_id, s.episode_id, s.project_id, s.shot_number, s.shot_type, s.camera_move,
+       s.duration_sec, s.action_prompt,
+       '' AS compiled_prompt,
+       s.character_ids_json, s.prop_ids_json, s.location_id, s.dialogue_json, s.sfx_prompt,
+       s.storyboard_image_path, s.video_path, s.proxy_path, s.status, s.error, s.motion_control_json,
+       CASE
+         WHEN s.episode_id = (SELECT ep_id FROM target_ep) THEN s.keyframes_json
+         ELSE '[]'::jsonb
+       END AS keyframes_json
+     FROM shots s
+     WHERE s.project_id = $1
+     ORDER BY s.shot_number ASC`,
+    [projectId, fullEpisodeId ?? null]
+  );
+  return res.rows.map((r) => {
+    const sh = rowToShot(r);
+    if (sh.keyframes && sh.keyframes.length > 0) {
+      sh.keyframes = sh.keyframes.map((k) => ({
+        ...k,
+        prompt: k.prompt && k.prompt.length > 140 ? `${k.prompt.slice(0, 140)}…` : k.prompt,
+      }));
+    }
+    return sh;
+  });
+}
+
+export async function bulkPatchShots(
+  projectId: string,
+  shotIds: string[],
+  patch: {
+    shotType?: Shot["shotType"];
+    cameraMove?: Shot["cameraMove"];
+    status?: Shot["status"];
+    motionControl?: Partial<MotionControlConfig>;
+  }
+): Promise<Shot[]> {
+  if (!shotIds || shotIds.length === 0) return [];
+  const pool = await ensureSchema();
+  const mcJson =
+    patch.motionControl && Object.keys(patch.motionControl).length > 0
+      ? JSON.stringify(patch.motionControl)
+      : null;
+  const res = await pool.query<Record<string, unknown>>(
+    `UPDATE shots
+     SET shot_type = COALESCE($3, shot_type),
+         camera_move = COALESCE($4, camera_move),
+         status = COALESCE($5, status),
+         motion_control_json = CASE
+           WHEN $6::jsonb IS NULL THEN motion_control_json
+           ELSE COALESCE(motion_control_json, '{}'::jsonb) || $6::jsonb
+         END
+     WHERE project_id = $1 AND id = ANY($2::text[])
+     RETURNING *`,
+    [
+      projectId,
+      shotIds,
+      patch.shotType ?? null,
+      patch.cameraMove ?? null,
+      patch.status ?? null,
+      mcJson,
+    ]
+  );
+  return res.rows.map(rowToShot);
+}
+
 export async function getShot(id: string): Promise<Shot | null> {
   const pool = await ensureSchema();
   const res = await pool.query<Record<string, unknown>>(
@@ -992,10 +1140,12 @@ export async function listAgentJobs(projectId?: string): Promise<AgentJob[]> {
 }
 
 export async function getProjectBundle(
-  projectId: string
+  projectId: string,
+  opts?: { slim?: boolean; episodeId?: string; includeManuscript?: boolean }
 ): Promise<ProjectBundle | null> {
   const project = await getProject(projectId);
   if (!project) return null;
+  const slim = Boolean(opts?.slim);
   const [
     chapters,
     episodes,
@@ -1008,14 +1158,23 @@ export async function getProjectBundle(
     exportsList,
     agentJobs,
   ] = await Promise.all([
-    listChapters(projectId),
+    slim && !opts?.includeManuscript
+      ? listChaptersSummary(projectId)
+      : listChapters(projectId),
     listEpisodes(projectId),
     listCharacters(projectId),
     listLocations(projectId),
     listProps(projectId),
     listScenes(projectId),
-    listShots(projectId),
-    listTimelines(projectId),
+    slim ? listShotsSlim(projectId, opts?.episodeId) : listShots(projectId),
+    slim
+      ? opts?.episodeId
+        ? (async (): Promise<Record<string, TimelineState>> => {
+            const tl = await getTimeline(opts.episodeId!);
+            return tl ? { [opts.episodeId!]: tl } : {};
+          })()
+        : Promise.resolve({} as Record<string, TimelineState>)
+      : listTimelines(projectId),
     listExports(projectId),
     listAgentJobs(projectId),
   ]);

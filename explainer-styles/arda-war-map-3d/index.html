@@ -1,0 +1,265 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Dagor Bragollach · Arda Hybrid Cinema Explainer</title>
+</head>
+<body>
+<script type="module">
+import { ExplainerStage } from "/core/runtime/stage.js";
+import { clamp, lerp, smoothstep, createRng } from "/core/runtime/motion.js";
+
+const params = new URLSearchParams(window.location.search);
+const overlayMode = params.get("overlay") === "1";
+
+let loadedCaptions = null;
+if (params.get("captions") === "1") {
+  try {
+    const res = await fetch("./captions.json", { cache: "no-store" });
+    if (res.ok) loadedCaptions = await res.json();
+  } catch {}
+}
+
+const defaultCues = [
+  { start: 0.0, end: 5.5, text: "For four hundred years, the High Elves locked Morgoth inside Angband." },
+  { start: 5.5, end: 11.2, text: "Then, in a single winter night of year 455, Thangorodrim erupted." },
+  { start: 11.2, end: 18.2, text: "Rivers of liquid flame drowned Ard-galen; Balrogs and Glaurung shattered Dorthonion." },
+  { start: 18.2, end: 26.5, text: "Before dawn, the Siege of Angband was ash, and Beleriand's long defeat began." },
+];
+
+const durParam = Number(params.get("dur") || 0);
+const totalDuration = Math.max(16, durParam || (loadedCaptions && loadedCaptions.duration) || 26.5);
+const cues = (loadedCaptions && Array.isArray(loadedCaptions.cues) && loadedCaptions.cues.length)
+  ? loadedCaptions.cues
+  : defaultCues;
+
+const st = new ExplainerStage({
+  id: "arda-war-map-3d",
+  title: "How Morgoth Broke the 400-Year Siege of Angband",
+  duration: totalDuration,
+  fps: 30,
+  bg: "#090807",
+  chapters: [
+    { start: 0, end: totalDuration * 0.25, title: "The Siege" },
+    { start: totalDuration * 0.25, end: totalDuration * 0.52, title: "Eruption" },
+    { start: totalDuration * 0.52, end: totalDuration * 0.78, title: "The Breach" },
+    { start: totalDuration * 0.78, end: totalDuration, title: "Aftermath" },
+  ],
+  captions: cues,
+});
+
+if (overlayMode) {
+  document.documentElement.style.background = "transparent";
+  document.body.style.background = "transparent";
+  st.wrapper.style.background = "transparent";
+  st.wrapper.style.boxShadow = "none";
+}
+
+function loadImg(src) {
+  return new Promise((resolve) => {
+    const im = new Image();
+    im.onload = () => (im.decode ? im.decode().catch(() => {}).then(() => resolve(im)) : resolve(im));
+    im.onerror = () => resolve(null);
+    im.src = src;
+  });
+}
+
+const bgImages = overlayMode
+  ? []
+  : await Promise.all(["./media/beat1.jpg", "./media/beat2.jpg", "./media/beat3.jpg", "./media/beat4.jpg"].map(loadImg));
+
+const ctx = st.ctx;
+const rng = createRng(455);
+const embers = Array.from({ length: 42 }, () => ({
+  x: rng(),
+  y: rng(),
+  r: 1.4 + rng() * 2.6,
+  vy: 0.04 + rng() * 0.08,
+  vx: (rng() - 0.5) * 0.03,
+  phase: rng() * Math.PI * 2,
+}));
+
+function drawCoverImage(img, t, phaseOffset, zoomStart, zoomEnd, alpha) {
+  if (!img || alpha <= 0.005) return;
+  const s = Math.max(st.W / img.width, st.H / img.height) * lerp(zoomStart, zoomEnd, phaseOffset);
+  const dw = img.width * s;
+  const dh = img.height * s;
+  const panX = lerp(-18, 18, phaseOffset);
+  const dx = (st.W - dw) * 0.5 + panX;
+  const dy = (st.H - dh) * 0.5;
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.drawImage(img, dx, dy, dw, dh);
+  ctx.restore();
+}
+
+function drawTacticalTag(x, y, title, sub, color, alpha, align = "left") {
+  if (alpha <= 0.04) return;
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.font = '800 14px "Courier New", ui-monospace, monospace';
+  const wTitle = ctx.measureText(title).width;
+  ctx.font = '600 12px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+  const wSub = ctx.measureText(sub).width;
+  const boxW = Math.max(wTitle, wSub) + 34;
+  const boxH = 44;
+  const bx = align === "right" ? x - boxW : x;
+  ctx.fillStyle = "rgba(10, 12, 16, 0.78)";
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  ctx.roundRect(bx, y, boxW, boxH, 7);
+  ctx.fill();
+  ctx.stroke();
+
+  // Live beacon dot
+  const dotX = bx + 13;
+  const dotY = y + boxH * 0.5;
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.arc(dotX, dotY, 4.2, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+
+  st.drawText(title, bx + 24, y + 8, {
+    size: 13,
+    weight: 800,
+    family: '"Courier New", ui-monospace, monospace',
+    letterSpacing: 1.4,
+    color: "#F8FAFC",
+    baseline: "top",
+    alpha,
+    role: "tactical-tag",
+  });
+  st.drawText(sub, bx + 24, y + 24, {
+    size: 11,
+    weight: 600,
+    color,
+    baseline: "top",
+    alpha,
+    decorative: true,
+  });
+}
+
+st.start((t) => {
+  const p = clamp(t / totalDuration, 0, 1);
+  const isP = st.isPortrait;
+
+  if (!overlayMode && bgImages.length === 4) {
+    const cuts = [0, 0.25, 0.52, 0.78, 1.01];
+    let idx = 0;
+    for (let i = 0; i < 4; i++) {
+      if (p >= cuts[i] && p < cuts[i + 1]) { idx = i; break; }
+    }
+    const segStart = cuts[idx];
+    const segLen = Math.max(0.1, cuts[idx + 1] - segStart);
+    const segP = clamp((p - segStart) / segLen, 0, 1);
+    drawCoverImage(bgImages[idx], t, segP, 1.01, 1.07, 1);
+    if (idx > 0 && segP < 0.14) {
+      const fadeIn = smoothstep(0, 0.14, segP);
+      drawCoverImage(bgImages[idx - 1], t, 1, 1.05, 1.08, 1 - fadeIn);
+    }
+  }
+
+  // Subtle top & bottom gradient scrims (middle 58% remains clear/transparent!)
+  ctx.save();
+  const topG = ctx.createLinearGradient(0, 0, 0, st.safe.top + (isP ? 190 : 155));
+  topG.addColorStop(0, "rgba(7, 8, 12, 0.88)");
+  topG.addColorStop(0.65, "rgba(7, 8, 12, 0.42)");
+  topG.addColorStop(1, "rgba(7, 8, 12, 0)");
+  ctx.fillStyle = topG;
+  ctx.fillRect(0, 0, st.W, st.safe.top + (isP ? 190 : 155));
+
+  const botStart = st.H - (isP ? 270 : 195);
+  const botG = ctx.createLinearGradient(0, botStart, 0, st.H);
+  botG.addColorStop(0, "rgba(7, 8, 12, 0)");
+  botG.addColorStop(0.45, "rgba(7, 8, 12, 0.48)");
+  botG.addColorStop(1, "rgba(7, 8, 12, 0.90)");
+  ctx.fillStyle = botG;
+  ctx.fillRect(0, botStart, st.W, st.H - botStart);
+  ctx.restore();
+
+  // Header & Year Ticker
+  const eruptP = smoothstep(0.22, 0.34, p);
+  const yearVal = p < 0.25 ? Math.round(lerp(60, 455, p / 0.25)) : p < 0.78 ? 455 : 456;
+  const accent = eruptP > 0.4 ? "#FB7142" : "#F59E0B";
+
+  st.drawText(`FIRST AGE ${yearVal} · DAGOR BRAGOLLACH`, st.safe.left, st.safe.top + 4, {
+    size: isP ? 20 : 18,
+    weight: 800,
+    letterSpacing: 2.4,
+    family: '"Courier New", ui-monospace, monospace',
+    color: accent,
+    baseline: "top",
+    role: "kicker",
+  });
+
+  st.drawText("HOW MORGOTH BROKE THE 400-YEAR SIEGE", st.safe.left, st.safe.top + 34, {
+    size: isP ? 42 : 44,
+    weight: 900,
+    family: '"Georgia", serif',
+    color: "#F8F3E6",
+    baseline: "top",
+    maxWidth: st.safe.w - (isP ? 0 : 210),
+    role: "title",
+  });
+
+  if (!isP) {
+    drawTacticalTag(
+      st.safe.right, st.safe.top + 10,
+      `YEAR F.A. ${yearVal}`,
+      p < 0.25 ? "NORTHERN WATCH" : p < 0.78 ? "SIEGE BROKEN" : "ANFAUGLITH ASH",
+      accent,
+      1,
+      "right"
+    );
+  }
+
+  // Non-occluding tactical callout pins in the upper/lower safe zone per act
+  const pinY = st.H - (isP ? 255 : 182);
+  if (p < 0.25) {
+    drawTacticalTag(st.safe.left, pinY, "ARD-GALEN", "400 YEARS HELD", "#34D399", smoothstep(0.03, 0.10, p));
+    drawTacticalTag(st.safe.right, pinY, "THANGORODRIM", "MORGOTH CONTAINED", "#F59E0B", smoothstep(0.06, 0.14, p), "right");
+  } else if (p < 0.52) {
+    const a = smoothstep(0.25, 0.30, p);
+    drawTacticalTag(st.safe.left, pinY, "SUDDEN FLAME", "LAVA SURGE > 80 KM/H", "#EF4444", a);
+    drawTacticalTag(st.safe.right, pinY, "ANGBAND GATES", "BREACHED AT NIGHT", "#FB7142", a, "right");
+  } else if (p < 0.78) {
+    const a = smoothstep(0.52, 0.57, p);
+    drawTacticalTag(st.safe.left, pinY, "GLAURUNG", "FATHER OF DRAGONS", "#F59E0B", a);
+    drawTacticalTag(st.safe.right, pinY, "DORTHONION", "HIGHLAND FALLEN", "#EF4444", a, "right");
+  } else {
+    const a = smoothstep(0.78, 0.83, p);
+    drawTacticalTag(st.safe.left, pinY, "ANFAUGLITH", "GASPING DUST", "#94A3B8", a);
+    drawTacticalTag(st.safe.right, pinY, "SIEGE ENDED", "F.A. 455–456", "#FB7142", a, "right");
+  }
+
+  // Rising volcanic cinder embers during eruption & battle
+  const emberAlpha = smoothstep(0.22, 0.35, p);
+  if (emberAlpha > 0.02) {
+    ctx.save();
+    for (const e of embers) {
+      const yy = ((e.y - t * e.vy) % 1 + 1) % 1;
+      const xx = ((e.x + Math.sin(t * 1.4 + e.phase) * 0.015 + t * e.vx) % 1 + 1) % 1;
+      ctx.globalAlpha = emberAlpha * (0.35 + 0.4 * Math.sin(t * 4 + e.phase));
+      ctx.fillStyle = e.phase > 3.1 ? "#FDE047" : "#FB7142";
+      ctx.beginPath();
+      ctx.arc(xx * st.W, yy * st.H, e.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  st.drawCaptions(t, cues, {
+    y: st.H - (isP ? 165 : 108),
+    size: isP ? 32 : 30,
+    accent,
+    bg: "rgba(9, 10, 14, 0.88)",
+  });
+
+  st.drawChapterRail(t, st.meta.chapters, { accent });
+});
+</script>
+</body>
+</html>

@@ -562,13 +562,12 @@ export function GiveawayHub() {
                 />
               </div>
               <div>
-                <label htmlFor="entry-handle" className="block text-[11px] font-bold uppercase tracking-wider text-[#9A9080]">YouTube or Social @Handle</label>
+                <label htmlFor="entry-handle" className="block text-[11px] font-bold uppercase tracking-wider text-[#9A9080]">YouTube or Social @Handle (Optional)</label>
                 <input id="entry-handle"
                   type="text"
-                  required
                   value={youtubeHandle}
                   onChange={(e) => setYoutubeHandle(e.target.value)}
-                  placeholder="@YourHandle"
+                  placeholder="@YourHandle (optional — for leaderboard)"
                   className="mt-1 w-full rounded-sm border border-[#2C261D] bg-[#0B0907] px-3.5 py-2.5 text-sm text-[#F1E9DA] focus:border-[#E7CA88] focus:outline-none"
                 />
               </div>

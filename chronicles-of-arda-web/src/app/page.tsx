@@ -15,6 +15,7 @@ import { ChapterReveal } from "@/components/ChapterReveal";
 import { CornerFlourishes, FiligreeDivider, StarOfFeanor } from "@/components/TolkienOrnaments";
 import { SpotlightCard } from "@/components/SpotlightCard";
 import { PaintedHorizon } from "@/components/PaintedHorizon";
+import { CastNowButton } from "@/components/CastNowButton";
 import { ArrowDown, ChevronDown, Gift, Play } from "lucide-react";
 
 const GREAT_TOMES = [
@@ -348,66 +349,90 @@ export default function HomePage() {
                   {liveEps.length} films with subtitles in 15 languages, streaming free on YouTube. Part V, Beren &amp; Lúthien, is next.
                 </p>
               </div>
-              <a
-                href={SITE.playlistUrl}
-                target="_blank"
-                rel="noreferrer"
-                className="font-serif-display border border-[#C8A15A]/60 px-4 py-2 text-[11px] uppercase tracking-[0.18em] text-[#E7CA88] transition hover:bg-[#C8A15A] hover:text-[#080706]"
-              >
-                Full Series Playlist →
-              </a>
+              <div className="flex flex-wrap items-center gap-2.5">
+                <CastNowButton label="Cast to TV" />
+                <CastNowButton
+                  icon="tv"
+                  mode="gallery"
+                  label="TV Art Gallery"
+                  className="inline-flex items-center gap-1.5 border border-[#C8A15A]/60 bg-[#C8A15A]/12 px-4 py-2 font-serif-display text-[11px] uppercase tracking-[0.18em] text-[#E7CA88] transition hover:bg-[#C8A15A] hover:text-[#080706]"
+                />
+                <a
+                  href={SITE.playlistUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="font-serif-display border border-[#3A3124] px-4 py-2 text-[11px] uppercase tracking-[0.18em] text-[#D8CEBC] transition hover:border-[#C8A15A] hover:text-[#E7CA88]"
+                >
+                  YouTube Playlist →
+                </a>
+              </div>
             </div>
 
-            {/* 7 Feature Films */}
+            {/* 10 Feature Films */}
             <div className="mt-10 grid gap-7 sm:grid-cols-2 lg:grid-cols-3">
               {EPISODES.map((ep) => (
                 <SpotlightCard key={ep.id} className="grid">
-                  <a
-                    href={`https://youtu.be/${ep.youtubeId}`}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="group block border border-[#2A241B] bg-[#100E0B] transition hover:border-[#C8A15A]"
-                  >
-                    <div className="relative aspect-video overflow-hidden bg-black">
-                      <img
-                        src={ep.thumb}
-                        alt={ep.title}
-                        className="h-full w-full object-cover transition duration-700 group-hover:scale-105"
-                      />
-                      <span className="play-medallion"><Play size={18} className="fill-current" /></span>
-                    </div>
-                    <div className="p-5">
-                      <div className="flex items-center justify-between font-serif-display text-[10px] uppercase tracking-[0.2em] text-[#C8A15A]">
-                        <span>{ep.part}</span>
-                        <span className="text-[#8A8070]">{ep.duration}</span>
+                  <div className="group flex flex-col border border-[#2A241B] bg-[#100E0B] transition hover:border-[#C8A15A]">
+                    <a
+                      href={`https://youtu.be/${ep.youtubeId}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="block flex-1"
+                    >
+                      <div className="relative aspect-video overflow-hidden bg-black">
+                        <img
+                          src={ep.thumb}
+                          alt={ep.title}
+                          className="h-full w-full object-cover transition duration-700 group-hover:scale-105"
+                        />
+                        <span className="play-medallion"><Play size={18} className="fill-current" /></span>
                       </div>
-                      <h3 className="font-serif-display mt-2 text-lg font-semibold text-[#F4ECDD] transition group-hover:text-[#E7CA88]">
-                        {ep.title}
-                      </h3>
-                      <p className="font-book mt-1.5 line-clamp-2 text-base leading-snug text-[#ABA08E]">
-                        {ep.summary}
-                      </p>
+                      <div className="p-5 pb-3">
+                        <div className="flex items-center justify-between font-serif-display text-[10px] uppercase tracking-[0.2em] text-[#C8A15A]">
+                          <span>{ep.part}</span>
+                          <span className="text-[#8A8070]">{ep.duration}</span>
+                        </div>
+                        <h3 className="font-serif-display mt-2 text-lg font-semibold text-[#F4ECDD] transition group-hover:text-[#E7CA88]">
+                          {ep.title}
+                        </h3>
+                        <p className="font-book mt-1.5 line-clamp-2 text-base leading-snug text-[#ABA08E]">
+                          {ep.summary}
+                        </p>
+                      </div>
+                    </a>
+                    <div className="mt-auto flex items-center justify-between border-t border-[#1F1B14] px-5 py-3 text-[10px] font-serif-display uppercase tracking-[0.18em]">
+                      <CastNowButton
+                        youtubeId={ep.youtubeId}
+                        icon="tv"
+                        label="Watch in TV Popup"
+                        className="inline-flex items-center gap-1.5 text-[#E7CA88] transition hover:underline"
+                      />
+                      <CastNowButton
+                        youtubeId={ep.youtubeId}
+                        label="Cast"
+                        className="inline-flex items-center gap-1 text-[#9A9080] transition hover:text-[#E7CA88]"
+                      />
                     </div>
-                  </a>
+                  </div>
                 </SpotlightCard>
               ))}
 
               {/* 3-Hour Sleep & Study Rain Edition (Uncropped 16:9 Cinema Frame) */}
               <SpotlightCard className="grid sm:col-span-2">
-                <a
-                  href={`https://youtu.be/${SLEEP_MARATHON.youtubeId}`}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="group border border-[#C8A15A]/45 bg-[#120F0B] transition hover:border-[#E7CA88]"
-                >
+                <div className="group border border-[#C8A15A]/45 bg-[#120F0B] transition hover:border-[#E7CA88]">
                   <div className="grid h-full items-center md:grid-cols-12">
-                    <div className="relative aspect-video overflow-hidden bg-black md:col-span-7">
+                    <a
+                      href={`https://youtu.be/${SLEEP_MARATHON.youtubeId}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="relative aspect-video overflow-hidden bg-black md:col-span-7"
+                    >
                       <img
                         src={SLEEP_MARATHON.thumb}
                         alt={SLEEP_MARATHON.title}
                         className="h-full w-full object-cover transition duration-700 group-hover:scale-105"
                       />
-                    </div>
+                    </a>
                     <div className="p-6 md:col-span-5">
                       <div className="font-serif-display text-[10px] uppercase tracking-[0.24em] text-[#E7CA88]">
                         Nocturne Edition · {SLEEP_MARATHON.duration}
@@ -416,12 +441,22 @@ export default function HomePage() {
                         {SLEEP_MARATHON.title}
                       </h3>
                       <p className="font-book mt-2 text-base italic text-[#B6AC9A]">{SLEEP_MARATHON.subtitle}</p>
-                      <div className="mt-5 inline-flex items-center gap-2 font-serif-display text-[11px] uppercase tracking-[0.16em] text-[#E7CA88]">
-                        <Play className="h-3.5 w-3.5 fill-current" /> Stream Nocturne Edition →
+                      <div className="mt-5 flex flex-wrap items-center gap-4">
+                        <CastNowButton
+                          youtubeId={SLEEP_MARATHON.youtubeId}
+                          icon="tv"
+                          label="Play in TV Popup"
+                          className="inline-flex items-center gap-2 font-serif-display text-[11px] uppercase tracking-[0.16em] text-[#E7CA88] hover:underline"
+                        />
+                        <CastNowButton
+                          youtubeId={SLEEP_MARATHON.youtubeId}
+                          label="Cast to TV"
+                          className="inline-flex items-center gap-1.5 border border-[#3A3124] px-3 py-1.5 font-serif-display text-[10px] uppercase tracking-[0.16em] text-[#D8CEBC] transition hover:border-[#C8A15A] hover:text-[#E7CA88]"
+                        />
                       </div>
                     </div>
                   </div>
-                </a>
+                </div>
               </SpotlightCard>
             </div>
 

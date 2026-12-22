@@ -1,0 +1,231 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Fortress Siege Cutaway · Gondolin Audit</title>
+</head>
+<body>
+<script type="module">
+import { ExplainerStage } from "/core/runtime/stage.js";
+import { clamp, lerp, smoothstep } from "/core/runtime/motion.js";
+
+const params = new URLSearchParams(window.location.search);
+const overlayMode = params.get("overlay") === "1";
+
+let loadedCaptions = null;
+if (params.get("captions") === "1") {
+  try {
+    const res = await fetch("./captions.json", { cache: "no-store" });
+    if (res.ok) loadedCaptions = await res.json();
+  } catch {}
+}
+
+const defaultCues = [
+  { start: 0.0, end: 6.0, text: "For four hundred years, Morgoth hunted Gondolin and failed." },
+  { start: 6.0, end: 13.0, text: "Sheer peaks, Great Eagles, and seven fortress gates made it impregnable." },
+  { start: 13.0, end: 19.5, text: "Yet Gondolin had one fatal flaw: a jealous prince betrayed the pass." },
+  { start: 19.5, end: 27.5, text: "Morgoth's dragons poured straight over the northern peaks." },
+];
+
+const durParam = Number(params.get("dur") || 0);
+const totalDuration = Math.max(16, durParam || (loadedCaptions && loadedCaptions.duration) || 28.0);
+const cues = (loadedCaptions && Array.isArray(loadedCaptions.cues) && loadedCaptions.cues.length)
+  ? loadedCaptions.cues
+  : defaultCues;
+
+const st = new ExplainerStage({
+  id: "arda-siege-cutaway",
+  title: "Why Gondolin Survived 400 Years Undiscovered",
+  duration: totalDuration,
+  fps: 30,
+  bg: "#070B12",
+  chapters: [
+    { start: 0, end: totalDuration * 0.25, title: "Encircling Peaks" },
+    { start: totalDuration * 0.25, end: totalDuration * 0.52, title: "Seven Gates" },
+    { start: totalDuration * 0.52, end: totalDuration * 0.77, title: "Eagle Watch" },
+    { start: totalDuration * 0.77, end: totalDuration, title: "Pass Breached" },
+  ],
+  captions: cues,
+});
+
+if (overlayMode) {
+  document.documentElement.style.background = "transparent";
+  document.body.style.background = "transparent";
+  st.wrapper.style.background = "transparent";
+  st.wrapper.style.boxShadow = "none";
+}
+
+function loadImg(src) {
+  return new Promise((resolve) => {
+    const im = new Image();
+    im.onload = () => (im.decode ? im.decode().catch(() => {}).then(() => resolve(im)) : resolve(im));
+    im.onerror = () => resolve(null);
+    im.src = src;
+  });
+}
+
+const bgImages = overlayMode
+  ? []
+  : await Promise.all(["./media/beat1.jpg", "./media/beat2.jpg", "./media/beat3.jpg", "./media/beat4.jpg"].map(loadImg));
+
+const ctx = st.ctx;
+
+function drawCoverImage(img, phaseOffset, zoomStart, zoomEnd, alpha) {
+  if (!img || alpha <= 0.005) return;
+  const s = Math.max(st.W / img.width, st.H / img.height) * lerp(zoomStart, zoomEnd, phaseOffset);
+  const dw = img.width * s;
+  const dh = img.height * s;
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.drawImage(img, (st.W - dw) * 0.5, (st.H - dh) * 0.5, dw, dh);
+  ctx.restore();
+}
+
+st.start((t) => {
+  const p = clamp(t / totalDuration, 0, 1);
+  const isP = st.isPortrait;
+
+  if (!overlayMode && bgImages.length === 4) {
+    const cuts = [0, 0.25, 0.52, 0.77, 1.01];
+    let idx = 0;
+    for (let i = 0; i < 4; i++) {
+      if (p >= cuts[i] && p < cuts[i + 1]) { idx = i; break; }
+    }
+    const segLen = Math.max(0.1, cuts[idx + 1] - cuts[idx]);
+    const segP = clamp((p - cuts[idx]) / segLen, 0, 1);
+    drawCoverImage(bgImages[idx], segP, 1.01, 1.06, 1);
+    if (idx > 0 && segP < 0.14) {
+      drawCoverImage(bgImages[idx - 1], 1, 1.04, 1.07, 1 - smoothstep(0, 0.14, segP));
+    }
+  }
+
+  // Deep top/bottom gradient scrims leaving middle architecture/action completely clear
+  ctx.save();
+  const topG = ctx.createLinearGradient(0, 0, 0, st.safe.top + (isP ? 200 : 165));
+  topG.addColorStop(0, "rgba(7, 11, 18, 0.90)");
+  topG.addColorStop(0.68, "rgba(7, 11, 18, 0.44)");
+  topG.addColorStop(1, "rgba(7, 11, 18, 0)");
+  ctx.fillStyle = topG;
+  ctx.fillRect(0, 0, st.W, st.safe.top + (isP ? 200 : 165));
+
+  const botStart = st.H - (isP ? 275 : 195);
+  const botG = ctx.createLinearGradient(0, botStart, 0, st.H);
+  botG.addColorStop(0, "rgba(7, 11, 18, 0)");
+  botG.addColorStop(0.35, "rgba(7, 11, 18, 0.68)");
+  botG.addColorStop(0.70, "rgba(7, 11, 18, 0.90)");
+  botG.addColorStop(1, "rgba(7, 11, 18, 0.96)");
+  ctx.fillStyle = botG;
+  ctx.fillRect(0, botStart, st.W, st.H - botStart);
+  ctx.restore();
+
+  const breached = p >= 0.77;
+  const accent = breached ? "#EF4444" : "#EAB308";
+
+  // Subtle architectural drafting tick border
+  ctx.save();
+  ctx.strokeStyle = breached ? "rgba(239, 68, 68, 0.45)" : "rgba(234, 179, 8, 0.35)";
+  ctx.lineWidth = 1.4;
+  const l = st.safe.left - 8, r = st.safe.right + 8;
+  const tp = st.safe.top - 4, bt = st.H - (isP ? 225 : 142);
+  const cLen = 22;
+  ctx.beginPath();
+  ctx.moveTo(l, tp + cLen); ctx.lineTo(l, tp); ctx.lineTo(l + cLen, tp);
+  ctx.moveTo(r - cLen, tp); ctx.lineTo(r, tp); ctx.lineTo(r, tp + cLen);
+  ctx.moveTo(l, bt - cLen); ctx.lineTo(l, bt); ctx.lineTo(l + cLen, bt);
+  ctx.moveTo(r - cLen, bt); ctx.lineTo(r, bt); ctx.lineTo(r, bt - cLen);
+  ctx.stroke();
+  ctx.restore();
+
+  st.drawText("FORTRESS AUDIT // GONDOLIN · DEFENSIVE RING ANALYSIS", st.safe.left, st.safe.top + 4, {
+    size: isP ? 18 : 18,
+    weight: 800,
+    letterSpacing: 2.0,
+    family: '"Courier New", ui-monospace, monospace',
+    color: accent,
+    baseline: "top",
+    role: "kicker",
+  });
+
+  st.drawText("HOW GONDOLIN STAYED HIDDEN 400 YEARS", st.safe.left, st.safe.top + 32, {
+    size: isP ? 38 : 44,
+    weight: 900,
+    family: '"Georgia", serif',
+    color: "#F8FAFC",
+    baseline: "top",
+    maxWidth: st.safe.w,
+    role: "title",
+  });
+
+  // Concentric Defensive Audit Pill + mini architectural radar rings
+  const layers = [
+    { start: 0.0, end: 0.25, code: "RING 01 · PERIMETER", label: "ENCIRCLING PEAKS", state: "INTACT", col: "#34D399" },
+    { start: 0.25, end: 0.52, code: "RING 02 · ACCESS", label: "SEVEN GREAT GATES", state: "SEALED", col: "#EAB308" },
+    { start: 0.52, end: 0.77, code: "RING 03 · SKY WATCH", label: "GREAT EAGLES", state: "ACTIVE", col: "#38BDF8" },
+    { start: 0.77, end: 1.01, code: "FATAL FLAW · MAEGLIN", label: "NORTHERN PASS", state: "BREACHED", col: "#EF4444" },
+  ];
+  let idx = 0;
+  for (let i = 0; i < 4; i++) {
+    if (p >= layers[i].start && p < layers[i].end) { idx = i; break; }
+  }
+  const cur = layers[idx];
+
+  const boxY = st.safe.top + (isP ? 94 : 90);
+  const boxW = isP ? st.safe.w : 520;
+  ctx.save();
+  ctx.fillStyle = "rgba(8, 12, 22, 0.84)";
+  ctx.strokeStyle = cur.col;
+  ctx.lineWidth = 1.8;
+  ctx.beginPath();
+  ctx.roundRect(st.safe.left, boxY, boxW, 56, 8);
+  ctx.fill();
+  ctx.stroke();
+
+  // Concentric mini fortress diagram icon on left of card
+  const cx = st.safe.left + 32, cy = boxY + 28;
+  for (let rIdx = 0; rIdx < 3; rIdx++) {
+    const rad = 8 + rIdx * 6;
+    ctx.strokeStyle = rIdx <= idx ? cur.col : "rgba(148,163,184,0.35)";
+    ctx.lineWidth = rIdx === idx ? 2.2 : 1.2;
+    ctx.beginPath();
+    if (breached && rIdx === 0) {
+      ctx.arc(cx, cy, rad, 0.4, Math.PI * 1.9);
+    } else {
+      ctx.arc(cx, cy, rad, 0, Math.PI * 2);
+    }
+    ctx.stroke();
+  }
+  ctx.restore();
+
+  st.drawText(`${cur.code} · [${cur.state}]`, st.safe.left + 64, boxY + 9, {
+    size: 12,
+    weight: 800,
+    family: '"Courier New", ui-monospace, monospace',
+    letterSpacing: 1.4,
+    color: cur.col,
+    baseline: "top",
+    maxWidth: boxW - 80,
+    role: "layer-code",
+  });
+  st.drawText(cur.label, st.safe.left + 64, boxY + 28, {
+    size: 18,
+    weight: 800,
+    family: '"Georgia", serif',
+    color: "#FFFFFF",
+    baseline: "top",
+    maxWidth: boxW - 80,
+    role: "layer-name",
+  });
+
+  st.drawCaptions(t, cues, {
+    y: st.H - (isP ? 165 : 108),
+    size: isP ? 32 : 30,
+    accent,
+    bg: "rgba(7, 11, 18, 0.88)",
+  });
+
+  st.drawChapterRail(t, st.meta.chapters, { accent });
+});
+</script>
+</body>
+</html>

@@ -37,10 +37,9 @@ CLOUD_URL = os.environ.get("STUDIO_CLOUD_URL", "https://studio.chroniclesofarda.
 UA = "MovieTime-Character-Evolution/2.10.25"
 
 HOUSE_STYLE = (
-    "Painterly classical fantasy oil illustration in the tradition of Alan Lee, John Howe, and Ted Nasmith, "
-    "dramatic chiaroscuro cinematic lighting, crisp facial features, detailed historical textiles and metalwork, "
-    "centered character portrait on atmospheric muted backdrop, 8K museum illustration quality, "
-    "no text, no captions, no watermarks, no frame borders"
+    "Epic dark mythic cinema portrait photography, 65mm anamorphic film lens, dramatic natural chiaroscuro lighting, "
+    "authentic First Age forged metalwork and hand-woven textiles, sharp lifelike facial features, atmospheric bokeh backdrop, "
+    "no modern clothes, no glass sash windows, no text, no captions, no watermarks, no frame borders"
 )
 
 # Curated Part-by-Part new characters & visual evolution arcs (preserves locked series_canon originals!)
@@ -222,6 +221,265 @@ PART_CHARACTER_ARCS: dict[int, list[dict[str, str]]] = {
             ),
         },
     ],
+    7: [
+        {
+            "slug": "tuor_son_of_huor_gondolin",
+            "name": "Tuor of the House of Hador (Envoy of Ulmo)",
+            "kind": "new_part_lead",
+            "reason": "Part VII hero: mortal messenger wrapped in Ulmo's swan-wing grey cloak entering Gondolin",
+            "prompt": (
+                "Heroic cinematic portrait of Tuor of Gondolin, tall golden-haired mortal warrior with storm-blue eyes "
+                "wearing silver-scaled Gondolin mail beneath a wind-swept grey cloak clasp of Ulmo's swan wings, "
+                "gleaming white stone arches of the Hidden City behind him"
+            ),
+        },
+        {
+            "slug": "idril_celebrindal_gondolin",
+            "name": "Idril Celebrindal (Princess of Gondolin)",
+            "kind": "new_part_lead",
+            "reason": "Part VII co-lead: Silver-foot Elf-princess escaping the Fall of Gondolin",
+            "prompt": (
+                "Regal First Age Elven portrait of Idril Celebrindal, radiant golden hair with slender silver-filigree crown, "
+                "calm determined grey eyes, ivory and mithril-threaded travelling tunic, glowing white towers of Gondolin at dusk behind her"
+            ),
+        },
+        {
+            "slug": "earendil_halfelven_vingilot",
+            "name": "Eärendil the Mariner (Bearer of the Morning Star)",
+            "kind": "new_character",
+            "reason": "Part VII finale: Silmaril upon brow aboard Vingilot during the War of Wrath",
+            "prompt": (
+                "Luminous mythic portrait of Eärendil the Mariner, noble silver-armored Half-Elven hero with an intense star-bright "
+                "Silmaril circlet burning softly upon his brow, dark tempestuous sea-mist behind him"
+            ),
+        },
+        {
+            "slug": "dior_eluchil_doriath",
+            "name": "King Dior Eluchíl (Heir of Thingol & Beren)",
+            "kind": "new_character",
+            "reason": "Part VII Ruin of Doriath: son of Beren and Lúthien wearing the Nauglamír with the Silmaril",
+            "prompt": (
+                "Regal tragic portrait of King Dior Eluchíl of Doriath, handsome dark-haired Half-Elven king with grey-starlight eyes "
+                "wearing emerald-and-silver Sindarin robes and the gleaming golden Nauglamír necklace set with a radiant Silmaril, "
+                "carved silver stone arches of Menegroth behind him"
+            ),
+        },
+        {
+            "slug": "ecthelion_fountain_gondolin",
+            "name": "Ecthelion of the Fountain (Lord of Gondolin)",
+            "kind": "new_character",
+            "reason": "Part VII Fall of Gondolin: silver-helmed guardian who slays Gothmog at the King's Fountain",
+            "prompt": (
+                "Heroic cinematic portrait of Ecthelion of the Fountain, tall dark-haired Noldorin Elf lord in gleaming silver-and-diamond "
+                "fluted armor with tall silver-spiked helm and long bright sword, glowing marble fountain square of Gondolin in firelight behind him"
+            ),
+        },
+        {
+            "slug": "glorfindel_golden_flower",
+            "name": "Glorfindel of Gondolin (Lord of the Golden Flower)",
+            "kind": "new_character",
+            "reason": "Part VII Fall of Gondolin: golden-haired champion defending Cirith Thoronath against the Balrog",
+            "prompt": (
+                "Radiant heroic portrait of Glorfindel of Gondolin, tall golden-haired Noldorin Elf warrior in burnished gold-and-ivory "
+                "plate armor embossed with golden sun-flowers, wind-swept snowy mountain pass of Cirith Thoronath glowing behind him"
+            ),
+        },
+        {
+            "slug": "ancalagon_the_black_dragon",
+            "name": "Ancalagon the Black (Greatest of the Winged Dragons)",
+            "kind": "new_character",
+            "reason": "Part VII War of Wrath climax: colossal winged black dragon emerging from Thangorodrim",
+            "prompt": (
+                "Apocalyptic mythic portrait of Ancalagon the Black, colossal winged First Age obsidian-scaled dragon blotting out storm clouds, "
+                "molten crimson-orange fire glowing between jagged black horns and jaws, volcanic spires of Thangorodrim shattered beneath lightning"
+            ),
+        },
+        {
+            "slug": "maeglin_betrayer_gondolin",
+            "name": "Maeglin (Lord of the House of the Mole)",
+            "kind": "returning_evolved",
+            "reason": "Part VII Fall of Gondolin: dark-haired Elf lord corrupted by Morgoth's interrogation",
+            "prompt": (
+                "Brooding shadowed portrait of Maeglin of Gondolin, sharp-featured pale dark-haired Noldorin Elf lord in black-enameled "
+                "armor trimmed with pale silver, haunted bitter dark eyes, smoky iron shadows of Angband and white spires behind him"
+            ),
+        },
+        {
+            "slug": "voronwe_steadfast_mariner",
+            "name": "Voronwë the Steadfast (Guide to Gondolin)",
+            "kind": "new_character",
+            "reason": "Part VII hero: sea-weathered Gondolin Elf mariner who guides Tuor through the Seven Gates",
+            "prompt": (
+                "Resolute cinematic portrait of Voronwë the Steadfast, weathered sea-cloak Noldorin Elf mariner with windblown dark-gold hair "
+                "and storm-grey eyes, salt-stained blue-grey tunic and silver Gondolin clasp, misty western cliffs of Nevrast behind him"
+            ),
+        },
+        {
+            "slug": "eonwe_herald_of_manwe",
+            "name": "Eönwë (Banner-bearer & Herald of Manwë)",
+            "kind": "new_character",
+            "reason": "Part VII War of Wrath: mightiest in arms of the Maiar leading the Host of the Valar",
+            "prompt": (
+                "Radiant angelic warrior portrait of Eönwë Herald of Manwë, luminous white-gold armored Maia commander with wind-swept pale gold hair "
+                "and blazing azure eyes, towering white-and-gold standards of Valinor gleaming under thunderclouds behind him"
+            ),
+        },
+        {
+            "slug": "maglor_last_son_of_feanor",
+            "name": "Maglor, Son of Fëanor (The Wandering Singer)",
+            "kind": "returning_evolved",
+            "reason": "Part VII finale: grief-stricken scarred survivor of Fëanor's Oath wandering the shores",
+            "prompt": (
+                "Tragic oil portrait of Maglor Son of Fëanor, tall sorrowful dark-haired Noldorin Elf lord with burn-scarred hand "
+                "and haunted silver-grey eyes in tattered crimson-and-ash cloak, storm-swept twilight ocean waves breaking behind him"
+            ),
+        },
+    ],
+    8: [
+        {
+            "slug": "sauron_annatar_numenor",
+            "name": "Sauron (Captive Counselor of Númenor)",
+            "kind": "returning_evolved",
+            "reason": "Part VIII deception arc: darkly alluring golden counselor corrupting Armenelos",
+            "prompt": (
+                "Chilling regal portrait of Sauron in Númenor, tall sharp-featured immortal deceiver wearing obsidian and burnished "
+                "gold priest-counselor robes, hypnotic amber gaze, smoldering crimson firelight of the Temple of Melkor behind him"
+            ),
+        },
+        {
+            "slug": "ar_pharazon_the_golden",
+            "name": "Ar-Pharazôn the Golden (Last King of Númenor)",
+            "kind": "new_character",
+            "reason": "Part VIII antagonist: prideful Númenórean emperor crowned in red gold",
+            "prompt": (
+                "Imposing royal portrait of Ar-Pharazôn the Golden, tall grey-streaked bearded emperor in gilded bronze-and-obsidian "
+                "scale armor beneath an iron-gold winged crown, marble harbor columns of Armenelos behind him"
+            ),
+        },
+        {
+            "slug": "elendil_the_tall_faithful",
+            "name": "Elendil the Tall (Lord of the Faithful)",
+            "kind": "new_character",
+            "reason": "Part VIII faithful survivor escaping the Downfall with the Nine Ships",
+            "prompt": (
+                "Noble weathered portrait of Elendil the Tall, stern compassionate sea-lord of Andúnië in silver-starred slate "
+                "cloak and iron brigandine, storm-tossed ocean horizon behind him"
+            ),
+        },
+        {
+            "slug": "tar_miriel_numenor",
+            "name": "Queen Tar-Míriel of Númenor",
+            "kind": "new_character",
+            "reason": "Part VIII tragic queen ascending the Meneltarma as the great wave rises",
+            "prompt": (
+                "Poignant royal portrait of Queen Tar-Míriel of Númenor, dignified dark-haired Númenórean queen in pearl-white "
+                "and sea-blue silk gown with silver star-diadem, stormy dusk sky and marble steps of Armenelos behind her"
+            ),
+        },
+        {
+            "slug": "isildur_andunie_white_tree",
+            "name": "Isildur of Andúnië (Savior of Nimloth's Fruit)",
+            "kind": "new_character",
+            "reason": "Part VIII Faithful hero sneaking into the King's Court to rescue a fruit of the White Tree",
+            "prompt": (
+                "Dramatic nocturnal portrait of young Isildur of Númenor, dark-haired resolute prince in hooded midnight-blue cloak "
+                "cradling a luminous silver-white fruit of Nimloth, moonlit white blossoms and marble courtyard shadows behind him"
+            ),
+        },
+        {
+            "slug": "amandil_lord_of_andunie",
+            "name": "Amandil, Last Lord of Andúnië",
+            "kind": "new_character",
+            "reason": "Part VIII Faithful elder sailing west alone to plead with the Valar",
+            "prompt": (
+                "Dignified solemn portrait of Amandil Lord of Andúnië, noble silver-bearded Númenórean elder in dark sea-blue velvet cloak "
+                "and silver star brooch, misty sunset horizon of the Western Sea behind him"
+            ),
+        },
+        {
+            "slug": "anarion_prince_of_gondor",
+            "name": "Anárion, Son of Elendil",
+            "kind": "new_character",
+            "reason": "Part VIII & IX co-founder of Gondor and defender of Minas Anor",
+            "prompt": (
+                "Heroic cinematic portrait of Anárion son of Elendil, stalwart dark-haired Númenórean warrior prince in gleaming steel "
+                "and white-tree surcoat with silver sea-wing helm tucked under arm, towering white river walls of Osgiliath behind him"
+            ),
+        },
+    ],
+    9: [
+        {
+            "slug": "celebrimbor_eregion_smith",
+            "name": "Celebrimbor (Master Smith of Eregion)",
+            "kind": "new_character",
+            "reason": "Part IX forger of the Three Elven Rings",
+            "prompt": (
+                "Intense craftsman portrait of Celebrimbor, noble silver-haired Noldorin Elven lord in crimson leather "
+                "smithing apron over dark velvet tunic, warm Mithril-forge sparks glowing behind him"
+            ),
+        },
+        {
+            "slug": "elrond_halfelven_rivendell",
+            "name": "Elrond Half-elven (Herald of Gil-galad)",
+            "kind": "returning_evolved",
+            "reason": "Part IX Last Alliance commander and founder of Imladris",
+            "prompt": (
+                "Dignified cinematic portrait of Elrond of Rivendell, dark-haired Elven lord with silver circlet "
+                "and deep starry grey eyes wearing blue-and-silver war robes, autumn pines of Imladris behind him"
+            ),
+        },
+        {
+            "slug": "isildur_last_alliance",
+            "name": "Isildur, Son of Elendil (Wielder of Narsil)",
+            "kind": "new_character",
+            "reason": "Part IX climactic hero cutting the One Ring from Sauron on Orodruin",
+            "prompt": (
+                "Dramatic battle portrait of Isildur, rugged dark-haired King of Gondor in ash-streaked Númenórean steel armor "
+                "and crimson cloak, volcanic embers of Mount Doom glowing behind him"
+            ),
+        },
+        {
+            "slug": "gil_galad_high_king",
+            "name": "High King Gil-galad (Last High King of the Noldor)",
+            "kind": "new_character",
+            "reason": "Part IX Last Alliance commander wielding the silver spear Aeglos",
+            "prompt": (
+                "Majestic heroic portrait of High King Gil-galad of Lindon, tall dark-haired Noldorin Elf king in gleaming "
+                "sapphire-and-silver starred armor holding the bright silver spear Aeglos, twilight banners of the Last Alliance behind him"
+            ),
+        },
+        {
+            "slug": "sauron_dark_lord_mordor",
+            "name": "Sauron, Dark Lord of Mordor (Bearer of the One Ring)",
+            "kind": "returning_evolved",
+            "reason": "Part IX War of the Last Alliance: towering blackened-steel Dark Lord upon the slopes of Orodruin",
+            "prompt": (
+                "Terrifying mythic portrait of Sauron Dark Lord of Mordor, towering spiked blackened-iron armored figure with "
+                "jagged obsidian helm and blazing fiery slit eyes, a single molten gold ring gleaming on his gauntleted hand, "
+                "volcanic red ash skies of Mount Doom behind him"
+            ),
+        },
+        {
+            "slug": "cirdan_shipwright_havens",
+            "name": "Círdan the Shipwright (Lord of the Grey Havens)",
+            "kind": "new_character",
+            "reason": "Part IX keeper of Narya and master of Mithlond welcoming the Istari and Last Ship",
+            "prompt": (
+                "Ancient wise portrait of Círdan the Shipwright, tall silver-bearded eldest Elf of Middle-earth with deep luminous grey eyes "
+                "wearing pale sea-grey cloak and faint ruby ring on his hand, misty white swan-ships at the Grey Havens behind him"
+            ),
+        },
+        {
+            "slug": "gandalf_olorin_istari",
+            "name": "Gandalf the Grey (Olórin of the Istari)",
+            "kind": "new_character",
+            "reason": "Part IX Third Age: arrival of the Grey Pilgrim receiving Narya from Círdan",
+            "prompt": (
+                "Iconic cinematic portrait of Gandalf the Grey, weathered wise silver-bearded wizard with twinkling deep eyes beneath "
+                "a tall travel-worn grey cloak and wooden staff, misty harbor lanterns of Mithlond glowing softly behind him"
+            ),
+        },
+    ],
 }
 
 EVOLUTION_KEYWORDS = (
@@ -382,6 +640,8 @@ def enqueue_character_portrait(
     model_override: str,
 ) -> dict[str, Any]:
     collection = f"part{episode_num}_evolution"
+    pw = 896 if target_backend == "apple_mlx_mps" else 1024
+    ph = 896 if target_backend == "apple_mlx_mps" else 1024
     payload = {
         "projectId": PROJ_ID,
         "jobType": "character_portrait",
@@ -393,9 +653,9 @@ def enqueue_character_portrait(
             "collection": collection,
             "characterSlug": item["slug"],
             "angle": "front",
-            "width": 1024,
-            "height": 1024,
-            "steps": 8 if "z-image-turbo" in model_override.lower() else 20,
+            "width": pw,
+            "height": ph,
+            "steps": 8 if ("turbo" in model_override.lower() or "schnell" in model_override.lower()) else 20,
             "modelOverride": model_override,
             "autoQa": True,
             "episodeNumber": episode_num,
@@ -490,13 +750,13 @@ def run_for_episode(episode_num: int, backend_override: str | None, dry_run: boo
 
 def main():
     ap = argparse.ArgumentParser(description="Ensure new and evolved character portraits exist for each Silmarillion Part.")
-    ap.add_argument("--episode", default="5", help="Episode number (5, 6, or 'all')")
+    ap.add_argument("--episode", default="5", help="Episode number (5..9, or 'all')")
     ap.add_argument("--backend", default="", help="Override target backend (nvidia_cuda, apple_mlx_mps, any)")
     ap.add_argument("--dry-run", action="store_true", help="Audit only without enqueuing Cloud Studio render jobs")
     args = ap.parse_args()
 
     ep_arg = str(args.episode).strip().lower()
-    eps = [5, 6] if ep_arg == "all" else [int(ep_arg)]
+    eps = [5, 6, 7, 8, 9] if ep_arg == "all" else [int(ep_arg)]
     results = [run_for_episode(ep, args.backend.strip() or None, args.dry_run) for ep in eps]
     summary = results[0] if len(results) == 1 else {"ok": True, "episodes": results}
     print("CHARACTER_EVOLUTION_RESULT:" + json.dumps(summary), flush=True)

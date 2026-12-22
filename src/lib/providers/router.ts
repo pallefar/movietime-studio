@@ -13,6 +13,7 @@ import {
 } from "./local-mlx-provider";
 import { invokeMcpTool, materializeMcpMediaOutput } from "./mcp-client";
 import { minimaxH3GenerateVideo } from "./minimax-h3-provider";
+import { VivixApiError, vivixGenerateVideo } from "./vivix-provider";
 import {
   mockGenerateImage,
   mockGenerateSpeech,
@@ -119,6 +120,23 @@ export async function routeVideoGeneration(
 
   if (target.provider === "minimax_h3") {
     return minimaxH3GenerateVideo(settings, req);
+  }
+
+  if (target.provider === "vivix_w1" || target.provider === "vivix_a1") {
+    try {
+      return await vivixGenerateVideo(settings, req, {
+        forceA1: target.provider === "vivix_a1",
+      });
+    } catch (err) {
+      const canFallback =
+        settings.vivix?.fallbackToLocalLtx &&
+        err instanceof VivixApiError &&
+        (err.code === 10004 || err.code === 10005 || err.code === 30001 || err.code === 30009);
+      if (canFallback) {
+        return localLtxGenerateVideo(settings, req);
+      }
+      throw err;
+    }
   }
 
   if (

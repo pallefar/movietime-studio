@@ -22,7 +22,7 @@ import urllib.request
 from pathlib import Path
 from PIL import Image, ImageEnhance, ImageOps
 
-ROOT = Path("/Users/te451223/Downloads/movie time")
+ROOT = Path(__file__).resolve().parent.parent
 PROJ_ID = "5c5af5a5-878c-466f-b648-4421502771f7"
 REL = ROOT / "data/projects" / PROJ_ID / "youtube_release"
 SYND_DIR = REL / "syndication_pack"
@@ -32,7 +32,7 @@ STATE_FILE = SYND_DIR / ".repurpose_uploaded_r2.json"
 CLOUD_URL = os.environ.get("MOVIETIME_CLOUD_URL", "https://studio.chroniclesofarda.com").rstrip("/")
 UA = "MovieTime-Social-Repurpose/2.7"
 CRED_CANDIDATES = [
-    Path("/Users/te451223/.gemini/antigravity/brain/2b860132-05c0-44b2-9b19-49bc5c07a39c/scratch/studio_cloud_credentials.txt"),
+    ROOT / ".env",
     ROOT / "companion-gpu-worker/companion_secrets.json",
     ROOT / ".studio_cloud_credentials.txt",
 ]

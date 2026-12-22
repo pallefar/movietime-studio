@@ -1,0 +1,250 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Ainulindalë · Arda Hybrid Illuminated Cinema</title>
+</head>
+<body>
+<script type="module">
+import { ExplainerStage } from "/core/runtime/stage.js";
+import { clamp, lerp, smoothstep, createRng } from "/core/runtime/motion.js";
+
+const params = new URLSearchParams(window.location.search);
+const overlayMode = params.get("overlay") === "1";
+
+let loadedCaptions = null;
+if (params.get("captions") === "1") {
+  try {
+    const res = await fetch("./captions.json", { cache: "no-store" });
+    if (res.ok) loadedCaptions = await res.json();
+  } catch {}
+}
+
+const defaultCues = [
+  { start: 0.0, end: 5.5, text: "Before the Sun, before Time, Ilúvatar spoke a single theme." },
+  { start: 5.5, end: 11.4, text: "The angelic Ainur wove reality out of pure harmony." },
+  { start: 11.4, end: 18.2, text: "Three times Melkor tore across the chords with loud, vain dissonance." },
+  { start: 18.2, end: 24.5, text: "Then Eru spoke one word: Eä — Let these things Be!" },
+  { start: 24.5, end: 30.0, text: "And the world unfolded, forever scarred by a single rebel note." },
+];
+
+const durParam = Number(params.get("dur") || 0);
+const totalDuration = Math.max(16, durParam || (loadedCaptions && loadedCaptions.duration) || 30.0);
+const cues = (loadedCaptions && Array.isArray(loadedCaptions.cues) && loadedCaptions.cues.length)
+  ? loadedCaptions.cues
+  : defaultCues;
+
+const st = new ExplainerStage({
+  id: "arda-storybook-cutout",
+  title: "How One Song Created Middle-earth (Ainulindalë)",
+  duration: totalDuration,
+  fps: 30,
+  bg: "#090B12",
+  chapters: [
+    { start: 0, end: totalDuration * 0.25, title: "First Theme" },
+    { start: totalDuration * 0.25, end: totalDuration * 0.50, title: "Choir of Ainur" },
+    { start: totalDuration * 0.50, end: totalDuration * 0.76, title: "Melkor's Discord" },
+    { start: totalDuration * 0.76, end: totalDuration, title: "Eä & Two Trees" },
+  ],
+  captions: cues,
+});
+
+if (overlayMode) {
+  document.documentElement.style.background = "transparent";
+  document.body.style.background = "transparent";
+  st.wrapper.style.background = "transparent";
+  st.wrapper.style.boxShadow = "none";
+}
+
+function loadImg(src) {
+  return new Promise((resolve) => {
+    const im = new Image();
+    im.onload = () => (im.decode ? im.decode().catch(() => {}).then(() => resolve(im)) : resolve(im));
+    im.onerror = () => resolve(null);
+    im.src = src;
+  });
+}
+
+const bgImages = overlayMode
+  ? []
+  : await Promise.all(["./media/beat1.jpg", "./media/beat2.jpg", "./media/beat3.jpg", "./media/beat4.jpg"].map(loadImg));
+
+const ctx = st.ctx;
+const rng = createRng(101);
+const motes = Array.from({ length: 36 }, () => ({
+  x: rng(),
+  y: rng(),
+  r: 1.2 + rng() * 2.2,
+  phase: rng() * Math.PI * 2,
+  speed: 0.015 + rng() * 0.025,
+}));
+
+function drawCoverImage(img, phaseOffset, zoomStart, zoomEnd, alpha) {
+  if (!img || alpha <= 0.005) return;
+  const s = Math.max(st.W / img.width, st.H / img.height) * lerp(zoomStart, zoomEnd, phaseOffset);
+  const dw = img.width * s;
+  const dh = img.height * s;
+  const dx = (st.W - dw) * 0.5;
+  const dy = (st.H - dh) * 0.5;
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.drawImage(img, dx, dy, dw, dh);
+  ctx.restore();
+}
+
+function drawHarmonicRibbon(t, baseY, discord, fadeOut) {
+  if (fadeOut >= 0.98) return;
+  const x0 = st.safe.left + 20;
+  const x1 = st.safe.right - 20;
+  const len = x1 - x0;
+  ctx.save();
+  ctx.globalAlpha = (1 - fadeOut) * 0.85;
+  for (let w = 0; w < 3; w++) {
+    ctx.beginPath();
+    ctx.strokeStyle = discord > 0.35 && w === 2
+      ? "#F43F5E"
+      : w === 0 ? "#FDE047" : "#F59E0B";
+    ctx.lineWidth = w === 0 ? 2.4 : 1.6;
+    const steps = 90;
+    for (let i = 0; i <= steps; i++) {
+      const f = i / steps;
+      const x = x0 + f * len;
+      const env = Math.sin(f * Math.PI);
+      const amp = (12 + w * 4) * env;
+      const cleanWave = Math.sin(f * 14 + t * (1.8 + w * 0.35) + w * 1.1) * amp;
+      const jagged = (w === 2 ? Math.sin(f * 52 - t * 6.5) * 18 : Math.cos(f * 36 + t * 5) * 10) * env;
+      const y = baseY + lerp(cleanWave, jagged, discord);
+      if (i === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+st.start((t) => {
+  const p = clamp(t / totalDuration, 0, 1);
+  const isP = st.isPortrait;
+
+  if (!overlayMode && bgImages.length === 4) {
+    const cuts = [0, 0.25, 0.50, 0.76, 1.01];
+    let idx = 0;
+    for (let i = 0; i < 4; i++) {
+      if (p >= cuts[i] && p < cuts[i + 1]) { idx = i; break; }
+    }
+    const segStart = cuts[idx];
+    const segLen = Math.max(0.1, cuts[idx + 1] - segStart);
+    const segP = clamp((p - segStart) / segLen, 0, 1);
+    drawCoverImage(bgImages[idx], segP, 1.01, 1.06, 1);
+    if (idx > 0 && segP < 0.14) {
+      drawCoverImage(bgImages[idx - 1], 1, 1.04, 1.07, 1 - smoothstep(0, 0.14, segP));
+    }
+  }
+
+  // Top & bottom scrims leaving center 60% unobstructed
+  ctx.save();
+  const topG = ctx.createLinearGradient(0, 0, 0, st.safe.top + (isP ? 175 : 140));
+  topG.addColorStop(0, "rgba(7, 9, 16, 0.86)");
+  topG.addColorStop(0.65, "rgba(7, 9, 16, 0.38)");
+  topG.addColorStop(1, "rgba(7, 9, 16, 0)");
+  ctx.fillStyle = topG;
+  ctx.fillRect(0, 0, st.W, st.safe.top + (isP ? 175 : 140));
+
+  const botStart = st.H - (isP ? 275 : 195);
+  const botG = ctx.createLinearGradient(0, botStart, 0, st.H);
+  botG.addColorStop(0, "rgba(7, 9, 16, 0)");
+  botG.addColorStop(0.42, "rgba(7, 9, 16, 0.48)");
+  botG.addColorStop(1, "rgba(7, 9, 16, 0.90)");
+  ctx.fillStyle = botG;
+  ctx.fillRect(0, botStart, st.W, st.H - botStart);
+  ctx.restore();
+
+  const discordP = smoothstep(0.48, 0.56, p) * (1 - smoothstep(0.74, 0.80, p));
+  const treesFade = smoothstep(0.75, 0.83, p);
+  const accent = discordP > 0.3 ? "#F43F5E" : "#F5D06B";
+
+  // Delicate illuminated filigree corner brackets inside safe margin
+  ctx.save();
+  ctx.strokeStyle = "rgba(245, 208, 107, 0.42)";
+  ctx.lineWidth = 1.6;
+  const cLen = 24;
+  const l = st.safe.left - 8, r = st.safe.right + 8;
+  const tp = st.safe.top - 4, bt = st.H - (isP ? 225 : 142);
+  ctx.beginPath();
+  ctx.moveTo(l, tp + cLen); ctx.lineTo(l, tp); ctx.lineTo(l + cLen, tp);
+  ctx.moveTo(r - cLen, tp); ctx.lineTo(r, tp); ctx.lineTo(r, tp + cLen);
+  ctx.moveTo(l, bt - cLen); ctx.lineTo(l, bt); ctx.lineTo(l + cLen, bt);
+  ctx.moveTo(r - cLen, bt); ctx.lineTo(r, bt); ctx.lineTo(r, bt - cLen);
+  ctx.stroke();
+  ctx.restore();
+
+  // Header
+  const kicker = p < 0.50
+    ? "AINULINDALË · MUSIC OF THE AINUR"
+    : p < 0.76
+      ? "MELKOR'S DISCORD · TEMPEST OF FIRE & ICE"
+      : "EÄ · THE WORLD MADE FLESH & TWO TREES";
+
+  st.drawText(kicker, st.safe.left, st.safe.top + 4, {
+    size: isP ? 19 : 18,
+    weight: 700,
+    letterSpacing: 2.2,
+    family: '"Courier New", ui-monospace, monospace',
+    color: accent,
+    baseline: "top",
+    role: "kicker",
+  });
+
+  st.drawText("HOW ONE SONG CREATED MIDDLE-EARTH", st.safe.left, st.safe.top + 32, {
+    size: isP ? 40 : 44,
+    weight: 900,
+    family: '"Georgia", serif',
+    color: "#F8F3E6",
+    baseline: "top",
+    maxWidth: st.safe.w,
+    role: "title",
+  });
+
+  // Lower-third harmonic ribbon above captions (fades cleanly for Valinor's Two Trees)
+  drawHarmonicRibbon(t, st.H - (isP ? 235 : 165), discordP, treesFade);
+
+  // Regal Eru proclamation on Final Act
+  if (p >= 0.68 && p <= 0.86) {
+    const wordAlpha = smoothstep(0.68, 0.73, p) * (1 - smoothstep(0.81, 0.86, p));
+    st.drawText("“EÄ! — LET THESE THINGS BE”", st.W * 0.5, st.safe.top + (isP ? 128 : 112), {
+      size: isP ? 28 : 30,
+      weight: 800,
+      family: '"Georgia", serif',
+      color: "#FDE047",
+      align: "center",
+      baseline: "top",
+      alpha: wordAlpha,
+      role: "proclamation",
+    });
+  }
+
+  // Gentle golden starlight motes
+  ctx.save();
+  for (const m of motes) {
+    const yy = ((m.y - t * m.speed) % 1 + 1) % 1;
+    ctx.globalAlpha = 0.25 + 0.3 * Math.sin(t * 2.2 + m.phase);
+    ctx.fillStyle = "#FDE68A";
+    ctx.beginPath();
+    ctx.arc(m.x * st.W, yy * st.H, m.r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+
+  st.drawCaptions(t, cues, {
+    y: st.H - (isP ? 165 : 108),
+    size: isP ? 32 : 30,
+    accent,
+    bg: "rgba(9, 11, 18, 0.88)",
+  });
+
+  st.drawChapterRail(t, st.meta.chapters, { accent });
+});
+</script>
+</body>
+</html>

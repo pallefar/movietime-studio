@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { MovieTimeCrest, ThemeToggle } from "@/components/ui/StudioBrand";
 import { StudioAppSidebar } from "@/components/ui/StudioAppSidebar";
+import { StudioUpdateButton } from "@/components/ui/StudioUpdateButton";
 
 type FleetWorker = {
   workerId: string;
@@ -320,6 +321,7 @@ export default function FleetWizardPage() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            <StudioUpdateButton />
             <Link
               href="/projects/5c5af5a5-878c-466f-b648-4421502771f7?stage=showdown"
               className="inline-flex items-center gap-1.5 rounded-lg border border-[#E5C9C2] bg-[#FDF6F4] px-3 py-1.5 text-xs font-semibold text-[#C84B31] hover:border-[#C84B31]"

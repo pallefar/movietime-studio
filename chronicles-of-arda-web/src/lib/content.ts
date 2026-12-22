@@ -141,9 +141,188 @@ export const EPISODES: Episode[] = [
     summary:
       "Morgoth breaks the Siege of Angband in rivers of flame, and High King Fingolfin rides alone to the iron gates to challenge the Dark Lord in single combat.",
   },
+  {
+    id: "part-5a",
+    part: "PART 5A",
+    title: "Beren & Lúthien: The Enchanted Forest & Quest of the Silmaril",
+    subtitle: "Doriath, Thingol's Bride-Price & The Ring of Barahir",
+    duration: "27:10",
+    youtubeId: "lWfAHZZ_LIY",
+    thumb: "/images/part5a.jpg",
+    languages: 15,
+    summary:
+      "Mortal outlaw Beren crosses the Girdle of Melian to find Lúthien dancing beneath the stars — and King Thingol demands a Silmaril from Morgoth's Iron Crown.",
+  },
+  {
+    id: "part-5b",
+    part: "PART 5B",
+    title: "Sauron vs. Finrod & Lúthien Before Morgoth's Throne",
+    subtitle: "Tol-in-Gaurhoth, Huan the Hound & The Silmaril Won",
+    duration: "23:25",
+    youtubeId: "_h6BHNOO7lk",
+    thumb: "/images/part5b.jpg",
+    languages: 15,
+    summary:
+      "Finrod Felagund duels Sauron in songs of power, Huan breaks the Wolf-Lord's hold, and Lúthien sings Morgoth and his entire Angband court into enchanted sleep.",
+  },
+  {
+    id: "part-5c",
+    part: "PART 5C",
+    title: "Nírnaeth Arnoediad: The Battle of Unnumbered Tears",
+    subtitle: "Union of Maedhros, Easterling Betrayal & Húrin's Last Stand",
+    duration: "24:39",
+    youtubeId: "3y6PQiePLx4",
+    thumb: "/images/part5c.jpg",
+    languages: 15,
+    summary:
+      "Elves, Men, and Dwarves unite to assault Angband, until treachery shatters the host — and Húrin stands alone crying 'Aurë entuluva!' seventy times.",
+  },
+  {
+    id: "part-6a",
+    part: "PART 6A",
+    title: "Túrin in Doriath, Amon Rûdh & Beleg Strongbow",
+    subtitle: "Dor-lómin, The Dragon-Helm of Hador & Mîm's Betrayal",
+    duration: "23:21",
+    youtubeId: "1_2ViEDWM0g",
+    thumb: "/images/part6a.jpg",
+    languages: 15,
+    summary:
+      "Húrin's cursed son Túrin rises beside King Thingol and Beleg Strongbow in Doriath before exile drives him into the outlaw wilds of Amon Rûdh.",
+  },
+  {
+    id: "part-6b",
+    part: "PART 6B",
+    title: "The Black Sword of Nargothrond & Fall to Glaurung",
+    subtitle: "Anglachel, Mormegil & The Bridge of the Narog",
+    duration: "20:12",
+    youtubeId: "nU2_45hulUs",
+    thumb: "/images/part6b.jpg",
+    languages: 15,
+    summary:
+      "After Beleg's tragic death in Taur-nu-Fuin, Túrin becomes Mormegil the Black Sword — until pride builds a bridge that invites Glaurung's fire.",
+  },
+  {
+    id: "part-6c",
+    part: "PART 6C",
+    title: "Nienor Níniel, Slaying of Glaurung & Fate of Gurthang",
+    subtitle: "Cabed-en-Aras, The Dragon's Dying Words & The Black Blade",
+    duration: "18:21",
+    youtubeId: "ExSCfwOYBLE",
+    thumb: "/images/part6c.jpg",
+    languages: 15,
+    summary:
+      "Under Glaurung's spell, sorrow swallows Brethil until Turambar leaps beneath Cabed-en-Aras to drive Gurthang home and hears the Dragon's final truth.",
+  },
+  {
+    id: "part-7a",
+    part: "PART 7A",
+    title: "The Ruin of Doriath, Húrin & The Nauglamír",
+    subtitle: "Húrin's Release, The Dwarven Necklace & Fall of Menegroth",
+    duration: "21:30",
+    youtubeId: "5pPhSyvTeYY",
+    thumb: "/images/part7a.jpg",
+    languages: 15,
+    summary:
+      "Freed by Morgoth to sow despair, Húrin bears the Nauglamír from ruined Nargothrond to King Thingol — igniting the bitter quarrel that breaks the Girdle of Melian.",
+  },
+  {
+    id: "part-7b",
+    part: "PART 7B",
+    title: "Tuor & The Fall of Gondolin",
+    subtitle: "Ulmo's Sea-Call, Maeglin's Betrayal, Dragons & Glorfindel's Stand",
+    duration: "15:31",
+    youtubeId: "VxDIOz57sAE",
+    thumb: "/images/part7b.jpg",
+    languages: 15,
+    summary:
+      "Guided by the Sea-Lord Ulmo, mortal Tuor reaches the Hidden City before Morgoth's Balrogs and fire-drakes breach Gondolin and Glorfindel holds the mountain pass.",
+  },
+  {
+    id: "part-7c",
+    part: "PART 7C",
+    title: "Voyage of Eärendil & The War of Wrath",
+    subtitle: "Vingilot, Ancalagon the Black & The Casting Out of Morgoth",
+    duration: "19:36",
+    youtubeId: "nS-84aOe_hw",
+    thumb: "/images/part7c.jpg",
+    languages: 15,
+    summary:
+      "Bearing a Silmaril upon his brow, Eärendil sails Vingilot to Valinor to plead for Arda — summoning the Host of the Valar to shatter Ancalagon and cast Morgoth into the Void.",
+  },
+  {
+    id: "part-8a",
+    part: "PART 8A",
+    title: "The Rise of Númenor & The Ban of the Valar",
+    subtitle: "Elros Tar-Minyatur, The Isle of Gift & The Shadow of Mortality",
+    duration: "19:17",
+    youtubeId: "Hq5p2eiWDQw",
+    thumb: "/images/part8a.jpg",
+    languages: 15,
+    summary:
+      "Raised from the sea as a reward for the Edain, the Star-shaped Isle of Númenor blooms into Middle-earth's mightiest mortal realm — until envy of immortality clouds its kings.",
+  },
+  {
+    id: "part-8b",
+    part: "PART 8B",
+    title: "Ar-Pharazôn, Captive Sauron & The Temple of Morgoth",
+    subtitle: "Umbar's Surrender, The Burning of Nimloth & Isildur's Theft",
+    duration: "16:15",
+    youtubeId: "Fhqf62XbNmc",
+    thumb: "/images/part8b.jpg",
+    languages: 15,
+    summary:
+      "King Ar-Pharazôn humbles Sauron in chains only to be poisoned by his counsel, raising a black temple of fire while young Isildur steals a single fruit of the White Tree.",
+  },
+  {
+    id: "part-8c",
+    part: "PART 8C",
+    title: "The Great Armament & The Drowning of Númenor",
+    subtitle: "Akallabêth, The Bending of the World & Elendil's Nine Ships",
+    duration: "15:20",
+    youtubeId: "g7VuuKZdVEY",
+    thumb: "/images/part8c.jpg",
+    languages: 15,
+    summary:
+      "When Ar-Pharazôn's golden fleet sets foot upon Aman, Eru Ilúvatar bends the world into a sphere — swallowing Númenor beneath the abyss while Elendil's nine ships ride the storm to Middle-earth.",
+  },
 ];
 
 export const FEATURED_SPECIALS = [
+  {
+    tag: "DEEP LORE · 22 MIN",
+    title: "Morgoth: Sauron's True Master Explained",
+    subtitle: "How the First Dark Lord broke the Lamps, Trees, and Arda itself",
+    youtubeId: "L0cgsva3dyw",
+    thumb: "/images/explainer_morgoth.jpg",
+  },
+  {
+    tag: "DEEP LORE · 22 MIN",
+    title: "7 Ancient Beings Older & Stronger Than Sauron",
+    subtitle: "From Ungoliant, Tom Bombadil & Gothmog to Tulkas and Morgoth",
+    youtubeId: "WDzWglZf7aI",
+    thumb: "/images/explainer_7_beings.jpg",
+  },
+  {
+    tag: "DEEP LORE · 22 MIN",
+    title: "The Untold 8,000-Year Life of Galadriel",
+    subtitle: "Older than the Sun & Moon — Valinor, Fëanor's Rivalry & Lothlórien",
+    youtubeId: "z0isUVqBGqI",
+    thumb: "/images/explainer_galadriel.jpg",
+  },
+  {
+    tag: "GREAT TALES · 12 MIN",
+    title: "The Children of Húrin in 12 Minutes (Illustrated Summary)",
+    subtitle: "Túrin Turambar, Glaurung the Dragon & The Curse of Morgoth",
+    youtubeId: "F6YDMHlzUsk",
+    thumb: "/images/children_of_hurin_12m.jpg",
+  },
+  {
+    tag: "MYSTERY · DEEP LORE",
+    title: "Who Is Tom Bombadil Really? Every Clue in Tolkien's Letters",
+    subtitle: "Eldest & Fatherless — Why the One Ring Had No Power Over Him",
+    youtubeId: "Jk752IYkGPs",
+    thumb: "/images/plates/doriath.jpg",
+  },
   {
     tag: "LOTR BRIDGE",
     title: "Where Did Gandalf Actually Come From?",
@@ -201,8 +380,8 @@ export const LORE_ARTICLES: LoreArticle[] = [
       "Sauron was only a lieutenant. Discover the complete illustrated history of Melkor (Morgoth), the First Dark Lord of Tolkien's legendarium.",
     category: "Dark Lords",
     readTime: "6 min read",
-    youtubeId: "yaSCRJJ5kic",
-    image: "/images/plates/iron_crown.jpg",
+    youtubeId: "L0cgsva3dyw",
+    image: "/images/explainer_morgoth.jpg",
     sections: [
       {
         heading: "The Mightiest of the Ainur",
@@ -328,7 +507,7 @@ export const LORE_ARTICLES: LoreArticle[] = [
       },
       {
         heading: "The Three Great Tales & Downfall of Númenor (Parts V–IX)",
-        body: "Coming next: Beren & Lúthien and the Battle of Unnumbered Tears (Part V, rendering now!), Túrin Turambar, the Fall of Gondolin, the War of Wrath, and the Downfall of Númenor.",
+        body: "Now live in Parts 5A, 5B, and 5C: Beren & Lúthien, Finrod vs. Sauron, and the Battle of Unnumbered Tears — plus The Children of Húrin in 12 Minutes! In production next: the full canonical Part VI edition of Túrin Turambar, the Fall of Gondolin, the War of Wrath, and the Downfall of Númenor.",
       },
     ],
   },
@@ -369,8 +548,8 @@ export const LORE_ARTICLES: LoreArticle[] = [
       "Older than the Sun and Moon itself: trace Galadriel's complete canonical journey across Valinor, Fëanor's rivalry, Doriath, Eregion, and Lothlórien.",
     category: "Characters & Origins",
     readTime: "7 min read",
-    youtubeId: "-5O4ggfSyQU",
-    image: "/images/plates/tirion.jpg",
+    youtubeId: "z0isUVqBGqI",
+    image: "/images/explainer_galadriel.jpg",
     sections: [
       {
         heading: "Born Beneath Telperion & Laurelin",
@@ -450,8 +629,8 @@ export const LORE_ARTICLES: LoreArticle[] = [
       "Inscribed on J.R.R. Tolkien and Edith Tolkien's own gravestone: discover the epic First Age quest to steal a Silmaril from Morgoth's Iron Crown.",
     category: "Three Great Tales",
     readTime: "6 min read",
-    youtubeId: "QU69sfNdflQ",
-    image: "/images/plates/doriath.jpg",
+    youtubeId: "lWfAHZZ_LIY",
+    image: "/images/part5a.jpg",
     sections: [
       {
         heading: "The Mortal Ranger & The Immortal Daughter of a Maia",
@@ -528,7 +707,7 @@ export const LORE_ARTICLES: LoreArticle[] = [
       "Older than the river and the trees, and untouched by the One Ring: explore what J.R.R. Tolkien actually wrote about Tom Bombadil in Letter #144 and Letter #153.",
     category: "Mysteries",
     readTime: "6 min read",
-    youtubeId: "pK2nTgXEpBA",
+    youtubeId: "Jk752IYkGPs",
     image: "/images/plates/doriath.jpg",
     sections: [
       {
@@ -748,7 +927,11 @@ export const TIMELINE_EVENTS = [
   { age: "First Age · Hidden Realms", title: "The Realms of Beleriand & Hidden City of Gondolin", part: "Part 4A (Live)", youtubeId: "jPDPye9BqSo", summary: "Ulmo guides Finrod to carve Nargothrond and King Turgon to raise the secret white city of Gondolin." },
   { age: "First Age · Coming of Men", title: "The Curse of Maeglin & Awakening of the Edain", part: "Part 4B (Live)", youtubeId: "r8ZqjwglGn4", summary: "Aredhel meets Eöl the Dark Elf in Nan Elmoth, while Bëor, Haleth, and Hador lead mortal Men into Beleriand." },
   { age: "First Age · High Drama", title: "Dagor Bragollach & Fingolfin vs. Morgoth", part: "Part 4C (Live)", youtubeId: "ltoD0B0b1UU", summary: "Morgoth breaks the Siege of Angband in rivers of flame, and High King Fingolfin challenges the Dark Lord in single combat." },
-  { age: "First Age · Great Tales", title: "Beren & Lúthien and The Tears Unnumbered", part: "Part V (Rendering Now)", youtubeId: "", summary: "The mortal ranger and immortal Elf-maiden quest into Angband to wrench a Silmaril from Morgoth's Iron Crown." },
+  { age: "First Age · Great Tales", title: "Beren & Lúthien: The Quest of the Silmaril", part: "Part 5A & 5B (Live)", youtubeId: "lWfAHZZ_LIY", summary: "Beren and Lúthien overcome Sauron at Tol-in-Gaurhoth and sing Morgoth to sleep in Angband to win a Silmaril." },
+  { age: "First Age · Great Tales", title: "Nírnaeth Arnoediad: The Battle of Unnumbered Tears", part: "Part 5C (Live)", youtubeId: "3y6PQiePLx4", summary: "The Union of Maedhros marches on Angband, Easterling treachery breaks the field, and Húrin makes his immortal last stand." },
+  { age: "First Age · Great Tales", title: "The Children of Húrin (Túrin Turambar & Glaurung)", part: "Parts 6A–6C (Live)", youtubeId: "1_2ViEDWM0g", summary: "Morgoth's curse pursues Húrin's children across Doriath, Nargothrond, and Brethil until Túrin faces Glaurung Father of Dragons." },
+  { age: "First Age · Finale", title: "The Ruin of Doriath, Fall of Gondolin & War of Wrath", part: "Parts 7A–7C (Live)", youtubeId: "5pPhSyvTeYY", summary: "The Nauglamír shatters Doriath, Tuor warns the Hidden City before Gondolin falls, and Eärendil sails Vingilot to summon the Host of the Valar." },
+  { age: "Second Age · Akallabêth", title: "The Rise & Downfall of Númenor", part: "Parts 8A–8C (Live)", youtubeId: "Hq5p2eiWDQw", summary: "Númenor rises as the Star-isle of the Edain until captive Sauron corrupts Ar-Pharazôn and Eru Ilúvatar bends the world beneath the sea." },
 ];
 
 export const SLEEP_MARATHON = {
@@ -764,15 +947,15 @@ export const BOOKS_AND_THEMES = {
     { id: "book-1", label: "Book I · Ainulindalë & Valaquenta", parts: "Part 1A", status: "Live", youtubeId: "tN6g2emuL1U", desc: "The Music of the Ainur, the First Discord of Melkor, and the Lords of the Valar." },
     { id: "book-2", label: "Book II · Years of the Trees & The Silmarils", parts: "Parts 1B, 2A, 2B", status: "Live", youtubeId: "NFRji8Hzvq4", desc: "The Two Lamps, Two Trees of Valinor, Awakening of the Elves, Fëanor, and Ungoliant." },
     { id: "book-3", label: "Book III · Flight of the Noldor & Fall of Fingolfin", parts: "Parts 3A–3C & 4A–4C (Live)", status: "Live", youtubeId: "ltoD0B0b1UU", desc: "The Oath of Fëanor, the Grinding Ice, Gondolin, the Coming of Men, and Fingolfin's duel with Morgoth." },
-    { id: "book-4", label: "Book IV · The Three Great Tales", parts: "Part 5 (Rendering) · Parts 6 & 7", status: "Upcoming", youtubeId: "", desc: "Beren & Lúthien, Túrin Turambar, the Fall of Gondolin, and the War of Wrath." },
-    { id: "book-5", label: "Book V · Akallabêth & Rings of Power", parts: "Parts 8 & 9", status: "Upcoming", youtubeId: "", desc: "The Downfall of Númenor, Sauron's Deception, and the Forging of the Rings." },
+    { id: "book-4", label: "Book IV · The Three Great Tales & War of Wrath", parts: "Parts 5A–5C, 6A–6C & 7A–7C (Live)", status: "Live", youtubeId: "lWfAHZZ_LIY", desc: "Beren & Lúthien, Nírnaeth Arnoediad, Túrin Turambar, the Fall of Gondolin, and the War of Wrath." },
+    { id: "book-5", label: "Book V · Akallabêth & Rings of Power", parts: "Parts 8A–8C (Live) & Part 9 (Finishing)", status: "Live", youtubeId: "Hq5p2eiWDQw", desc: "The Downfall of Númenor, Sauron's Deception, the Forging of the Rings, and the War of the Ring." },
   ],
   themes: [
-    { id: "dark-lords", name: "Dark Lords & Cosmic Evil", query: "Morgoth, Sauron, Ungoliant & Balrogs", videoId: "yaSCRJJ5kic", tag: "Top Search Hook" },
+    { id: "dark-lords", name: "Dark Lords & Cosmic Evil", query: "Morgoth, Sauron, Ungoliant & Balrogs", videoId: "L0cgsva3dyw", tag: "Top Search Hook" },
     { id: "relics", name: "Great Relics & Artifacts", query: "The Silmarils, Two Trees, Lamps & Rings", videoId: "NFRji8Hzvq4", tag: "High Retention" },
-    { id: "heroes", name: "Elven Princes & Great Houses", query: "Fëanor, Fingolfin, Galadriel, Thingol & Melian", videoId: "KUWRHGP4NUo", tag: "Fan Favorite" },
+    { id: "heroes", name: "Elven Princes & Great Houses", query: "Fëanor, Fingolfin, Galadriel, Thingol & Melian", videoId: "z0isUVqBGqI", tag: "Fan Favorite" },
     { id: "sleep-study", name: "Sleep & Study Lore Marathons", query: "3-Hour Soft Rain & British Narrator Editions", videoId: "LuJ-OlYzOlI", tag: "4,000h Watch Time" },
-    { id: "explainers", name: "LOTR Bridge & Deep-Dive Explainers", query: "Gandalf's Origin, Older Than Sauron & Character Studies", videoId: "miHy96FETiU", tag: "Evergreen SEO" },
+    { id: "explainers", name: "LOTR Bridge & Deep-Dive Explainers", query: "7 Beings Older Than Sauron, Morgoth, Galadriel & Children of Húrin", videoId: "WDzWglZf7aI", tag: "Evergreen SEO" },
   ],
   courses: [
     {

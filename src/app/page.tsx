@@ -29,6 +29,7 @@ import {
   STUDIO_CONTENT_TYPES,
   STUDIO_PLACES,
 } from "@/lib/studio-visual-atlas";
+import { StudioUpdateButton } from "@/components/ui/StudioUpdateButton";
 import { mediaUrl } from "@/lib/media-url";
 import type {
   AnalyzedCharacterProfile,
@@ -363,6 +364,7 @@ export default function DashboardPage() {
             >
               Cloud Access
             </Link>
+            <StudioUpdateButton />
             <ThemeToggle compact />
           </div>
         </div>

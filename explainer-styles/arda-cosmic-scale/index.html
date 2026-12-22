@@ -1,0 +1,265 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Ancalagon Scale · Arda Hybrid Cinema Explainer</title>
+</head>
+<body>
+<script type="module">
+import { ExplainerStage } from "/core/runtime/stage.js";
+import { clamp, lerp, smoothstep } from "/core/runtime/motion.js";
+
+const params = new URLSearchParams(window.location.search);
+const overlayMode = params.get("overlay") === "1";
+
+let loadedCaptions = null;
+if (params.get("captions") === "1") {
+  try {
+    const res = await fetch("./captions.json", { cache: "no-store" });
+    if (res.ok) loadedCaptions = await res.json();
+  } catch {}
+}
+
+const defaultCues = [
+  { start: 0.0, end: 5.5, text: "Compared to First Age dragons, Smaug is practically a house cat." },
+  { start: 5.5, end: 11.2, text: "At sixty meters long, Smaug dwarfs a Balrog and towers above a knight." },
+  { start: 11.2, end: 17.5, text: "Even Glaurung, Father of Dragons, stretches twice Smaug's length." },
+  { start: 17.5, end: 24.0, text: "Yet at the War of Wrath, Morgoth unleashed Ancalagon the Black." },
+  { start: 24.0, end: 30.0, text: "When Eärendil struck him down, his body crushed the peaks of Thangorodrim." },
+];
+
+const durParam = Number(params.get("dur") || 0);
+const totalDuration = Math.max(16, durParam || (loadedCaptions && loadedCaptions.duration) || 30.0);
+const cues = (loadedCaptions && Array.isArray(loadedCaptions.cues) && loadedCaptions.cues.length)
+  ? loadedCaptions.cues
+  : defaultCues;
+
+const st = new ExplainerStage({
+  id: "arda-cosmic-scale",
+  title: "How Big Was Ancalagon Compared to Smaug?",
+  duration: totalDuration,
+  fps: 30,
+  bg: "#091020",
+  chapters: [
+    { start: 0, end: totalDuration * 0.24, title: "Knight & Balrog" },
+    { start: totalDuration * 0.24, end: totalDuration * 0.48, title: "Smaug (60m)" },
+    { start: totalDuration * 0.48, end: totalDuration * 0.72, title: "Glaurung" },
+    { start: totalDuration * 0.72, end: totalDuration, title: "Ancalagon" },
+  ],
+  captions: cues,
+});
+
+if (overlayMode) {
+  document.documentElement.style.background = "transparent";
+  document.body.style.background = "transparent";
+  st.wrapper.style.background = "transparent";
+  st.wrapper.style.boxShadow = "none";
+}
+
+function loadImg(src) {
+  return new Promise((resolve) => {
+    const im = new Image();
+    im.onload = () => (im.decode ? im.decode().catch(() => {}).then(() => resolve(im)) : resolve(im));
+    im.onerror = () => resolve(null);
+    im.src = src;
+  });
+}
+
+const bgImages = overlayMode
+  ? []
+  : await Promise.all(["./media/beat1.jpg", "./media/beat2.jpg", "./media/beat3.jpg", "./media/beat4.jpg"].map(loadImg));
+
+const ctx = st.ctx;
+
+function drawCoverImage(img, phaseOffset, zoomStart, zoomEnd, alpha) {
+  if (!img || alpha <= 0.005) return;
+  const s = Math.max(st.W / img.width, st.H / img.height) * lerp(zoomStart, zoomEnd, phaseOffset);
+  const dw = img.width * s;
+  const dh = img.height * s;
+  const dx = (st.W - dw) * 0.5;
+  const dy = (st.H - dh) * 0.5;
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.drawImage(img, dx, dy, dw, dh);
+  ctx.restore();
+}
+
+const ACTS = [
+  { start: 0.0, end: 0.24, meters: 6, label: "DURIN'S BANE (BALROG)", ratio: "3.3× HUMAN KNIGHT (1.8 m)", color: "#FB923C" },
+  { start: 0.24, end: 0.48, meters: 60, label: "SMAUG THE GOLDEN", ratio: "10× BALROG · EREBOR", color: "#F43F5E" },
+  { start: 0.48, end: 0.72, meters: 120, label: "GLAURUNG · FATHER OF DRAGONS", ratio: "2× SMAUG · WINGLESS TITAN", color: "#FACC15" },
+  { start: 0.72, end: 1.01, meters: 2500, label: "ANCALAGON THE BLACK", ratio: "20× GLAURUNG · CRUSHED THANGORODRIM", color: "#38BDF8" },
+];
+
+st.start((t) => {
+  const p = clamp(t / totalDuration, 0, 1);
+  const isP = st.isPortrait;
+
+  let idx = 0;
+  for (let i = 0; i < 4; i++) {
+    if (p >= ACTS[i].start && p < ACTS[i].end) { idx = i; break; }
+  }
+  const act = ACTS[idx];
+  const segLen = Math.max(0.1, act.end - act.start);
+  const segP = clamp((p - act.start) / segLen, 0, 1);
+
+  if (!overlayMode && bgImages.length === 4) {
+    drawCoverImage(bgImages[idx], segP, 1.01, 1.07, 1);
+    if (idx > 0 && segP < 0.14) {
+      drawCoverImage(bgImages[idx - 1], 1, 1.04, 1.07, 1 - smoothstep(0, 0.14, segP));
+    }
+  }
+
+  // Smoothly animate logarithmic meter counter across tiers
+  const prevMeters = idx > 0 ? ACTS[idx - 1].meters : 1.8;
+  const meterAnim = lerp(prevMeters, act.meters, smoothstep(0.0, 0.28, segP));
+  const meterLabel = meterAnim >= 1000
+    ? `${Math.round(meterAnim).toLocaleString("en-US")}+ m`
+    : `${meterAnim.toFixed(meterAnim < 10 ? 1 : 0)} m`;
+
+  // Top & bottom scrims preserving center imagery
+  ctx.save();
+  const topG = ctx.createLinearGradient(0, 0, 0, st.safe.top + (isP ? 220 : 195));
+  topG.addColorStop(0, "rgba(7, 11, 24, 0.88)");
+  topG.addColorStop(0.68, "rgba(7, 11, 24, 0.42)");
+  topG.addColorStop(1, "rgba(7, 11, 24, 0)");
+  ctx.fillStyle = topG;
+  ctx.fillRect(0, 0, st.W, st.safe.top + (isP ? 220 : 195));
+
+  const botStart = st.H - (isP ? 275 : 195);
+  const botG = ctx.createLinearGradient(0, botStart, 0, st.H);
+  botG.addColorStop(0, "rgba(7, 11, 24, 0)");
+  botG.addColorStop(0.35, "rgba(7, 11, 24, 0.68)");
+  botG.addColorStop(0.70, "rgba(7, 11, 24, 0.90)");
+  botG.addColorStop(1, "rgba(7, 11, 24, 0.96)");
+  ctx.fillStyle = botG;
+  ctx.fillRect(0, botStart, st.W, st.H - botStart);
+  ctx.restore();
+
+  // Header
+  st.drawText("FIRST AGE SIZE COMPARISON · SCALE METER", st.safe.left, st.safe.top + 4, {
+    size: isP ? 19 : 18,
+    weight: 800,
+    letterSpacing: 2.2,
+    family: '"Courier New", ui-monospace, monospace',
+    color: "#38BDF8",
+    baseline: "top",
+    role: "kicker",
+  });
+
+  st.drawText("HOW BIG WAS ANCALAGON?", st.safe.left, st.safe.top + 32, {
+    size: isP ? 46 : 48,
+    weight: 900,
+    color: "#FFFFFF",
+    baseline: "top",
+    maxWidth: st.safe.w - (isP ? 0 : 210),
+    role: "title",
+  });
+
+  // Live Specimen Metric Badge (top-left editorial zone)
+  const badgeY = st.safe.top + (isP ? 104 : 94);
+  const badgeW = isP ? st.safe.w - 110 : 540;
+  ctx.save();
+  ctx.fillStyle = "rgba(8, 13, 28, 0.80)";
+  ctx.strokeStyle = act.color;
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.roundRect(st.safe.left, badgeY, badgeW, 68, 9);
+  ctx.fill();
+  ctx.stroke();
+  ctx.restore();
+
+  st.drawText(act.label, st.safe.left + 16, badgeY + 11, {
+    size: isP ? 17 : 18,
+    weight: 800,
+    color: "#FFFFFF",
+    baseline: "top",
+    maxWidth: badgeW - 160,
+    role: "specimen-name",
+  });
+  st.drawText(act.ratio, st.safe.left + 16, badgeY + 37, {
+    size: 13,
+    weight: 700,
+    family: '"Courier New", ui-monospace, monospace',
+    color: act.color,
+    baseline: "top",
+    maxWidth: badgeW - 160,
+    role: "specimen-ratio",
+  });
+  st.drawText(meterLabel, st.safe.left + badgeW - 16, badgeY + 18, {
+    size: isP ? 28 : 30,
+    weight: 900,
+    family: '"Courier New", ui-monospace, monospace',
+    color: act.color,
+    align: "right",
+    baseline: "top",
+    role: "meter-readout",
+  });
+
+  // Clean Vertical Logarithmic Ruler along right safe edge
+  const railX = st.safe.right - 22;
+  const railTop = st.safe.top + (isP ? 210 : 120);
+  const railBot = st.H - (isP ? 280 : 195);
+  const railH = Math.max(120, railBot - railTop);
+
+  ctx.save();
+  ctx.strokeStyle = "rgba(148, 163, 184, 0.35)";
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(railX, railTop);
+  ctx.lineTo(railX, railBot);
+  ctx.stroke();
+
+  const ticks = [
+    { val: 2, lbl: "2m" },
+    { val: 10, lbl: "10m" },
+    { val: 100, lbl: "100m" },
+    { val: 1000, lbl: "1km" },
+    { val: 2500, lbl: "2.5km" },
+  ];
+  for (const tk of ticks) {
+    const frac = clamp((Math.log10(tk.val) - Math.log10(1.8)) / (Math.log10(2600) - Math.log10(1.8)), 0, 1);
+    const ty = railBot - frac * railH;
+    ctx.strokeStyle = "rgba(148, 163, 184, 0.5)";
+    ctx.beginPath();
+    ctx.moveTo(railX - 10, ty);
+    ctx.lineTo(railX, ty);
+    ctx.stroke();
+    st.drawText(tk.lbl, railX - 14, ty, {
+      size: 11,
+      weight: 700,
+      family: '"Courier New", ui-monospace, monospace',
+      color: "rgba(226, 232, 240, 0.72)",
+      align: "right",
+      baseline: "middle",
+      decorative: true,
+    });
+  }
+
+  // Active scale laser indicator on ruler
+  const activeFrac = clamp((Math.log10(Math.max(1.8, meterAnim)) - Math.log10(1.8)) / (Math.log10(2600) - Math.log10(1.8)), 0, 1);
+  const markerY = railBot - activeFrac * railH;
+  ctx.fillStyle = act.color;
+  ctx.beginPath();
+  ctx.arc(railX, markerY, 6, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = "#FFFFFF";
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.arc(railX, markerY, 6, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.restore();
+
+  st.drawCaptions(t, cues, {
+    y: st.H - (isP ? 165 : 108),
+    size: isP ? 32 : 30,
+    accent: act.color,
+    bg: "rgba(8, 13, 28, 0.88)",
+  });
+
+  st.drawChapterRail(t, st.meta.chapters, { accent: act.color });
+});
+</script>
+</body>
+</html>

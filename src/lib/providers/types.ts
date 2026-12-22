@@ -22,6 +22,9 @@ export interface VideoGenRequest {
   durationSec: number;
   aspectRatio: AspectRatio;
   referenceImageAbsPaths?: string[];
+  referenceAudioAbsPaths?: string[];
+  referenceVideoAbsPaths?: string[];
+  speakerFrameAbsPaths?: string[];
   storyboardImageAbsPath?: string;
   keyframeImageAbsPaths?: string[];
   keyframePrompts?: string[];
@@ -29,6 +32,7 @@ export interface VideoGenRequest {
   motionControl?: MotionControlConfig;
   shotIndex?: number;
   cameraMove?: string;
+  loopMode?: boolean;
 }
 
 export interface TtsGenRequest {

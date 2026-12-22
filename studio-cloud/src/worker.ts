@@ -3,6 +3,7 @@ import {
   createSessionCookie,
   hashPassword,
   readAdminSession,
+  timingSafeStringEqual,
   verifyPassword,
   verifyWorkerBearer,
 } from "./auth";
@@ -17,6 +18,7 @@ export interface StudioCloudEnv extends Env {
   SESSION_SECRET?: string;
   WORKER_API_TOKEN?: string;
   SITE_ADMIN_KEY?: string;
+  RESEND_API_KEY?: string;
 }
 
 const STUDIO_SEC_HEADERS: Record<string, string> = {
@@ -53,6 +55,135 @@ function inferKind(contentType: string, key: string): string {
   if (contentType.startsWith("audio/") || /\.(wav|mp3|m4a)$/i.test(key)) return "audio";
   if (key.endsWith(".srt") || key.endsWith(".vtt")) return "srt";
   return "export";
+}
+
+let mediaCategoryColReady = false;
+async function ensureMediaCategoryColumn(db: D1Database): Promise<void> {
+  if (mediaCategoryColReady) return;
+  await db.prepare("ALTER TABLE media_assets ADD COLUMN category TEXT").run().catch(() => null);
+  mediaCategoryColReady = true;
+}
+
+function classifyMediaAsset(row: Record<string, unknown>, projectId: string): Record<string, unknown> {
+  const r2Key = String(row.r2_key || "");
+  const title = String(row.title || "");
+  const ctype = String(row.content_type || "");
+  const isVid = ctype.startsWith("video/") || r2Key.toLowerCase().endsWith(".mp4");
+  const isAud = ctype.startsWith("audio/") || /\.(mp3|wav|m4a)$/i.test(r2Key);
+  const explicit = String(row.category || "").trim();
+  const validCats = new Set(["book_animation", "explainers", "shorts", "labs", "assets"]);
+
+  let suggestedThumb = "";
+  const lowKey = r2Key.toLowerCase();
+  const lowTitle = title.toLowerCase();
+  if (lowKey.includes("01_morgoth") || lowTitle.includes("morgoth: the dark lord") || lowTitle.includes("meet his terrifying master")) {
+    suggestedThumb = `projects/${projectId}/youtube_release/explainers/thumbnails/01_morgoth_thumb_A_saurons_true_master.jpg`;
+  } else if (lowKey.includes("02_beings") || lowTitle.includes("7 ancient beings") || lowTitle.includes("7 beings older")) {
+    suggestedThumb = `projects/${projectId}/youtube_release/explainers/thumbnails/02_beings_thumb_A_7_beings_older.jpg`;
+  } else if (lowKey.includes("03_untold") || lowTitle.includes("galadriel")) {
+    suggestedThumb = `projects/${projectId}/youtube_release/explainers/thumbnails/03_galadriel_thumb_A_why_sauron_feared.jpg`;
+  } else if (lowKey.includes("part6") || lowTitle.includes("part vi") || lowTitle.includes("túrin") || lowTitle.includes("turin")) {
+    suggestedThumb = `projects/${projectId}/youtube_release/part6/thumbnails/part6_thumb_A_slayer_of_glaurung.jpg`;
+  }
+
+  let cat = "assets";
+  let sub = "other";
+  let launchReady = false;
+  let aspectHint = "16:9";
+
+  if (validCats.has(explicit)) {
+    cat = explicit;
+    if (cat === "shorts") {
+      aspectHint = "9:16";
+      launchReady = isVid;
+      if (lowKey.includes("/shorts/es/") || /^\[es\]/i.test(title)) sub = "es";
+      else if (lowKey.includes("/shorts/pt/") || /^\[pt/i.test(title)) sub = "pt";
+      else if (lowKey.includes("/youtube_release/")) sub = "hooks";
+      else sub = "en";
+    } else if (cat === "explainers") {
+      sub = lowKey.includes("/beats/") ? "raw_beats" : "masters";
+      launchReady = isVid && sub === "masters";
+    } else if (cat === "book_animation") {
+      sub = lowKey.includes("/videos/shot_") ? "shots" : "masters";
+      launchReady = isVid && sub === "masters";
+    } else if (cat === "labs") {
+      sub = (lowKey.includes("/cloud_renders/") || lowKey.includes("/beats/")) && !/showdown|60s movie|movie\s*·\s*shot|qa fix|cloud studio\s*·|test/i.test(lowTitle)
+        ? "raw_beats"
+        : "experiments";
+      launchReady = false;
+    } else {
+      sub = "curated";
+    }
+  } else if (isVid) {
+    const isShort =
+      lowKey.includes("/shorts/") ||
+      lowKey.startsWith("promotion/shorts/") ||
+      /_short[_0-9.]/i.test(lowKey) ||
+      /#shorts\b/i.test(title);
+    const isBeat = lowKey.includes("/explainers_h3/") && lowKey.includes("/beats/");
+    const isExplainer =
+      !isShort &&
+      !isBeat &&
+      (lowKey.includes("/explainers/") || lowKey.includes("/explainers_master/"));
+    const isMuxedShot = lowKey.includes("/videos/shot_");
+    const isBookMaster =
+      !isShort &&
+      !isExplainer &&
+      !isMuxedShot &&
+      (lowKey.includes("/youtube_release/") || lowKey.includes("/book_animations/"));
+    const isLabExperiment =
+      lowKey.includes("/ab_lab/") ||
+      lowKey.startsWith("showdowns/") ||
+      lowKey.includes("/labs/") ||
+      lowKey.startsWith("uploads/") ||
+      (lowKey.includes("/cloud_renders/") && /showdown|60s movie|movie\s*·\s*shot|qa fix|cloud studio\s*·|test/i.test(lowTitle));
+
+    if (isShort) {
+      cat = "shorts";
+      aspectHint = "9:16";
+      launchReady = true;
+      if (lowKey.includes("/shorts/es/") || /^\[es\]/i.test(title)) sub = "es";
+      else if (lowKey.includes("/shorts/pt/") || /^\[pt/i.test(title)) sub = "pt";
+      else if (lowKey.includes("/youtube_release/")) sub = "hooks";
+      else sub = "en";
+    } else if (isExplainer) {
+      cat = "explainers";
+      sub = "masters";
+      launchReady = true;
+    } else if (isBookMaster) {
+      cat = "book_animation";
+      sub = "masters";
+      launchReady = true;
+    } else if (isMuxedShot) {
+      cat = "book_animation";
+      sub = "shots";
+      launchReady = false;
+    } else if (isLabExperiment) {
+      cat = "labs";
+      sub = "experiments";
+      launchReady = false;
+    } else {
+      cat = "labs";
+      sub = "raw_beats";
+      launchReady = false;
+    }
+  } else {
+    cat = "assets";
+    if (lowKey.includes("/thumbnails/")) sub = "thumbnails";
+    else if (lowKey.includes("/plates/") || lowKey.startsWith("branding/")) sub = "plates";
+    else if (lowKey.includes("/characters/") || lowKey.includes("/continuity/")) sub = "cast";
+    else if (lowKey.startsWith("podcast/") || isAud) sub = "podcast";
+    else sub = "raw_frames";
+  }
+
+  return {
+    ...row,
+    gallery_category: cat,
+    gallery_sub: sub,
+    launch_ready: launchReady,
+    suggested_thumb_r2_key: suggestedThumb,
+    aspect_hint: aspectHint,
+  };
 }
 
 async function signKlingJwt(accessKey: string, secretKey: string): Promise<string> {
@@ -167,6 +298,9 @@ async function ensureDebugTables(db: D1Database): Promise<void> {
     .run();
   debugTablesReady = true;
 }
+
+let claimIndexesEnsured = false;
+let lastLeaseSweepMs = 0;
 
 async function ensureAdminRow(env: StudioCloudEnv): Promise<void> {
   if (!env.ADMIN_EMAIL || !env.ADMIN_PASSWORD_HASH) return;
@@ -674,6 +808,180 @@ ${itemsXml}
       return json({ ok: true }, 200, { "Set-Cookie": clearSessionCookie(isHttps) });
     }
 
+    if (pathname === "/reset-password" && request.method === "GET") {
+      const target = new URL(`${url.origin}/login`);
+      target.searchParams.set("mode", "reset");
+      if (url.searchParams.get("resetToken")) target.searchParams.set("resetToken", url.searchParams.get("resetToken")!);
+      if (url.searchParams.get("email")) target.searchParams.set("email", url.searchParams.get("email")!);
+      return Response.redirect(target.toString(), 302);
+    }
+
+    if (pathname === "/api/auth/request-reset" && request.method === "POST") {
+      await ensureAdminRow(env);
+      const body = (await request.json().catch(() => ({}))) as { email?: string };
+      const email = (body.email || env.ADMIN_EMAIL || "").trim().toLowerCase();
+      const isBearerCaller = await verifyWorkerBearer(request, env.WORKER_API_TOKEN);
+      if (!email) {
+        return json({ ok: false, error: "Admin email is required." }, 400);
+      }
+      await env.DB.prepare(
+        `CREATE TABLE IF NOT EXISTS password_reset_tokens (
+          id TEXT PRIMARY KEY,
+          email TEXT NOT NULL,
+          token_hash TEXT NOT NULL,
+          expires_at TEXT NOT NULL,
+          used_at TEXT,
+          created_at TEXT DEFAULT (datetime('now'))
+        )`
+      ).run();
+
+      const user = await env.DB.prepare("SELECT id, email FROM admin_users WHERE email = ?")
+        .bind(email)
+        .first<{ id: string; email: string }>();
+
+      if (!user) {
+        if (isBearerCaller) {
+          return json({ ok: false, error: `No admin account found for ${email}.` }, 404);
+        }
+        return json({
+          ok: true,
+          emailSent: false,
+          message: "If that email is registered and email delivery is configured, a 30-minute reset link has been sent. You can also reset immediately using your Studio Recovery (Worker) Token.",
+        });
+      }
+
+      const rawBytes = crypto.getRandomValues(new Uint8Array(24));
+      const rawToken = Array.from(rawBytes, (b) => b.toString(16).padStart(2, "0")).join("");
+      const digestBuf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(rawToken));
+      const tokenHash = Array.from(new Uint8Array(digestBuf), (b) => b.toString(16).padStart(2, "0")).join("");
+
+      await env.DB.prepare(
+        `INSERT INTO password_reset_tokens (id, email, token_hash, expires_at)
+         VALUES (?, ?, ?, datetime('now', '+30 minutes'))`
+      )
+        .bind(crypto.randomUUID(), user.email, tokenHash)
+        .run();
+
+      const resetUrl = `${url.origin}/login?resetToken=${encodeURIComponent(rawToken)}&email=${encodeURIComponent(user.email)}`;
+
+      // Attempt email delivery if RESEND_API_KEY (env or api_providers) is configured
+      let emailSent = false;
+      let resendKey = (env.RESEND_API_KEY || "").trim();
+      if (!resendKey) {
+        try {
+          const prow = await env.DB.prepare("SELECT api_key FROM api_providers WHERE provider_id IN ('resend', 'email_resend') AND enabled = 1 LIMIT 1")
+            .first<{ api_key: string }>();
+          if (prow?.api_key) resendKey = prow.api_key.trim();
+        } catch {}
+      }
+      if (resendKey) {
+        try {
+          const er = await fetch("https://api.resend.com/emails", {
+            method: "POST",
+            headers: { Authorization: `Bearer ${resendKey}`, "Content-Type": "application/json" },
+            body: JSON.stringify({
+              from: "MovieTime Studio Cloud <noreply@chroniclesofarda.com>",
+              to: [user.email],
+              subject: "Reset Your MovieTime Studio Cloud Password",
+              html: `<p>Click the link below to set a new password for MovieTime Studio Cloud (valid for 30 minutes):</p><p><a href="${resetUrl}">${resetUrl}</a></p>`,
+            }),
+          });
+          emailSent = er.ok;
+        } catch {}
+      }
+
+      if (isBearerCaller) {
+        return json({ ok: true, email: user.email, resetUrl, expiresInMinutes: 30, emailSent });
+      }
+      return json({
+        ok: true,
+        emailSent,
+        message: emailSent
+          ? `Reset link sent to ${user.email} (valid 30 minutes). Check your inbox & spam folder.`
+          : "Email sender (Resend) is not yet configured on this Worker. Paste your Studio Recovery (Worker) Token above — or ask Antigravity for a 1-time Magic Reset Link — to reset your password immediately.",
+      });
+    }
+
+    if (pathname === "/api/auth/reset-password" && request.method === "POST") {
+      await ensureAdminRow(env);
+      const body = (await request.json().catch(() => ({}))) as {
+        email?: string;
+        recoveryToken?: string;
+        newPassword?: string;
+      };
+      const email = (body.email || "").trim().toLowerCase();
+      const recoveryToken = (body.recoveryToken || "").trim();
+      const newPassword = body.newPassword || "";
+
+      if (!email || !recoveryToken || !newPassword) {
+        return json({ ok: false, error: "Admin email, recovery token, and new password are required." }, 400);
+      }
+      if (newPassword.length < 8) {
+        return json({ ok: false, error: "New password must be at least 8 characters." }, 400);
+      }
+
+      await env.DB.prepare(
+        `CREATE TABLE IF NOT EXISTS password_reset_tokens (
+          id TEXT PRIMARY KEY,
+          email TEXT NOT NULL,
+          token_hash TEXT NOT NULL,
+          expires_at TEXT NOT NULL,
+          used_at TEXT,
+          created_at TEXT DEFAULT (datetime('now'))
+        )`
+      ).run();
+
+      // Check 1: Single-use 30-minute Magic Reset Token in D1
+      const digestBuf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(recoveryToken));
+      const tokenHash = Array.from(new Uint8Array(digestBuf), (b) => b.toString(16).padStart(2, "0")).join("");
+      const tokRow = await env.DB.prepare(
+        `SELECT id, email FROM password_reset_tokens
+         WHERE email = ? AND token_hash = ? AND used_at IS NULL AND expires_at > datetime('now')
+         LIMIT 1`
+      )
+        .bind(email, tokenHash)
+        .first<{ id: string; email: string }>();
+
+      // Check 2: Owner Recovery via configured WORKER_API_TOKEN
+      const isWorkerTokenMatch = Boolean(env.WORKER_API_TOKEN) && (await timingSafeStringEqual(recoveryToken, env.WORKER_API_TOKEN || ""));
+
+      if (!tokRow && !isWorkerTokenMatch) {
+        return json({ ok: false, error: "Invalid or expired recovery token. Request a fresh reset link or check your Studio Worker Token." }, 401);
+      }
+
+      const existingUser = await env.DB.prepare("SELECT id, email, role FROM admin_users WHERE email = ?")
+        .bind(email)
+        .first<{ id: string; email: string; role: string }>();
+
+      if (!existingUser) {
+        const defaultAdminEmail = (env.ADMIN_EMAIL || "").trim().toLowerCase();
+        if (isWorkerTokenMatch && defaultAdminEmail && email === defaultAdminEmail) {
+          const freshHash = await hashPassword(newPassword);
+          await env.DB.prepare(
+            "INSERT INTO admin_users (id, email, password_hash, role, must_change_password) VALUES (?, ?, ?, 'admin', 0)"
+          )
+            .bind(crypto.randomUUID(), email, freshHash)
+            .run();
+        } else {
+          return json({ ok: false, error: "Admin email not found. Use your configured Studio admin email." }, 404);
+        }
+      } else {
+        const freshHash = await hashPassword(newPassword);
+        await env.DB.prepare("UPDATE admin_users SET password_hash = ?, must_change_password = 0 WHERE id = ?")
+          .bind(freshHash, existingUser.id)
+          .run();
+      }
+
+      if (tokRow) {
+        await env.DB.prepare("UPDATE password_reset_tokens SET used_at = datetime('now') WHERE id = ?")
+          .bind(tokRow.id)
+          .run();
+      }
+
+      const cookie = await createSessionCookie(email, existingUser?.role || "admin", sessionSecret, isHttps);
+      return json({ ok: true, email, passwordReset: true }, 200, { "Set-Cookie": cookie });
+    }
+
     // 2b. Companion App Email+Password Pairing Login (no manual token copy-paste needed!)
     if (pathname === "/api/workers/pair-login" && request.method === "POST") {
       await ensureAdminRow(env);
@@ -1123,6 +1431,7 @@ ${itemsXml}
         ? body.allowedJobTypes.map((x) => String(x).trim()).filter(Boolean).slice(0, 20)
         : [];
       const loadedModel = String(body.loadedModel || "").trim().toLowerCase();
+      const capabilities = Array.isArray(body.capabilities) ? body.capabilities.map((x) => String(x).trim()) : [];
 
       // Check if admin remotely paused this node
       const wRow = await env.DB.prepare("SELECT paused FROM gpu_workers WHERE worker_id = ?")
@@ -1144,24 +1453,43 @@ ${itemsXml}
           `SELECT * FROM render_jobs
            WHERE status = 'queued' AND (target_backend = 'any' OR target_backend = ?)
            ORDER BY priority DESC, created_at ASC
-           LIMIT 30`
+           LIMIT 45`
         )
           .bind(backend)
           .all<Record<string, unknown>>()
       ).results || [];
 
+      let hasYtAuth = capabilities.includes("youtube_oauth_local");
+      if (!hasYtAuth && candRows.some((r) => String(r.job_type || "") === "youtube_publish")) {
+        const ytProv = await env.DB.prepare(
+          "SELECT api_key FROM api_providers WHERE provider_id = 'youtube_oauth' AND enabled = 1 LIMIT 1"
+        )
+          .first<{ api_key: string }>()
+          .catch(() => null);
+        hasYtAuth = Boolean(ytProv?.api_key && String(ytProv.api_key).trim().length > 10);
+      }
+
       const filtered = candRows.filter((row) => {
         const jt = String(row.job_type || "image");
         if (allowedTypes.length > 0 && !allowedTypes.includes(jt)) return false;
-        // Hard safety guard on Apple Silicon: NEVER hand heavy CUDA/FLUX/MiniMax-H3/LTX-CUDA weights to Mac,
-        // while allowing native MLX video jobs (e.g., Part 6 on dgrauet/ltx-2.3-mlx-q4) explicitly routed to apple_mlx_mps!
+        // S9: Pin youtube_publish exclusively to nodes that hold OAuth credentials or when Cloud OAuth is configured
+        if (jt === "youtube_publish" && !hasYtAuth) return false;
+
+        // Apple Silicon Safety + S4 Co-Render Bridge:
+        // NEVER hand heavy CUDA weights (FLUX, MiniMax-H3, Wan, Hunyuan, CogVideo) to Mac,
+        // while allowing native MLX jobs AND shared ('target_backend = any') LTX beats to co-render as dgrauet/ltx-2.3-mlx-q4!
         if (backend === "apple_mlx_mps") {
           const pStr = String(row.params_json || "").toLowerCase();
           const tb = String(row.target_backend || "any").toLowerCase();
-          if (pStr.includes("flux.1") || pStr.includes("minimax-h3") || pStr.includes("lightricks/ltx-video") || pStr.includes("wan-ai/") || pStr.includes("hunyuanvideo")) {
+          if (pStr.includes("flux.1") || pStr.includes("minimax-h3") || pStr.includes("wan-ai/") || pStr.includes("hunyuanvideo") || pStr.includes("cogvideo")) {
             return false;
           }
-          if ((jt === "video" || jt === "t2v") && tb !== "apple_mlx_mps" && !pStr.includes("ltx-2.3-mlx")) {
+          const isSharedLtx = (jt === "video" || jt === "t2v") && tb === "any" && (pStr.includes("ltx-video") || pStr.includes("ltx") || pStr.includes("allowmlxcorender"));
+          const isExplicitMlx = (jt === "video" || jt === "t2v") && (tb === "apple_mlx_mps" || pStr.includes("ltx-2.3-mlx"));
+          if ((jt === "video" || jt === "t2v") && !isExplicitMlx && !isSharedLtx) {
+            return false;
+          }
+          if (jt !== "video" && jt !== "t2v" && pStr.includes("lightricks/ltx-video")) {
             return false;
           }
         }
@@ -1172,12 +1500,19 @@ ${itemsXml}
         return json({ ok: true, job: null });
       }
 
-      // C5: Model-Affinity Selection within top priority tier (eliminates VRAM model thrashing!)
-      const topPriority = Number(filtered[0].priority || 0);
-      const topTier = filtered.filter((r) => Number(r.priority || 0) === topPriority);
-      let candidate = topTier[0];
+      // On Mac, prioritize image / portrait / explicit MLX work BEFORE dipping into shared cross-GPU LTX co-rendering
+      let pool = filtered;
+      if (backend === "apple_mlx_mps") {
+        const macNative = filtered.filter((r) => String(r.job_type) === "image" || String(r.job_type) === "character_portrait" || String(r.target_backend) === "apple_mlx_mps");
+        if (macNative.length > 0) pool = macNative;
+      }
+
+      // S7: Warm VRAM Model-Affinity Selection within top +-4 priority band (eliminates model swapping!)
+      const topPriority = Number(pool[0].priority || 0);
+      const topBand = pool.filter((r) => Number(r.priority || 0) >= topPriority - 4);
+      let candidate = topBand[0];
       if (loadedModel) {
-        const affine = topTier.find((r) => String(r.params_json || "").toLowerCase().includes(loadedModel));
+        const affine = topBand.find((r) => String(r.params_json || "").toLowerCase().includes(loadedModel));
         if (affine) candidate = affine;
       }
 
@@ -1194,16 +1529,25 @@ ${itemsXml}
         return json({ ok: true, job: null });
       }
 
+      let parsedParams: Record<string, unknown> = {};
+      try { parsedParams = JSON.parse(String(candidate.params_json || "{}")); } catch { parsedParams = {}; }
+      const rawModelStr = String(parsedParams.model || parsedParams.modelOverride || "").toLowerCase();
+      if (backend === "apple_mlx_mps" && (String(candidate.job_type) === "video" || String(candidate.job_type) === "t2v") && (!rawModelStr || rawModelStr.includes("lightricks/ltx-video"))) {
+        parsedParams.model = "dgrauet/ltx-2.3-mlx-q4";
+        parsedParams.modelOverride = "dgrauet/ltx-2.3-mlx-q4";
+        parsedParams.coRenderedMlx = true;
+      }
+
       return json({
         ok: true,
         job: {
           ...candidate,
-          params: JSON.parse(String(candidate.params_json || "{}")),
+          params: parsedParams,
         },
       });
     }
 
-    // 7b. Fleet Queue Self-Healing & Orchestration Endpoints (C3, C7, C8, C9, C18)
+    // 7b. Fleet Queue Self-Healing & Orchestration Endpoints
     if (pathname === "/api/jobs/reclaim-stale" && request.method === "POST") {
       const r1 = await env.DB.prepare(
         `UPDATE render_jobs
@@ -1216,9 +1560,20 @@ ${itemsXml}
       return json({ ok: true, reclaimed: r1.meta.changes || 0 });
     }
 
-    if (pathname === "/api/jobs/reprioritize" && request.method === "POST") {
+    if ((pathname === "/api/jobs/enable-dual-gpu" || pathname === "/api/jobs/reprioritize") && request.method === "POST") {
       const b = (await request.json().catch(() => ({}))) as { target?: string; priority?: number };
-      const target = String(b.target || "part5").toLowerCase();
+      const target = pathname === "/api/jobs/enable-dual-gpu" ? "part5_dual_gpu" : String(b.target || "part5").toLowerCase();
+      if (target === "part5_dual_gpu") {
+        const res = await env.DB.prepare(
+          `UPDATE render_jobs
+           SET target_backend = 'any'
+           WHERE status = 'queued'
+             AND job_type IN ('video', 't2v')
+             AND target_backend = 'nvidia_cuda'
+             AND params_json LIKE '%LTX-Video%'`
+        ).run();
+        return json({ ok: true, target: "part5_dual_gpu", updated: res.meta.changes || 0 });
+      }
       const prio = Math.max(1, Math.min(100, Number(b.priority || 30)));
       let sql = "UPDATE render_jobs SET priority = ? WHERE status = 'queued' AND label LIKE 'Part 5%'";
       if (target === "part6") {
@@ -1232,6 +1587,165 @@ ${itemsXml}
       }
       const res = await env.DB.prepare(sql).bind(prio).run();
       return json({ ok: true, target, priority: prio, updated: res.meta.changes || 0 });
+    }
+
+    // 7b2. Higgsfield Shot Director & Unified Production Engine Presets/Dispatch
+    if (pathname === "/api/studio/director-presets" && request.method === "GET") {
+      const speedRows = (
+        await env.DB.prepare(
+          `SELECT COALESCE(json_extract(params_json, '$.modelOverride'), json_extract(params_json, '$.model'), job_type) AS model,
+                  ROUND(AVG(render_sec), 1) AS avg_sec, COUNT(*) AS cnt
+           FROM render_jobs WHERE status = 'completed' AND render_sec > 0
+           GROUP BY model`
+        ).all<{ model: string; avg_sec: number; cnt: number }>()
+          .catch(() => ({ results: [] }))
+      ).results || [];
+      return json({
+        ok: true,
+        speedStats: speedRows,
+        eraGuardrail: "authentic First Age forged iron, rough stone, timber & wool, completely wordless with no glass windows, no modern railings, no text",
+        cameraPresets: [
+          { id: "slow_push_in", name: "Slow Push-In", category: "Dialogue & Drama", focalMm: 50, intensity: 4, vector: "Steady dolly push-in", prompt: "Slow measured rectilinear dolly push-in, 50mm anamorphic lens, deep bokeh separation" },
+          { id: "anamorphic_dolly_zoom", name: "Anamorphic Dolly Zoom", category: "Tension", focalMm: 35, intensity: 6, vector: "Vertigo counter-zoom", prompt: "Dramatic 35mm anamorphic dolly-zoom tension shift keeping subject razor sharp" },
+          { id: "fpv_raven_dive", name: "FPV Raven Dive", category: "Epic Vista", focalMm: 16, intensity: 8, vector: "Aerial fortress glide", prompt: "Sweeping 16mm wide aerial descent gliding through mist over ancient mountain arches" },
+          { id: "hero_low_push", name: "Hero Low-Angle Push", category: "Heroic", focalMm: 24, intensity: 6, vector: "Low silhouette rise", prompt: "Low-angle heroic 24mm push elevating armored silhouette against volumetric light shafts" },
+          { id: "orbit_arc_360", name: "360° Climax Orbit", category: "Duel", focalMm: 35, intensity: 7, vector: "Curved steadicam arc", prompt: "Controlled curved orbital arc moving smoothly around central figures with billowing cloaks" },
+          { id: "cathedral_crane_up", name: "Cathedral Crane Rise", category: "Scale Reveal", focalMm: 24, intensity: 5, vector: "Vertical stone reveal", prompt: "Majestic vertical crane rise revealing towering underground Elven stone halls lit by lamps" },
+          { id: "intimate_85mm_dof", name: "85mm Shallow-DOF", category: "Character Soul", focalMm: 85, intensity: 3, vector: "Locked intimate portrait", prompt: "Locked-off 85mm telephoto portrait with creamy bokeh, gentle breathing and eye glint" },
+          { id: "handheld_battle", name: "Handheld Clash", category: "War & Siege", focalMm: 35, intensity: 8, vector: "Tactile battle motion", prompt: "Tactile subtle handheld combat energy tracking steel clash amidst battle smoke and ash" },
+          { id: "ember_parallax_25d", name: "2.5D Ember Tableau", category: "Tier-3 Fast (<2s)", focalMm: 24, intensity: 2, vector: "Crisp 1080p parallax", prompt: "Monumental wide cinema tableau with slow parallax drift and warm rising embers, zero morphing" },
+          { id: "slow_pull_out", name: "Tragic Pull-Out", category: "Isolation", focalMm: 35, intensity: 4, vector: "Slow widening retreat", prompt: "Slow mournful pull-back revealing lone figure inside vast snow-swept northern ruins" },
+          { id: "torchlit_over_shoulder", name: "Torchlit Over-Shoulder", category: "Council & Oath", focalMm: 50, intensity: 4, vector: "Warm over-shoulder", prompt: "Over-the-shoulder 50mm dialogue framing bathed in warm wavering torchlight" },
+          { id: "starlight_crown_reveal", name: "Silmaril Starlight", category: "Mythic Wonder", focalMm: 50, intensity: 4, vector: "Luminous halo push", prompt: "Poetic slow push into pure starlight halo reflecting on hammered silver armor" },
+        ],
+        profiles: [
+          { id: "cinema_hybrid", name: "Tiered Cinema Hybrid (Recommended · 3.3× Faster)", vram: "24GB RTX + M5", kfModel: "black-forest-labs/FLUX.1-dev", vidModel: "LTX + MiniMax-H3 + 2.5D", estSpeed: "2.7 hrs / Part" },
+          { id: "dual_gpu_fast", name: "Dual-GPU Co-Render Turbo ($0 Local)", vram: "Any GPU Pool", kfModel: "Tongyi-MAI/Z-Image-Turbo", vidModel: "CUDA LTX-0.9.7 + MLX LTX-2.3", estSpeed: "23s / clip net" },
+          { id: "mlx_native", name: "Apple Silicon MLX Solo ($0 MacBook)", vram: ">=24GB Unified", kfModel: "Tongyi-MAI/Z-Image-Turbo", vidModel: "dgrauet/ltx-2.3-mlx-q4", estSpeed: "68s / clip" },
+          { id: "flux_h3_master", name: "Master Explainer Flagship (FLUX + H3)", vram: "24GB RTX 3090", kfModel: "black-forest-labs/FLUX.1-dev", vidModel: "unsloth/MiniMax-H3-GGUF", estSpeed: "164s / hero clip" },
+        ],
+      });
+    }
+
+    if (pathname === "/api/studio/produce" && request.method === "POST") {
+      const b = (await request.json().catch(() => ({}))) as {
+        mode?: string;
+        brandId?: string;
+        prompt?: string;
+        cameraPreset?: string;
+        focalMm?: number;
+        motionIntensity?: number;
+        profile?: string;
+        jobType?: string;
+        episodeNumber?: number;
+        characterNames?: string[];
+        voiceMode?: string;
+        scorePreset?: string;
+      };
+      const brand = await resolveBrand(env, b.brandId);
+      const pid = brand.project_id;
+      const profileId = String(b.profile || "cinema_hybrid");
+      const mode = String(b.mode || "shot_preview");
+
+      if (mode === "shot_preview") {
+        const focal = Math.max(14, Math.min(135, Number(b.focalMm || 50)));
+        const intensity = Math.max(1, Math.min(10, Number(b.motionIntensity || 4)));
+        const jtype = b.jobType === "video" || b.jobType === "t2v" ? "t2v" : "image";
+        const useFlux = profileId === "cinema_hybrid" || profileId === "flux_h3_master";
+        const modelId = jtype === "image"
+          ? (useFlux ? "black-forest-labs/FLUX.1-dev" : "Tongyi-MAI/Z-Image-Turbo")
+          : (profileId === "mlx_native" ? "dgrauet/ltx-2.3-mlx-q4" : (profileId === "flux_h3_master" ? "unsloth/MiniMax-H3-GGUF" : "Lightricks/LTX-Video-0.9.7-distilled"));
+        const targetBackend = modelId.includes("mlx") ? "apple_mlx_mps" : (modelId.includes("FLUX") || modelId.includes("MiniMax") ? "nvidia_cuda" : "any");
+        const castLine = Array.isArray(b.characterNames) && b.characterNames.length ? (" Characters: " + b.characterNames.join(", ") + ".") : "";
+        const eraGuard = "authentic First Age forged iron, rough stone, timber & wool, photorealistic cinema, no glass windows, no modern railings, no text, no watermarks.";
+        const fullPrompt = ("Epic mythic cinema frame (" + focal + "mm anamorphic, motion intensity " + intensity + "/10, preset " + String(b.cameraPreset || "slow_push_in") + "). " + String(b.prompt || brand.visual_bible || "").trim() + castLine + " " + eraGuard).slice(0, 1500);
+        const jid = crypto.randomUUID();
+        const label = "Director · " + String(b.cameraPreset || "Hero Shot").slice(0, 42);
+        await env.DB.prepare(
+          `INSERT INTO render_jobs (id, project_id, job_type, target_backend, priority, label, prompt, params_json)
+           VALUES (?, ?, ?, ?, 45, ?, ?, ?)`
+        )
+          .bind(
+            jid,
+            pid,
+            jtype,
+            targetBackend,
+            label,
+            fullPrompt,
+            JSON.stringify({
+              width: jtype === "image" ? (useFlux ? 1280 : 1024) : 896,
+              height: jtype === "image" ? (useFlux ? 720 : 576) : 512,
+              steps: jtype === "image" ? (useFlux ? 20 : 8) : 8,
+              durationSec: 4.2,
+              fps: 24,
+              model: modelId,
+              modelOverride: modelId,
+              cameraPreset: b.cameraPreset || "slow_push_in",
+              autoQa: true,
+            })
+          )
+          .run();
+        return json({
+          ok: true,
+          mode,
+          jobId: jid,
+          targetBackend,
+          model: modelId,
+          estimatedSec: jtype === "image" ? (useFlux ? 38 : 8) : (targetBackend === "apple_mlx_mps" ? 68 : 36),
+          cloudCostSavedUsd: jtype === "image" ? 0.05 : 0.38,
+        });
+      }
+
+      // Episode Batch Dispatcher: queue key opening beats into D1 + link unified producer config
+      const epNum = Math.max(1, Math.min(9, Number(b.episodeNumber || 7)));
+      const epRow = await env.DB.prepare("SELECT id, title FROM episodes WHERE project_id = ? AND episode_number = ? LIMIT 1")
+        .bind(pid, epNum)
+        .first<{ id: string; title: string }>();
+      const baseBeats = [
+        "Wide establishing aerial mist panorama over ancient fortress and mountains at first dawn",
+        "Close-up 85mm cinema portrait of the hero in battle-worn First Age cloaked armor",
+        "Torchlit stone council hall gathering of armored leaders in dramatic chiaroscuro",
+      ];
+      const jobIds: string[] = [];
+      const useFlux = profileId === "cinema_hybrid" || profileId === "flux_h3_master";
+      for (let i = 0; i < baseBeats.length; i++) {
+        const jid = crypto.randomUUID();
+        const isHero = i === 1 && useFlux;
+        const mId = isHero ? "black-forest-labs/FLUX.1-dev" : "Tongyi-MAI/Z-Image-Turbo";
+        await env.DB.prepare(
+          `INSERT INTO render_jobs (id, project_id, episode_id, job_type, target_backend, priority, label, prompt, params_json)
+           VALUES (?, ?, ?, 'image', ?, 28, ?, ?, ?)`
+        )
+          .bind(
+            jid,
+            pid,
+            epRow?.id || null,
+            isHero ? "nvidia_cuda" : "any",
+            "Part " + epNum + " · Unified Opener Beat " + (i + 1) + "/3",
+            "Epic mythic cinema frame (35mm lens). " + baseBeats[i] + ". " + String(b.prompt || "") + " Authentic First Age stone & timber, no modern windows, no text.",
+            JSON.stringify({
+              width: isHero ? 1280 : 1024,
+              height: isHero ? 720 : 576,
+              steps: isHero ? 20 : 8,
+              modelOverride: mId,
+              profile: profileId,
+              voiceMode: b.voiceMode || "multi_cast",
+              scorePreset: b.scorePreset || "auto",
+              autoQa: true,
+            })
+          )
+          .run();
+        jobIds.push(jid);
+      }
+      return json({
+        ok: true,
+        mode: "episode_batch",
+        episodeNumber: epNum,
+        episodeTitle: epRow?.title || ("Part " + epNum),
+        profileId,
+        queuedJobIds: jobIds,
+        cloudCostSavedUsd: 52.4,
+      });
     }
 
     if (pathname === "/api/jobs/retry-failed" && request.method === "POST") {
@@ -1835,10 +2349,13 @@ ${itemsXml}
       if (!key) return json({ ok: false, error: "Invalid or missing ?key=" }, 400);
       if (!request.body) return json({ ok: false, error: "Empty request body" }, 400);
 
+      await ensureMediaCategoryColumn(env.DB);
       const contentType = request.headers.get("Content-Type") || "application/octet-stream";
       const title = (url.searchParams.get("title") || key.split("/").pop() || key).slice(0, 180);
       const projectId = url.searchParams.get("projectId") || "5c5af5a5-878c-466f-b648-4421502771f7";
       const episodeId = url.searchParams.get("episodeId") || null;
+      const reqCategory = (url.searchParams.get("category") || "").trim();
+      const explicitCategory = ["book_animation", "explainers", "shorts", "labs", "assets"].includes(reqCategory) ? reqCategory : null;
 
       const obj = await env.MEDIA.put(key, request.body, {
         httpMetadata: { contentType },
@@ -1846,17 +2363,81 @@ ${itemsXml}
 
       const sizeBytes = obj?.size || Number(request.headers.get("Content-Length") || 0);
       await env.DB.prepare(
-        `INSERT INTO media_assets (id, project_id, episode_id, kind, title, r2_key, content_type, size_bytes)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        `INSERT INTO media_assets (id, project_id, episode_id, kind, title, r2_key, content_type, size_bytes, category)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(r2_key) DO UPDATE SET
            title = excluded.title,
            content_type = excluded.content_type,
-           size_bytes = excluded.size_bytes`
+           size_bytes = excluded.size_bytes,
+           category = COALESCE(excluded.category, media_assets.category)`
       )
-        .bind(crypto.randomUUID(), projectId, episodeId, inferKind(contentType, key), title, key, contentType, sizeBytes)
+        .bind(crypto.randomUUID(), projectId, episodeId, inferKind(contentType, key), title, key, contentType, sizeBytes, explicitCategory)
         .run();
 
-      return json({ ok: true, r2Key: key, sizeBytes, url: `/api/r2/object/${key}` });
+      return json({ ok: true, r2Key: key, sizeBytes, category: explicitCategory, url: `/api/r2/object/${key}` });
+    }
+
+    // 9b. Cloudflare R2 Native Multipart Upload (supports 500MB-5TB feature-film & explainer masters!)
+    if (pathname === "/api/r2/multipart/create" && request.method === "POST") {
+      const b = (await request.json().catch(() => ({}))) as { key?: string; contentType?: string };
+      const key = sanitizeR2Key(b.key || "");
+      if (!key) return json({ ok: false, error: "Invalid or missing key" }, 400);
+      const contentType = b.contentType || "video/mp4";
+      const mpu = await env.MEDIA.createMultipartUpload(key, {
+        httpMetadata: { contentType },
+      });
+      return json({ ok: true, key: mpu.key, uploadId: mpu.uploadId });
+    }
+
+    if (pathname === "/api/r2/multipart/part" && request.method === "PUT") {
+      const key = sanitizeR2Key(url.searchParams.get("key") || "");
+      const uploadId = url.searchParams.get("uploadId") || "";
+      const partNumber = Number(url.searchParams.get("partNumber") || "0");
+      if (!key || !uploadId || !Number.isInteger(partNumber) || partNumber < 1) {
+        return json({ ok: false, error: "Missing key, uploadId, or valid partNumber" }, 400);
+      }
+      if (!request.body) return json({ ok: false, error: "Empty part body" }, 400);
+      const mpu = env.MEDIA.resumeMultipartUpload(key, uploadId);
+      const uploaded = await mpu.uploadPart(partNumber, request.body);
+      return json({ ok: true, partNumber: uploaded.partNumber, etag: uploaded.etag });
+    }
+
+    if (pathname === "/api/r2/multipart/complete" && request.method === "POST") {
+      const b = (await request.json().catch(() => ({}))) as {
+        key?: string;
+        uploadId?: string;
+        parts?: Array<{ partNumber: number; etag: string }>;
+        contentType?: string;
+        title?: string;
+        projectId?: string;
+        episodeId?: string | null;
+        category?: string | null;
+      };
+      const key = sanitizeR2Key(b.key || "");
+      if (!key || !b.uploadId || !Array.isArray(b.parts) || b.parts.length === 0) {
+        return json({ ok: false, error: "Missing key, uploadId, or parts" }, 400);
+      }
+      await ensureMediaCategoryColumn(env.DB);
+      const mpu = env.MEDIA.resumeMultipartUpload(key, b.uploadId);
+      const obj = await mpu.complete(b.parts);
+      const contentType = b.contentType || "video/mp4";
+      const title = (b.title || key.split("/").pop() || key).slice(0, 180);
+      const projectId = b.projectId || "5c5af5a5-878c-466f-b648-4421502771f7";
+      const sizeBytes = obj?.size || 0;
+      const reqCat = String(b.category || "").trim();
+      const explicitCategory = ["book_animation", "explainers", "shorts", "labs", "assets"].includes(reqCat) ? reqCat : null;
+      await env.DB.prepare(
+        `INSERT INTO media_assets (id, project_id, episode_id, kind, title, r2_key, content_type, size_bytes, category)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(r2_key) DO UPDATE SET
+           title = excluded.title,
+           content_type = excluded.content_type,
+           size_bytes = excluded.size_bytes,
+           category = COALESCE(excluded.category, media_assets.category)`
+      )
+        .bind(crypto.randomUUID(), projectId, b.episodeId || null, inferKind(contentType, key), title, key, contentType, sizeBytes, explicitCategory)
+        .run();
+      return json({ ok: true, r2Key: key, sizeBytes, category: explicitCategory, url: `/api/r2/object/${key}` });
     }
 
     // 10. Cloudflare R2 Streaming Read with HTTP Range (206 Partial Content for instant <video> scrubbing!)
@@ -2172,8 +2753,16 @@ ${itemsXml}
       });
     }
 
-    // 10d. External Mix-and-Match Cloud API Providers Vault (Kling, Seedance 2.5, ElevenLabs, HeyGen, Veo 3.1, Runway, fal.ai)
+    // 10d. External Mix-and-Match Cloud API Providers Vault (Vivix W1.2/A1, Kling, Seedance 2.5, ElevenLabs, HeyGen, Veo 3.1, Runway, fal.ai, YouTube OAuth)
     if (pathname === "/api/providers" && request.method === "GET") {
+      await env.DB.prepare(
+        `INSERT OR IGNORE INTO api_providers (provider_id, category, display_name, base_url, default_model, default_voice_or_avatar, cost_per_unit, docs_url, enabled)
+         VALUES ('youtube_oauth', 'social', 'YouTube Data API v3 (Synced OAuth JSON — Paste youtube_token.json)', 'https://www.googleapis.com/youtube/v3', 'videos.insert', '@ChroniclesOfArdaTV', '$0.00 FREE API', 'https://console.cloud.google.com/apis/credentials', 0)`
+      ).run().catch(() => {});
+      await env.DB.prepare(
+        `INSERT OR IGNORE INTO api_providers (provider_id, category, display_name, base_url, default_model, default_voice_or_avatar, cost_per_unit, docs_url, enabled)
+         VALUES ('vivix_direct', 'video', 'Vivix W1.2 + A1 Cinema API (5–15s · 1080p/2K · First+Last Frame · Lip-Sync)', 'https://api.vivix.ai', 'vivix-w1.2', 'vivix-a1', '$0.005–$0.015 / sec', 'https://docs.vivix.ai', 0)`
+      ).run().catch(() => {});
       const rows = await env.DB.prepare("SELECT * FROM api_providers ORDER BY category ASC, display_name ASC").all<Record<string, unknown>>();
       const providers = (rows.results || []).map((p) => ({
         providerId: p.provider_id,
@@ -2207,6 +2796,12 @@ ${itemsXml}
       };
       const pid = (b.providerId || "").trim();
       if (!pid) return json({ ok: false, error: "providerId required" }, 400);
+      if (pid === "vivix_direct") {
+        await env.DB.prepare(
+          `INSERT OR IGNORE INTO api_providers (provider_id, category, display_name, base_url, default_model, default_voice_or_avatar, cost_per_unit, docs_url, enabled)
+           VALUES ('vivix_direct', 'video', 'Vivix W1.2 + A1 Cinema API (5–15s · 1080p/2K · First+Last Frame · Lip-Sync)', 'https://api.vivix.ai', 'vivix-w1.2', 'vivix-a1', '$0.005–$0.015 / sec', 'https://docs.vivix.ai', 0)`
+        ).run().catch(() => {});
+      }
       const cur = await env.DB.prepare("SELECT * FROM api_providers WHERE provider_id = ?").bind(pid).first<Record<string, unknown>>();
       if (!cur) return json({ ok: false, error: "Unknown provider" }, 404);
       const nextKey = b.apiKey && b.apiKey.trim() ? b.apiKey.trim() : String(cur.api_key || "");
@@ -2243,7 +2838,26 @@ ${itemsXml}
       let ok = false;
       let msg = "";
       try {
-        if (pid === "elevenlabs") {
+        if (pid === "vivix_direct") {
+          const vBase = base || "https://api.vivix.ai";
+          const hdrs = { Authorization: `Bearer ${key}`, "User-Agent": "MovieTime-Studio-Cloud/2.11" };
+          const [mr, br] = await Promise.all([
+            fetch(`${vBase}/v1/models`, { headers: hdrs }),
+            fetch(`${vBase}/v1/balance`, { headers: hdrs }),
+          ]);
+          const mj = (await mr.json().catch(() => ({}))) as { code?: number; message?: string; data?: { models?: Array<{ name?: string }> } };
+          const bj = (await br.json().catch(() => ({}))) as { code?: number; data?: { balances?: Array<{ scope?: string; available?: number }> } };
+          ok = mr.ok && mj.code === 0;
+          if (ok) {
+            const models = mj.data?.models || [];
+            const bals = bj.data?.balances || [];
+            const wCr = Number(bals.find((x) => x.scope === "W")?.available || 0);
+            const aCr = Number(bals.find((x) => x.scope === "A")?.available || 0);
+            msg = `Connected to Vivix (${models.length} models · ${wCr.toLocaleString()} W cr ~$${(wCr * 0.003).toFixed(2)} · ${aCr.toLocaleString()} A cr)`;
+          } else {
+            msg = `HTTP ${mr.status} (code=${mj.code ?? "?"}) — ${mj.message || "verify Vivix API key"}`;
+          }
+        } else if (pid === "elevenlabs") {
           const r = await fetch(`${base || "https://api.elevenlabs.io/v1"}/user`, { headers: { "xi-api-key": key } });
           ok = r.ok;
           if (r.ok) {
@@ -2365,6 +2979,47 @@ ${itemsXml}
           } else {
             msg = `HTTP ${r.status} — verify Pinterest OAuth Access Token`;
           }
+        } else if (pid === "youtube_oauth") {
+          try {
+            const parsed = JSON.parse(key) as { refresh_token?: string; client_id?: string; client_secret?: string; token_uri?: string; token?: string };
+            let accessToken = parsed.token || "";
+            if (parsed.refresh_token && parsed.client_id && parsed.client_secret) {
+              const form = new URLSearchParams({
+                client_id: parsed.client_id,
+                client_secret: parsed.client_secret,
+                refresh_token: parsed.refresh_token,
+                grant_type: "refresh_token",
+              });
+              const tr = await fetch(parsed.token_uri || "https://oauth2.googleapis.com/token", {
+                method: "POST",
+                headers: { "Content-Type": "application/x-www-form-urlencoded" },
+                body: form.toString(),
+              });
+              if (tr.ok) {
+                const tj = (await tr.json()) as { access_token?: string };
+                if (tj.access_token) accessToken = tj.access_token;
+              }
+            }
+            if (!accessToken) {
+              ok = false;
+              msg = "Could not refresh YouTube OAuth2 token — paste full youtube_token.json (client_id, client_secret, refresh_token)";
+            } else {
+              const ch = await fetch("https://www.googleapis.com/youtube/v3/channels?part=snippet&mine=true", {
+                headers: { Authorization: `Bearer ${accessToken}` },
+              });
+              ok = ch.ok;
+              if (ch.ok) {
+                const cj = (await ch.json()) as { items?: Array<{ snippet?: { title?: string; customUrl?: string } }> };
+                const item = cj.items?.[0]?.snippet;
+                msg = `Connected to YouTube (${item?.title || "Channel"} ${item?.customUrl || ""}) — Direct Cloud Upload Ready!`.trim();
+              } else {
+                msg = `YouTube API returned HTTP ${ch.status} — re-authorize youtube_token.json`;
+              }
+            }
+          } catch {
+            ok = false;
+            msg = "Invalid JSON — paste complete youtube_token.json contents";
+          }
         } else if (pid === "social_webhook") {
           const targetUrl = base || key;
           ok = targetUrl.startsWith("https://") && !targetUrl.includes("your-webhook");
@@ -2449,44 +3104,140 @@ ${itemsXml}
 
     // 11. Brand-Aware Dashboard Overview Data (?brand=<brandId>)
     if (pathname === "/api/dashboard" && request.method === "GET") {
+      await ensureMediaCategoryColumn(env.DB);
+      await env.DB.prepare(
+        `INSERT OR IGNORE INTO api_providers (provider_id, category, display_name, base_url, default_model, default_voice_or_avatar, cost_per_unit, docs_url, enabled)
+         VALUES ('youtube_oauth', 'social', 'YouTube Data API v3 (Synced OAuth JSON — Paste youtube_token.json)', 'https://www.googleapis.com/youtube/v3', 'videos.insert', '@ChroniclesOfArdaTV', '$0.00 FREE API', 'https://console.cloud.google.com/apis/credentials', 0)`
+      ).run().catch(() => {});
       const activeBrand = await resolveBrand(env, url.searchParams.get("brand"));
       const pid = activeBrand.project_id;
-      const [allBrands, projects, episodes, workers, jobs, media, comp, podcastEps, syndItems, castRows, linkRows, aiCfg, chatRows, wfProfs, provRows, socialProfs, paidCamps] =
-        await Promise.all([
-          env.DB.prepare("SELECT * FROM brands ORDER BY created_at ASC").all<BrandRecord>(),
-          env.DB.prepare("SELECT * FROM projects WHERE id = ? ORDER BY updated_at DESC").bind(pid).all(),
-          env.DB.prepare("SELECT * FROM episodes WHERE project_id = ? ORDER BY episode_number ASC").bind(pid).all(),
-          env.DB.prepare("SELECT * FROM gpu_workers ORDER BY last_seen_at DESC").all(),
-          env.DB.prepare(
-            `SELECT * FROM render_jobs
-             ORDER BY CASE status WHEN 'claimed' THEN 0 WHEN 'running' THEN 0 WHEN 'queued' THEN 1 WHEN 'failed' THEN 2 ELSE 3 END ASC,
-                      priority DESC,
-                      created_at DESC
-             LIMIT 120`
-          ).all(),
-          env.DB.prepare("SELECT * FROM media_assets WHERE project_id = ? ORDER BY created_at DESC LIMIT 200").bind(pid).all(),
-          env.DB.prepare("SELECT version, updated_at FROM companion_releases WHERE id = 'latest'").first<{
-            version: string;
-            updated_at: string;
-          }>(),
-          env.DB.prepare("SELECT * FROM podcast_episodes ORDER BY episode_number DESC").all(),
-          env.DB.prepare("SELECT * FROM syndication_queue ORDER BY created_at DESC LIMIT 180").all(),
-          env.DB.prepare("SELECT * FROM cast_profiles WHERE project_id = ? ORDER BY collection ASC, name ASC").bind(pid).all(),
-          env.DB.prepare("SELECT * FROM published_links WHERE project_id = ? ORDER BY category ASC, views DESC, title ASC LIMIT 200").bind(pid).all(),
-          env.DB.prepare("SELECT provider, model, base_url, api_key FROM ai_settings WHERE id = 'default'").first<{
-            provider: string;
-            model: string;
-            base_url: string;
-            api_key: string;
-          }>(),
-          env.DB.prepare("SELECT * FROM ai_chat_messages ORDER BY created_at ASC LIMIT 50").all(),
-          env.DB.prepare("SELECT * FROM workflow_profiles WHERE brand_id IN ('global', ?) ORDER BY is_default DESC, category ASC, updated_at DESC")
-            .bind(activeBrand.id)
-            .all(),
-          env.DB.prepare("SELECT * FROM api_providers ORDER BY category ASC, display_name ASC").all<Record<string, unknown>>(),
-          env.DB.prepare("SELECT * FROM social_profiles WHERE brand_id = ? ORDER BY platform ASC").bind(activeBrand.id).all(),
-          env.DB.prepare("SELECT * FROM paid_campaigns WHERE brand_id = ? ORDER BY daily_budget_usd DESC, platform ASC").bind(activeBrand.id).all(),
-        ]);
+      const [
+        allBrands,
+        projects,
+        episodes,
+        workers,
+        jobs,
+        mediaMastersAndShorts,
+        mediaLabCloud,
+        mediaExplicitCat,
+        mediaShots,
+        mediaCuratedAssets,
+        mediaRawBeats,
+        mediaAggStats,
+        comp,
+        podcastEps,
+        syndItems,
+        castRows,
+        linkRows,
+        aiCfg,
+        chatRows,
+        wfProfs,
+        provRows,
+        socialProfs,
+        paidCamps,
+      ] = await Promise.all([
+        env.DB.prepare("SELECT * FROM brands ORDER BY created_at ASC").all<BrandRecord>(),
+        env.DB.prepare("SELECT * FROM projects WHERE id = ? ORDER BY updated_at DESC").bind(pid).all(),
+        env.DB.prepare("SELECT * FROM episodes WHERE project_id = ? ORDER BY episode_number ASC").bind(pid).all(),
+        env.DB.prepare("SELECT * FROM gpu_workers ORDER BY last_seen_at DESC").all(),
+        env.DB.prepare(
+          `SELECT * FROM render_jobs
+           ORDER BY CASE status WHEN 'claimed' THEN 0 WHEN 'running' THEN 0 WHEN 'queued' THEN 1 WHEN 'failed' THEN 2 ELSE 3 END ASC,
+                    priority DESC,
+                    created_at DESC
+           LIMIT 120`
+        ).all(),
+        env.DB.prepare(
+          `SELECT * FROM media_assets
+           WHERE project_id = ? AND content_type LIKE 'video/%'
+             AND r2_key NOT LIKE '%/cloud_renders/%'
+             AND r2_key NOT LIKE '%/explainers_h3/%/beats/%'
+             AND r2_key NOT LIKE '%/videos/shot_%'
+           ORDER BY created_at DESC LIMIT 260`
+        ).bind(pid).all<Record<string, unknown>>(),
+        env.DB.prepare(
+          `SELECT * FROM media_assets
+           WHERE project_id = ? AND content_type LIKE 'video/%'
+             AND r2_key LIKE '%/cloud_renders/%'
+             AND (title LIKE '%Showdown%' OR title LIKE '%60s Movie%' OR title LIKE '%Movie%' OR title LIKE '%QA Fix%' OR title LIKE 'Cloud Studio%')
+           ORDER BY created_at DESC LIMIT 60`
+        ).bind(pid).all<Record<string, unknown>>(),
+        env.DB.prepare(
+          `SELECT * FROM media_assets WHERE project_id = ? AND category IS NOT NULL ORDER BY created_at DESC LIMIT 120`
+        ).bind(pid).all<Record<string, unknown>>().catch(() => ({ results: [] as Record<string, unknown>[] })),
+        env.DB.prepare(
+          `SELECT * FROM media_assets WHERE project_id = ? AND r2_key LIKE '%/videos/shot_%' ORDER BY created_at DESC LIMIT 72`
+        ).bind(pid).all<Record<string, unknown>>(),
+        env.DB.prepare(
+          `SELECT * FROM media_assets
+           WHERE project_id = ?
+             AND (r2_key LIKE '%/thumbnails/%' OR r2_key LIKE '%/plates/%' OR r2_key LIKE '%/continuity/%' OR r2_key LIKE '%/characters/%' OR r2_key LIKE 'podcast/%' OR r2_key LIKE 'branding/%' OR content_type = 'audio/mpeg')
+           ORDER BY created_at DESC LIMIT 140`
+        ).bind(pid).all<Record<string, unknown>>(),
+        env.DB.prepare(
+          `SELECT * FROM media_assets
+           WHERE project_id = ? AND content_type LIKE 'video/%'
+             AND (r2_key LIKE '%/cloud_renders/%' OR r2_key LIKE '%/explainers_h3/%/beats/%')
+           ORDER BY created_at DESC LIMIT 48`
+        ).bind(pid).all<Record<string, unknown>>(),
+        env.DB.prepare(
+          `SELECT COUNT(*) AS totalAssets,
+                  SUM(CASE WHEN r2_key LIKE '%/videos/shot_%' THEN 1 ELSE 0 END) AS totalShots,
+                  SUM(CASE WHEN content_type LIKE 'video/%' AND (r2_key LIKE '%/cloud_renders/%' OR r2_key LIKE '%/explainers_h3/%/beats/%') THEN 1 ELSE 0 END) AS totalMicroBeats
+           FROM media_assets WHERE project_id = ?`
+        ).bind(pid).first<{ totalAssets: number; totalShots: number; totalMicroBeats: number }>().catch(() => null),
+        env.DB.prepare("SELECT version, updated_at FROM companion_releases WHERE id = 'latest'").first<{
+          version: string;
+          updated_at: string;
+        }>(),
+        env.DB.prepare("SELECT * FROM podcast_episodes ORDER BY episode_number DESC").all(),
+        env.DB.prepare("SELECT * FROM syndication_queue ORDER BY created_at DESC LIMIT 180").all(),
+        env.DB.prepare("SELECT * FROM cast_profiles WHERE project_id = ? ORDER BY collection ASC, name ASC").bind(pid).all(),
+        env.DB.prepare("SELECT * FROM published_links WHERE project_id = ? ORDER BY category ASC, views DESC, title ASC LIMIT 200").bind(pid).all(),
+        env.DB.prepare("SELECT provider, model, base_url, api_key FROM ai_settings WHERE id = 'default'").first<{
+          provider: string;
+          model: string;
+          base_url: string;
+          api_key: string;
+        }>(),
+        env.DB.prepare("SELECT * FROM ai_chat_messages ORDER BY created_at ASC LIMIT 50").all(),
+        env.DB.prepare("SELECT * FROM workflow_profiles WHERE brand_id IN ('global', ?) ORDER BY is_default DESC, category ASC, updated_at DESC")
+          .bind(activeBrand.id)
+          .all(),
+        env.DB.prepare("SELECT * FROM api_providers ORDER BY category ASC, display_name ASC").all<Record<string, unknown>>(),
+        env.DB.prepare("SELECT * FROM social_profiles WHERE brand_id = ? ORDER BY platform ASC").bind(activeBrand.id).all(),
+        env.DB.prepare("SELECT * FROM paid_campaigns WHERE brand_id = ? ORDER BY daily_budget_usd DESC, platform ASC").bind(activeBrand.id).all(),
+      ]);
+
+      const seenMediaKeys = new Set<string>();
+      const mergedMedia: Array<Record<string, unknown>> = [];
+      for (const batch of [
+        mediaExplicitCat.results || [],
+        mediaMastersAndShorts.results || [],
+        mediaLabCloud.results || [],
+        mediaShots.results || [],
+        mediaCuratedAssets.results || [],
+        mediaRawBeats.results || [],
+      ]) {
+        for (const row of batch) {
+          const k = String(row.r2_key || "");
+          if (!k || seenMediaKeys.has(k)) continue;
+          seenMediaKeys.add(k);
+          mergedMedia.push(classifyMediaAsset(row, pid));
+        }
+      }
+      const mediaCounts = {
+        totalAssets: Number(mediaAggStats?.totalAssets || mergedMedia.length),
+        launchReady: mergedMedia.filter((x) => Boolean(x.launch_ready)).length,
+        bookMasters: mergedMedia.filter((x) => x.gallery_category === "book_animation" && x.gallery_sub === "masters").length,
+        bookShots: Number(mediaAggStats?.totalShots || mergedMedia.filter((x) => x.gallery_category === "book_animation" && x.gallery_sub === "shots").length),
+        explainers: mergedMedia.filter((x) => x.gallery_category === "explainers" && x.gallery_sub === "masters").length,
+        shorts: mergedMedia.filter((x) => x.gallery_category === "shorts").length,
+        labExperiments: mergedMedia.filter((x) => x.gallery_category === "labs" && x.gallery_sub === "experiments").length,
+        rawBeats: Number(mediaAggStats?.totalMicroBeats || mergedMedia.filter((x) => x.gallery_category === "labs" && x.gallery_sub === "raw_beats").length),
+        curatedAssets: mergedMedia.filter((x) => x.gallery_category === "assets").length,
+      };
+
       const parsedWorkers = (workers.results || []).map((w: Record<string, unknown>) => {
         let meta: Record<string, unknown> = {};
         try {
@@ -2565,7 +3316,8 @@ ${itemsXml}
         episodes: episodes.results,
         workers: parsedWorkers,
         jobs: jobs.results,
-        media: media.results,
+        media: mergedMedia,
+        mediaCounts,
         podcastEpisodes: podcastEps.results,
         syndicationQueue: syndItems.results,
         socialProfiles: socialProfs.results || [],
@@ -2591,6 +3343,81 @@ ${itemsXml}
         podcastFeedUrl: activeBrand.id === "chronicles_of_arda" ? `${url.origin}/podcast/feed.xml` : `${url.origin}/podcast/${activeBrand.id}/feed.xml`,
         companionVersion: comp?.version || "2.3.0",
       });
+    }
+
+    // 11a. Categorized Cinema Gallery API (?brand=...&category=launch|book_animation|explainers|shorts|labs|assets&sub=...&q=...&limit=240)
+    if (pathname === "/api/gallery" && request.method === "GET") {
+      await ensureMediaCategoryColumn(env.DB);
+      const activeBrand = await resolveBrand(env, url.searchParams.get("brand"));
+      const pid = activeBrand.project_id;
+      const catFilter = (url.searchParams.get("category") || "all").trim();
+      const subFilter = (url.searchParams.get("sub") || "all").trim();
+      const searchQ = (url.searchParams.get("q") || "").trim().toLowerCase();
+      const lim = Math.min(400, Math.max(20, Number(url.searchParams.get("limit") || "240")));
+
+      let sql = "SELECT * FROM media_assets WHERE project_id = ?";
+      const binds: unknown[] = [pid];
+      if (catFilter === "book_animation" && subFilter === "shots") {
+        sql += " AND r2_key LIKE '%/videos/shot_%'";
+      } else if (catFilter === "book_animation") {
+        sql += " AND content_type LIKE 'video/%' AND (category = 'book_animation' OR (r2_key NOT LIKE '%/cloud_renders/%' AND r2_key NOT LIKE '%/explainers_h3/%/beats/%'" + (subFilter === "masters" ? " AND r2_key NOT LIKE '%/videos/shot_%'" : "") + "))";
+      } else if (catFilter === "explainers") {
+        sql += " AND content_type LIKE 'video/%' AND (category = 'explainers' OR (r2_key NOT LIKE '%/explainers_h3/%/beats/%' AND (lower(r2_key) LIKE '%/explainers/%' OR lower(r2_key) LIKE '%/explainers_master/%')))";
+      } else if (catFilter === "shorts") {
+        sql += " AND content_type LIKE 'video/%' AND (category = 'shorts' OR lower(r2_key) LIKE '%/shorts/%' OR lower(r2_key) LIKE 'promotion/shorts/%' OR lower(r2_key) LIKE '%_short%' OR lower(title) LIKE '%#shorts%')";
+      } else if (catFilter === "launch") {
+        sql += " AND content_type LIKE 'video/%' AND (category IN ('book_animation', 'explainers', 'shorts') OR (r2_key NOT LIKE '%/videos/shot_%' AND r2_key NOT LIKE '%/cloud_renders/%' AND r2_key NOT LIKE '%/explainers_h3/%/beats/%'))";
+      } else if (catFilter === "labs" && subFilter === "raw_beats") {
+        sql += " AND content_type LIKE 'video/%' AND (r2_key LIKE '%/cloud_renders/%' OR r2_key LIKE '%/explainers_h3/%/beats/%')";
+      } else if (catFilter === "labs") {
+        sql += " AND (category = 'labs' OR (content_type LIKE 'video/%' AND (r2_key LIKE '%/ab_lab/%' OR r2_key LIKE 'showdowns/%' OR r2_key LIKE '%/labs/%' OR r2_key LIKE 'uploads/%' OR (r2_key LIKE '%/cloud_renders/%' AND (lower(title) LIKE '%showdown%' OR lower(title) LIKE '%60s movie%' OR lower(title) LIKE '%movie%' OR lower(title) LIKE '%qa fix%' OR lower(title) LIKE 'cloud studio%' OR lower(title) LIKE '%test%')))))";
+      } else if (catFilter === "assets") {
+        sql += " AND content_type NOT LIKE 'video/%'";
+      } else {
+        sql += " AND (category IS NOT NULL OR (r2_key NOT LIKE '%/cloud_renders/%' AND r2_key NOT LIKE '%/explainers_h3/%/beats/%') OR (title LIKE '%Showdown%' OR title LIKE '%60s Movie%' OR title LIKE '%Movie%' OR title LIKE '%QA Fix%' OR title LIKE 'Cloud Studio%'))";
+      }
+      if (searchQ) {
+        sql += " AND (lower(title) LIKE ? OR lower(r2_key) LIKE ?)";
+        binds.push(`%${searchQ}%`, `%${searchQ}%`);
+      }
+      sql += " ORDER BY created_at DESC LIMIT ?";
+      binds.push(lim);
+
+      const rows = (await env.DB.prepare(sql).bind(...binds).all<Record<string, unknown>>()).results || [];
+      const classified = rows.map((r) => classifyMediaAsset(r, pid));
+      const filtered = classified.filter((it) => {
+        if (catFilter === "launch") return Boolean(it.launch_ready);
+        if (catFilter !== "all" && it.gallery_category !== catFilter) return false;
+        if (subFilter !== "all" && it.gallery_sub !== subFilter) return false;
+        return true;
+      });
+      return json({
+        ok: true,
+        projectId: pid,
+        category: catFilter,
+        sub: subFilter,
+        count: filtered.length,
+        items: filtered,
+      });
+    }
+
+    // 11a2. Move or Re-categorize an R2 Media Asset (e.g. promote Labs test -> Ready for Launch!)
+    if (pathname === "/api/media/category" && request.method === "PATCH") {
+      await ensureMediaCategoryColumn(env.DB);
+      const b = (await request.json().catch(() => ({}))) as { r2Key?: string; category?: string };
+      const r2Key = sanitizeR2Key(b.r2Key || "");
+      const cat = String(b.category || "").trim();
+      const allowed = new Set(["", "auto", "book_animation", "explainers", "shorts", "labs", "assets"]);
+      if (!r2Key || !allowed.has(cat)) {
+        return json({ ok: false, error: "Valid r2Key and category required" }, 400);
+      }
+      const nextCat = cat === "" || cat === "auto" ? null : cat;
+      await env.DB.prepare("UPDATE media_assets SET category = ? WHERE r2_key = ?")
+        .bind(nextCat, r2Key)
+        .run();
+      const row = await env.DB.prepare("SELECT * FROM media_assets WHERE r2_key = ?").bind(r2Key).first<Record<string, unknown>>();
+      if (!row) return json({ ok: false, error: "Media asset not found" }, 404);
+      return json({ ok: true, item: classifyMediaAsset(row, String(row.project_id || "5c5af5a5-878c-466f-b648-4421502771f7")) });
     }
 
     // 11b. Register / Update Podcast Episode & 9-Platform Syndication Queue
@@ -3015,6 +3842,7 @@ ${itemsXml}
         "sync_canon_to_cloud",
         "start_local_studio",
         "sync_studio_to_cloud",
+        "cleanup_cloud_synced",
         "set_role",
         "ping",
       ]);
@@ -3874,6 +4702,7 @@ ${itemsXml}
         privacy?: string;
         debateQuestion?: string;
         thumbnailR2Key?: string;
+        captionsR2Key?: string;
         isShort?: boolean;
         targetBackend?: string;
         approved?: boolean;
@@ -3920,6 +4749,7 @@ ${itemsXml}
             approved: Boolean(b.approved),
             debateQuestion: (b.debateQuestion || "").slice(0, 400),
             thumbnailR2Key: b.thumbnailR2Key || "",
+            captionsR2Key: b.captionsR2Key || "",
             isShort: Boolean(b.isShort || b.r2Key.includes("/shorts/")),
           })
         )

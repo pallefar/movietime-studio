@@ -3,6 +3,9 @@ import os from "node:os";
 import path from "node:path";
 import { NextResponse } from "next/server";
 import { getSettings } from "@/lib/db";
+import { fetchVivixStatus, type VivixBalanceInfo } from "@/lib/providers/vivix-provider";
+
+let cachedVivixBalance: { ts: number; balance: VivixBalanceInfo } | null = null;
 
 export async function GET() {
   const settings = await getSettings();
@@ -46,6 +49,22 @@ export async function GET() {
     }
   }
 
+  const vivixKey =
+    settings.vivix?.apiKey?.trim() || process.env.VIVIX_API_KEY?.trim() || "";
+  let vivixBalance: VivixBalanceInfo | null = cachedVivixBalance?.balance || null;
+  if (vivixKey && (!cachedVivixBalance || Date.now() - cachedVivixBalance.ts > 60_000)) {
+    try {
+      const st = await fetchVivixStatus(
+        vivixKey,
+        settings.vivix?.baseUrl || "https://api.vivix.ai"
+      );
+      vivixBalance = st.balance;
+      cachedVivixBalance = { ts: Date.now(), balance: st.balance };
+    } catch {
+      // keep previous cached balance or null
+    }
+  }
+
   return NextResponse.json({
     ok: true,
     mfluxReady,
@@ -61,6 +80,11 @@ export async function GET() {
       settings.minimax?.apiKey?.trim() || process.env.MINIMAX_API_KEY?.trim()
     ),
     minimaxResolution: settings.minimax?.resolution || "768P",
+    vivixKeyReady: Boolean(vivixKey),
+    vivixModel: settings.vivix?.videoModel || "vivix-w1.2",
+    vivixResolution: settings.vivix?.resolution || "1080p",
+    vivixMode: settings.vivix?.conditioningMode || "auto",
+    vivixBalance,
     imageProvider: settings.capabilityMap.image.provider,
     videoProvider: settings.capabilityMap.video.provider,
   });

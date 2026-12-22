@@ -140,35 +140,17 @@ def upload_r2_bytes(data: bytes, content_type: str, r2_key: str, title: str, tok
 
 
 def query_storyboard_shots() -> list[dict]:
-    """Fetch Part IV active shots (opening + latest) plus representative ready shots from Parts I-III."""
+    """Fetch ALL shots across all episodes in chronological order."""
     sql = f"""
     SELECT json_agg(t) FROM (
-      (SELECT s.id, s.episode_id, e.episode_number, sc.heading AS scene_title, s.shot_number,
-              COALESCE(NULLIF(s.action_prompt, ''), s.compiled_prompt) AS prompt,
-              s.status, s.storyboard_image_path, s.video_path, s.duration_sec
-       FROM shots s
-       JOIN episodes e ON e.id = s.episode_id
-       LEFT JOIN scenes sc ON sc.id = s.scene_id
-       WHERE s.project_id = '{PROJ_ID}' AND e.episode_number = 4 AND s.storyboard_image_path IS NOT NULL
-       ORDER BY s.shot_number ASC LIMIT 60)
-      UNION
-      (SELECT s.id, s.episode_id, e.episode_number, sc.heading AS scene_title, s.shot_number,
-              COALESCE(NULLIF(s.action_prompt, ''), s.compiled_prompt) AS prompt,
-              s.status, s.storyboard_image_path, s.video_path, s.duration_sec
-       FROM shots s
-       JOIN episodes e ON e.id = s.episode_id
-       LEFT JOIN scenes sc ON sc.id = s.scene_id
-       WHERE s.project_id = '{PROJ_ID}' AND e.episode_number = 4 AND s.storyboard_image_path IS NOT NULL
-       ORDER BY s.shot_number DESC LIMIT 60)
-      UNION
-      (SELECT s.id, s.episode_id, e.episode_number, sc.heading AS scene_title, s.shot_number,
-              COALESCE(NULLIF(s.action_prompt, ''), s.compiled_prompt) AS prompt,
-              s.status, s.storyboard_image_path, s.video_path, s.duration_sec
-       FROM shots s
-       JOIN episodes e ON e.id = s.episode_id
-       LEFT JOIN scenes sc ON sc.id = s.scene_id
-       WHERE s.project_id = '{PROJ_ID}' AND e.episode_number IN (1, 2, 3) AND s.storyboard_image_path IS NOT NULL
-       ORDER BY e.episode_number DESC, s.shot_number ASC LIMIT 60)
+      SELECT s.id, s.episode_id, e.episode_number, sc.heading AS scene_title, s.shot_number,
+             COALESCE(NULLIF(s.action_prompt, ''), s.compiled_prompt) AS prompt,
+             s.status, s.storyboard_image_path, s.video_path, s.duration_sec
+      FROM shots s
+      JOIN episodes e ON e.id = s.episode_id
+      LEFT JOIN scenes sc ON sc.id = s.scene_id
+      WHERE s.project_id = '{PROJ_ID}'
+      ORDER BY e.episode_number ASC, s.shot_number ASC
     ) t;
     """
     out = subprocess.check_output(
@@ -387,8 +369,8 @@ def main():
         post_cloud("/api/sync/ecosystem", {"projectId": PROJ_ID, "seriesCast": series_cast[i : i + 20]}, token)
     for i in range(0, len(all_links), 25):
         post_cloud("/api/sync/ecosystem", {"projectId": PROJ_ID, "links": all_links[i : i + 25]}, token)
-    for i in range(0, len(sb_shots), 25):
-        post_cloud("/api/sync/ecosystem", {"projectId": PROJ_ID, "storyboardShots": sb_shots[i : i + 25]}, token)
+    for i in range(0, len(sb_shots), 120):
+        post_cloud("/api/sync/ecosystem", {"projectId": PROJ_ID, "storyboardShots": sb_shots[i : i + 120]}, token)
 
     # Sync live channel analytics to Chronicles of Arda brand record so Producer Agent evaluates ROI with real metrics!
     try:
