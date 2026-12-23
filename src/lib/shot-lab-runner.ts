@@ -377,7 +377,11 @@ async function runRender(job: LabJob, bin: string, args: string[]): Promise<void
       const now = await memoryUse();
       if (!before || !now || stopped) return;
       low = now.freePct < 8 ? low + 1 : 0;
-      if (now.swapMb - before.swapMb > 12_000 || low >= 4) stop("Stopped because the computer was running out of memory. Close other apps and try again.");
+      const swapGrowth = now.swapMb - before.swapMb;
+      if (swapGrowth > 12_000 || low >= 4) {
+        const why = low >= 4 ? `only ${now.freePct}% was free` : `${Math.round(swapGrowth / 1000)} GB more had moved to disk`;
+        stop(`Stopped because the computer was running out of memory (${why}). Close other apps and try again.`);
+      }
     }, 3000);
     const limit = setTimeout(() => stop("Stopped after 40 minutes without finishing"), JOB_LIMIT_MS);
     const end = (err?: Error) => {
