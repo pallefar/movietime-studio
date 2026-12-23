@@ -5,6 +5,7 @@ import path from "node:path";
 import { promisify } from "node:util";
 import { NextResponse } from "next/server";
 import { GoogleGenAI } from "@google/genai";
+import { findTool, runTool } from "@/lib/local-tools";
 import { getProjectBundle, getSettings } from "@/lib/db";
 import { DATA_ROOT } from "@/lib/paths";
 
@@ -155,6 +156,43 @@ async function extractVideoFilmstrip(
   return { filmstripAbs, filmstripRel, telemetry };
 }
 
+/** Asks the Claude or Antigravity CLI, which use the signed-in plan instead of an API key. */
+async function askSubscriptionCli(
+  provider: "claude_cli" | "gemini_cli",
+  prompt: string,
+  model?: string,
+  imageAbs?: string
+): Promise<string> {
+  const isClaude = provider === "claude_cli";
+  const name = isClaude ? "Claude" : "Antigravity";
+  const bin = findTool(isClaude ? "claude" : "agy");
+  if (!bin) throw new Error(`The ${name} CLI is not installed on this computer. See the Control Room for how to set it up.`);
+  if (imageAbs && !isClaude) throw new Error("Video checks here work with Claude or Codex. Switch the provider and send again.");
+
+  // The assistant works in a folder that holds only the picture it should look at.
+  const cwd = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "studio-ask-")));
+  try {
+    let text = prompt;
+    if (imageAbs) {
+      const file = `filmstrip${path.extname(imageAbs)}`;
+      fs.copyFileSync(imageAbs, path.join(cwd, file));
+      text += `\n\nThe attached filmstrip is the file ${path.join(cwd, file)}. Read it before you answer.`;
+    }
+    const args = isClaude
+      ? ["-p", text, "--no-session-persistence", "--tools", imageAbs ? "Read" : ""]
+      : ["-p", text, "--print-timeout", "150s"];
+    if (model) args.push("--model", model);
+    const r = await runTool(bin, args, 160_000, cwd);
+    if (r.timedOut) throw new Error(`${name} did not answer in time.`);
+    if (r.code !== 0 || !r.stdout.trim()) {
+      throw new Error((r.stderr || r.stdout).trim().slice(-400) || `${name} ended without an answer.`);
+    }
+    return r.stdout.trim();
+  } finally {
+    fs.rmSync(cwd, { recursive: true, force: true });
+  }
+}
+
 export async function GET(req: Request) {
   try {
     const { searchParams } = new URL(req.url);
@@ -166,6 +204,8 @@ export async function GET(req: Request) {
       ok: true,
       codexAvailable: Boolean(codexBin),
       codexPath: codexBin,
+      claudeAvailable: Boolean(findTool("claude")),
+      antigravityAvailable: Boolean(findTool("agy")),
       deepseekConfigured,
       media,
     });
@@ -183,7 +223,7 @@ export async function POST(req: Request) {
       projectId: string;
       activeStage?: string;
       selectedEpisodeId?: string;
-      provider: "codex" | "gemini" | "openai" | "deepseek" | "openrouter" | "anthropic" | "ollama";
+      provider: "codex" | "claude_cli" | "gemini_cli" | "gemini" | "openai" | "deepseek" | "openrouter" | "anthropic" | "ollama";
       apiKey?: string;
       model?: string;
       message: string;
@@ -285,6 +325,9 @@ ${visionInfo ? `\n[VIDEO VISION PLUGIN ATTACHED]\n${visionInfo.telemetry}\nThe a
       } finally {
         fs.rmSync(outTxt, { force: true });
       }
+    } else if (provider === "claude_cli" || provider === "gemini_cli") {
+      reply = await askSubscriptionCli(provider, `${systemPrompt}\n\n${fullUserPrompt}`, body.model, visionInfo?.filmstripAbs);
+      usedModel = body.model || "subscription";
     } else if (provider === "gemini") {
       const key =
         (body.apiKey || "").trim() ||

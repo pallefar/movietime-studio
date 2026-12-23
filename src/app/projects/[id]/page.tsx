@@ -17,7 +17,9 @@ import {
   Flame,
   GitBranch,
   Globe,
+  Gauge,
   Layers,
+  LayoutGrid,
   Loader2,
   Menu,
   PanelLeftClose,
@@ -37,6 +39,7 @@ import {
 import Link from "next/link";
 import { ProviderSettingsModal } from "@/components/settings/ProviderSettingsModal";
 import { AiAssistantSidebar } from "@/components/ui/AiAssistantSidebar";
+import { ColabBadge } from "@/components/ui/ColabBadge";
 import { GpuWorkersBadge } from "@/components/ui/GpuWorkersBadge";
 import { StudioUpdateButton } from "@/components/ui/StudioUpdateButton";
 import { GenerationQueueBanner } from "@/components/ui/GenerationQueueBanner";
@@ -53,6 +56,7 @@ import { HelpCoachStage } from "@/components/stages/HelpCoachStage";
 import { LocalGeneratorStage } from "@/components/stages/LocalGeneratorStage";
 import { LoraManagerStage } from "@/components/stages/LoraManagerStage";
 import { MotionGuideStage } from "@/components/stages/MotionGuideStage";
+import { ProductionBoardStage } from "@/components/stages/ProductionBoardStage";
 import { ProductionQueueStage } from "@/components/stages/ProductionQueueStage";
 import { ReleaseHubStage } from "@/components/stages/ReleaseHubStage";
 import { SeriesBibleStage } from "@/components/stages/SeriesBibleStage";
@@ -86,6 +90,7 @@ const VALID_STAGES = new Set<StudioStage>([
   "continuity",
   "generator",
   "storyboard",
+  "board",
   "production",
   "timeline",
   "cinema_studio",
@@ -107,6 +112,7 @@ const PRIMARY_NAV_GROUPS: Array<{ title: string; items: NavItemMeta[] }> = [
       { id: "bible", label: "Series Bible", icon: Film },
       { id: "continuity", label: "Cast & Continuity", icon: Users },
       { id: "storyboard", label: "Storyboard", icon: Camera },
+      { id: "board", label: "Production Board", icon: LayoutGrid },
     ],
   },
   {
@@ -272,9 +278,9 @@ export default function ProjectStudioPage() {
         setActiveStage(resolved);
       }
 
-      if (data.episodes[0]?.id) {
-        setSelectedEpisodeId((prev) => prev || data.episodes[0].id);
-      }
+      const linked = new URLSearchParams(window.location.search).get("episode");
+      const firstEpisode = data.episodes.find((e) => e.id === linked) || data.episodes[0];
+      if (firstEpisode) setSelectedEpisodeId((prev) => prev || firstEpisode.id);
     },
     [projectId, activeStage]
   );
@@ -311,6 +317,11 @@ export default function ProjectStudioPage() {
     },
     [projectId]
   );
+
+  // A part opened from a link was not in the first load, and saving a shot without its keyframes would drop them.
+  useEffect(() => {
+    if (selectedEpisodeId) void hydrateEpisodeSlice(selectedEpisodeId);
+  }, [selectedEpisodeId, hydrateEpisodeSlice]);
 
   const handleSelectEpisode = useCallback(
     (epId: string) => {
@@ -777,6 +788,12 @@ export default function ProjectStudioPage() {
           {!collapsed && (
             <div className="flex items-center gap-1.5">
               <Link
+                href="/control-room"
+                className="flex flex-1 items-center justify-center gap-1 rounded-md border border-[#E5E2DA] bg-white px-2 py-1 text-[10px] font-semibold text-[#5E5C55] hover:border-[#161614] hover:text-[#161614]"
+              >
+                <Gauge className="h-3 w-3 text-[#C84B31]" /> Control
+              </Link>
+              <Link
                 href="/fleet"
                 className="flex flex-1 items-center justify-center gap-1 rounded-md border border-[#E5E2DA] bg-white px-2 py-1 text-[10px] font-semibold text-[#5E5C55] hover:border-[#161614] hover:text-[#161614]"
               >
@@ -847,7 +864,7 @@ export default function ProjectStudioPage() {
       <div className="flex min-w-0 flex-1 flex-col overflow-x-hidden">
         {/* Top Command Bar (Wraps cleanly on narrow split panes) */}
         <header className="sticky top-0 z-30 min-h-14 border-b border-[#E5E2DA] bg-[#F6F5F1]/95 backdrop-blur">
-          <div className="mx-auto flex min-h-14 max-w-[1620px] flex-wrap items-center justify-between gap-2 px-4 py-2 xl:flex-nowrap lg:px-6">
+          <div className="mx-auto flex min-h-14 max-w-[1620px] flex-wrap items-center justify-between gap-2 px-4 py-2 2xl:flex-nowrap lg:px-6">
             {/* Left: Rail Toggle + Breadcrumb */}
             <div className="flex min-w-0 items-center gap-2">
               <button
@@ -947,6 +964,7 @@ export default function ProjectStudioPage() {
                 <span className="hidden sm:inline">Wizard</span>
               </button>
 
+              <ColabBadge />
               <GpuWorkersBadge />
               <StudioUpdateButton />
 
@@ -1054,6 +1072,18 @@ export default function ProjectStudioPage() {
               onRunPipeline={handleRunPipeline}
               onOpenProduction={() => navigateStage("production")}
               onSelectCharacter={handleJumpToCharacter}
+              onNavigateStage={navigateStage}
+            />
+          )}
+
+          {activeStage === "board" && (
+            <ProductionBoardStage
+              bundle={bundle}
+              selectedEpisodeId={effectiveEpisodeId}
+              onSelectEpisode={handleSelectEpisode}
+              onPatchShot={(shot: Shot) =>
+                handlePatchEntity("shot", shot as unknown as Record<string, unknown>)
+              }
               onNavigateStage={navigateStage}
             />
           )}

@@ -22,6 +22,11 @@
 4. **Public Repo Security Rule (`https://github.com/pallefar/movietime-studio` is PUBLIC):**
    - **NEVER commit** `companion_config.json`, `companion_secrets.json`, `youtube_token.json`, `client_secret*.json`, `.env*`, `.dev.vars`, or any API keys/tokens.
 
+5. **Control Room & Production Board (Local Studio):**
+   - `/control-room` shows Colab units and running GPUs (with a confirmed stop), the Claude / Antigravity / Codex CLIs, render computers, Cloud Studio, local tools and a call sheet. Server code: `src/lib/colab.ts`, `src/lib/studio-status.ts`.
+   - Project stage `board` lists every scene and shot of a Part with its next step (`src/lib/production-board.ts`). Director Dailies verdicts are stored in `shot_reviews` and lapse when the take file changes. `scene_layouts` links a scene to a folder in `motion_guides/`; clips named like `Blender_layout_s3.mp4` show on shot 3 of that scene.
+   - Media cleared from a computer after upload still counts as present, using `.cloud_sync_state.json`.
+
 ---
 
 ## 2. Live Infrastructure

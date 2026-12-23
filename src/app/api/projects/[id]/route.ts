@@ -3,6 +3,7 @@ import {
   deleteProject,
   getProject,
   getProjectBundle,
+  getShot,
   upsertCharacter,
   upsertEpisode,
   upsertLocation,
@@ -33,6 +34,21 @@ export async function GET(
     return NextResponse.json({ error: "Project not found" }, { status: 404 });
   }
   return NextResponse.json(bundle);
+}
+
+/** The slim bundle blanks and shortens prompts, so a shot edited in the browser must not overwrite the full text. */
+function restoreShortenedPrompts(incoming: Shot, stored: Shot | null): Shot {
+  if (!stored) return incoming;
+  const full = new Map((stored.keyframes || []).map((k) => [k.id, k.prompt]));
+  return {
+    ...incoming,
+    compiledPrompt: incoming.compiledPrompt || stored.compiledPrompt,
+    keyframes: incoming.keyframes?.map((k) => {
+      const prompt = full.get(k.id);
+      const shortened = k.prompt?.endsWith("…") && prompt?.startsWith(k.prompt.slice(0, -1));
+      return shortened ? { ...k, prompt: prompt! } : k;
+    }),
+  };
 }
 
 export async function PATCH(
@@ -75,7 +91,8 @@ export async function PATCH(
     } else if (body.entity === "prop") {
       savedItem = await upsertProp({ ...(body.data as unknown as PropAsset), projectId: id });
     } else if (body.entity === "shot") {
-      savedItem = await upsertShot({ ...(body.data as unknown as Shot), projectId: id });
+      const incoming = body.data as unknown as Shot;
+      savedItem = await upsertShot({ ...restoreShortenedPrompts(incoming, await getShot(incoming.id)), projectId: id });
     } else {
       return NextResponse.json(
         { error: "Unsupported entity type" },

@@ -13,11 +13,14 @@ import {
   X,
 } from "lucide-react";
 import { mediaUrl } from "@/lib/media-url";
+import type { ProductionBoard } from "@/lib/production-board";
 import type { Scene, Shot } from "@/lib/types";
 
 interface Props {
   open: boolean;
   onClose: () => void;
+  projectId: string;
+  episodeId: string;
   episodeTitle: string;
   scenes: Scene[];
   shots: Shot[];
@@ -29,6 +32,8 @@ interface Props {
 export function DirectorDailiesModal({
   open,
   onClose,
+  projectId,
+  episodeId,
   episodeTitle,
   scenes,
   shots,
@@ -47,6 +52,8 @@ export function DirectorDailiesModal({
   const [retakePanelOpen, setRetakePanelOpen] = useState(false);
   const [retakeNote, setRetakeNote] = useState("");
   const [approvedIds, setApprovedIds] = useState<Set<string>>(() => new Set());
+  const [retakeIds, setRetakeIds] = useState<Set<string>>(() => new Set());
+  const [saveError, setSaveError] = useState<string | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
 
   useEffect(() => {
@@ -61,6 +68,51 @@ export function DirectorDailiesModal({
     const firstReady = orderedShots.findIndex((s) => s.videoPath || s.proxyPath);
     setIdx(firstReady >= 0 ? firstReady : 0);
   }, [open, initialShotId, orderedShots]);
+
+  const boardUrl = `/api/projects/${projectId}/production-board`;
+
+  useEffect(() => {
+    if (!open || !episodeId) return;
+    let cancelled = false;
+    setSaveError(null);
+    fetch(`${boardUrl}?episodeId=${encodeURIComponent(episodeId)}`, { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : Promise.reject(new Error())))
+      .then((board: ProductionBoard) => {
+        if (cancelled) return;
+        const judged = board.scenes.flatMap((s) => s.shots);
+        setApprovedIds(new Set(judged.filter((s) => s.review === "approved").map((s) => s.id)));
+        setRetakeIds(new Set(judged.filter((s) => s.review === "retake").map((s) => s.id)));
+      })
+      .catch(() => {
+        if (!cancelled) setSaveError("Earlier approvals could not be loaded.");
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [open, episodeId, boardUrl]);
+
+  const saveVerdict = useCallback(
+    async (shotId: string, verdict: "approved" | "retake", note = ""): Promise<boolean> => {
+      setSaveError(null);
+      try {
+        const res = await fetch(boardUrl, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "review", shotId, verdict, note }),
+        });
+        if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error);
+      } catch (err) {
+        setSaveError((err instanceof Error && err.message) || "The verdict could not be saved. Try again.");
+        return false;
+      }
+      const withShot = (prev: Set<string>) => new Set(prev).add(shotId);
+      const withoutShot = (prev: Set<string>) => new Set([...prev].filter((id) => id !== shotId));
+      setApprovedIds(verdict === "approved" ? withShot : withoutShot);
+      setRetakeIds(verdict === "retake" ? withShot : withoutShot);
+      return true;
+    },
+    [boardUrl]
+  );
 
   const safeIdx = Math.min(idx, Math.max(0, orderedShots.length - 1));
   const currentShot = orderedShots[safeIdx];
@@ -92,18 +144,14 @@ export function DirectorDailiesModal({
 
   const markApprovedAndNext = useCallback(async () => {
     if (!currentShot) return;
-    setApprovedIds((prev) => {
-      const next = new Set(prev);
-      next.add(currentShot.id);
-      return next;
-    });
+    if (!(await saveVerdict(currentShot.id, "approved"))) return;
     if (currentShot.status !== "ready" || currentShot.error) {
       await onPatchShot({ ...currentShot, status: "ready", error: undefined });
     }
     if (safeIdx < orderedShots.length - 1) {
       goNext();
     }
-  }, [currentShot, onPatchShot, safeIdx, orderedShots.length, goNext]);
+  }, [currentShot, onPatchShot, saveVerdict, safeIdx, orderedShots.length, goNext]);
 
   const setQuickMotionIntensity = useCallback(
     async (intensity: number) => {
@@ -127,6 +175,7 @@ export function DirectorDailiesModal({
 
   const flagShotRetake = useCallback(async () => {
     if (!currentShot) return;
+    if (!(await saveVerdict(currentShot.id, "retake", retakeNote))) return;
     await onPatchShot({
       ...currentShot,
       status: "pending",
@@ -135,7 +184,7 @@ export function DirectorDailiesModal({
     setRetakePanelOpen(false);
     setRetakeNote("");
     if (safeIdx < orderedShots.length - 1) goNext();
-  }, [currentShot, retakeNote, onPatchShot, safeIdx, orderedShots.length, goNext]);
+  }, [currentShot, retakeNote, onPatchShot, saveVerdict, safeIdx, orderedShots.length, goNext]);
 
   useEffect(() => {
     if (!open) return;
@@ -178,7 +227,7 @@ export function DirectorDailiesModal({
   const mc = currentShot.motionControl;
   const reviewedApprovedCount = approvedIds.size;
   const readyTotal = orderedShots.filter((s) => s.status === "ready").length;
-  const flaggedCount = orderedShots.filter((s) => Boolean(s.error)).length;
+  const flaggedCount = retakeIds.size;
 
   return (
     <div
@@ -269,7 +318,7 @@ export function DirectorDailiesModal({
                   APPROVED
                 </span>
               )}
-              {currentShot.error && (
+              {retakeIds.has(currentShot.id) && (
                 <span className="rounded bg-red-500/90 px-2 py-1 text-[11px] font-semibold text-white">
                   RETAKE FLAGGED
                 </span>
@@ -365,11 +414,20 @@ export function DirectorDailiesModal({
 
             {/* Action Buttons */}
             <div className="space-y-2 border-t border-white/10 pt-3">
+              {saveError && (
+                <p role="alert" className="text-xs text-[#F87171]">
+                  {saveError}
+                </p>
+              )}
+              {!isVideo && (
+                <p className="text-xs text-[#9CA3B2]">This shot has no take yet, so there is nothing to approve.</p>
+              )}
               <div className="grid grid-cols-2 gap-2">
                 <button
                   type="button"
                   onClick={markApprovedAndNext}
-                  className="flex items-center justify-center gap-1.5 rounded-lg bg-emerald-500 px-3 py-2 text-xs font-semibold text-black hover:bg-emerald-400"
+                  disabled={!isVideo}
+                  className="disabled:opacity-40 flex items-center justify-center gap-1.5 rounded-lg bg-emerald-500 px-3 py-2 text-xs font-semibold text-black hover:bg-emerald-400"
                 >
                   <CheckCircle2 className="h-3.5 w-3.5" />
                   Approve [A]
@@ -377,7 +435,8 @@ export function DirectorDailiesModal({
                 <button
                   type="button"
                   onClick={() => setRetakePanelOpen((v) => !v)}
-                  className="flex items-center justify-center gap-1.5 rounded-lg border border-[#E05A3F]/50 bg-[#E05A3F]/15 px-3 py-2 text-xs font-semibold text-[#F87171] hover:bg-[#E05A3F]/25"
+                  disabled={!isVideo}
+                  className="disabled:opacity-40 flex items-center justify-center gap-1.5 rounded-lg border border-[#E05A3F]/50 bg-[#E05A3F]/15 px-3 py-2 text-xs font-semibold text-[#F87171] hover:bg-[#E05A3F]/25"
                 >
                   <RotateCcw className="h-3.5 w-3.5" />
                   Retake [R]

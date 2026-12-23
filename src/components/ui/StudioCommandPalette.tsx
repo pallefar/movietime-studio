@@ -11,9 +11,11 @@ import {
   Cpu,
   Film,
   Flame,
+  Gauge,
   GitBranch,
   Globe,
   Layers,
+  LayoutGrid,
   Plug,
   RefreshCw,
   Scissors,
@@ -82,6 +84,7 @@ export function StudioCommandPalette({
       { id: "bible", group: "Studio Stages", title: "Series Bible", subtitle: "Story & Pre-Prod · Episodes & screenplays", icon: Film },
       { id: "continuity", group: "Studio Stages", title: "Cast & Continuity", subtitle: "Story & Pre-Prod · Characters, locations & props", icon: Users },
       { id: "storyboard", group: "Studio Stages", title: "Storyboard", subtitle: "Story & Pre-Prod · Shots & keyframes", icon: Camera },
+      { id: "board", group: "Studio Stages", title: "Production Board", subtitle: "Story & Pre-Prod · Every shot from references to master", icon: LayoutGrid },
       { id: "help_coach", group: "Studio Stages", title: "Help Coach · Autonomous AI Producer", subtitle: "Direct & Edit · Describe goal -> reuse/download LoRAs -> craft prompt & generate video", icon: Sparkles },
       { id: "production", group: "Studio Stages", title: "Production Queue", subtitle: "Direct & Edit · Batch image/video/TTS rendering", icon: Clapperboard },
       { id: "timeline", group: "Studio Stages", title: "Video Editor", subtitle: "Direct & Edit · CapCut timeline, captions & audio mix", icon: Scissors },
@@ -159,6 +162,18 @@ export function StudioCommandPalette({
         run: () => {
           onSync();
           onClose();
+        },
+      },
+      {
+        id: "act_control_room",
+        group: "Quick Actions",
+        title: "Control Room (/control-room)",
+        subtitle: "Colab units and running GPUs, assistants, render computers and call sheet",
+        keywords: "colab status connection gpu units control room call sheet",
+        icon: Gauge,
+        run: () => {
+          onClose();
+          window.location.href = "/control-room";
         },
       },
       {
