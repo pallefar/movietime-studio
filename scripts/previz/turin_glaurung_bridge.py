@@ -478,11 +478,11 @@ def shot5(u, t):   # eye to eye, the spell takes hold and the sword arm sinks
     k = sm(0, 1, u)
     camera((mix(1.05, .9, k), mix(-13.3, -12.8, k), mix(1.75, 1.8, k)), (mix(-.05, -.02, k), -6.5, mix(2.0, 1.98, k)), 32)  # over his shoulder: both eyes in frame
     lamp((-2.5, -6.6, 4.8), (-5, -12, 3), (0, -9, 1.8))
-def shot6(u, t):   # crane up and back over the gorge
+def shot6(u, t):   # crane up and back over the gorge; head held high so it never covers a front leg
     turin(t, (0, -10.4, 0), sword=(V((.34, .14, .86)), V((.4, .5, .02))), head=(.35, 0), wind=.35)
-    dragon(t, (.35, -3.8, mix(4.4, 5.6, sm(0, 1, u))), (0, -11, 1.6), jaw=.15, claws={"L": (V((-2.2, -2.6, .3)), 0), "R": (V((2.3, -2.2, .3)), 0)})
-    k = sm(0, 1, u)
-    camera((mix(3.5, 9.5, k), mix(-22, -43, k), mix(4.5, 15, k)), (0, mix(-3, 0, k), mix(4.0, 2.6, k)), 33)
+    dragon(t, (.35, -3.8, mix(6.0, 8.2, sm(0, .7, u))), (0, -11, 1.6), jaw=.08, claws={"L": (V((-3.0, -1.6, .3)), 0), "R": (V((2.3, -2.2, .3)), 0)})
+    k = .5 * u + .5 * sm(0, 1, u)   # still moving at the cut
+    camera((mix(2.5, 8.5, k), mix(-22, -43, k), mix(4.5, 15, k)), (0, mix(-3, 0, k), mix(4.0, 2.6, k)), 33)
     lamp((6, -2, 10), (-8, -24, 9), (0, -8, 2))
 SHOTS = [shot1, shot2, shot3, shot4, shot5, shot6]
 
