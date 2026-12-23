@@ -30,6 +30,8 @@ export interface LabShot {
   /** File name of the clip used in the film. */
   pick: string | null;
   note: string;
+  /** Verdicts on the film's checklist for the chosen clip. They are cleared when another clip is chosen. */
+  checks: Record<string, "ok" | "wrong">;
 }
 
 export interface LabLine {
@@ -49,7 +51,7 @@ export interface LabSheet {
 }
 
 export interface TakeRecord {
-  kind: "paint" | "sheet" | "retouch" | "clip";
+  kind: "paint" | "sheet" | "retouch" | "photo" | "clip";
   source: string | null;
   sheet: string | null;
   layout: string | null;
@@ -57,6 +59,8 @@ export interface TakeRecord {
   control: number | null;
   seed: number;
   prompt: string;
+  /** A brightness problem found in a clip, such as a fade to black. */
+  warning?: string | null;
   renderSec: number;
   madeAt: string;
 }
@@ -69,6 +73,8 @@ export interface LabFilm {
   look: string;
   shots: LabShot[];
   sheets: LabSheet[];
+  /** What has to be right in every shot, such as "the dragon has no wings". */
+  mustHave: string[];
   lines: LabLine[];
   music: string | null;
   clipSound: boolean;
@@ -158,7 +164,7 @@ export function filmDir(projectId: string, slug: string): string | null {
 }
 
 export function newShot(n: number, over: Partial<LabShot> = {}): LabShot {
-  return { n, title: "", seconds: 3.5, scene: "", action: "", control: 0.55, pick: null, note: "", ...over };
+  return { n, title: "", seconds: 3.5, scene: "", action: "", control: 0.55, pick: null, note: "", checks: {}, ...over };
 }
 
 export function readFilm(projectId: string, slug: string): LabFilm | null {
@@ -181,6 +187,7 @@ export function readFilm(projectId: string, slug: string): LabFilm | null {
     look: DEFAULT_LOOK,
     shots: [...numbers].sort((a, b) => a - b).map((n) => newShot(n)),
     sheets: [],
+    mustHave: [],
     lines: [],
     music: null,
     clipSound: true,
@@ -345,6 +352,7 @@ export async function createFilm(
     look,
     shots,
     sheets: portraits.map((p) => p.sheet),
+    mustHave: [],
     lines,
     music: null,
     clipSound: true,

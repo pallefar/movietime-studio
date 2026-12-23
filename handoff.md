@@ -30,7 +30,8 @@
    - `?stage=shot_lab` takes each shot from 3D layout to painted frame to clip, shows every version side by side, and finishes the film (voices, captions, music, -14 LUFS).
    - A film is a folder in `data/projects/<id>/motion_guides/<film>/`. Files named `<version>_s<shot>[_<take>].png|mp4` show up on their own, so scripts can publish there. Special names: `*layout*_s1.mp4`, `Depth_s1.mp4`, `Sheet_<name>.png`, `Music_<name>.mp3`. Words, choices and how each studio take was made are in `shot-lab.json`.
    - Painting starts from the layout alone, then applies one sheet per pass, because several sheets at once moved people out of position. A clip follows the depth guide when there is one.
-   - Renders run one at a time, wait for other renders on the same computer, and stop when memory runs out. The lab never downloads models: it looks in `MOVIETIME_KLEIN_DIR`, `local_engines/klein-q8` or `data/*/models/klein-q8`, and in `HF_HUB_CACHE` for LTX-2.3, Gemma 3 and the control add-on.
+   - The photo pass (Z-Image, 35 percent change, 20 steps) makes a painted frame look filmed, and comes last before the clip. New clips are checked for fades to black, and a film has one checklist that every chosen clip is marked against.
+   - Renders run one at a time, wait for other renders on the same computer, and stop when memory runs out. The lab never downloads models: it looks in `MOVIETIME_KLEIN_DIR`, `local_engines/klein-q8` or `data/*/models/klein-q8` (and `zimage-q4` beside it), and in `HF_HUB_CACHE` for LTX-2.3, Gemma 3 and the control add-on.
 
 ---
 

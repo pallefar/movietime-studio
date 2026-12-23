@@ -102,7 +102,7 @@ function FileButton({
   );
 }
 
-const KIND_LABEL = { paint: "painted", sheet: "matched to a sheet", retouch: "touched up", clip: "clip" } as const;
+const KIND_LABEL = { paint: "painted", sheet: "matched to a sheet", retouch: "touched up", photo: "photo pass", clip: "clip" } as const;
 
 function takeCaption(take: LabTake, sheets: LabFilmView["sheets"]): string {
   const r = take.record;
@@ -159,6 +159,11 @@ function TakeTile({
       <div className="truncate text-[11px] text-[#5E5C55]" title={how}>
         {caption}
       </div>
+      {take.record?.warning && (
+        <div className="text-[11px] font-medium text-[#C84B31]" title="Try again with &quot;The scene stays evenly lit from beginning to end&quot; in the movement text.">
+          {take.record.warning}
+        </div>
+      )}
       <button
         type="button"
         onClick={onSelect}
@@ -369,6 +374,15 @@ function ShotRow({
             </span>
             <button
               type="button"
+              disabled={!engines?.photo.ready || !working}
+              title="Makes surfaces look filmed. Do this last, before the clip."
+              onClick={() => render({ kind: "photo", shot: shot.n, source: working! })}
+              className={BUTTON}
+            >
+              Photo pass
+            </button>
+            <button
+              type="button"
               disabled={!canAnimate || !working}
               onClick={() => render({ kind: "clip", shot: shot.n, source: working! })}
               className={PRIMARY}
@@ -395,10 +409,40 @@ function ShotRow({
                   className="w-40 accent-[#C84B31]"
                 />
                 <span className="font-mono">{shot.control.toFixed(2)}</span>
-                Raise it when people or creatures don&apos;t move as planned.
+                Raise it to 0.80 when a big limb or a fast move loses its shape.
               </label>
             )}
           </div>
+          {shot.pick && film.mustHave.length > 0 && (
+            <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label={`Checklist for shot ${shot.n}`}>
+              <span className="text-[11px] text-[#5E5C55]">Is it right in the chosen clip?</span>
+              {film.mustHave.map((m) => {
+                const mark = shot.checks?.[m];
+                const next = mark === undefined ? "ok" : mark === "ok" ? "wrong" : undefined;
+                return (
+                  <button
+                    key={m}
+                    type="button"
+                    aria-label={`${m}: ${mark === "ok" ? "right" : mark === "wrong" ? "wrong" : "not checked"}`}
+                    onClick={() => {
+                      const { [m]: _old, ...rest } = shot.checks ?? {};
+                      save({ checks: next ? { ...rest, [m]: next } : rest });
+                    }}
+                    className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-medium ${
+                      mark === "ok"
+                        ? "border-emerald-600 text-emerald-700"
+                        : mark === "wrong"
+                          ? "border-[#C84B31] text-[#C84B31]"
+                          : "border-[#CBC7BC] text-[#5E5C55]"
+                    }`}
+                  >
+                    {mark === "ok" ? <Check className="h-3 w-3" /> : mark === "wrong" ? <X className="h-3 w-3" /> : null}
+                    {m}
+                  </button>
+                );
+              })}
+            </div>
+          )}
           {running.map((j) => (
             <p key={j.id} className="flex items-center gap-1.5 text-xs text-[#5E5C55]">
               <Loader2 className="h-3 w-3 animate-spin text-[#C84B31]" /> {j.label}: {jobText(j)}
@@ -744,11 +788,19 @@ export function ShotLabStage({ bundle, selectedEpisodeId }: Props) {
           )}
 
           <div className="grid gap-5 lg:grid-cols-2">
-            <SavedText
-              label="Look, added to every shot"
-              value={film.look}
-              onSave={(look) => send({ action: "film", patch: { look } })}
-            />
+            <div className="space-y-2.5">
+              <SavedText
+                label="Look, added to every shot"
+                value={film.look}
+                onSave={(look) => send({ action: "film", patch: { look } })}
+              />
+              <SavedText
+                label="Checklist for every shot, one per line"
+                value={film.mustHave.join("\n")}
+                placeholder={"The dragon has no wings\nHorns match the sheet\nWinged helm and black armour"}
+                onSave={(list) => send({ action: "film", patch: { mustHave: list.split("\n") } })}
+              />
+            </div>
             <div>
               <h3 className="text-[11px] font-semibold text-[#5E5C55]">Reference sheets</h3>
               <ul className="mt-1 space-y-2">

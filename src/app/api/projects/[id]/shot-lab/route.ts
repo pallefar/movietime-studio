@@ -92,6 +92,9 @@ export async function POST(req: Request, context: Context) {
       updateFilm(id, slug, (f: LabFilm) => {
         if ("title" in patch && text(patch.title, 120).trim()) f.title = text(patch.title, 120).trim();
         if ("look" in patch) f.look = text(patch.look, 1200);
+        if (Array.isArray(patch.mustHave)) {
+          f.mustHave = [...new Set(patch.mustHave.map((m) => text(m, 80).trim()).filter(Boolean))].slice(0, 12);
+        }
         if ("clipSound" in patch) f.clipSound = Boolean(patch.clipSound);
         if ("music" in patch) f.music = view.musicFiles.find((m) => m === patch.music) ?? null;
       });
@@ -123,7 +126,16 @@ export async function POST(req: Request, context: Context) {
         if ("note" in patch) s.note = text(patch.note, 1000);
         if ("seconds" in patch) s.seconds = Math.round(within(patch.seconds, 1, 8, s.seconds) * 2) / 2;
         if ("control" in patch) s.control = within(patch.control, 0, 1, s.control);
-        if ("pick" in patch) s.pick = patch.pick ? String(patch.pick) : null;
+        if ("pick" in patch) {
+          s.pick = patch.pick ? String(patch.pick) : null;
+          s.checks = {};
+        }
+        if (patch.checks && typeof patch.checks === "object") {
+          const given = patch.checks as Record<string, unknown>;
+          s.checks = Object.fromEntries(
+            f.mustHave.flatMap((m) => (given[m] === "ok" || given[m] === "wrong" ? [[m, given[m] as "ok" | "wrong"]] : []))
+          );
+        }
       });
       return NextResponse.json({ ok: true });
     }

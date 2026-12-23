@@ -23,6 +23,7 @@ export type LabJobRequest =
   | { kind: "paint"; shot: number }
   | { kind: "sheet"; shot: number; source: string; sheet: string }
   | { kind: "retouch"; shot: number; source: string; instruction: string }
+  | { kind: "photo"; shot: number; source: string }
   | { kind: "clip"; shot: number; source: string }
   | { kind: "finish" };
 
@@ -48,6 +49,7 @@ export interface EngineState {
 
 export interface LabEngines {
   painter: EngineState;
+  photo: EngineState;
   animator: EngineState;
   guide: EngineState;
   voices: EngineState;
@@ -96,11 +98,13 @@ function modelSnapshot(repo: string): string | null {
   return null;
 }
 
-/** An 8-bit copy of FLUX.2 klein 4B, wherever a project or pilot saved it. */
-function kleinDir(): string | null {
-  const places = [process.env.MOVIETIME_KLEIN_DIR, path.join(ROOT, "local_engines", "klein-q8")];
+/** A compressed copy of an image model, wherever the studio or a pilot saved it. */
+function savedModel(names: string[], override?: string): string | null {
+  const places = [override, ...names.map((n) => path.join(ROOT, "local_engines", n))];
   try {
-    for (const name of fs.readdirSync(DATA_ROOT)) places.push(path.join(DATA_ROOT, name, "models", "klein-q8"));
+    for (const dir of fs.readdirSync(DATA_ROOT)) {
+      for (const n of names) places.push(path.join(DATA_ROOT, dir, "models", n));
+    }
   } catch {
     // no data folder yet
   }
@@ -111,6 +115,8 @@ interface Engines {
   edit: string | null;
   draw: string | null;
   klein: string | null;
+  zTurbo: string | null;
+  zModel: string | null;
   ltx: string | null;
   ltxModel: string | null;
   textEncoder: string | null;
@@ -127,7 +133,9 @@ async function findEngines(): Promise<Engines> {
   return {
     edit: findTool("mflux-generate-flux2-edit", beside("mflux-generate-flux2-edit")),
     draw: findTool("mflux-generate-flux2", beside("mflux-generate-flux2")),
-    klein: kleinDir(),
+    klein: savedModel(["klein-q8"], process.env.MOVIETIME_KLEIN_DIR),
+    zTurbo: findTool("mflux-generate-z-image-turbo", beside("mflux-generate-z-image-turbo")),
+    zModel: savedModel(["z-image-turbo-q4", "zimage-q4"]),
     ltx: findTool("ltx-2-mlx", [
       ...(media?.ltxBin ? [media.ltxBin] : []),
       path.join(ROOT, "local_engines", "ltx-2-mlx", ".venv", "bin", "ltx-2-mlx"),
@@ -148,6 +156,7 @@ export async function getEngines(): Promise<LabEngines> {
   const e = await findEngines();
   return {
     painter: state([[e.edit && e.draw, "mflux with FLUX.2"], [e.klein, "the FLUX.2 klein model"]], "FLUX.2 klein 4B, on this computer"),
+    photo: state([[e.zTurbo, "mflux with Z-Image Turbo"], [e.zModel, "the Z-Image Turbo model"]], "Z-Image Turbo, on this computer"),
     animator: state(
       [[e.ltx, "ltx-2-mlx"], [e.ltxModel, "the LTX-2.3 model"], [e.textEncoder, "the Gemma 3 text model"]],
       "LTX-2.3, on this computer"
@@ -187,6 +196,19 @@ export function sheetPrompt(film: Pick<LabFilmView, "look">, apply: string): str
 
 export function retouchPrompt(film: Pick<LabFilmView, "look">, instruction: string): string {
   return join(KEEP_FRAME, instruction, film.look, "No text");
+}
+
+/** The share of the picture kept in a photo pass: 0.75 changed too little in tests and 0.55 invented objects. */
+const PHOTO_KEEP = 0.65;
+
+export function photoPrompt(film: Pick<LabFilmView, "look">, shot: Pick<LabShotView, "scene">): string {
+  return join(
+    "Unretouched production still from a big-budget live-action film, shot on 35mm anamorphic film with real actors and real locations",
+    shot.scene,
+    "Natural human skin with pores, worn metal, heavy woven cloth, weathered natural rock, soft falloff, realistic colours",
+    film.look,
+    "No text"
+  );
 }
 
 export function clipPrompt(film: Pick<LabFilmView, "look">, shot: Pick<LabShotView, "action">): string {
@@ -234,6 +256,10 @@ function checkRequest(film: LabFilmView, req: LabJobRequest): string {
     if (!req.instruction.trim()) throw new LabRequestError("Say what to change first");
     return `Shot ${shot.n}: touch up a frame`;
   }
+  if (req.kind === "photo") {
+    if (!shot.scene.trim()) throw new LabRequestError(`Describe the picture of shot ${shot.n} first`);
+    return `Shot ${shot.n}: photo pass`;
+  }
   if (!shot.action.trim()) throw new LabRequestError(`Describe the movement of shot ${shot.n} first`);
   return `Shot ${shot.n}: make a clip`;
 }
@@ -243,7 +269,7 @@ export async function addJob(projectId: string, slug: string, request: LabJobReq
   if (!film) throw new LabRequestError("Film not found");
   const label = checkRequest(film, request);
   const engines = await getEngines();
-  const needs = request.kind === "clip" ? engines.animator : request.kind === "finish" ? null : engines.painter;
+  const needs = request.kind === "clip" ? engines.animator : request.kind === "finish" ? null : request.kind === "photo" ? engines.photo : engines.painter;
   if (needs && !needs.ready) throw new LabRequestError(needs.detail);
   const job: LabJob = {
     id: crypto.randomUUID(),
@@ -427,6 +453,29 @@ async function runJob(job: LabJob): Promise<string> {
   }
 }
 
+/** Average brightness of each frame, 0 to 255. */
+async function frameBrightness(file: string): Promise<number[]> {
+  const res = await runTool(
+    getFfmpegBin(),
+    ["-v", "error", "-i", file, "-vf", "scale=64:64,signalstats,metadata=print:key=lavfi.signalstats.YAVG:file=-", "-an", "-f", "null", "-"],
+    60_000
+  );
+  return [...res.stdout.matchAll(/YAVG=([\d.]+)/g)].map((m) => Number(m[1]));
+}
+
+/** Video models sometimes fade a shot to black or white halfway, which is easy to miss in a small preview. */
+async function brightnessWarning(file: string): Promise<string | null> {
+  const levels = await frameBrightness(file);
+  if (levels.length < 12) return null;
+  const start = levels.slice(0, 6).reduce((a, b) => a + b, 0) / 6;
+  const dark = levels.findIndex((l) => l < start * 0.5 || (l < 20 && start >= 28));
+  const bright = levels.findIndex((l) => l > 215 && start < 170);
+  const at = (i: number) => (i / FPS).toFixed(1);
+  if (dark >= 0) return `Goes dark at ${at(dark)} s`;
+  if (bright >= 0) return `Burns out at ${at(bright)} s`;
+  return null;
+}
+
 async function renderTake(
   job: LabJob,
   req: Exclude<LabJobRequest, { kind: "finish" }>,
@@ -475,6 +524,14 @@ async function renderTake(
     }
     bin = engines.ltx!;
     args.push("--seed", String(seed), "-p", prompt, "-o", out);
+  } else if (req.kind === "photo") {
+    prompt = photoPrompt(film, shot);
+    bin = engines.zTurbo!;
+    args = [
+      "--model", engines.zModel!, "--base-model", "z-image-turbo", "--mlx-cache-limit-gb", "4", "--vae-tiling",
+      "--image-path", path.join(dir, req.source), "--image-strength", String(PHOTO_KEEP),
+      "--prompt", prompt, "--steps", "20", "--seed", String(seed), "--width", String(width), "--height", String(height), "--output", out,
+    ];
   } else {
     const images: string[] = [];
     if (req.kind === "paint") {
@@ -503,6 +560,7 @@ async function renderTake(
   if (job.status !== "running") throw new Error("Cancelled");
   if (!fs.existsSync(out) || fs.statSync(out).size === 0) throw new Error("The render finished without a file");
 
+  const warning = req.kind === "clip" ? await brightnessWarning(out) : null;
   const file = nextTakeFile(dir, "Studio", shot.n, ext);
   fs.copyFileSync(out, path.join(dir, file));
   updateFilm(job.projectId, job.slug, (f) => {
@@ -511,11 +569,12 @@ async function renderTake(
       ...made,
       seed,
       prompt,
+      warning,
       renderSec: Math.round((Date.now() - started) / 1000),
       madeAt: new Date().toISOString(),
     };
     const saved = f.shots.find((s) => s.n === shot.n);
-    if (req.kind === "clip" && saved && !saved.pick) saved.pick = file;
+    if (req.kind === "clip" && saved && !saved.pick && !warning) saved.pick = file;
   });
   return file;
 }
