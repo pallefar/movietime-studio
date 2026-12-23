@@ -57,7 +57,7 @@ STONE = mat("stone", (.20, .22, .25), .9, bump=.5, scale=2)
 ROCK = mat("rock", (.10, .115, .14), .95, bump=.7, scale=.8)
 WATER = mat("water", (.02, .035, .05), .15)
 ARMOR = mat("armor", (.035, .035, .042), .38, .7)
-CLOTH = mat("cloak", (.10, .018, .016), .95)
+CLOTH = mat("cloak", (.018, .018, .021), .95)  # painters copy this colour, so keep it as dark as the costume
 GOLD = mat("helm", (.75, .43, .12), .3, .9)
 SKIN = mat("skin", (.55, .34, .24), .6)
 STEEL = mat("sword", (.05, .055, .07), .2, .95)
