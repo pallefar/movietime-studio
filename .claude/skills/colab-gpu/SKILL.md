@@ -46,7 +46,7 @@ Check or clean up:
 
 ```bash
 python3 .claude/skills/colab-gpu/scripts/colab_job.py status
-colab stop -s studio-xxxxxxxx
+python3 .claude/skills/colab-gpu/scripts/colab_job.py cli stop -s studio-xxxxxxxx
 ```
 
 ## 4K upscaling
@@ -64,7 +64,8 @@ or `x4plus`.
 
 Third-party measurements from March 2026 in units/hour, not Google's figures: T4
 1.2, L4 1.7, A100 40 GB 5.4, G4 8.7 (mccormickml.com, "Colab GPUs Features &
-Pricing"). Check the real rate with `colab usage` while a job runs. Start with T4
+Pricing"). Check the real rate with `colab_job.py cli usage` while a job runs. A T4 showed 1.32
+on 2026-12-23. Start with T4
 or L4. A100, G4 or H100 only when the model needs the memory.
 
 ## What protects the units
@@ -78,8 +79,9 @@ or L4. A100, G4 or H100 only when the model needs the memory.
 
 ## Setup
 
-- CLI: `uv tool install --system-certs google-colab-cli==0.8.1`. The flag makes
-  uv use the Mac's certificate store, which this network needs.
+- CLI: `uv tool install --system-certs --with truststore google-colab-cli==0.8.1`.
+  Claude's network proxy uses a certificate only the Mac's own store knows. Plain
+  `colab` fails there, so use `colab_job.py cli <command>`.
 - Sign-in: Karsten runs `colab sessions` in a terminal, opens the link and pastes
   the code there personally. Never ask for the code in chat or enter it.
   `colab logout` removes access.
@@ -87,5 +89,5 @@ or L4. A100, G4 or H100 only when the model needs the memory.
   managed Claude configuration refuses user-added MCP servers; do not work around
   it. It drives a notebook open in the browser and has no shutdown command of its
   own in the source read on 2026-12-23. If it is allowed later, finish every
-  session with `colab sessions`, then `colab stop -s <endpoint>` for the notebook
+  session with `colab_job.py status`, then `colab_job.py cli stop -s <endpoint>` for the notebook
   runtime it used.

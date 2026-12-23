@@ -22,8 +22,24 @@ import tempfile
 import time
 import uuid
 
-COLAB = (os.environ.get("COLAB_BIN") or shutil.which("colab")
-         or os.path.expanduser("~/.local/bin/colab"))
+
+
+def colab_command():
+    """The CLI, checking certificates against the Mac's own trust store.
+
+    Behind a proxy with its own certificate the CLI's bundled list fails.
+    """
+    if os.environ.get("COLAB_BIN"):
+        return [os.environ["COLAB_BIN"]]
+    exe = shutil.which("colab") or os.path.expanduser("~/.local/bin/colab")
+    python = os.path.join(os.path.dirname(os.path.realpath(exe)), "python")
+    if not os.path.exists(python):
+        return [exe]
+    return [python, "-c", "import sys, truststore; truststore.inject_into_ssl(); "
+            "sys.argv[0] = 'colab'; from colab_cli.cli import main; main()"]
+
+
+COLAB = colab_command()
 SCALE = float(os.environ.get("COLAB_JOB_TIME_SCALE", "1"))  # tests only
 PART = int(os.environ.get("COLAB_JOB_PART_BYTES", 24 * 1024 * 1024))
 STOP_WAITS = (0, 3, 10, 30, 60)
@@ -49,7 +65,7 @@ def say(msg):
 def colab(*args, timeout=180):
     """Run a colab command that must never prompt, returning (code, output)."""
     try:
-        p = subprocess.run([COLAB, *args], stdin=subprocess.DEVNULL, text=True,
+        p = subprocess.run([*COLAB, *args], stdin=subprocess.DEVNULL, text=True,
                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                            timeout=timeout)
         return p.returncode, p.stdout
@@ -222,10 +238,10 @@ class Job:
             f.write("import os, sys, runpy\nos.chdir('/content')\n"
                     f"os.environ.update({env!r})\n"
                     f"sys.argv = {[os.path.basename(script), *args]!r}\n"
-                    "runpy.run_path('/content/_job.py', run_name='__main__')\n")
+                    "_ = runpy.run_path('/content/_job.py', run_name='__main__')\n")
         try:
             return subprocess.run(
-                [COLAB, "exec", "-s", self.name, "-f", path, "--timeout",
+                [*COLAB, "exec", "-s", self.name, "-f", path, "--timeout",
                  str(idle_minutes * 60)],
                 stdin=subprocess.DEVNULL, timeout=self.left()).returncode
         except subprocess.TimeoutExpired:
@@ -326,6 +342,8 @@ def cmd_status(_):
 def main():
     if sys.argv[1:2] == ["_watchdog"]:
         return watchdog(int(sys.argv[2]), sys.argv[3], float(sys.argv[4]))
+    if sys.argv[1:2] == ["cli"]:  # any other colab command, same certificates
+        return subprocess.run([*COLAB, *sys.argv[2:]]).returncode
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
