@@ -57,7 +57,7 @@ STONE = mat("stone", (.20, .22, .25), .9, bump=.5, scale=2)
 ROCK = mat("rock", (.10, .115, .14), .95, bump=.7, scale=.8)
 WATER = mat("water", (.02, .035, .05), .15)
 ARMOR = mat("armor", (.035, .035, .042), .38, .7)
-CLOTH = mat("cloak", (.018, .018, .021), .95)  # painters copy this colour, so keep it as dark as the costume
+CLOTH = mat("cloak", (.012, .012, .014), .95)
 GOLD = mat("helm", (.75, .43, .12), .3, .9)
 SKIN = mat("skin", (.55, .34, .24), .6)
 STEEL = mat("sword", (.05, .055, .07), .2, .95)
@@ -239,7 +239,7 @@ def cloakmesh(bm):
 CLOAK = bmobj("T_cloak", cloakmesh, CLOTH, "turin")
 CLOAK.modifiers.new("s", "SOLIDIFY").thickness = .012
 
-def turin(t, pos, yaw=0, lean=0, crouch=0, feet=None, sword=None, handL=None, head=(0, 0), wind=.5, twist=0, scale=1.0, bob=0):
+def turin(t, pos, yaw=0, lean=0, crouch=0, feet=None, sword=None, handL=None, head=(0, 0), wind=.5, twist=0, scale=1.0, bob=0, flat=None, blade=(1, 1, 1)):
     """Pose from hand and foot targets given in the figure's own space (x right, y forward)."""
     M = Matrix.Translation(pos) @ Matrix.Rotation(yaw, 4, "Z")
     P = lambda x, y, z: M @ V((x, y, z))
@@ -270,7 +270,9 @@ def turin(t, pos, yaw=0, lean=0, crouch=0, feet=None, sword=None, handL=None, he
         if n == "R":
             d = (V(tip) - V(gr)).normalized()
             q = d.to_track_quat("Z", "Y").to_matrix().to_4x4()
-            SWORD.matrix_world = M @ Matrix.Translation(h) @ q
+            if flat is not None:                       # turn the broad side of the blade to this direction
+                ny = (V(flat) - d * d.dot(V(flat))).normalized(); q = Matrix((ny.cross(d), ny, d)).transposed().to_4x4()
+            SWORD.matrix_world = M @ Matrix.Translation(h) @ q @ Matrix.Diagonal((*blade, 1))
     hd = sh + up * .215 + V((0, .02, 0))
     THEAD.matrix_world = M @ Matrix.Translation(hd) @ Matrix.Rotation(head[1], 4, "Z") @ Matrix.Rotation(head[0], 4, "X") @ Matrix.Scale(1.05, 4)
     co = np.zeros(((CN + 1) * (CM + 1), 3)); n = 0
@@ -286,15 +288,15 @@ def turin(t, pos, yaw=0, lean=0, crouch=0, feet=None, sword=None, handL=None, he
             co[n] = M @ V((x, y, max(.03, z) if pos[2] < .2 else z)); n += 1
     CLOAK.data.vertices.foreach_set("co", co.ravel()); CLOAK.data.update()
 
-def walk(ph):
-    """Foot targets for a stride cycle, ph in cycles."""
+def walk(ph, k=1):
+    """Foot targets for a stride cycle, ph in cycles, k = stride length. Feet stay planted when speed = 1.267 * k * cycles per second."""
     out = []
     for s, o in ((-1, 0), (1, .5)):
         p = (ph + o) % 1
         if p < .6: out.append((s * .13, mix(.36, -.40, p / .6), .06, 0))
         else:
             q = (p - .6) / .4; out.append((s * .13, mix(-.40, .36, sm(0, 1, q)), .06 + .16 * math.sin(math.pi * q), mix(.7, -.35, q)))
-    return tuple(out)
+    return tuple((x, y * k, z, p) for x, y, z, p in out)
 
 # ---------- Glaurung ----------
 NS, NR = 150, 28
@@ -339,14 +341,18 @@ def skull():
             for q in range(4):                          # curved horns
                 u = (q + 1) / 4; p = prev.lerp(end, 1 / (4 - q)) + V((0, 0, -.10 * math.sin(math.pi * u)))
                 h = limb("G_horn", r * (1 - q / 4) , r * (1 - (q + .93) / 4), HORN, "dragon"); stretch(h, prev, p); parts.append(h); prev = p
+                if r < .2: MINOR.append(h)
         for q in range(9):                              # teeth
             y = 1.5 + q * .235; L = .17 + .12 * (q % 3 == 1) + (.14 if q == 7 else 0)
             t = limb("G_tooth", .045, .008, HORN, "dragon"); wx = .60 - .11 * (y - 1.5) / 1.9
             stretch(t, V((s * wx * .93, y, .0)), V((s * wx * .95, y + .03, -L))); parts.append(t)
             t = limb("G_tooth", .04, .008, HORN, "dragon"); stretch(t, V((s * (.5 - .1 * (y - 1.5) / 1.9), y - .1, 0)), V((s * (.52 - .1 * (y - 1.5) / 1.9), y - .1, L * .8))); t.parent = jr
     for q in range(6): parts.append(ball("G_ridge", HORN, "dragon", (.09, .19, .12), (0, .5 + q * .42, 1.02 - q * .115 if q < 3 else .60 - (q - 3) * .06)))
+    RIDGE.extend(parts[-6:-3])
     for p in parts: p.parent = root
     return root, jr
+MINOR = []
+RIDGE = []
 GHEAD, GJAW = skull()
 LEG = {}
 for s in ("L", "R"):
@@ -365,9 +371,11 @@ def catmull(pts, n):
         while k < len(L) - 2 and L[k + 1] < x: k += 1
         res.append(out[k].lerp(out[k + 1], (x - L[k]) / max(1e-6, L[k + 1] - L[k])))
     return res, L[-1]
-def dragon(t, head, look, jaw=.15, roll=0, claws=None, breath=0, sway=0):
+def dragon(t, head, look, jaw=.15, roll=0, claws=None, breath=0, sway=0, slim=1, two_horns=False):
+    for o in [*MINOR, *SP[:4]]: o.hide_render = bool(two_horns)
+    for o in RIDGE: o.hide_render = two_horns == 2   # 2: smooth crown, nothing between the horns
     head = V(head); look = V(look); fwd = (look - head).normalized()
-    GHEAD.matrix_world = Matrix.Translation(head) @ fwd.to_track_quat("Y", "Z").to_matrix().to_4x4() @ Matrix.Rotation(roll, 4, "Y")
+    GHEAD.matrix_world = Matrix.Translation(head) @ fwd.to_track_quat("Y", "Z").to_matrix().to_4x4() @ Matrix.Rotation(roll, 4, "Y") @ Matrix.Diagonal((slim, 1, slim, 1))
     GJAW.rotation_euler = (-jaw, 0, 0)
     back = head - fwd * .5
     sho = V((.0 + sway, 7.5, 3.3 + .12 * math.sin(t * 1.8)))
@@ -432,12 +440,12 @@ def lamp(rim, fill, aim):
 
 # ---------- shots (u = 0..1 within the shot, t = seconds within the shot) ----------
 def shot1(u, t):   # behind Turin, striding toward the burning gate, dragon coiled beyond
-    y = -19.5 + 1.25 * t; ph = t * .95
-    drawn = sm(.25, .7, u)
-    gr = V((mix(.05, .42, drawn), mix(.2, .12, drawn), mix(1.0, .92, drawn))); tip = gr + V((mix(-.6, .5, drawn), mix(-.4, .35, drawn), mix(-.8, -.65, drawn)))
-    turin(t, (0, y, 0), lean=.08, feet=walk(ph), sword=(gr, tip), handL=V((-.36, .12 + .2 * math.sin(ph * 6.28), .88)), wind=.55, bob=.02 * math.sin(ph * 12.56))
-    dragon(t, (1.1, 4.4, mix(6.6, 7.4, sm(0, 1, u))), (0, -14, 1.5), jaw=.12)
-    camera((mix(.75, .55, u), y - mix(4.6, 3.3, sm(0, 1, u)), mix(.55, .8, u)), (mix(.35, .3, u), y + 9, 3.1), 26)
+    y0 = -19.5; k = 1.18; v = 1.5; y = y0 + v * t; ph = t * v / (1.267 * k)
+    gr = V((.50, .14 + .05 * math.sin(ph * 6.28), .98)); tip = gr + V((.70, .22, -.52))     # one sword, always out to his right, clear of the cloak
+    turin(t, (0, y, 0), lean=.08, crouch=.04, feet=walk(ph, k), sword=(gr, tip), handL=V((-.36, .12 + .2 * math.sin(ph * 6.28), .88)), wind=.22, bob=.02 * math.sin(ph * 12.56), flat=(0, -1, 0), blade=(1.5, 1.5, 1))
+    dragon(t, (1.1, 4.4, mix(6.6, 7.4, sm(0, 1, u))), (0, -14, 1.5), jaw=.12, two_horns=2)
+    cy = y0 - 3.7 + 2.3 * u                                  # the camera covers less than half his distance, so he walks away from it
+    camera((mix(.75, .6, u), cy, mix(.6, .8, u)), (mix(.35, .3, u), cy + 13.6, 3.1), 26)
     lamp((5, y + 5, 6), (-4, y - 5, 4), (0, y, 1.2))
 def shot2(u, t):   # the head descends out of the smoke over a small Turin
     st = sm(.34, .56, u); g = sm(.5, .86, u); brace = .10 * sm(.3, .6, u)
@@ -446,35 +454,38 @@ def shot2(u, t):   # the head descends out of the smoke over a small Turin
     turin(t, (-.95, mix(-10.75, -11.1, st), 0), yaw=.0, lean=mix(.03, -.10, st), crouch=.04 + brace, feet=((-.27, mix(.02, -.42, st), .06 + lift, 0), (.24, mix(-.10, .25, st), .06, 0)),
           sword=(gr, tip), handL=V((-.36 + .1 * g, .1 + .25 * g, .9 + .2 * g)), head=(mix(.62, .36, sm(.1, .7, u)), 0), wind=.6, bob=.012 * math.sin(t * 4))
     z = keys(u, (0, 9.0), (.62, 5.0), (1, 4.7)); yy = keys(u, (0, 1.2), (.62, -3.6), (1, -4.2))
-    dragon(t, (mix(1.8, .7, sm(0, .7, u)), yy, z), (-.6, -13, mix(3.5, 1.4, sm(0, .7, u))), jaw=keys(u, (0, .08), (.6, .12), (1, .34)), roll=.1 * math.sin(u * 3))
+    dragon(t, (mix(1.8, .7, sm(0, .7, u)), yy, z), (-.6, -13, mix(3.5, 1.4, sm(0, .7, u))), jaw=keys(u, (0, .08), (.6, .12), (1, .24)), roll=.04 * math.sin(u * 3), two_horns=2)
     camera((.35, -16.8, .72), (.35, -8, 3.35), 34)
     lamp((5, -5, 7), (-5, -16, 5), (0, -7, 3))
 def shot3(u, t):   # tight on Turin raising Gurthang across the frame
-    r = sm(.12, .72, u)
-    gr = V((mix(.32, .20, r), mix(.26, .33, r), mix(1.12, 1.42, r))); tip = gr + V((mix(.5, -.62, r), mix(.5, .10, r), mix(-.5, .72, r)))
-    turin(t, (0, -11, 0), lean=.03, sword=(gr, tip), head=(.13, 0), wind=.5, feet=((-.24, -.2, .06, 0), (.22, .2, .06, 0)), twist=-.12)
+    r = sm(.08, .92, u)                                      # slow lift beside his face; hand and blade never cross the breastplate
+    gr = V((mix(.45, .43, r), .22, mix(1.00, 1.32, r))); tip = gr + V((mix(.10, .04, r), .06, .97))
+    turin(t, (0, -11, 0), lean=.03, sword=(gr, tip), head=(.13, 0), wind=.3, feet=((-.24, -.2, .06, 0), (.22, .2, .06, 0)), twist=-.06, flat=(.4, .9, 0))
     dragon(t, (0, 6, 9), (0, -10, 2))
-    a = mix(.42, .30, u); d = mix(1.95, 1.62, sm(0, 1, u))
-    camera((d * math.sin(a), -11 + d * math.cos(a), 1.60), (.0, -11, 1.685), 50)
+    a = mix(.42, .30, u); d = mix(2.20, 2.00, sm(0, 1, u))
+    camera((d * math.sin(a), -11 + d * math.cos(a), 1.60), (.19, -11, 1.685), 50)
     lamp((1.8, -8.8, 2.4), (-2.6, -10, 2.2), (0, -11, 1.6))
 def shot4(u, t):   # the claw slams down, he vaults the fallen pillar and strikes it
     j = sm(.18, .62, u); h = 1.25 * math.sin(math.pi * min(1, max(0, (u - .16) / .52)))
     y = keys(u, (0, -10.4), (.16, -9.7), (.66, -6.55), (1, -6.35)); air = h > .05
-    sw = sm(.30, .56, u)
-    gr = V((mix(.30, .30, sw), mix(-.05, .50, sw), mix(1.75, 1.05, sw))); tip = gr + V((mix(.1, .05, sw), mix(-.75, .95, sw), mix(.6, -.12, sw)))
+    an = math.radians(keys(u, (0, 62), (.30, 98), (.66, -8)))   # one slow swing: ahead of him, overhead, down on the claw
+    gr = V((.28, keys(u, (0, .30), (.30, .12), (.66, .50)), keys(u, (0, 1.25), (.30, 1.72), (.66, 1.05)))); tip = gr + V((0, math.cos(an), math.sin(an)))
     feet = ((-.14, -.5, .32, .7), (.16, .34, .36, -.2)) if air else ((-.2, -.36, .06, .1), (.2, .32, .06, 0))
-    turin(t, (-.35, y, h), lean=mix(.05, .35, sw), crouch=0 if air else .16, feet=feet, sword=(gr, tip), handL=V((-.2, .30, 1.35)), wind=.95, head=(.15, 0))
-    cz = keys(u, (0, 3.9), (.24, .42), (.5, .42), (.62, .95), (1, 1.7)); cy = keys(u, (0, -3.6), (.24, -4.8), (.55, -4.9), (1, -3.2))
-    dragon(t, (1.0, .6, keys(u, (0, 5.4), (.3, 4.5), (1, 5.9))), (-.4, -9, 1.5), jaw=keys(u, (0, .3), (.55, .25), (.7, .62), (1, .5)), claws={"L": (V((-.35, cy, cz)), keys(u, (0, .5), (.24, 0), (.6, .3), (1, .8)))})
+    turin(t, (-.35, y, h), lean=mix(.05, .35, sm(.30, .66, u)), crouch=0 if air else .16, feet=feet, sword=(gr, tip), handL=gr + V((-.10, -.03, -.08)), wind=.95, head=(.15, 0), flat=(-1, 0, 0), blade=(1.8, 1.8, 1.15))
+    cz = keys(u, (0, 3.9), (.24, .42), (.66, .42), (.80, .95), (1, 1.5)); cy = keys(u, (0, -3.6), (.24, -4.8), (.68, -4.9), (1, -3.6))
+    if os.environ.get("S4_HEAD", "1") == "1":      # head high at the upper left, travelling with the camera
+        hd = V((3.5, mix(-3.0, .2, sm(0, .8, u)), 8.0)); lk = hd + V((-2.0, -9, -2.2)); jw = keys(u, (0, .12), (.55, .15), (.75, .42), (1, .34))
+    else: hd, lk, jw = V((1.0, 4.8, 7.0)), V((-.4, -9, 1.5)), .1
+    dragon(t, hd, lk, jaw=jw, two_horns=True, claws={"L": (V((-.35, cy, cz)), keys(u, (0, .5), (.24, 0), (.6, .3), (1, .8)))})
     sh = .05 * math.exp(-max(0, u - .24) * 14) * (u > .24) * math.sin(t * 70)
-    camera((mix(-8.0, -6.9, u), mix(-9.2, -6.9, sm(0, .8, u)), 1.35 + sh), (-.2, mix(-8.0, -5.2, sm(0, .8, u)), 2.7 + sh), 26)
+    camera((mix(-8.0, -6.9, u), mix(-9.2, -6.9, sm(0, .8, u)), 1.35 + sh), (-.2, mix(-8.5, -5.6, sm(0, .8, u)), 2.7 + sh), 26)
     lamp((-3, -1, 6), (-6, -13, 4), (0, -6, 2))
 def shot5(u, t):   # eye to eye, the spell takes hold and the sword arm sinks
     lo = sm(.35, .95, u)
-    gr = V((mix(.30, .34, lo), mix(.40, .16, lo), mix(1.15, .86, lo))); tip = gr + V((.06, mix(.75, .42, lo), mix(.62, -.85, lo)))
-    turin(t, (-.15, -10.4, 0), lean=mix(.06, -.03, lo), sword=(gr, tip), head=(mix(.10, .30, lo), .05 * math.sin(t * 1.6)), handL=V((mix(-.30, -.38, lo), mix(.30, .02, lo), mix(1.10, .82, lo))), bob=.015 * math.sin(t * 2.4), crouch=.05 * lo, wind=.22, feet=((-.2, -.26, .06, 0), (.2, .2, .06, 0)))
+    gr = V((mix(.30, .34, lo), mix(.40, .16, lo), mix(1.15, .86, lo))); tip = gr + V((mix(.60, .62, lo), mix(.60, .34, lo), mix(.10, -.48, lo)))  # blade passes under the jaw, never across the mouth
+    turin(t, (-.15, -10.4, 0), lean=mix(.06, -.03, lo), sword=(gr, tip), flat=(.35, -1, .1), blade=(1.6, 1.6, 1.05), head=(mix(.10, .30, lo), .05 * math.sin(t * 1.6)), handL=V((mix(-.30, -.38, lo), mix(.30, .02, lo), mix(1.10, .82, lo))), bob=.015 * math.sin(t * 2.4), crouch=.05 * lo, wind=.22, feet=((-.2, -.26, .06, 0), (.2, .2, .06, 0)))
     hy = mix(-4.6, -5.1, sm(0, 1, u))
-    dragon(t, (.05, hy, mix(2.55, 2.35, u)), (-.12, -10.4, 1.62), jaw=.06 + .05 * math.sin(t * 2), claws={"L": (V((-2.2, -3.4, .3)), 0), "R": (V((2.3, -3.0, .3)), 0)})
+    dragon(t, (.05, hy, mix(2.55, 2.35, u)), (-.12, -10.4, 1.62), jaw=.06 + .05 * math.sin(t * 2), slim=.85, claws={"L": (V((-2.2, -3.4, .3)), 0), "R": (V((2.3, -3.0, .3)), 0)})
     k = sm(0, 1, u)
     camera((mix(1.05, .9, k), mix(-13.3, -12.8, k), mix(1.75, 1.8, k)), (mix(-.05, -.02, k), -6.5, mix(2.0, 1.98, k)), 32)  # over his shoulder: both eyes in frame
     lamp((-2.5, -6.6, 4.8), (-5, -12, 3), (0, -9, 1.8))
