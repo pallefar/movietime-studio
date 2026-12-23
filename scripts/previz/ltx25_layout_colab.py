@@ -1,0 +1,169 @@
+#!/usr/bin/env python3
+"""Runs on a Colab GPU: painted first frame + grey Blender layout clip -> LTX-2.5 shot.
+
+Start it only through the colab-gpu skill's colab_job.py, which always stops the runtime.
+
+usage: ltx25_layout_colab.py JOB.zip OUT.zip [--minutes 50] [--max-download-minutes 20] [--probe]
+JOB.zip holds manifest.json plus the pictures and clips it names:
+  {"width": 1088, "height": 1920,
+   "weights": [{"role": "transformer", "url": "https://...", "sha256": "...", "size": 123}, ...],
+   "shots": [{"id": "s1", "frame": "s1.png", "layout": "clay_s1.mp4", "frames": 81, "seed": 1101, "prompt": "..."}]}
+Weights are refused unless their SHA-256 matches the manifest. Finished clips are kept if a later shot fails.
+--probe measures the download speed on a small part of the first weight and exits; run it on a cheap runtime.
+"""
+import argparse
+import hashlib
+import json
+import os
+import subprocess
+import sys
+import time
+import urllib.request
+import zipfile
+from pathlib import Path
+
+LTX_COMMIT = "c3a7efb18256cba2d76cc32f5b47811d7c9ad642"
+ROLES = {
+    "transformer": "--transformer-path",
+    "text_encoder": "--text-encoder-path",
+    "video_vae": "--video-vae-path",
+    "audio_vae": "--audio-vae-path",
+    "upscaler": "--spatial-upsampler-path",
+    "layout_lora": "--lora",
+}
+START = time.time()
+
+
+def say(msg):
+    print(f"[{(time.time() - START) / 60:5.1f} min] {msg}", flush=True)
+
+
+def run(cmd, cwd=None):
+    """Stream output so the runner does not take a long step for a hang."""
+    p = subprocess.Popen(cmd, cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace")
+    tail, last = [], 0.0
+    for line in p.stdout:
+        tail = [*tail, line.rstrip()][-60:]
+        if time.time() - last > 20:
+            last = time.time()
+            say(line.strip()[-160:])
+    return p.wait(), "\n".join(tail)
+
+
+def speed(url, seconds=25):
+    req = urllib.request.Request(url, headers={"User-Agent": "python-download"})
+    t, n = time.time(), 0
+    with urllib.request.urlopen(req, timeout=60) as r:
+        while time.time() - t < seconds and (chunk := r.read(1 << 20)):
+            n += len(chunk)
+    return n / (time.time() - t) / 1e6
+
+
+def fetch(weights, folder, limit_minutes):
+    folder.mkdir(parents=True, exist_ok=True)
+    deadline = time.time() + limit_minutes * 60
+    todo = "".join(f"{w['url']}\n  out={w['role']}.safetensors\n  checksum=sha-256={w['sha256']}\n" for w in weights)
+    (folder / "list.txt").write_text(todo)
+    p = subprocess.Popen(["aria2c", "-i", "list.txt", "-j6", "-x8", "-s8", "-k16M", "--file-allocation=none", "--check-integrity=true",
+                          "--console-log-level=warn", "--summary-interval=0", "--download-result=hide", "-q"], cwd=folder)
+    total = sum(w["size"] for w in weights)
+    while p.poll() is None:
+        time.sleep(20)
+        have = sum(f.stat().st_blocks * 512 for f in folder.glob("*.safetensors"))
+        say(f"weights {have / 1e9:.1f} of {total / 1e9:.1f} GB")
+        if time.time() > deadline:
+            p.kill()
+            sys.exit(f"download passed its {limit_minutes} minute limit; stopping so it does not use more units")
+    if p.returncode:
+        sys.exit(f"download failed (aria2c exit {p.returncode}); nothing was rendered")
+    for w in weights:
+        with open(folder / f"{w['role']}.safetensors", "rb") as f:
+            if hashlib.file_digest(f, "sha256").hexdigest() != w["sha256"]:
+                sys.exit(f"{w['role']}: SHA-256 does not match the manifest; refusing to load it")
+    say("all weights downloaded and their checksums match")
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("job")
+    ap.add_argument("out")
+    ap.add_argument("--minutes", type=float, default=50, help="start no new shot after this many minutes")
+    ap.add_argument("--max-download-minutes", type=float, default=20)
+    ap.add_argument("--probe", action="store_true")
+    a = ap.parse_args()
+    base = Path("/content") if Path("/content").is_dir() else Path.cwd()
+    job = base / "job"
+    with zipfile.ZipFile(a.job) as z:
+        z.extractall(job)
+    m = json.loads((job / "manifest.json").read_text())
+    weights = m["weights"]
+    missing = set(ROLES) - {w["role"] for w in weights}
+    if missing:
+        sys.exit(f"manifest lacks weights for: {sorted(missing)}")
+    for s in m["shots"]:
+        if s["frames"] % 8 != 1 or m["width"] % 64 or m["height"] % 64:
+            sys.exit(f"{s['id']}: frames must be 8k+1 and the size divisible by 64")
+
+    if a.probe:
+        big = max(weights, key=lambda w: w["size"])
+        rate = speed(big["url"])
+        total = sum(w["size"] for w in weights)
+        say(f"one connection: {rate:.0f} MB/s; all weights {total / 1e9:.1f} GB = {total / rate / 6e7:.0f} min at that rate")
+        with zipfile.ZipFile(a.out, "w") as z:
+            z.writestr("probe.json", json.dumps({"mb_per_s": rate, "total_bytes": total}))
+        return
+
+    gpu = subprocess.run(["nvidia-smi", "--query-gpu=name,memory.total", "--format=csv,noheader,nounits"], capture_output=True, text=True).stdout.strip()
+    say(f"GPU: {gpu}")
+    vram = int(gpu.split(",")[-1]) / 1024
+    repo = base / "LTX-2"
+    code, tail = run(["bash", "-c", f"""set -e
+        (apt-get -qq update && apt-get -qq install -y aria2) >/dev/null
+        command -v uv >/dev/null || pip -q install uv
+        mkdir -p {repo}
+        curl -sSfL https://codeload.github.com/Lightricks/LTX-2/tar.gz/{LTX_COMMIT} | tar xz --strip 1 -C {repo}
+        cd {repo} && uv sync --extra natten 2>&1 | tail -3"""])
+    if code:
+        sys.exit(f"setup failed:\n{tail}")
+    say("engine installed")
+    folder = base / "weights"
+    fetch(weights, folder, a.max_download_minutes)
+
+    results = []
+    with zipfile.ZipFile(a.out, "w", zipfile.ZIP_STORED) as z:
+        for s in m["shots"]:
+            if (time.time() - START) / 60 > a.minutes:
+                say(f"{s['id']}: skipped, out of time")
+                results.append({"id": s["id"], "ok": False, "why": "out of time"})
+                continue
+            clip = base / f"{s['id']}.mp4"
+            cmd = ["uv", "run", "--no-sync", "python", "-m", "ltx_pipelines.ic_lora"]
+            for role, flag in ROLES.items():
+                cmd += [flag, str(folder / f"{role}.safetensors")] + (["1.0"] if role == "layout_lora" else [])
+            cmd += ["--video-conditioning", str(job / s["layout"]), str(s.get("layout_strength", 1.0)), "--stage-2-ic-lora"]
+            for path, at in [(s["frame"], 0), *s.get("keyframes", [])]:
+                cmd += ["--image", str(job / path), str(at), "1.0"]
+            cmd += ["--width", str(m["width"]), "--height", str(m["height"]), "--num-frames", str(s["frames"]), "--frame-rate", "24",
+                    "--seed", str(s["seed"]), "--prompt", s["prompt"], "--output-path", str(clip)]
+            # full precision needs roughly 44 GB for the transformer alone
+            tries = [[]] if vram > 60 else [["--quantization", "fp8-cast"], ["--quantization", "fp8-cast", "--offload", "cpu"]]
+            for extra in tries:
+                t = time.time()
+                code, tail = run(cmd + extra, cwd=repo)
+                if code == 0 or "out of memory" not in tail.lower():
+                    break
+                say(f"{s['id']}: out of GPU memory with {extra}, trying the next setting")
+            ok = code == 0 and clip.exists()
+            results.append({"id": s["id"], "ok": ok, "seconds": round(time.time() - t), "settings": extra, "why": "" if ok else tail[-3000:]})
+            say(f"{s['id']}: {'done' if ok else 'FAILED'} in {time.time() - t:.0f} s")
+            if ok:
+                z.write(clip, clip.name)
+            else:
+                print(tail[-3000:], flush=True)
+        z.writestr("results.json", json.dumps({"gpu": gpu, "minutes": (time.time() - START) / 60, "shots": results}, indent=1))
+    if not any(r["ok"] for r in results):
+        say("no shot was rendered; results.json holds the errors")
+
+
+if __name__ == "__main__":
+    main()
