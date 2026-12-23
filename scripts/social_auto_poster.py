@@ -13,6 +13,7 @@ Publishes queued Shorts & Lore Posts directly from Cloudflare R2 to:
 import argparse
 import json
 import os
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -168,7 +169,7 @@ def post_via_bluesky(handle: str, app_password: str, base_url: str, caption: str
         ext = {
             "uri": link_url,
             "title": text.splitlines()[0][:100],
-            "description": "Chronicles of Arda — Tolkien First Age Lore, Illustrated Series & Interactive Atlas",
+            "description": "Chronicles of Arda — Illustrated Series & Interactive Atlas",
         }
         try:
             ireq = urllib.request.Request("https://studio.chroniclesofarda.com/public/media/branding/social/x_header_1500x500.jpg", headers={"User-Agent": UA})
@@ -226,11 +227,18 @@ def post_via_meta_reels(access_token: str, account_id: str, base_url: str, platf
         c = http_json(
             f"{base}/{account_id}/media",
             {},
-            {"media_type": "REELS", "video_url": video_url, "caption": caption[:2100], "access_token": access_token},
+            {"media_type": "REELS", "video_url": video_url, "caption": caption[:2100], "is_ai_generated": True, "access_token": access_token},
         )
         cid = c.get("id")
         if not cid:
             raise RuntimeError(f"IG Reels container failed: {c}")
+        for _ in range(28):  # Instagram fetches the video first; publishing before it is FINISHED fails
+            state = http_json(f"{base}/{cid}?fields=status_code&access_token={urllib.parse.quote(access_token)}", {}, method="GET").get("status_code")
+            if state != "IN_PROGRESS":
+                break
+            time.sleep(5)
+        if state != "FINISHED":
+            raise RuntimeError(f"Instagram did not finish processing the video (status: {state}).")
         pub = http_json(f"{base}/{account_id}/media_publish", {}, {"creation_id": cid, "access_token": access_token})
         return {"ok": True, "provider": "meta_graph", "postId": pub.get("id", ""), "postUrl": "https://www.instagram.com/"}
     pub = http_json(
