@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Check, Clapperboard, Loader2, Play, Plus, Trash2, Upload, X } from "lucide-react";
 import { MediaPreviewModal } from "@/components/ui/MediaPreviewModal";
 import { mediaUrl } from "@/lib/media-url";
-import { CompareFrames, ReferenceMaker, StillStrip } from "./ShotLabPanels";
+import { CompareFrames, LAYOUT_CHECKS, LayoutOverlay, ReferenceMaker, StillStrip } from "./ShotLabPanels";
 import type { FilmSummary, LabFilmView, LabLine, LabShotView, LabTake, SpeakerId } from "@/lib/shot-lab";
 import type { LabEngines, LabJob, LabJobRequest } from "@/lib/shot-lab-runner";
 import type { ProjectBundle } from "@/lib/types";
@@ -210,7 +210,7 @@ function ShotRow({
   const [sheet, setSheet] = useState("");
   const [instruction, setInstruction] = useState("");
   const [tries, setTries] = useState(3);
-  const [panel, setPanel] = useState<"compare" | "reference" | null>(null);
+  const [panel, setPanel] = useState<"compare" | "overlay" | "reference" | null>(null);
   const [stillsOf, setStillsOf] = useState<string | null>(null);
   const frames = shot.takes.filter((t) => t.kind === "frame");
   const newest = [...frames].sort((a, b) => b.updatedAt - a.updatedAt)[0]?.file ?? null;
@@ -346,9 +346,14 @@ function ShotRow({
           {layoutWaits && (
             <div className="space-y-2 rounded-lg border border-[#E5E2DA] bg-white p-3">
               <p className="text-xs text-[#5E5C55]">
-                <span className="font-semibold text-[#161614]">Check the 3D layout before painting.</span> Look for limbs, blades or faces that
-                overlap or are cut off, because they become mistakes in the painted frame and the clip.
+                <span className="font-semibold text-[#161614]">Check the 3D layout before painting.</span> Its mistakes end up in the painted frame and
+                the clip.
               </p>
+              <ul className="list-disc space-y-0.5 pl-4 text-xs text-[#5E5C55]">
+                {LAYOUT_CHECKS.map((c) => (
+                  <li key={c}>{c}</li>
+                ))}
+              </ul>
               {/\.mp4$/i.test(shot.layout!) && (
                 <StillStrip
                   key={shot.layoutStamp}
@@ -468,7 +473,7 @@ function ShotRow({
                   className="w-40 accent-[#C84B31]"
                 />
                 <span className="font-mono">{shot.control.toFixed(2)}</span>
-                Raise it to 0.80 when a big limb or a fast move loses its shape.
+                Try 0.75 or 0.80 for thin props, big limbs and fast moves.
               </label>
             )}
           </div>
@@ -477,12 +482,25 @@ function ShotRow({
               <button type="button" aria-expanded={panel === "compare"} onClick={() => setPanel(panel === "compare" ? null : "compare")} className={BUTTON}>
                 Compare frames
               </button>
+              {shot.layout && (
+                <button type="button" aria-expanded={panel === "overlay"} onClick={() => setPanel(panel === "overlay" ? null : "overlay")} className={BUTTON}>
+                  Compare with the layout
+                </button>
+              )}
               <button type="button" aria-expanded={panel === "reference"} onClick={() => setPanel(panel === "reference" ? null : "reference")} className={BUTTON}>
                 Make a reference from the working frame
               </button>
             </div>
           )}
           {panel === "compare" && frames.length > 0 && <CompareFrames film={film} shot={shot} working={working} onChoose={setFrame} />}
+          {panel === "overlay" && workingTake && shot.layout && (
+            <LayoutOverlay
+              film={film}
+              shot={shot}
+              take={workingTake}
+              layout={/\.mp4$/i.test(shot.layout) ? stills("&first", shot.layoutStamp) : `${mediaUrl(shot.layout)}?v=${Math.round(shot.layoutStamp)}`}
+            />
+          )}
           {panel === "reference" && workingTake && (
             <ReferenceMaker
               key={workingTake.file}
