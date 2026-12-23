@@ -473,10 +473,10 @@ def shot5(u, t):   # eye to eye, the spell takes hold and the sword arm sinks
     lo = sm(.35, .95, u)
     gr = V((mix(.30, .34, lo), mix(.40, .16, lo), mix(1.15, .86, lo))); tip = gr + V((.06, mix(.75, .42, lo), mix(.62, -.85, lo)))
     turin(t, (-.15, -10.4, 0), lean=mix(.06, -.03, lo), sword=(gr, tip), head=(mix(.10, .30, lo), .05 * math.sin(t * 1.6)), handL=V((mix(-.30, -.38, lo), mix(.30, .02, lo), mix(1.10, .82, lo))), bob=.015 * math.sin(t * 2.4), crouch=.05 * lo, wind=.22, feet=((-.2, -.26, .06, 0), (.2, .2, .06, 0)))
-    hy = mix(-5.2, -5.5, sm(0, 1, u))
+    hy = mix(-4.6, -5.1, sm(0, 1, u))
     dragon(t, (.05, hy, mix(2.55, 2.35, u)), (-.12, -10.4, 1.62), jaw=.06 + .05 * math.sin(t * 2), claws={"L": (V((-2.2, -3.4, .3)), 0), "R": (V((2.3, -3.0, .3)), 0)})
     k = sm(0, 1, u)
-    camera((mix(-6.6, -5.6, k), mix(-10.4, -10.0, k), mix(1.5, 1.6, k)), (0, mix(-8.4, -8.75, k), mix(1.95, 1.9, k)), 28)
+    camera((mix(1.05, .9, k), mix(-13.3, -12.8, k), mix(1.75, 1.8, k)), (mix(-.05, -.02, k), -6.5, mix(2.0, 1.98, k)), 32)  # over his shoulder: both eyes in frame
     lamp((-2.5, -6.6, 4.8), (-5, -12, 3), (0, -9, 1.8))
 def shot6(u, t):   # crane up and back over the gorge
     turin(t, (0, -10.4, 0), sword=(V((.34, .14, .86)), V((.4, .5, .02))), head=(.35, 0), wind=.35)
