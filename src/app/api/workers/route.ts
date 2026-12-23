@@ -56,6 +56,22 @@ function getLocalLanIp(): string {
   return "127.0.0.1";
 }
 
+/** Other computers that are online. One computer can be saved several times: under old addresses, or as this one. */
+function countOtherGpus(workers: GpuWorkerRecord[]): number {
+  const own = new Set(["localhost", "127.0.0.1"]);
+  for (const list of Object.values(os.networkInterfaces())) for (const i of list || []) own.add(i.address);
+  const hostOf = (w: GpuWorkerRecord) => {
+    try {
+      return new URL(w.url).hostname;
+    } catch {
+      return w.url;
+    }
+  };
+  const online = workers.filter((w) => w.online);
+  const ownNames = new Set(online.filter((w) => own.has(hostOf(w))).map((w) => w.name));
+  return new Set(online.filter((w) => !own.has(hostOf(w)) && !ownNames.has(w.name)).map((w) => w.name)).size;
+}
+
 function readWorkers(): GpuWorkerRecord[] {
   try {
     if (!fs.existsSync(WORKERS_FILE)) return [];
@@ -207,6 +223,7 @@ export async function GET() {
       gpuName: "Apple Silicon Unified GPU (MLX)",
       online: true,
     },
+    otherGpus: countOtherGpus(probed),
     workers: probed,
   });
 }

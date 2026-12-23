@@ -5,6 +5,7 @@ import path from "node:path";
 import { getSettings } from "./db";
 import { getFfmpegBin, probeMedia } from "./ffmpeg";
 import { findTool, runTool } from "./local-tools";
+import { modelSnapshot, savedModel, savedZImage } from "./model-cache";
 import { DATA_ROOT, resolveMediaPath } from "./paths";
 import {
   filmDir,
@@ -75,42 +76,6 @@ const CONTROL_REPO = "Lightricks/LTX-2.3-22b-IC-LoRA-Union-Control";
 
 // --- Finding the engines -------------------------------------------------------------------------
 
-/** The newest downloaded copy of a Hugging Face model. The lab never downloads one itself. */
-function modelSnapshot(repo: string): string | null {
-  const hubs = [
-    process.env.HF_HUB_CACHE,
-    process.env.HF_HOME && path.join(process.env.HF_HOME, "hub"),
-    path.join(os.homedir(), ".cache", "huggingface", "hub"),
-  ].filter((d): d is string => Boolean(d));
-  for (const hub of hubs) {
-    const dir = path.join(hub, `models--${repo.replace(/\//g, "--")}`, "snapshots");
-    try {
-      const found = fs
-        .readdirSync(dir)
-        .map((name) => path.join(dir, name))
-        .filter((p) => fs.readdirSync(p).length > 0)
-        .sort((a, b) => fs.statSync(b).mtimeMs - fs.statSync(a).mtimeMs);
-      if (found[0]) return found[0];
-    } catch {
-      // not in this cache
-    }
-  }
-  return null;
-}
-
-/** A compressed copy of an image model, wherever the studio or a pilot saved it. */
-function savedModel(names: string[], override?: string): string | null {
-  const places = [override, ...names.map((n) => path.join(ROOT, "local_engines", n))];
-  try {
-    for (const dir of fs.readdirSync(DATA_ROOT)) {
-      for (const n of names) places.push(path.join(DATA_ROOT, dir, "models", n));
-    }
-  } catch {
-    // no data folder yet
-  }
-  return places.find((p) => p && fs.existsSync(path.join(p, "transformer"))) ?? null;
-}
-
 interface Engines {
   edit: string | null;
   draw: string | null;
@@ -135,7 +100,7 @@ async function findEngines(): Promise<Engines> {
     draw: findTool("mflux-generate-flux2", beside("mflux-generate-flux2")),
     klein: savedModel(["klein-q8"], process.env.MOVIETIME_KLEIN_DIR),
     zTurbo: findTool("mflux-generate-z-image-turbo", beside("mflux-generate-z-image-turbo")),
-    zModel: savedModel(["z-image-turbo-q4", "zimage-q4"]),
+    zModel: savedZImage(),
     ltx: findTool("ltx-2-mlx", [
       ...(media?.ltxBin ? [media.ltxBin] : []),
       path.join(ROOT, "local_engines", "ltx-2-mlx", ".venv", "bin", "ltx-2-mlx"),
