@@ -32,6 +32,8 @@ export interface LabShot {
   note: string;
   /** Verdicts on the film's checklist for the chosen clip. They are cleared when another clip is chosen. */
   checks: Record<string, "ok" | "wrong">;
+  /** The layout that was looked at and approved, as "<file>:<time changed>", so a new layout needs a new OK. */
+  layoutSeen?: string | null;
 }
 
 export interface LabLine {
@@ -93,6 +95,8 @@ export interface LabTake {
 export interface LabShotView extends LabShot {
   layout: string | null;
   depth: string | null;
+  layoutStamp: number;
+  layoutOk: boolean;
   takes: LabTake[];
 }
 
@@ -214,6 +218,8 @@ function byVersion(a: LabTake, b: LabTake): number {
   return a.updatedAt - b.updatedAt;
 }
 
+export const layoutKey = (layout: string, stamp: number) => `${path.posix.basename(layout)}:${Math.round(stamp)}`;
+
 export function getFilmView(projectId: string, slug: string): LabFilmView | null {
   const film = readFilm(projectId, slug);
   const dir = filmDir(projectId, slug);
@@ -251,11 +257,14 @@ export function getFilmView(projectId: string, slug: string): LabFilmView | null
         .sort(byVersion);
       const layout = guide("layout", shot.n);
       const depth = guide("depth", shot.n);
+      const layoutStamp = layout ? stamp(layout) : 0;
       return {
         ...shot,
         pick: takes.some((t) => t.file === shot.pick) ? shot.pick : null,
         layout: layout && rel(layout),
         depth: depth && rel(depth),
+        layoutStamp,
+        layoutOk: Boolean(layout) && shot.layoutSeen === layoutKey(layout!, layoutStamp),
         takes,
       };
     }),
@@ -400,6 +409,15 @@ export function saveUpload(
           : nextTakeFile(dir, "Upload", target.shot!, ext.slice(1));
   fs.writeFileSync(path.join(dir, file), data);
   return file;
+}
+
+/** A free file name for a sheet, so a reference taken from a shot never replaces an existing sheet. */
+export function nextSheetFile(dir: string, name: string): string {
+  const base = slugify(name) || "reference";
+  const used = listFiles(dir).map((f) => f.replace(/\.\w+$/, "").toLowerCase());
+  let label = base;
+  for (let i = 2; used.includes(`sheet_${label}`); i++) label = `${base}-${i}`;
+  return `Sheet_${label}.png`;
 }
 
 export function nextTakeFile(dir: string, version: string, shot: number, ext: string): string {

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Check, Clapperboard, Loader2, Play, Plus, Trash2, Upload, X } from "lucide-react";
 import { MediaPreviewModal } from "@/components/ui/MediaPreviewModal";
 import { mediaUrl } from "@/lib/media-url";
+import { CompareFrames, ReferenceMaker, StillStrip } from "./ShotLabPanels";
 import type { FilmSummary, LabFilmView, LabLine, LabShotView, LabTake, SpeakerId } from "@/lib/shot-lab";
 import type { LabEngines, LabJob, LabJobRequest } from "@/lib/shot-lab-runner";
 import type { ProjectBundle } from "@/lib/types";
@@ -184,6 +185,7 @@ function TakeTile({
 }
 
 function ShotRow({
+  api,
   film,
   shot,
   jobs,
@@ -193,12 +195,13 @@ function ShotRow({
   upload,
   onOpen,
 }: {
+  api: string;
   film: LabFilmView;
   shot: LabShotView;
   jobs: LabJob[];
   engines: LabEngines | null;
   send: Send;
-  render: (request: LabJobRequest) => Promise<boolean>;
+  render: (request: LabJobRequest, tries?: number) => Promise<boolean>;
   upload: UploadFile;
   onOpen: (p: Preview) => void;
 }) {
@@ -206,10 +209,19 @@ function ShotRow({
   const [frame, setFrame] = useState<string | null>(null);
   const [sheet, setSheet] = useState("");
   const [instruction, setInstruction] = useState("");
+  const [tries, setTries] = useState(3);
+  const [panel, setPanel] = useState<"compare" | "reference" | null>(null);
+  const [stillsOf, setStillsOf] = useState<string | null>(null);
   const frames = shot.takes.filter((t) => t.kind === "frame");
   const newest = [...frames].sort((a, b) => b.updatedAt - a.updatedAt)[0]?.file ?? null;
   const working = frames.some((t) => t.file === frame) ? frame : newest;
   const clips = shot.takes.filter((t) => t.kind === "clip");
+  const workingTake = frames.find((t) => t.file === working);
+  const checked =
+    clips.find((t) => t.file === stillsOf) ?? clips.find((t) => t.file === shot.pick) ?? [...clips].sort((a, b) => b.updatedAt - a.updatedAt)[0];
+  const layoutWaits = Boolean(shot.layout && !shot.layoutOk);
+  const stills = (query: string, stamp: number) =>
+    `${api}/stills?film=${encodeURIComponent(film.slug)}&shot=${shot.n}${query}&v=${Math.round(stamp)}`;
   const save = (patch: Partial<LabShotView>) => void send({ action: "shot", shot: shot.n, patch });
   const aspect = `${film.width} / ${film.height}`;
   const canPaint = Boolean(engines?.painter.ready);
@@ -331,8 +343,44 @@ function ShotRow({
             ))}
           </ul>
 
+          {layoutWaits && (
+            <div className="space-y-2 rounded-lg border border-[#E5E2DA] bg-white p-3">
+              <p className="text-xs text-[#5E5C55]">
+                <span className="font-semibold text-[#161614]">Check the 3D layout before painting.</span> Look for limbs, blades or faces that
+                overlap or are cut off, because they become mistakes in the painted frame and the clip.
+              </p>
+              {/\.mp4$/i.test(shot.layout!) && (
+                <StillStrip
+                  key={shot.layoutStamp}
+                  src={stills("", shot.layoutStamp)}
+                  alt={`First, middle and last picture of the 3D layout of shot ${shot.n}`}
+                  onOpen={() => onOpen({ src: stills("", shot.layoutStamp), title: `Shot ${shot.n}, 3D layout: first, middle, last` })}
+                />
+              )}
+              <button type="button" onClick={() => save({ layoutOk: true })} className={BUTTON}>
+                <Check className="h-3 w-3" /> The layout is right
+              </button>
+            </div>
+          )}
+
           <div className="flex flex-wrap items-center gap-2 rounded-lg bg-[#FAF9F5] p-2.5">
-            <button type="button" disabled={!canPaint} onClick={() => render({ kind: "paint", shot: shot.n })} className={BUTTON}>
+            <label className="flex items-center gap-1 text-[11px] text-[#5E5C55]" title="How many versions to make when you paint or match a sheet">
+              Tries
+              <select value={tries} onChange={(e) => setTries(Number(e.target.value))} className="rounded-md border border-[#E5E2DA] bg-white px-1 py-1.5 text-xs text-[#161614]">
+                {[1, 2, 3, 4].map((n) => (
+                  <option key={n}>{n}</option>
+                ))}
+              </select>
+            </label>
+            <button
+              type="button"
+              disabled={!canPaint || layoutWaits}
+              title={layoutWaits ? "Check the 3D layout first" : undefined}
+              onClick={async () => {
+                if (await render({ kind: "paint", shot: shot.n }, tries)) setPanel("compare");
+              }}
+              className={BUTTON}
+            >
               {shot.layout ? "Paint from layout" : "Paint from words"}
             </button>
             <span className="flex items-center gap-1">
@@ -347,7 +395,9 @@ function ShotRow({
               <button
                 type="button"
                 disabled={!canPaint || !working || !sheet}
-                onClick={() => render({ kind: "sheet", shot: shot.n, source: working!, sheet })}
+                onClick={async () => {
+                  if (await render({ kind: "sheet", shot: shot.n, source: working!, sheet }, tries)) setPanel("compare");
+                }}
                 className={BUTTON}
               >
                 Match sheet
@@ -422,6 +472,51 @@ function ShotRow({
               </label>
             )}
           </div>
+          {frames.length > 0 && (
+            <div className="flex flex-wrap gap-2">
+              <button type="button" aria-expanded={panel === "compare"} onClick={() => setPanel(panel === "compare" ? null : "compare")} className={BUTTON}>
+                Compare frames
+              </button>
+              <button type="button" aria-expanded={panel === "reference"} onClick={() => setPanel(panel === "reference" ? null : "reference")} className={BUTTON}>
+                Make a reference from the working frame
+              </button>
+            </div>
+          )}
+          {panel === "compare" && frames.length > 0 && <CompareFrames film={film} shot={shot} working={working} onChoose={setFrame} />}
+          {panel === "reference" && workingTake && (
+            <ReferenceMaker
+              key={workingTake.file}
+              film={film}
+              take={workingTake}
+              onSave={async (reference) => {
+                const ok = await send({ action: "reference", file: workingTake.file, ...reference });
+                if (ok) setPanel(null);
+                return ok;
+              }}
+            />
+          )}
+          {checked && (
+            <div className="space-y-1.5">
+              <div className="flex flex-wrap items-center gap-2 text-[11px] text-[#5E5C55]">
+                Ten stills, start to end. Look for people who vanish, extra limbs and lost props.
+                {clips.length > 1 && (
+                  <select aria-label="Clip to check" value={checked.file} onChange={(e) => setStillsOf(e.target.value)} className="rounded-md border border-[#E5E2DA] bg-white px-2 py-1.5 text-xs text-[#161614]">
+                    {clips.map((t) => (
+                      <option key={t.file} value={t.file}>
+                        {t.file}
+                      </option>
+                    ))}
+                  </select>
+                )}
+              </div>
+              <StillStrip
+                key={`${checked.file}-${checked.updatedAt}`}
+                src={stills(`&file=${encodeURIComponent(checked.file)}`, checked.updatedAt)}
+                alt={`Ten stills from ${checked.file}`}
+                onOpen={() => onOpen({ src: stills(`&file=${encodeURIComponent(checked.file)}`, checked.updatedAt), title: `${checked.file}, ten stills` })}
+              />
+            </div>
+          )}
           {shot.pick && film.mustHave.length > 0 && (
             <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label={`Checklist for shot ${shot.n}`}>
               <span className="text-[11px] text-[#5E5C55]">Is it right in the chosen clip?</span>
@@ -692,7 +787,7 @@ export function ShotLabStage({ bundle, selectedEpisodeId }: Props) {
     await loadFilm();
     return Boolean(ok);
   };
-  const render = (request: LabJobRequest) => send({ action: "render", request });
+  const render = (request: LabJobRequest, tries = 1) => send({ action: "render", request, tries });
   const upload: UploadFile = async (slot, file, shot) => {
     const form = new FormData();
     form.set("film", slug!);
@@ -775,14 +870,26 @@ export function ShotLabStage({ bundle, selectedEpisodeId }: Props) {
                   <li key={j.id} className="flex items-center gap-2 text-xs">
                     {isActive(j) && <Loader2 className={`h-3 w-3 text-[#C84B31] ${j.status === "running" ? "animate-spin" : "opacity-40"}`} />}
                     <span className="shrink-0 font-medium text-[#161614]">{j.label}</span>
-                    <span className={`min-w-0 truncate ${j.status === "failed" ? "text-[#9E2A1C]" : "text-[#5E5C55]"}`} title={jobText(j)}>
+                    <span
+                      className={`min-w-0 ${j.waitsForMemory ? "" : "truncate"} ${j.status === "failed" ? "text-[#9E2A1C]" : "text-[#5E5C55]"}`}
+                      title={jobText(j)}
+                    >
                       {jobText(j)}
                     </span>
+                    {j.waitsForMemory && (
+                      <button
+                        type="button"
+                        onClick={() => send({ action: "start", jobId: j.id })}
+                        className="ml-auto shrink-0 text-[11px] font-semibold text-[#161614] hover:underline"
+                      >
+                        Start anyway
+                      </button>
+                    )}
                     {isActive(j) && (
                       <button
                         type="button"
                         onClick={() => send({ action: "cancel", jobId: j.id })}
-                        className="ml-auto text-[11px] font-semibold text-[#C84B31] hover:underline"
+                        className={`${j.waitsForMemory ? "" : "ml-auto"} shrink-0 text-[11px] font-semibold text-[#C84B31] hover:underline`}
                       >
                         Cancel
                       </button>
@@ -840,6 +947,7 @@ export function ShotLabStage({ bundle, selectedEpisodeId }: Props) {
           {film.shots.map((shot) => (
             <ShotRow
               key={`${film.slug}-${shot.n}`}
+              api={api}
               film={film}
               shot={shot}
               jobs={state.jobs}

@@ -31,6 +31,8 @@
    - A film is a folder in `data/projects/<id>/motion_guides/<film>/`. Files named `<version>_s<shot>[_<take>].png|mp4` show up on their own, so scripts can publish there. Special names: `*layout*_s1.mp4`, `Depth_s1.mp4`, `Sheet_<name>.png`, `Music_<name>.mp3`. Words, choices and how each studio take was made are in `shot-lab.json`.
    - Painting starts from the layout alone, then applies one sheet per pass, because several sheets at once moved people out of position. A clip follows the depth guide when there is one.
    - The photo pass (Z-Image, 20 steps, 15 percent change, or 35 for close-ups) makes a painted frame look filmed, and comes last before the clip. New clips are checked for fades to black, and a film has one checklist that every chosen clip is marked against.
+   - A shot with a 3D layout has to be approved (first, middle and last picture) before it is painted, and a new layout needs a new OK. Painting makes three tries by default. A crop of any frame can become a sheet for other shots. Each clip gets a strip of ten stills.
+   - On a Mac, a clip waits until about 16 GB of memory is free and names the biggest apps; "Start anyway" skips the wait.
    - Renders run one at a time, wait for other renders on the same computer, and stop when memory runs out. The lab never downloads models: it looks in `MOVIETIME_KLEIN_DIR`, `local_engines/klein-q8` or `data/*/models/klein-q8` (and `zimage-q4` beside it), and in `HF_HUB_CACHE` for LTX-2.3, Gemma 3 and the control add-on.
 
 ---

@@ -1,11 +1,16 @@
 import { NextResponse } from "next/server";
+import path from "node:path";
 import { isCrossSite } from "@/lib/local-tools";
+import { resolveMediaPath } from "@/lib/paths";
 import {
   MAX_SHOTS,
   createFilm,
+  filmDir,
   getFilmView,
+  layoutKey,
   listFilms,
   newShot,
+  nextSheetFile,
   updateFilm,
   type LabFilm,
   type LabLine,
@@ -19,8 +24,10 @@ import {
   getEngines,
   jobsAhead,
   listJobs,
+  skipMemoryCheck,
   type LabJobRequest,
 } from "@/lib/shot-lab-runner";
+import { cropPicture } from "@/lib/shot-lab-stills";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -46,7 +53,7 @@ export async function GET(req: Request, context: Context) {
 }
 
 interface Body {
-  action?: "create" | "film" | "shot" | "sheet" | "lines" | "shots" | "render" | "cancel";
+  action?: "create" | "film" | "shot" | "sheet" | "reference" | "lines" | "shots" | "render" | "cancel" | "start";
   film?: string;
   title?: string;
   shots?: number;
@@ -57,6 +64,11 @@ interface Body {
   file?: string;
   lines?: Array<Partial<LabLine>>;
   request?: LabJobRequest;
+  /** How many versions to paint, each with its own seed. */
+  tries?: number;
+  name?: string;
+  apply?: string;
+  box?: Partial<Record<"x" | "y" | "w" | "h", number>>;
   jobId?: string;
 }
 
@@ -82,11 +94,20 @@ export async function POST(req: Request, context: Context) {
         ? NextResponse.json({ ok: true })
         : NextResponse.json({ error: "That render has already ended" }, { status: 409 });
     }
+    if (body.action === "start") {
+      return skipMemoryCheck(id, String(body.jobId || ""))
+        ? NextResponse.json({ ok: true })
+        : NextResponse.json({ error: "That render isn't waiting for memory" }, { status: 409 });
+    }
     const view = getFilmView(id, slug);
     if (!view) return NextResponse.json({ error: "Film not found" }, { status: 404 });
 
     if (body.action === "render" && body.request) {
-      return NextResponse.json({ job: await addJob(id, slug, body.request) });
+      const many = body.request.kind === "paint" || body.request.kind === "sheet";
+      const tries = many ? Math.round(within(body.tries, 1, 4, 1)) : 1;
+      const job = await addJob(id, slug, body.request);
+      for (let i = 1; i < tries; i++) await addJob(id, slug, body.request);
+      return NextResponse.json({ job });
     }
     if (body.action === "film") {
       updateFilm(id, slug, (f: LabFilm) => {
@@ -126,6 +147,7 @@ export async function POST(req: Request, context: Context) {
         if ("note" in patch) s.note = text(patch.note, 1000);
         if ("seconds" in patch) s.seconds = Math.round(within(patch.seconds, 1, 8, s.seconds) * 2) / 2;
         if ("control" in patch) s.control = within(patch.control, 0, 1, s.control);
+        if ("layoutOk" in patch) s.layoutSeen = patch.layoutOk && shotView.layout ? layoutKey(shotView.layout, shotView.layoutStamp) : null;
         if ("pick" in patch) {
           s.pick = patch.pick ? String(patch.pick) : null;
           s.checks = {};
@@ -147,6 +169,24 @@ export async function POST(req: Request, context: Context) {
           ...f.sheets.filter((s) => s.file !== sheet.file),
           { file: sheet.file, name: sheet.name, apply: text(patch.apply, 600) },
         ];
+      });
+      return NextResponse.json({ ok: true });
+    }
+    if (body.action === "reference") {
+      const frame = view.shots.flatMap((s) => s.takes).find((t) => t.kind === "frame" && t.file === body.file);
+      const dir = filmDir(id, slug);
+      if (!frame || !dir) return NextResponse.json({ error: "Frame not found" }, { status: 404 });
+      const name = text(body.name, 60).trim();
+      if (!name) return NextResponse.json({ error: "Give the reference a name" }, { status: 400 });
+      const x = within(body.box?.x, 0, 0.95, 0);
+      const y = within(body.box?.y, 0, 0.95, 0);
+      const box = { x, y, w: within(body.box?.w, 0.05, 1 - x, 1 - x), h: within(body.box?.h, 0.05, 1 - y, 1 - y) };
+      const file = nextSheetFile(dir, name);
+      await cropPicture(resolveMediaPath(frame.path), path.join(dir, file), box);
+      updateFilm(id, slug, (f) => {
+        const copy = file.match(/-(\d+)\.png$/)?.[1];
+        const taken = view.sheets.some((s) => s.name === name);
+        f.sheets.push({ file, name: taken && copy ? `${name} ${copy}` : name, apply: text(body.apply, 600) });
       });
       return NextResponse.json({ ok: true });
     }
