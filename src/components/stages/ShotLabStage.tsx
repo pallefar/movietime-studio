@@ -579,7 +579,7 @@ function ShotRow({
 function jobText(j: LabJob): string {
   if (j.status === "queued") return "in the queue";
   if (j.status === "waiting") return j.detail;
-  if (j.status === "running") return j.progress > 0 ? `${j.detail}, ${j.progress}%` : j.detail;
+  if (j.status === "running") return [j.progress > 0 ? `${j.detail}, ${j.progress}%.` : j.detail && `${j.detail}.`, j.note].filter(Boolean).join(" ");
   if (j.status === "done") return "done";
   if (j.status === "cancelled") return "cancelled";
   return j.detail;
@@ -889,7 +889,7 @@ export function ShotLabStage({ bundle, selectedEpisodeId }: Props) {
                     {isActive(j) && <Loader2 className={`h-3 w-3 text-[#C84B31] ${j.status === "running" ? "animate-spin" : "opacity-40"}`} />}
                     <span className="shrink-0 font-medium text-[#161614]">{j.label}</span>
                     <span
-                      className={`min-w-0 ${j.waitsForMemory ? "" : "truncate"} ${j.status === "failed" ? "text-[#9E2A1C]" : "text-[#5E5C55]"}`}
+                      className={`min-w-0 ${j.waitsForMemory || (j.note && isActive(j)) ? "" : "truncate"} ${j.status === "failed" ? "text-[#9E2A1C]" : "text-[#5E5C55]"}`}
                       title={jobText(j)}
                     >
                       {jobText(j)}
