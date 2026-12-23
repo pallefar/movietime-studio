@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { NextResponse } from "next/server";
 import { DATA_ROOT } from "@/lib/paths";
+import { readFilm } from "@/lib/shot-lab";
 
 export const runtime = "nodejs";
 
@@ -262,6 +263,23 @@ export async function GET(
   const labOut = path.join(WORKSPACE_ROOT, "companion-gpu-worker", "outputs");
   for (const p of walkMp4AndJpg(labOut, [".mp4", ".png", ".jpg"], 30)) {
     pushLocal(p, "labs", "experiments", false, "16:9");
+  }
+
+  // Shot Lab films and takes. The depth guides are left out, because they are only an input for a render.
+  const labFilms = path.join(WORKSPACE_ROOT, "data", "projects", id, "motion_guides");
+  const labFiles = walkMp4AndJpg(labFilms, [".mp4"], 400)
+    .filter((p) => !/depth/i.test(path.basename(p)))
+    .map((p) => ({ p, mtime: fs.statSync(p).mtimeMs }))
+    .sort((a, b) => b.mtime - a.mtime)
+    .slice(0, 60);
+  for (const { p } of labFiles) {
+    const folder = path.relative(labFilms, p).split(path.sep)[0];
+    const film = readFilm(id, folder);
+    const vertical = film ? film.height > film.width : false;
+    const name = path.parse(p).name.replace(/_/g, " ");
+    const key = `projects/${id}/motion_guides/${path.relative(labFilms, p).split(path.sep).join("/")}`;
+    pushLocal(p, "labs", "experiments", false, vertical ? "9:16" : "16:9", undefined, `${film?.title || folder}: ${name}`);
+    seenR2.add(key);
   }
 
   // E. Recent 1080p Muxed Shots (limited to top 36 so Launch remains instant)

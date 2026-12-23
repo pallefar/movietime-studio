@@ -6,6 +6,7 @@ import { CLOUD_STUDIO_URL, resolveWorkerToken } from "./cloud-studio";
 import { getSettings, listProjects } from "./db";
 import { getFfmpegBin } from "./ffmpeg";
 import { findTool, runTool } from "./local-tools";
+import { blenderPaths, modelSnapshot, savedZImage } from "./model-cache";
 import { DATA_ROOT, PROJECTS_ROOT } from "./paths";
 import type { StudioSettings } from "./types";
 
@@ -163,17 +164,22 @@ function checkLocalModels(local: StudioSettings["localMedia"]): ConnectionItem[]
   const image = findTool("mflux-generate", local?.mfluxBin ? [local.mfluxBin] : []);
   const video = Boolean(local?.ltxBin && fs.existsSync(local.ltxBin));
   const repo = local?.ltxModelRepo || "";
-  const weights =
-    Boolean(repo) &&
-    fs.existsSync(path.join(os.homedir(), ".cache", "huggingface", "hub", `models--${repo.replaceAll("/", "--")}`));
+  const weights = Boolean(repo && modelSnapshot(repo));
+  const imageModel = local?.mfluxModel || "mflux";
+  // Only Z-Image has a known set of files to look for; other models are looked up by mflux itself.
+  const pictures = imageModel !== "z-image-turbo" || Boolean(savedZImage() || modelSnapshot("Tongyi-MAI/Z-Image-Turbo"));
   return [
     {
       id: "local_image",
       label: "Local image model",
       role: "Shot frames at no cost",
-      state: image ? "ok" : "off",
-      summary: image ? `Installed (${local?.mfluxModel || "mflux"})` : "Not found",
-      fix: image ? undefined : "Set the mflux path in Models & API Keys",
+      state: image && pictures ? "ok" : image ? "attention" : "off",
+      summary: image && pictures ? `Installed (${imageModel})` : image ? "Installed, but the model files are missing" : "Not found",
+      fix: !image
+        ? "Set the mflux path in Models & API Keys"
+        : pictures
+          ? undefined
+          : "The first picture will download the model",
     },
     {
       id: "local_video",
@@ -278,7 +284,7 @@ async function readStatus(): Promise<StudioStatus> {
     ),
     checkVersion(
       { id: "blender", label: "Blender", role: "3D sets and camera layout" },
-      findTool("blender", ["/Applications/Blender.app/Contents/MacOS/Blender"]),
+      findTool("blender", blenderPaths()),
       ["--version"],
       /Blender (\S+)/,
       "Install Blender from blender.org"

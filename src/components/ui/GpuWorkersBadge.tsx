@@ -40,6 +40,7 @@ interface GpuWorker {
 interface WorkersResponse {
   studioLanUrl: string;
   localNode: { name: string; gpuName: string; online: boolean };
+  otherGpus: number;
   workers: GpuWorker[];
 }
 
@@ -66,8 +67,7 @@ export function GpuWorkersBadge() {
     return () => clearInterval(timer);
   }, [load]);
 
-  const onlineRemote = (data?.workers || []).filter((w) => w.online);
-  const totalOnline = 1 + onlineRemote.length;
+  const otherGpus = data?.otherGpus ?? 0;
 
   const handleDiscover = async () => {
     setScanning(true);
@@ -151,12 +151,12 @@ export function GpuWorkersBadge() {
       >
         <span
           className={`h-2 w-2 rounded-full ${
-            onlineRemote.length > 0 ? "bg-emerald-500 shadow-[0_0_0_3px_rgba(16,185,129,0.2)]" : "bg-[#C84B31]"
+            otherGpus > 0 ? "bg-emerald-500 shadow-[0_0_0_3px_rgba(16,185,129,0.2)]" : "bg-[#C84B31]"
           }`}
         />
         <Cpu className="h-3.5 w-3.5 text-[#5E5C55]" />
         <span>
-          {onlineRemote.length > 0 ? `${totalOnline} GPUs Live` : "1 GPU (Local)"}
+          {otherGpus > 0 ? `${otherGpus + 1} GPUs Live` : "1 GPU (Local)"}
         </span>
       </button>
 

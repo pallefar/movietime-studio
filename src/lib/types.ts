@@ -25,6 +25,7 @@ export type StudioStage =
   | "generator"
   | "storyboard"
   | "board"
+  | "shot_lab"
   | "production"
   | "timeline"
   | "cinema_studio"

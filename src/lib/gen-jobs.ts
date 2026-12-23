@@ -209,7 +209,7 @@ async function runCharacterAngleJob(
       );
       const args: string[] = [];
       if (prequantPath) {
-        args.push("--model", prequantPath, "--low-ram", "--mlx-cache-limit-gb", "12");
+        args.push("--model", prequantPath, "--base-model", "z-image-turbo", "--low-ram", "--mlx-cache-limit-gb", "12");
       } else {
         if (includeModelFlag) {
           args.push("--model", model);

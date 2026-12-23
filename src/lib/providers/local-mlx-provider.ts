@@ -1,8 +1,8 @@
 import { execFile } from "node:child_process";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
+import { hubOf, modelSnapshot, savedZImage } from "../model-cache";
 import type { StudioSettings } from "../types";
 import type { ImageGenRequest, MediaGenResult, VideoGenRequest } from "./types";
 
@@ -13,7 +13,7 @@ const execFileAsync = promisify(execFile);
  * - Removes stale/deleted temporary `SSL_CERT_FILE` / `REQUESTS_CA_BUNDLE` paths
  *   that long-running daemons inherit after OS temp cleanup (prevents httpx FileNotFoundError).
  * - Sets `HF_HUB_OFFLINE=1` automatically whenever the HuggingFace model repo
- *   is already present in `~/.cache/huggingface/hub/` so local renders never depend on network/SSL.
+ *   is already on this computer (see model-cache.ts) so local renders never depend on network/SSL.
  */
 function buildSafeLocalEnv(extraPathDir?: string, hfModelRepo?: string): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = { ...process.env };
@@ -27,22 +27,15 @@ function buildSafeLocalEnv(extraPathDir?: string, hfModelRepo?: string): NodeJS.
     env.PATH = `${extraPathDir}:/opt/homebrew/bin:/usr/local/bin:${env.PATH || ""}`;
   }
   if (hfModelRepo && hfModelRepo.includes("/")) {
-    const cacheDir = path.join(
-      os.homedir(),
-      ".cache",
-      "huggingface",
-      "hub",
-      `models--${hfModelRepo.replace(/\//g, "--")}`
-    );
-    if (fs.existsSync(cacheDir)) {
+    const snapshot = modelSnapshot(hfModelRepo);
+    if (snapshot) {
       env.HF_HUB_OFFLINE = "1";
+      // The files can be on another drive, where the tool would not look for them.
+      env.HF_HUB_CACHE = hubOf(snapshot);
     }
   }
   return env;
 }
-
-const PREQUANT_Z_IMAGE_Q4_DIR =
-  "/Users/te451223/Downloads/movie time/local_engines/z-image-turbo-q4";
 
 /**
  * Resolves the exact mflux CLI executable & whether `--model` is accepted.
@@ -61,13 +54,10 @@ export function resolveMfluxCommand(mfluxBin: string, model: string): {
   const joinBin = (name: string) => (dir ? path.join(dir, name) : name);
 
   if (model === "z-image-turbo") {
-    const hasPrequant =
-      fs.existsSync(PREQUANT_Z_IMAGE_Q4_DIR) &&
-      fs.existsSync(path.join(PREQUANT_Z_IMAGE_Q4_DIR, "transformer"));
     return {
       bin: joinBin("mflux-generate-z-image-turbo"),
       includeModelFlag: false,
-      prequantPath: hasPrequant ? PREQUANT_Z_IMAGE_Q4_DIR : undefined,
+      prequantPath: savedZImage() ?? undefined,
     };
   }
   if (model === "z-image") {
@@ -111,7 +101,7 @@ export async function localMlxGenerateImage(
   );
   const args: string[] = [];
   if (prequantPath) {
-    args.push("--model", prequantPath, "--low-ram", "--mlx-cache-limit-gb", "12");
+    args.push("--model", prequantPath, "--base-model", "z-image-turbo", "--low-ram", "--mlx-cache-limit-gb", "12");
   } else {
     if (includeModelFlag) {
       args.push("--model", model);

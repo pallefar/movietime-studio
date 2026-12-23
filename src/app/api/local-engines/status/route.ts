@@ -1,8 +1,7 @@
 import fs from "node:fs";
-import os from "node:os";
-import path from "node:path";
 import { NextResponse } from "next/server";
 import { getSettings } from "@/lib/db";
+import { modelSnapshot } from "@/lib/model-cache";
 import { fetchVivixStatus, type VivixBalanceInfo } from "@/lib/providers/vivix-provider";
 
 let cachedVivixBalance: { ts: number; balance: VivixBalanceInfo } | null = null;
@@ -26,15 +25,7 @@ export async function GET() {
     "/Users/te451223/Downloads/movie time/local_engines/mlx-video-venv/bin/mlx_video.ltx_2.generate";
   const ltxModelRepo = local.ltxModelRepo || "gajesh/LTX-2.3-mlx-q4";
   const ltxBinReady = Boolean(ltxBinPath && fs.existsSync(ltxBinPath));
-  const hfRepoFolder = `models--${ltxModelRepo.replace(/\//g, "--")}`;
-  const hfCacheDir = path.join(
-    os.homedir(),
-    ".cache",
-    "huggingface",
-    "hub",
-    hfRepoFolder
-  );
-  const ltxWeightsReady = fs.existsSync(hfCacheDir);
+  const ltxWeightsReady = Boolean(modelSnapshot(ltxModelRepo));
 
   const h3BinReady = Boolean(local.h3Bin && fs.existsSync(local.h3Bin));
   let h3WeightsReady = false;
