@@ -12,7 +12,7 @@ newer round to rebuild all five. All music and effects are made here, so nothing
 
 usage: styles.py --clips DIR --clay DIR --voices DIR --quotes DIR --fonts DIR --out DIR [--only beat,pov]
                  [--stills T,T,...]
---voices comes from make_voices.py; --quotes holds the pilot's l2.wav (dragon) and l3.wav (warrior).
+--voices comes from make_voices.py; --quotes holds the pilot's l3.wav (the warrior's answer).
 --stills writes PNGs at those seconds instead of a video.
 """
 import argparse
@@ -27,17 +27,18 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
 W, H, FPS, SR = 1080, 1920, 24, 48000
-VOICES = {
+VOICES = {  # no names from the books: these go out in public
+    "beat": ("am_onyx", 0.9, ["I have been waiting for you."]),
     "lore": ("am_onyx", 1.08, [
-        "This man lost a kingdom with one look.", "His name was Túrin.",
+        "This man lost a kingdom with one look.", "He was their greatest warrior.",
         "He told a hidden city to build a great stone bridge.", "A dragon used it to walk right in.",
-        "So Túrin came back, alone, sword in hand.", "The dragon didn't burn him.", "It just opened its eyes.",
+        "So he came back, alone, sword in hand.", "The dragon didn't burn him.", "It just opened its eyes.",
         "He froze where he stood, while the prisoners were marched away behind him.", "And that is how"]),
     "pov": ("af_nicole", 1.0, [
         "Keep walking.", "It already knows your name.", "Sword up. Breathe.", "Now. Jump!",
         "Whatever you do, don't look at its eyes.", "Don't look.", "You looked."]),
     "three": ("bm_george", 1.08, [
-        "Three mistakes that cost Túrin a whole kingdom.", "Number three. He had the bridge built.",
+        "Three mistakes that cost one warrior a whole kingdom.", "Number three. He had the bridge built.",
         "Number two. He was warned to tear it down, and said no.", "Number one. He looked the dragon in the eyes.",
         "Which one was the worst?"]),
     "wipe": ("af_heart", 1.08, [
@@ -294,7 +295,7 @@ def pick(cuts, t):
 # ---------- the five styles: each returns (seconds, draw(t), mix, loops) ----------
 def beat():
     bar = 4 * 60 / 132
-    dragon = speech(f"{A.quotes}/l2.wav", "asetrate=48000*0.80,aresample=48000,atempo=1.18,lowshelf=g=6:f=120,aecho=0.85:0.8:60|110:0.35|0.2")
+    dragon = speech(f"{A.voices}/beat_0.wav", "asetrate=48000*0.80,aresample=48000,atempo=1.18,lowshelf=g=6:f=120,aecho=0.85:0.8:60|110:0.35|0.2")
     man = speech(f"{A.quotes}/l3.wav", "aecho=0.9:0.85:28:0.14")
     drop = 3 * bar  # three quiet bars of talk, then four bars of cuts
     dur, b = 7 * bar, bar / 4

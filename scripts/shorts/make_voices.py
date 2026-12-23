@@ -20,6 +20,6 @@ kokoro = Kokoro(f"{a.models}/kokoro-v1.0.onnx", f"{a.models}/voices-v1.0.bin")
 Path(a.out).mkdir(parents=True, exist_ok=True)
 for style, (voice, speed, lines) in VOICES.items():
     for i, line in enumerate(lines):
-        spoken = line.replace("Túrin", "Toorin").replace("3D", "three D").replace("AI", "A I")
+        spoken = line.replace("3D", "three D").replace("AI", "A I")
         audio, rate = kokoro.create(spoken, voice=voice, speed=speed, lang="en-gb" if voice[0] == "b" else "en-us")
         sf.write(f"{a.out}/{style}_{i}.wav", audio, rate)

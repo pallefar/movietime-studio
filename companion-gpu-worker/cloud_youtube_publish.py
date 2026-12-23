@@ -369,6 +369,14 @@ def _upload_captions_stdlib(access_token: str, video_id: str, srt_path: Path, la
         print(f"[Captions warning] {ce}", flush=True)
 
 
+def split_tags(description: str) -> tuple[str, list[str]]:
+    """A last line "Tags: a, b, c" replaces the channel's default tags and is left out of the description."""
+    body, _, last = description.rpartition("\n")
+    if not last.lower().startswith("tags:"):
+        return description, []
+    return body.strip(), [t.strip() for t in last[5:].split(",") if t.strip()]
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--spec", required=True, help="Path to JSON spec file")
@@ -379,7 +387,7 @@ def main():
     token = (os.environ.get("MOVIETIME_WORKER_TOKEN") or os.environ.get("WORKER_API_TOKEN") or "").strip()
     r2_key = str(spec.get("r2Key") or "").strip()
     title = str(spec.get("title") or "Chronicles of Arda").strip()[:100]
-    description = str(spec.get("description") or "").strip()
+    description, own_tags = split_tags(str(spec.get("description") or "").strip())
     privacy = str(spec.get("privacy") or "unlisted").strip().lower()
     if privacy not in ("public", "unlisted", "private"):
         privacy = "unlisted"
@@ -441,7 +449,9 @@ def main():
             "First Age",
             "Fantasy Lore",
         ]
-        if is_short:
+        if own_tags:
+            tags = own_tags
+        if is_short and "Shorts" not in tags:
             tags.append("Shorts")
 
         body = {
