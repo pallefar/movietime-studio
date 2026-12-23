@@ -24,7 +24,7 @@ export type LabJobRequest =
   | { kind: "paint"; shot: number }
   | { kind: "sheet"; shot: number; source: string; sheet: string }
   | { kind: "retouch"; shot: number; source: string; instruction: string }
-  | { kind: "photo"; shot: number; source: string }
+  | { kind: "photo"; shot: number; source: string; strong?: boolean }
   | { kind: "clip"; shot: number; source: string }
   | { kind: "finish" };
 
@@ -166,8 +166,8 @@ export function retouchPrompt(film: Pick<LabFilmView, "look">, instruction: stri
   return join(KEEP_FRAME, instruction, film.look, "No text");
 }
 
-/** The share of the picture kept in a photo pass: 0.75 changed too little in tests and 0.55 invented objects. */
-const PHOTO_KEEP = 0.65;
+/** The share of the picture kept in a photo pass. The strong one suits close-ups; in wide shots it can invent things. */
+const PHOTO_KEEP = { light: 0.85, strong: 0.65 };
 
 export function photoPrompt(film: Pick<LabFilmView, "look">, shot: Pick<LabShotView, "scene">): string {
   return join(
@@ -502,7 +502,7 @@ async function renderTake(
     bin = engines.zTurbo!;
     args = [
       "--model", engines.zModel!, "--base-model", "z-image-turbo", "--mlx-cache-limit-gb", "4", "--vae-tiling",
-      "--image-path", path.join(dir, req.source), "--image-strength", String(PHOTO_KEEP),
+      "--image-path", path.join(dir, req.source), "--image-strength", String(req.strong ? PHOTO_KEEP.strong : PHOTO_KEEP.light),
       "--prompt", prompt, "--steps", "20", "--seed", String(seed), "--width", String(width), "--height", String(height), "--output", out,
     ];
   } else {
