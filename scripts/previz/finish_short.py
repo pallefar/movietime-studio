@@ -216,7 +216,7 @@ def main():
             caption(words, w, h, a.font).save(png)
             cmd += ["-i", png]
             graph += f";[v{i}][{i + 2}:v]overlay=enable='between(t,{s:.2f},{e:.2f})'[v{i + 1}]"
-        graph += ";[1:a]loudnorm=I=-14:TP=-1.5:LRA=11,aresample=48000[a]"
+        graph += ";[1:a]loudnorm=I=-14:TP=-1.5:LRA=11,aresample=48000,aformat=channel_layouts=stereo:sample_fmts=fltp[a]"
         cmd += ["-filter_complex", graph, "-map", f"[v{len(spans)}]", "-map", "[a]", "-t", str(DUR), "-c:v", "libx264", "-crf", "16",
                 "-preset", "medium", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "256k", "-movflags", "+faststart", a.out]
         subprocess.run(cmd, check=True)
