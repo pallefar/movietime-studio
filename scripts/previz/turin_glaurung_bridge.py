@@ -116,6 +116,19 @@ def rocky(name, nx, nz, fn, m=ROCK):
     return bmobj(name, f, m, "rock", False)
 def fbm(p, s): return noise.fractal(V(p) * s, 1, 2, 6)
 
+def rock(c, size, rot=(0, 0, 0)):
+    """Irregular broken stone: a subdivided block pushed about by noise, so painted frames do not read as cubes."""
+    seed = rnd.uniform(0, 500)
+    def f(bm):
+        bmesh.ops.create_cube(bm, size=1)
+        bmesh.ops.subdivide_edges(bm, edges=bm.edges[:], cuts=7, use_grid_fill=True)
+        for v in bm.verts:
+            q = v.co.normalized() * .62
+            v.co = v.co.lerp(q, .45)
+            n = V((seed, seed * .7, 0))
+            v.co += v.co.normalized() * (.20 * noise.fractal(v.co * 1.7 + n, 1, 2, 3) + .05 * noise.fractal(v.co * 7 + n, 1, 2, 3))
+        bmesh.ops.scale(bm, vec=size, verts=bm.verts)
+    o = bmobj("rubble", f, STONE, "stone", False); o.location = c; o.rotation_euler = rot; return o
 for i in range(17):                                     # bridge deck, broken slabs
     y = -33 + i * 2
     for k in (-1, 0, 1):
@@ -125,7 +138,8 @@ box("deckcore", (0, -17, -.95), (5.4, 34, 1))
 for s in (-1, 1):                                       # parapets with gaps
     for i in range(23):
         if (s == 1 and i in (6, 12, 13, 14, 17, 18)) or (s == -1 and (i in (3, 9) or 13 <= i <= 20)):
-            box("rubble", (s * rnd.uniform(1.9, 2.9), -33.2 + i * 1.5, .15), (rnd.uniform(.3, .8), rnd.uniform(.3, .7), .35), rot=(rnd.random(), rnd.random(), rnd.random() * 3)); continue
+            for _ in range(3): rock((s * rnd.uniform(1.8, 2.9), -33.2 + i * 1.5 + rnd.uniform(-.6, .6), .10), (rnd.uniform(.25, .9), rnd.uniform(.25, .8), rnd.uniform(.2, .5)), rot=(rnd.random(), rnd.random(), rnd.random() * 3))
+            continue
         box("parapet", (s * 2.85, -33.2 + i * 1.5, .42), (.42, 1.44, .9))
         if i % 4 == 0: box("post", (s * 2.85, -33.2 + i * 1.5, .75), (.62, .62, 1.55))
 def arch(bm, x0=-2.6, x1=2.6):
@@ -143,11 +157,11 @@ for i in range(34): box("paving", (rnd.uniform(-13, 13), rnd.uniform(1, 13), .03
 GY = 21.0                                              # gate wall: three tall doors, the middle one burst
 def cliff(u, v):
     x, z = mix(-70, 70, u), mix(-34, 62, v)
-    y = GY + 1.5 + 5 * fbm((x, 3, z), .07) + 1.6 * fbm((x, 9, z), .3) + max(0, z - 26) * .35
+    y = GY + 1.5 + 5 * fbm((x, 3, z), .07) + 1.6 * fbm((x, 9, z * 1.8), .3) + .5 * fbm((x, 5, z * 2.5), 1.1) + max(0, z - 26) * .35
     if abs(x) < 15 and -3 < z < 25: y = GY + 3.2
     if abs(x) > 15 and z < 0: y -= (abs(x) - 15) * .15
     return (x, y, z)
-rocky("cliff", 130, 90, cliff)
+rocky("cliff", 330, 220, cliff)
 for x in (-5.2, 5.2, -13.6, 13.6): box("pillar", (x, GY, 9.5), (2.0, 2.6, 20), bevel=.25)
 for x in (-5.2, 5.2, -13.6, 13.6): box("cap", (x, GY - .1, 18.6), (2.8, 3.2, 1.2), bevel=.25)
 box("lintel", (0, GY + .2, 20.6), (31, 3, 3.0), bevel=.3); box("lintel2", (0, GY, 23), (24, 2.4, 1.6), bevel=.3)
@@ -162,16 +176,16 @@ hall = box("firehall", (0, GY + 5, 8), (8.6, .2, 18), FIRE, "fire", bevel=0)
 def bank(side):
     def f(u, v):
         y, z = mix(-70, GY + 4, u), mix(-34, 24 if side else 24, v)
-        x = side * (17 + 11 * v + 7 * fbm((side * 40, y, z), .06) + 1.5 * fbm((side * 7, y, z), .33) + max(0, (-y - 34)) * -.1)
+        x = side * (17 + 11 * v + 7 * fbm((side * 40, y, z), .06) + 1.5 * fbm((side * 7, y, z * 1.8), .33) + .5 * fbm((side * 3, y, z * 2.5), 1.1) + max(0, (-y - 34)) * -.1)
         return (x, y, z)
     return f
-rocky("bankL", 90, 50, bank(-1)); rocky("bankR", 90, 50, bank(1))
+rocky("bankL", 260, 150, bank(-1)); rocky("bankR", 260, 150, bank(1))
 rocky("nearbank", 60, 30, lambda u, v: (mix(-40, 40, u), -35.5 - 3 * fbm((u * 60, 2, v * 30), .1) - (1 - v) * -6, mix(-34, -.4, v)))
 rocky("nearland", 60, 40, lambda u, v: (mix(-40, 40, u), mix(-35, -75, v), -.45 + (.0 if abs(mix(-40, 40, u)) < 5 else 1.8 * abs(fbm((u * 60, v * 40, 5), .12)))))
 w = box("river", (0, -14, -31), (90, 120, .3), WATER, "water", bevel=0)
 for i in range(60):
     x = rnd.choice((-1, 1)) * rnd.uniform(5, 14)
-    box("debris", (x, rnd.uniform(2, 17), .2), (rnd.uniform(.3, 1.5), rnd.uniform(.3, 1.2), rnd.uniform(.3, .9)), rot=(rnd.random(), rnd.random(), rnd.random() * 3))
+    rock((x, rnd.uniform(2, 17), .2), (rnd.uniform(.3, 1.6), rnd.uniform(.3, 1.3), rnd.uniform(.3, 1.0)), rot=(rnd.random(), rnd.random(), rnd.random() * 3))
 PILLAR = box("fallenpillar", (.3, -7.6, .42), (4.3, .85, .85), rot=(.2, .06, .12), bevel=.2)
 
 # ---------- Turin ----------
@@ -426,7 +440,11 @@ def shot1(u, t):   # behind Turin, striding toward the burning gate, dragon coil
     camera((mix(.75, .55, u), y - mix(4.6, 3.3, sm(0, 1, u)), mix(.55, .8, u)), (mix(.35, .3, u), y + 9, 3.1), 26)
     lamp((5, y + 5, 6), (-4, y - 5, 4), (0, y, 1.2))
 def shot2(u, t):   # the head descends out of the smoke over a small Turin
-    turin(t, (-.95, -11.0, 0), yaw=.0, lean=-.05, crouch=.06, feet=((-.26, -.24, .06, 0), (.24, .22, .06, 0)), sword=(V((.42, .2, .95)), V((.85, .6, .35))), head=(.42, 0), wind=.6)
+    st = sm(.34, .56, u); g = sm(.5, .86, u); brace = .10 * sm(.3, .6, u)
+    lift = .16 * math.sin(math.pi * st)
+    gr = V((mix(.42, .34, g), mix(.2, .36, g), mix(.95, 1.18, g))); tip = gr + V((mix(.43, -.10, g), mix(.4, .62, g), mix(-.6, .74, g)))
+    turin(t, (-.95, mix(-10.75, -11.1, st), 0), yaw=.0, lean=mix(.03, -.10, st), crouch=.04 + brace, feet=((-.27, mix(.02, -.42, st), .06 + lift, 0), (.24, mix(-.10, .25, st), .06, 0)),
+          sword=(gr, tip), handL=V((-.36 + .1 * g, .1 + .25 * g, .9 + .2 * g)), head=(mix(.62, .36, sm(.1, .7, u)), 0), wind=.6, bob=.012 * math.sin(t * 4))
     z = keys(u, (0, 9.0), (.62, 5.0), (1, 4.7)); yy = keys(u, (0, 1.2), (.62, -3.6), (1, -4.2))
     dragon(t, (mix(1.8, .7, sm(0, .7, u)), yy, z), (-.6, -13, mix(3.5, 1.4, sm(0, .7, u))), jaw=keys(u, (0, .08), (.6, .12), (1, .34)), roll=.1 * math.sin(u * 3))
     camera((.35, -16.8, .72), (.35, -8, 3.35), 34)
@@ -449,12 +467,12 @@ def shot4(u, t):   # the claw slams down, he vaults the fallen pillar and strike
     cz = keys(u, (0, 3.9), (.24, .42), (.5, .42), (.62, .95), (1, 1.7)); cy = keys(u, (0, -3.6), (.24, -4.8), (.55, -4.9), (1, -3.2))
     dragon(t, (1.0, .6, keys(u, (0, 5.4), (.3, 4.5), (1, 5.9))), (-.4, -9, 1.5), jaw=keys(u, (0, .3), (.55, .25), (.7, .62), (1, .5)), claws={"L": (V((-.35, cy, cz)), keys(u, (0, .5), (.24, 0), (.6, .3), (1, .8)))})
     sh = .05 * math.exp(-max(0, u - .24) * 14) * (u > .24) * math.sin(t * 70)
-    camera((mix(-8.8, -8.2, u), mix(-9.4, -7.0, sm(0, .8, u)), 1.35 + sh), (-.2, mix(-8.0, -5.2, sm(0, .8, u)), 2.7 + sh), 26)
+    camera((mix(-8.0, -6.9, u), mix(-9.2, -6.9, sm(0, .8, u)), 1.35 + sh), (-.2, mix(-8.0, -5.2, sm(0, .8, u)), 2.7 + sh), 26)
     lamp((-3, -1, 6), (-6, -13, 4), (0, -6, 2))
 def shot5(u, t):   # eye to eye, the spell takes hold and the sword arm sinks
     lo = sm(.35, .95, u)
     gr = V((mix(.30, .34, lo), mix(.40, .16, lo), mix(1.15, .86, lo))); tip = gr + V((.06, mix(.75, .42, lo), mix(.62, -.85, lo)))
-    turin(t, (-.15, -10.4, 0), lean=mix(.06, -.03, lo), sword=(gr, tip), head=(mix(.12, .2, lo), 0), wind=.22, feet=((-.2, -.26, .06, 0), (.2, .2, .06, 0)))
+    turin(t, (-.15, -10.4, 0), lean=mix(.06, -.03, lo), sword=(gr, tip), head=(mix(.10, .30, lo), .05 * math.sin(t * 1.6)), handL=V((mix(-.30, -.38, lo), mix(.30, .02, lo), mix(1.10, .82, lo))), bob=.015 * math.sin(t * 2.4), crouch=.05 * lo, wind=.22, feet=((-.2, -.26, .06, 0), (.2, .2, .06, 0)))
     hy = mix(-5.2, -5.5, sm(0, 1, u))
     dragon(t, (.05, hy, mix(2.55, 2.35, u)), (-.12, -10.4, 1.62), jaw=.06 + .05 * math.sin(t * 2), claws={"L": (V((-2.2, -3.4, .3)), 0), "R": (V((2.3, -3.0, .3)), 0)})
     k = sm(0, 1, u)
