@@ -141,7 +141,7 @@ def main():
             for role, flag in ROLES.items():
                 cmd += [flag, str(folder / f"{role}.safetensors")] + (["1.0"] if role == "layout_lora" else [])
             cmd += ["--video-conditioning", str(job / s["layout"]), str(s.get("layout_strength", 1.0)), "--stage-2-ic-lora"]
-            for path, at in [(s["frame"], 0), *s.get("keyframes", [])]:
+            for path, at in [(s["frame"], -1), *s.get("keyframes", [])]:  # -1: a look still just before the shot, as the LoRA was trained
                 cmd += ["--image", str(job / path), str(at), "1.0"]
             cmd += ["--width", str(m["width"]), "--height", str(m["height"]), "--num-frames", str(s["frames"]), "--frame-rate", "24",
                     "--seed", str(s["seed"]), "--prompt", s["prompt"], "--output-path", str(clip)]
