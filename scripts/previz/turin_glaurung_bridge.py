@@ -498,6 +498,7 @@ for si in [int(x) for x in A.shots.split(",")]:
     for f in fr:
         SHOTS[si - 1](f / (N - 1), f / FPS); bpy.context.view_layer.update()
         if f in (0, N - 1): meta.append(dict(shot=si, frame=f, lens=cam.data.lens, matrix=[list(r) for r in cam.matrix_world]))
+        t0 = time.time()
         for ps in A.passes.split(","):
             clay = ps == "clay"
             VL.material_override = None if clay else {"depth": DEPTH, "mask": MASK}[ps]
@@ -505,7 +506,7 @@ for si in [int(x) for x in A.shots.split(",")]:
             C.samples = A.spp if clay else 4; C.use_denoising = clay; bg.inputs[1].default_value = 1.6 if clay else 0
             S.render.filepath = os.path.join(A.out, ps, f"s{si}", f"{f:04d}.png")
             if os.path.exists(S.render.filepath) and A.frames == "all": continue
-            t0 = time.time(); bpy.ops.render.render(write_still=True)
+            bpy.ops.render.render(write_still=True)
         print(f"shot {si} frame {f + 1}/{N} {time.time() - t0:.1f}s", flush=True)
 json.dump(dict(fps=FPS, frames=FRAMES, cameras=meta), open(os.path.join(A.out, "cameras.json"), "w"))
 if A.blend: bpy.ops.wm.save_as_mainfile(filepath=os.path.abspath(A.blend))
