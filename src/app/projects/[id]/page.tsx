@@ -20,6 +20,7 @@ import {
   Gauge,
   Layers,
   LayoutGrid,
+  FlaskConical,
   Loader2,
   Menu,
   PanelLeftClose,
@@ -57,6 +58,7 @@ import { LocalGeneratorStage } from "@/components/stages/LocalGeneratorStage";
 import { LoraManagerStage } from "@/components/stages/LoraManagerStage";
 import { MotionGuideStage } from "@/components/stages/MotionGuideStage";
 import { ProductionBoardStage } from "@/components/stages/ProductionBoardStage";
+import { ShotLabStage } from "@/components/stages/ShotLabStage";
 import { ProductionQueueStage } from "@/components/stages/ProductionQueueStage";
 import { ReleaseHubStage } from "@/components/stages/ReleaseHubStage";
 import { SeriesBibleStage } from "@/components/stages/SeriesBibleStage";
@@ -91,6 +93,7 @@ const VALID_STAGES = new Set<StudioStage>([
   "generator",
   "storyboard",
   "board",
+  "shot_lab",
   "production",
   "timeline",
   "cinema_studio",
@@ -113,6 +116,7 @@ const PRIMARY_NAV_GROUPS: Array<{ title: string; items: NavItemMeta[] }> = [
       { id: "continuity", label: "Cast & Continuity", icon: Users },
       { id: "storyboard", label: "Storyboard", icon: Camera },
       { id: "board", label: "Production Board", icon: LayoutGrid },
+      { id: "shot_lab", label: "Shot Lab", icon: FlaskConical },
     ],
   },
   {
@@ -1087,6 +1091,8 @@ export default function ProjectStudioPage() {
               onNavigateStage={navigateStage}
             />
           )}
+
+          {activeStage === "shot_lab" && <ShotLabStage bundle={bundle} selectedEpisodeId={effectiveEpisodeId} />}
 
           {activeStage === "production" && (
             <ProductionQueueStage

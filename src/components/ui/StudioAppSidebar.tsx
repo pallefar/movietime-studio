@@ -16,6 +16,7 @@ import {
   Globe,
   Home,
   LayoutGrid,
+  FlaskConical,
   Layers,
   Menu,
   PanelLeftClose,
@@ -56,6 +57,7 @@ const STAGE_GROUPS: Array<{
       { id: "continuity", label: "Cast & Continuity", icon: Users },
       { id: "storyboard", label: "Storyboard", icon: Camera },
       { id: "board", label: "Production Board", icon: LayoutGrid },
+      { id: "shot_lab", label: "Shot Lab", icon: FlaskConical },
     ],
   },
   {

@@ -143,7 +143,7 @@ function layoutClips(projectId: string, folder: string): string[] {
 /** Finds the grey layout clip for the Nth shot of a scene, named like "Blender_layout_s3.mp4". */
 export function layoutClipFor(files: string[], position: number): string | null {
   const numbered = files.filter((f) => new RegExp(`(?:^|[_-])s(?:hot)?_?0*${position}\\.mp4$`, "i").test(f));
-  return numbered.find((f) => /layout|guide|previz/i.test(f)) ?? null;
+  return numbered.find((f) => /layout|clay|previz/i.test(f)) ?? null;
 }
 
 function portraitOf(c: CharacterAsset, cloud: CloudIndex): string | null {

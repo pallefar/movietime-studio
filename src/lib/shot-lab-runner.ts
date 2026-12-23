@@ -1,0 +1,681 @@
+import { spawn, type ChildProcess } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { getSettings } from "./db";
+import { getFfmpegBin, probeMedia } from "./ffmpeg";
+import { findTool, runTool } from "./local-tools";
+import { DATA_ROOT, resolveMediaPath } from "./paths";
+import {
+  filmDir,
+  getFilmView,
+  nextFilmFile,
+  nextTakeFile,
+  updateFilm,
+  type LabFilmView,
+  type LabLine,
+  type LabShotView,
+  type SpeakerId,
+  type TakeRecord,
+} from "./shot-lab";
+
+export type LabJobRequest =
+  | { kind: "paint"; shot: number }
+  | { kind: "sheet"; shot: number; source: string; sheet: string }
+  | { kind: "retouch"; shot: number; source: string; instruction: string }
+  | { kind: "clip"; shot: number; source: string }
+  | { kind: "finish" };
+
+export interface LabJob {
+  id: string;
+  projectId: string;
+  slug: string;
+  request: LabJobRequest;
+  label: string;
+  status: "queued" | "waiting" | "running" | "done" | "failed" | "cancelled";
+  detail: string;
+  progress: number;
+  createdAt: number;
+  startedAt: number | null;
+  finishedAt: number | null;
+  output: string | null;
+}
+
+export interface EngineState {
+  ready: boolean;
+  detail: string;
+}
+
+export interface LabEngines {
+  painter: EngineState;
+  animator: EngineState;
+  guide: EngineState;
+  voices: EngineState;
+}
+
+interface Store {
+  jobs: LabJob[];
+  child: ChildProcess | null;
+  pumping: boolean;
+}
+
+const g = globalThis as unknown as { __movietimeShotLab?: Store };
+const store = (g.__movietimeShotLab ??= { jobs: [], child: null, pumping: false });
+
+const FPS = 24;
+const JOB_LIMIT_MS = 40 * 60_000;
+const ROOT = path.resolve(DATA_ROOT, "..");
+const VENV_BIN = path.join(ROOT, "companion-gpu-worker", ".venv", process.platform === "win32" ? "Scripts" : "bin");
+
+const LTX_REPO = "dgrauet/ltx-2.3-mlx-q4";
+const TEXT_ENCODER_REPO = "mlx-community/gemma-3-12b-it-4bit";
+const CONTROL_REPO = "Lightricks/LTX-2.3-22b-IC-LoRA-Union-Control";
+
+// --- Finding the engines -------------------------------------------------------------------------
+
+/** The newest downloaded copy of a Hugging Face model. The lab never downloads one itself. */
+function modelSnapshot(repo: string): string | null {
+  const hubs = [
+    process.env.HF_HUB_CACHE,
+    process.env.HF_HOME && path.join(process.env.HF_HOME, "hub"),
+    path.join(os.homedir(), ".cache", "huggingface", "hub"),
+  ].filter((d): d is string => Boolean(d));
+  for (const hub of hubs) {
+    const dir = path.join(hub, `models--${repo.replace(/\//g, "--")}`, "snapshots");
+    try {
+      const found = fs
+        .readdirSync(dir)
+        .map((name) => path.join(dir, name))
+        .filter((p) => fs.readdirSync(p).length > 0)
+        .sort((a, b) => fs.statSync(b).mtimeMs - fs.statSync(a).mtimeMs);
+      if (found[0]) return found[0];
+    } catch {
+      // not in this cache
+    }
+  }
+  return null;
+}
+
+/** An 8-bit copy of FLUX.2 klein 4B, wherever a project or pilot saved it. */
+function kleinDir(): string | null {
+  const places = [process.env.MOVIETIME_KLEIN_DIR, path.join(ROOT, "local_engines", "klein-q8")];
+  try {
+    for (const name of fs.readdirSync(DATA_ROOT)) places.push(path.join(DATA_ROOT, name, "models", "klein-q8"));
+  } catch {
+    // no data folder yet
+  }
+  return places.find((p) => p && fs.existsSync(path.join(p, "transformer"))) ?? null;
+}
+
+interface Engines {
+  edit: string | null;
+  draw: string | null;
+  klein: string | null;
+  ltx: string | null;
+  ltxModel: string | null;
+  textEncoder: string | null;
+  control: string | null;
+  edgeTts: string | null;
+}
+
+async function findEngines(): Promise<Engines> {
+  const media = (await getSettings()).localMedia;
+  const mfluxDir = media?.mfluxBin?.includes(path.sep) ? path.dirname(media.mfluxBin) : "";
+  const beside = (name: string) => (mfluxDir ? [path.join(mfluxDir, name)] : []);
+  const controlDir = modelSnapshot(CONTROL_REPO);
+  const controlFile = controlDir && fs.readdirSync(controlDir).find((f) => f.endsWith(".safetensors"));
+  return {
+    edit: findTool("mflux-generate-flux2-edit", beside("mflux-generate-flux2-edit")),
+    draw: findTool("mflux-generate-flux2", beside("mflux-generate-flux2")),
+    klein: kleinDir(),
+    ltx: findTool("ltx-2-mlx", [
+      ...(media?.ltxBin ? [media.ltxBin] : []),
+      path.join(ROOT, "local_engines", "ltx-2-mlx", ".venv", "bin", "ltx-2-mlx"),
+    ]),
+    ltxModel: modelSnapshot(media?.ltxModelRepo || LTX_REPO),
+    textEncoder: modelSnapshot(TEXT_ENCODER_REPO),
+    control: controlDir && controlFile ? path.join(controlDir, controlFile) : null,
+    edgeTts: findTool("edge-tts", [path.join(VENV_BIN, process.platform === "win32" ? "edge-tts.exe" : "edge-tts")]),
+  };
+}
+
+const state = (missing: Array<[unknown, string]>, ok: string): EngineState => {
+  const names = missing.filter(([found]) => !found).map(([, name]) => name);
+  return names.length === 0 ? { ready: true, detail: ok } : { ready: false, detail: `Missing on this computer: ${names.join(", ")}` };
+};
+
+export async function getEngines(): Promise<LabEngines> {
+  const e = await findEngines();
+  return {
+    painter: state([[e.edit && e.draw, "mflux with FLUX.2"], [e.klein, "the FLUX.2 klein model"]], "FLUX.2 klein 4B, on this computer"),
+    animator: state(
+      [[e.ltx, "ltx-2-mlx"], [e.ltxModel, "the LTX-2.3 model"], [e.textEncoder, "the Gemma 3 text model"]],
+      "LTX-2.3, on this computer"
+    ),
+    guide: state([[e.control, "the LTX depth control add-on"]], "Clips can follow a depth guide"),
+    voices: e.edgeTts
+      ? { ready: true, detail: "Microsoft neural voices. The spoken words are sent to Microsoft." }
+      : { ready: false, detail: "edge-tts is missing, so lines appear as captions only" },
+  };
+}
+
+// --- Prompts -------------------------------------------------------------------------------------
+
+const sentence = (text: string) => {
+  const t = text.trim().replace(/\s+/g, " ");
+  return !t || /[.!?]$/.test(t) ? t : `${t}.`;
+};
+const join = (...parts: string[]) => parts.map(sentence).filter(Boolean).join(" ");
+
+const KEEP_FRAME = "Keep the camera, framing, positions, poses and sizes of image 1 exactly.";
+
+export function paintPrompt(film: Pick<LabFilmView, "look">, shot: Pick<LabShotView, "scene">, hasLayout: boolean): string {
+  return hasLayout
+    ? join(
+        "Restyle this grey 3D layout as a photoreal live-action film frame. Only change materials, textures and lighting. " +
+          "Every object and figure stays exactly where it is, at the same size, in the same pose, with the same outline and the same camera.",
+        shot.scene,
+        film.look,
+        "No text"
+      )
+    : join(shot.scene, film.look, "No text");
+}
+
+export function sheetPrompt(film: Pick<LabFilmView, "look">, apply: string): string {
+  return join(KEEP_FRAME, `Match image 2 for ${apply.trim()}`, "Do not copy the background or layout of image 2", film.look, "No text");
+}
+
+export function retouchPrompt(film: Pick<LabFilmView, "look">, instruction: string): string {
+  return join(KEEP_FRAME, instruction, film.look, "No text");
+}
+
+export function clipPrompt(film: Pick<LabFilmView, "look">, shot: Pick<LabShotView, "action">): string {
+  return join(shot.action, film.look);
+}
+
+/** LTX needs 8 x k + 1 frames, so a clip is made a little longer than the shot and trimmed in the cut. */
+export const clipFrames = (seconds: number) => Math.ceil((Math.round(seconds * FPS) - 1) / 8) * 8 + 1;
+
+// --- Queue ---------------------------------------------------------------------------------------
+
+const ACTIVE = new Set<LabJob["status"]>(["queued", "waiting", "running"]);
+
+export function listJobs(projectId: string, slug: string): LabJob[] {
+  const mine = store.jobs.filter((j) => j.projectId === projectId && j.slug === slug);
+  return [...mine.filter((j) => ACTIVE.has(j.status)), ...mine.filter((j) => !ACTIVE.has(j.status)).slice(-8).reverse()];
+}
+
+/** Renders for other films share the queue, because this computer fits one model at a time. */
+export const jobsAhead = (projectId: string, slug: string) =>
+  store.jobs.filter((j) => ACTIVE.has(j.status) && !(j.projectId === projectId && j.slug === slug)).length;
+
+export class LabRequestError extends Error {}
+
+function checkRequest(film: LabFilmView, req: LabJobRequest): string {
+  if (req.kind === "finish") {
+    const open = film.shots.filter((s) => !s.pick).map((s) => s.n);
+    if (open.length > 0) throw new LabRequestError(`Choose a clip for shot ${open.join(", ")} first`);
+    return "Finish the film";
+  }
+  const shot = film.shots.find((s) => s.n === req.shot);
+  if (!shot) throw new LabRequestError("Shot not found");
+  if (req.kind === "paint") {
+    if (!shot.scene.trim()) throw new LabRequestError(`Describe the picture of shot ${shot.n} first`);
+    return `Shot ${shot.n}: paint a frame`;
+  }
+  if (!shot.takes.some((t) => t.kind === "frame" && t.file === req.source)) throw new LabRequestError("Choose a frame first");
+  if (req.kind === "sheet") {
+    const sheet = film.sheets.find((s) => s.file === req.sheet);
+    if (!sheet) throw new LabRequestError("Sheet not found");
+    if (!sheet.apply.trim()) throw new LabRequestError(`Say what to take from the ${sheet.name} sheet first`);
+    return `Shot ${shot.n}: match ${sheet.name}`;
+  }
+  if (req.kind === "retouch") {
+    if (!req.instruction.trim()) throw new LabRequestError("Say what to change first");
+    return `Shot ${shot.n}: touch up a frame`;
+  }
+  if (!shot.action.trim()) throw new LabRequestError(`Describe the movement of shot ${shot.n} first`);
+  return `Shot ${shot.n}: make a clip`;
+}
+
+export async function addJob(projectId: string, slug: string, request: LabJobRequest): Promise<LabJob> {
+  const film = getFilmView(projectId, slug);
+  if (!film) throw new LabRequestError("Film not found");
+  const label = checkRequest(film, request);
+  const engines = await getEngines();
+  const needs = request.kind === "clip" ? engines.animator : request.kind === "finish" ? null : engines.painter;
+  if (needs && !needs.ready) throw new LabRequestError(needs.detail);
+  const job: LabJob = {
+    id: crypto.randomUUID(),
+    projectId,
+    slug,
+    request,
+    label,
+    status: "queued",
+    detail: "",
+    progress: 0,
+    createdAt: Date.now(),
+    startedAt: null,
+    finishedAt: null,
+    output: null,
+  };
+  store.jobs.push(job);
+  const finished = store.jobs.filter((j) => !ACTIVE.has(j.status));
+  if (finished.length > 100) store.jobs.splice(0, store.jobs.length, ...finished.slice(-50), ...store.jobs.filter((j) => ACTIVE.has(j.status)));
+  void pump();
+  return job;
+}
+
+export function cancelJob(projectId: string, id: string): boolean {
+  const job = store.jobs.find((j) => j.id === id && j.projectId === projectId);
+  if (!job || !ACTIVE.has(job.status)) return false;
+  const wasRunning = job.status === "running";
+  job.status = "cancelled";
+  job.finishedAt = Date.now();
+  if (wasRunning) stopChild();
+  return true;
+}
+
+function stopChild() {
+  const pid = store.child?.pid;
+  if (!pid) return;
+  try {
+    // The tools start helpers of their own, so stop the whole group this job started.
+    process.kill(-pid, "SIGTERM");
+  } catch {
+    store.child?.kill("SIGTERM");
+  }
+}
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/** Another program is rendering with the same engines, for example a script or the production queue. */
+async function machineBusy(): Promise<boolean> {
+  if (process.platform === "win32") return false;
+  const ps = await runTool("/bin/ps", ["-axo", "command="], 5000);
+  return ps.stdout.split("\n").some((l) => /(?:^|\/)(?:mflux-generate[\w-]*|ltx-2-mlx)\s+\S/.test(l));
+}
+
+async function pump() {
+  if (store.pumping) return;
+  store.pumping = true;
+  try {
+    for (;;) {
+      const job = store.jobs.find((j) => j.status === "queued");
+      if (!job) return;
+      if (job.request.kind !== "finish") {
+        while (ACTIVE.has(job.status) && (await machineBusy())) {
+          job.status = "waiting";
+          job.detail = "Another render is using this computer";
+          await sleep(5000);
+        }
+        if (!ACTIVE.has(job.status)) continue;
+      }
+      job.status = "running";
+      job.detail = "Starting";
+      job.startedAt = Date.now();
+      try {
+        job.output = await runJob(job);
+        if (job.status === "running") {
+          job.status = "done";
+          job.progress = 100;
+        }
+      } catch (err) {
+        if (job.status === "running") {
+          job.status = "failed";
+          job.detail = err instanceof Error ? err.message : String(err);
+        }
+      }
+      job.finishedAt = Date.now();
+    }
+  } finally {
+    store.pumping = false;
+  }
+}
+
+// --- Running one tool ----------------------------------------------------------------------------
+
+async function memoryUse(): Promise<{ swapMb: number; freePct: number } | null> {
+  if (process.platform !== "darwin") return null;
+  const [swap, pressure] = await Promise.all([
+    runTool("/usr/sbin/sysctl", ["-n", "vm.swapusage"], 3000),
+    runTool("/usr/bin/memory_pressure", [], 5000),
+  ]);
+  const used = swap.stdout.match(/used = ([\d.]+)M/);
+  const free = pressure.stdout.match(/free percentage: (\d+)%/);
+  return used && free ? { swapMb: Number(used[1]), freePct: Number(free[1]) } : null;
+}
+
+/** Runs one render, follows its progress, and stops it before it can push the computer out of memory. */
+async function runRender(job: LabJob, bin: string, args: string[]): Promise<void> {
+  const env: NodeJS.ProcessEnv = { ...process.env, HF_HUB_OFFLINE: "1", NO_COLOR: "1" };
+  env.PATH = [path.dirname(bin), path.dirname(getFfmpegBin()), VENV_BIN, "/opt/homebrew/bin", "/usr/local/bin", env.PATH]
+    .filter(Boolean)
+    .join(path.delimiter);
+  const before = await memoryUse();
+  if (job.status !== "running") throw new Error("Cancelled");
+
+  await new Promise<void>((resolve, reject) => {
+    const child = spawn(bin, args, { env, detached: process.platform !== "win32", stdio: ["ignore", "pipe", "pipe"] });
+    store.child = child;
+    let tail = "";
+    let stopped = "";
+    let low = 0;
+    const stop = (why: string) => {
+      stopped = why;
+      stopChild();
+    };
+    const read = (chunk: Buffer) => {
+      tail = (tail + chunk.toString()).slice(-4000);
+      const lines = chunk.toString().split(/[\r\n]+/).map((l) => l.trim()).filter(Boolean);
+      for (const line of lines) {
+        const pct = line.match(/(\d{1,3})%\|/);
+        if (pct) job.progress = Math.min(95, Number(pct[1]));
+        const stage = line.match(/^\[(?!.*tiling)([^\]]{3,60})\]/);
+        if (stage) job.detail = stage[1];
+        else if (pct) job.detail = "Rendering";
+      }
+    };
+    child.stdout.on("data", read);
+    child.stderr.on("data", read);
+    const watch = setInterval(async () => {
+      const now = await memoryUse();
+      if (!before || !now || stopped) return;
+      low = now.freePct < 8 ? low + 1 : 0;
+      if (now.swapMb - before.swapMb > 12_000 || low >= 4) stop("Stopped because the computer was running out of memory. Close other apps and try again.");
+    }, 3000);
+    const limit = setTimeout(() => stop("Stopped after 40 minutes without finishing"), JOB_LIMIT_MS);
+    const end = (err?: Error) => {
+      clearInterval(watch);
+      clearTimeout(limit);
+      store.child = null;
+      if (err) reject(err);
+      else resolve();
+    };
+    child.on("error", (err) => end(err));
+    child.on("close", (code) => {
+      if (stopped) return end(new Error(stopped));
+      if (code === 0) return end();
+      const last = tail.split(/[\r\n]+/).map((l) => l.trim()).filter(Boolean).pop() || "";
+      end(new Error(`${path.basename(bin)} stopped with an error: ${last.slice(0, 300)}`));
+    });
+  });
+}
+
+async function ffmpeg(job: LabJob, args: string[], cwd?: string): Promise<void> {
+  if (job.status !== "running") throw new Error("Cancelled");
+  const res = await runTool(getFfmpegBin(), ["-v", "error", "-y", ...args], 15 * 60_000, cwd);
+  if (res.code !== 0) throw new Error(`The video step failed: ${res.stderr.trim().split("\n").pop()?.slice(0, 300) || "no message"}`);
+  if (job.status !== "running") throw new Error("Cancelled");
+}
+
+// --- The jobs ------------------------------------------------------------------------------------
+
+async function runJob(job: LabJob): Promise<string> {
+  const film = getFilmView(job.projectId, job.slug);
+  const dir = filmDir(job.projectId, job.slug);
+  if (!film || !dir) throw new Error("Film not found");
+  // Words and choices may have changed while the job was waiting.
+  checkRequest(film, job.request);
+  const work = fs.mkdtempSync(path.join(os.tmpdir(), "shot-lab-"));
+  try {
+    return job.request.kind === "finish"
+      ? await finishFilm(job, film, dir, work)
+      : await renderTake(job, job.request, film, dir, work);
+  } finally {
+    fs.rmSync(work, { recursive: true, force: true });
+  }
+}
+
+async function renderTake(
+  job: LabJob,
+  req: Exclude<LabJobRequest, { kind: "finish" }>,
+  film: LabFilmView,
+  dir: string,
+  work: string
+): Promise<string> {
+  const engines = await findEngines();
+  const shot = film.shots.find((s) => s.n === req.shot)!;
+  const seed = Math.floor(Math.random() * 1_000_000);
+  const { width, height } = film;
+  const fit = `scale=${width}:${height}:force_original_aspect_ratio=increase,crop=${width}:${height},setsar=1`;
+  const made: Pick<TakeRecord, "source" | "sheet" | "layout" | "depth" | "control"> = {
+    source: "source" in req ? req.source : null,
+    sheet: req.kind === "sheet" ? req.sheet : null,
+    layout: req.kind === "paint" ? shot.layout : null,
+    depth: null,
+    control: null,
+  };
+  let prompt: string;
+  let bin: string;
+  let args: string[];
+  const ext = req.kind === "clip" ? "mp4" : "png";
+  const out = path.join(work, `out.${ext}`);
+
+  if (req.kind === "clip") {
+    prompt = clipPrompt(film, shot);
+    const frames = clipFrames(shot.seconds);
+    const common = ["--model", engines.ltxModel!, "--gemma", engines.textEncoder!, "--low-ram"];
+    const size = ["-H", String(height), "-W", String(width), "-f", String(frames), "--frame-rate", String(FPS)];
+    const image = ["--image", path.join(dir, req.source), "0", "1.0"];
+    if (shot.depth && engines.control) {
+      job.detail = "Preparing the depth guide";
+      const guide = path.join(work, "depth.mp4");
+      await ffmpeg(job, [
+        "-i", resolveMediaPath(shot.depth),
+        // Hold the last frame, because the guide has to be as long as the clip.
+        "-vf", `fps=${FPS},${fit},tpad=stop=-1:stop_mode=clone,format=yuv420p`,
+        "-frames:v", String(frames), "-an", "-c:v", "libx264", "-crf", "12", guide,
+      ]);
+      made.depth = shot.depth;
+      made.control = shot.control;
+      args = ["ic-lora", ...common, "--lora", engines.control, "1.0", "--video-conditioning", guide, String(shot.control), ...image, ...size];
+    } else {
+      args = ["generate", "--distilled", ...common, ...image, ...size];
+    }
+    bin = engines.ltx!;
+    args.push("--seed", String(seed), "-p", prompt, "-o", out);
+  } else {
+    const images: string[] = [];
+    if (req.kind === "paint") {
+      if (shot.layout) {
+        const first = path.join(work, "layout.png");
+        await ffmpeg(job, ["-i", resolveMediaPath(shot.layout), "-vf", fit, "-frames:v", "1", first]);
+        images.push(first);
+      }
+      prompt = paintPrompt(film, shot, images.length > 0);
+    } else if (req.kind === "sheet") {
+      images.push(path.join(dir, req.source), path.join(dir, req.sheet));
+      prompt = sheetPrompt(film, film.sheets.find((s) => s.file === req.sheet)!.apply);
+    } else {
+      images.push(path.join(dir, req.source));
+      prompt = retouchPrompt(film, req.instruction);
+    }
+    bin = images.length > 0 ? engines.edit! : engines.draw!;
+    args = ["--model", engines.klein!, "--base-model", "flux2-klein-4b", "--mlx-cache-limit-gb", "4", "--vae-tiling"];
+    if (images.length > 0) args.push("--image-paths", ...images);
+    args.push("--prompt", prompt, "--steps", "4", "--seed", String(seed), "--width", String(width), "--height", String(height), "--output", out);
+  }
+
+  job.detail = "Loading the model";
+  const started = Date.now();
+  await runRender(job, bin, args);
+  if (job.status !== "running") throw new Error("Cancelled");
+  if (!fs.existsSync(out) || fs.statSync(out).size === 0) throw new Error("The render finished without a file");
+
+  const file = nextTakeFile(dir, "Studio", shot.n, ext);
+  fs.copyFileSync(out, path.join(dir, file));
+  updateFilm(job.projectId, job.slug, (f) => {
+    f.takes[file] = {
+      kind: req.kind,
+      ...made,
+      seed,
+      prompt,
+      renderSec: Math.round((Date.now() - started) / 1000),
+      madeAt: new Date().toISOString(),
+    };
+    const saved = f.shots.find((s) => s.n === shot.n);
+    if (req.kind === "clip" && saved && !saved.pick) saved.pick = file;
+  });
+  return file;
+}
+
+// --- Finishing -----------------------------------------------------------------------------------
+
+export const SPEAKERS: Record<SpeakerId, { label: string; voice: string; rate: string; sound: string }> = {
+  narrator: { label: "Narrator", voice: "en-GB-ThomasNeural", rate: "-4%", sound: "equalizer=f=140:t=q:w=1.2:g=2" },
+  hero: { label: "Man", voice: "en-GB-RyanNeural", rate: "+4%", sound: "equalizer=f=2600:t=q:w=1.2:g=2,aecho=0.9:0.85:28:0.14" },
+  woman: { label: "Woman", voice: "en-GB-SoniaNeural", rate: "+0%", sound: "equalizer=f=3000:t=q:w=1.2:g=1" },
+  creature: {
+    label: "Creature",
+    voice: "en-US-ChristopherNeural",
+    rate: "-14%",
+    sound: "aresample=48000,asetrate=48000*0.80,aresample=48000,atempo=1.18,bass=g=6:f=120,aecho=0.85:0.8:60|110:0.35|0.2",
+  },
+};
+
+const assTime = (sec: number) => {
+  const cs = Math.max(0, Math.round(sec * 100));
+  const two = (n: number) => String(n).padStart(2, "0");
+  return `${Math.floor(cs / 360000)}:${two(Math.floor(cs / 6000) % 60)}:${two(Math.floor(cs / 100) % 60)}.${two(cs % 100)}`;
+};
+
+/** Captions sit above the title and left of the buttons that Shorts and Reels draw over a vertical film. */
+export function captionFile(width: number, height: number, lines: Array<{ start: number; end: number; text: string }>): string {
+  const tall = height > width;
+  const size = Math.round(width * (tall ? 0.072 : 0.036));
+  const margins = tall
+    ? [Math.round(width * 0.06), Math.round(width * 0.14), Math.round(height * 0.21)]
+    : [Math.round(width * 0.12), Math.round(width * 0.12), Math.round(height * 0.07)];
+  return [
+    "[Script Info]",
+    "ScriptType: v4.00+",
+    `PlayResX: ${width}`,
+    `PlayResY: ${height}`,
+    "WrapStyle: 0",
+    "",
+    "[V4+ Styles]",
+    "Format: Name, Fontname, Fontsize, PrimaryColour, OutlineColour, BackColour, Bold, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV",
+    `Style: Line,Georgia,${size},&H00E8F8FF,&H14000000,&H00000000,-1,1,${Math.max(2, Math.round(width / 260))},0,2,${margins.join(",")}`,
+    "",
+    "[Events]",
+    "Format: Layer, Start, End, Style, Text",
+    // Braces and backslashes are formatting codes in this file format.
+    ...lines.map((l) => `Dialogue: 0,${assTime(l.start)},${assTime(l.end)},Line,${l.text.replace(/[{}\\]/g, "").replace(/\s+/g, " ")}`),
+    "",
+  ].join("\n");
+}
+
+async function finishFilm(job: LabJob, film: LabFilmView, dir: string, work: string): Promise<string> {
+  const tall = film.height > film.width;
+  const [w, h] = tall ? [1080, 1920] : [1920, 1080];
+  const starts = new Map<number, number>();
+  let total = 0;
+  for (const s of film.shots) {
+    starts.set(s.n, total);
+    total += Math.round(s.seconds * FPS) / FPS;
+  }
+
+  const speech: Array<LabLine & { file: string | null; start: number; end: number }> = [];
+  const placed = film.lines
+    .filter((l) => l.text.trim() && starts.has(l.shot))
+    .map((l) => ({ ...l, start: starts.get(l.shot)! + l.at }))
+    .filter((l) => l.start < total - 0.3)
+    .sort((a, b) => a.start - b.start);
+  const { edgeTts } = await findEngines();
+  for (const [i, line] of placed.entries()) {
+    job.detail = `Recording line ${i + 1} of ${placed.length}`;
+    job.progress = Math.round((i / placed.length) * 30);
+    const room = Math.max(0.5, (placed[i + 1]?.start ?? total) - line.start - 0.1);
+    let file: string | null = null;
+    let length = 0;
+    if (edgeTts) {
+      const who = SPEAKERS[line.speaker] ?? SPEAKERS.narrator;
+      const raw = path.join(work, `raw${i}.mp3`);
+      const res = await runTool(edgeTts, ["--voice", who.voice, `--rate=${who.rate}`, "--text", line.text, "--write-media", raw], 45_000);
+      if (res.code !== 0 || !fs.existsSync(raw) || fs.statSync(raw).size === 0) {
+        throw new Error(`The voice for "${line.text.slice(0, 40)}" could not be made. Check the internet connection and try again.`);
+      }
+      file = path.join(work, `line${i}.wav`);
+      const trim = "silenceremove=start_periods=1:start_threshold=-45dB";
+      const tone = `aresample=48000,${who.sound},${trim},areverse,${trim},areverse,loudnorm=I=-16:TP=-2:LRA=9`;
+      await ffmpeg(job, ["-i", raw, "-af", tone, "-ar", "48000", "-ac", "2", file]);
+      length = (await probeMedia(file)).durationSec;
+      if (length > room) {
+        if (length / room > 1.25) throw new Error(`"${line.text.slice(0, 40)}" is too long for its place. Shorten it, or start it earlier.`);
+        const quick = path.join(work, `line${i}q.wav`);
+        await ffmpeg(job, ["-i", file, "-af", `atempo=${(length / room).toFixed(4)}`, quick]);
+        file = quick;
+        length = room;
+      }
+    }
+    speech.push({ ...line, file, end: Math.min(total, line.start + Math.min(room, Math.max(length + 0.25, 1.6))) });
+  }
+
+  job.detail = "Joining the shots";
+  job.progress = 35;
+  const args: string[] = [];
+  const graph: string[] = [];
+  const pairs: string[] = [];
+  let input = 0;
+  for (const [i, s] of film.shots.entries()) {
+    const clip = path.join(dir, s.pick!);
+    const frames = Math.round(s.seconds * FPS);
+    const sec = frames / FPS;
+    args.push("-i", clip);
+    graph.push(
+      `[${input}:v]fps=${FPS},scale=${w}:${h}:force_original_aspect_ratio=increase:flags=lanczos,crop=${w}:${h},setsar=1,` +
+        `tpad=stop=-1:stop_mode=clone,trim=end_frame=${frames},setpts=PTS-STARTPTS,format=yuv420p[v${i}]`
+    );
+    graph.push(
+      film.clipSound && (await probeMedia(clip)).hasAudio
+        ? `[${input}:a]aresample=48000,aformat=channel_layouts=stereo,apad,atrim=end=${sec},afade=t=in:d=0.04,afade=t=out:st=${(sec - 0.08).toFixed(3)}:d=0.08,asetpts=PTS-STARTPTS[a${i}]`
+        : `anullsrc=r=48000:cl=stereo,atrim=end=${sec}[a${i}]`
+    );
+    pairs.push(`[v${i}][a${i}]`);
+    input++;
+  }
+  graph.push(`${pairs.join("")}concat=n=${film.shots.length}:v=1:a=1[cut][own]`);
+  fs.writeFileSync(path.join(work, "captions.ass"), captionFile(w, h, speech));
+  graph.push(`[cut]fps=${FPS},${speech.length > 0 ? "ass=captions.ass," : ""}fade=t=out:st=${Math.max(0, total - 0.4).toFixed(3)}:d=0.4[video]`);
+
+  const beds = ["[bed0]"];
+  graph.push("[own]volume=0.5[bed0]");
+  if (film.music) {
+    args.push("-stream_loop", "-1", "-i", path.join(dir, film.music));
+    graph.push(`[${input}:a]aresample=48000,aformat=channel_layouts=stereo,atrim=end=${total},loudnorm=I=-22:TP=-4:LRA=9,aresample=48000[bed1]`);
+    beds.push("[bed1]");
+    input++;
+  }
+  graph.push(`${beds.join("")}amix=inputs=${beds.length}:duration=first:normalize=0[bed]`);
+  const voices = speech.filter((l) => l.file);
+  let mix = "[bed]";
+  if (voices.length > 0) {
+    voices.forEach((l, i) => {
+      args.push("-i", l.file!);
+      graph.push(`[${input}:a]adelay=${Math.round(l.start * 1000)}:all=1,apad,atrim=end=${total}[p${i}]`);
+      input++;
+    });
+    graph.push(`${voices.map((_, i) => `[p${i}]`).join("")}amix=inputs=${voices.length}:duration=first:normalize=0,asplit=2[say][key]`);
+    // Music and clip sound step back while someone speaks.
+    graph.push("[bed][key]sidechaincompress=threshold=0.03:ratio=6:attack=20:release=300[under]");
+    graph.push("[under][say]amix=inputs=2:duration=first:normalize=0[all]");
+    mix = "[all]";
+  }
+  const silent = voices.length === 0 && !film.music && !film.clipSound;
+  graph.push(`${mix}${silent ? "anull" : `afade=t=out:st=${Math.max(0, total - 0.5).toFixed(3)}:d=0.5,loudnorm=I=-14:TP=-1.5:LRA=11,aresample=48000`}[audio]`);
+
+  job.detail = "Mixing sound and writing the film";
+  job.progress = 50;
+  await ffmpeg(
+    job,
+    [
+      ...args, "-filter_complex", graph.join(";"), "-map", "[video]", "-map", "[audio]", "-t", String(total),
+      "-c:v", "libx264", "-crf", "16", "-preset", "medium", "-c:a", "aac", "-b:a", "256k", "-movflags", "+faststart", "film.mp4",
+    ],
+    work
+  );
+  const file = nextFilmFile(dir);
+  fs.copyFileSync(path.join(work, "film.mp4"), path.join(dir, file));
+  return file;
+}
