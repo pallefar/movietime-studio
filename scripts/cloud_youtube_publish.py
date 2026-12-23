@@ -455,6 +455,7 @@ def main():
             "status": {
                 "privacyStatus": privacy,
                 "selfDeclaredMadeForKids": False,
+                "containsSyntheticMedia": True,  # every film here is AI-made; this sets YouTube's AI label
             },
         }
 
