@@ -3,7 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { getSettings } from "./db";
-import { getFfmpegBin, probeMedia } from "./ffmpeg";
+import { getFfmpegBin, getFfprobeBin, probeMedia } from "./ffmpeg";
 import { findTool, runTool } from "./local-tools";
 import { modelSnapshot, savedModel, savedZImage } from "./model-cache";
 import { DATA_ROOT, resolveMediaPath } from "./paths";
@@ -24,7 +24,7 @@ export type LabJobRequest =
   | { kind: "paint"; shot: number }
   | { kind: "sheet"; shot: number; source: string; sheet: string }
   | { kind: "retouch"; shot: number; source: string; instruction: string }
-  | { kind: "photo"; shot: number; source: string }
+  | { kind: "photo"; shot: number; source: string; strong?: boolean }
   | { kind: "clip"; shot: number; source: string }
   | { kind: "finish" };
 
@@ -108,7 +108,10 @@ async function findEngines(): Promise<Engines> {
     ltxModel: modelSnapshot(media?.ltxModelRepo || LTX_REPO),
     textEncoder: modelSnapshot(TEXT_ENCODER_REPO),
     control: controlDir && controlFile ? path.join(controlDir, controlFile) : null,
-    edgeTts: findTool("edge-tts", [path.join(VENV_BIN, process.platform === "win32" ? "edge-tts.exe" : "edge-tts")]),
+    edgeTts: findTool("edge-tts", [
+      path.join(VENV_BIN, process.platform === "win32" ? "edge-tts.exe" : "edge-tts"),
+      path.join(ROOT, "local_engines", "kokoro-venv", "bin", "edge-tts"),
+    ]),
   };
 }
 
@@ -163,8 +166,8 @@ export function retouchPrompt(film: Pick<LabFilmView, "look">, instruction: stri
   return join(KEEP_FRAME, instruction, film.look, "No text");
 }
 
-/** The share of the picture kept in a photo pass: 0.75 changed too little in tests and 0.55 invented objects. */
-const PHOTO_KEEP = 0.65;
+/** The share of the picture kept in a photo pass. The strong one suits close-ups; in wide shots it can invent things. */
+const PHOTO_KEEP = { light: 0.85, strong: 0.65 };
 
 export function photoPrompt(film: Pick<LabFilmView, "look">, shot: Pick<LabShotView, "scene">): string {
   return join(
@@ -340,7 +343,8 @@ async function memoryUse(): Promise<{ swapMb: number; freePct: number } | null> 
 /** Runs one render, follows its progress, and stops it before it can push the computer out of memory. */
 async function runRender(job: LabJob, bin: string, args: string[]): Promise<void> {
   const env: NodeJS.ProcessEnv = { ...process.env, HF_HUB_OFFLINE: "1", NO_COLOR: "1" };
-  env.PATH = [path.dirname(bin), path.dirname(getFfmpegBin()), VENV_BIN, "/opt/homebrew/bin", "/usr/local/bin", env.PATH]
+  // The video tool calls ffmpeg and ffprobe by name.
+  env.PATH = [path.dirname(bin), path.dirname(getFfmpegBin()), path.dirname(getFfprobeBin()), VENV_BIN, "/opt/homebrew/bin", "/usr/local/bin", env.PATH]
     .filter(Boolean)
     .join(path.delimiter);
   const before = await memoryUse();
@@ -373,7 +377,11 @@ async function runRender(job: LabJob, bin: string, args: string[]): Promise<void
       const now = await memoryUse();
       if (!before || !now || stopped) return;
       low = now.freePct < 8 ? low + 1 : 0;
-      if (now.swapMb - before.swapMb > 12_000 || low >= 4) stop("Stopped because the computer was running out of memory. Close other apps and try again.");
+      const swapGrowth = now.swapMb - before.swapMb;
+      if (swapGrowth > 12_000 || low >= 4) {
+        const why = low >= 4 ? `only ${now.freePct}% was free` : `${Math.round(swapGrowth / 1000)} GB more had moved to disk`;
+        stop(`Stopped because the computer was running out of memory (${why}). Close other apps and try again.`);
+      }
     }, 3000);
     const limit = setTimeout(() => stop("Stopped after 40 minutes without finishing"), JOB_LIMIT_MS);
     const end = (err?: Error) => {
@@ -494,7 +502,7 @@ async function renderTake(
     bin = engines.zTurbo!;
     args = [
       "--model", engines.zModel!, "--base-model", "z-image-turbo", "--mlx-cache-limit-gb", "4", "--vae-tiling",
-      "--image-path", path.join(dir, req.source), "--image-strength", String(PHOTO_KEEP),
+      "--image-path", path.join(dir, req.source), "--image-strength", String(req.strong ? PHOTO_KEEP.strong : PHOTO_KEEP.light),
       "--prompt", prompt, "--steps", "20", "--seed", String(seed), "--width", String(width), "--height", String(height), "--output", out,
     ];
   } else {

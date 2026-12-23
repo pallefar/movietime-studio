@@ -379,7 +379,16 @@ function ShotRow({
               onClick={() => render({ kind: "photo", shot: shot.n, source: working! })}
               className={BUTTON}
             >
-              Photo pass
+              Light photo pass
+            </button>
+            <button
+              type="button"
+              disabled={!engines?.photo.ready || !working}
+              title="Changes more. Best for close-ups: in wide shots it can add things, so check the result."
+              onClick={() => render({ kind: "photo", shot: shot.n, source: working!, strong: true })}
+              className={BUTTON}
+            >
+              Strong
             </button>
             <button
               type="button"
