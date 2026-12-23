@@ -468,17 +468,17 @@ def shot3(u, t):   # tight on Turin raising Gurthang across the frame
 def shot4(u, t):   # the claw slams down, he vaults the fallen pillar and strikes it
     j = sm(.18, .62, u); h = 1.25 * math.sin(math.pi * min(1, max(0, (u - .16) / .52)))
     y = keys(u, (0, -10.4), (.16, -9.7), (.66, -6.55), (1, -6.35)); air = h > .05
-    an = math.radians(keys(u, (0, 62), (.30, 98), (.66, -8)))   # one slow swing: ahead of him, overhead, down on the claw
+    an = math.radians(keys(u, (0, 62), (.30, 98), (.66, -24)))   # one slow swing: ahead of him, overhead, down on the claw
     gr = V((.28, keys(u, (0, .30), (.30, .12), (.66, .50)), keys(u, (0, 1.25), (.30, 1.72), (.66, 1.05)))); tip = gr + V((0, math.cos(an), math.sin(an)))
     feet = ((-.14, -.5, .32, .7), (.16, .34, .36, -.2)) if air else ((-.2, -.36, .06, .1), (.2, .32, .06, 0))
     turin(t, (-.35, y, h), lean=mix(.05, .35, sm(.30, .66, u)), crouch=0 if air else .16, feet=feet, sword=(gr, tip), handL=gr + V((-.10, -.03, -.08)), wind=.95, head=(.15, 0), flat=(-1, 0, 0), blade=(1.8, 1.8, 1.15))
-    cz = keys(u, (0, 3.9), (.24, .42), (.66, .42), (.80, .95), (1, 1.5)); cy = keys(u, (0, -3.6), (.24, -4.8), (.68, -4.9), (1, -3.6))
+    cz = keys(u, (0, 1.9), (.24, .42), (.70, .42), (.84, .8), (1, 1.1)); cy = keys(u, (0, -3.9), (.24, -3.75), (.72, -3.75), (1, -3.2))
     if os.environ.get("S4_HEAD", "1") == "1":      # head high at the upper left, travelling with the camera
         hd = V((3.5, mix(-3.0, .2, sm(0, .8, u)), 8.0)); lk = hd + V((-2.0, -9, -2.2)); jw = keys(u, (0, .12), (.55, .15), (.75, .42), (1, .34))
     else: hd, lk, jw = V((1.0, 4.8, 7.0)), V((-.4, -9, 1.5)), .1
     dragon(t, hd, lk, jaw=jw, two_horns=True, claws={"L": (V((-.35, cy, cz)), keys(u, (0, .5), (.24, 0), (.6, .3), (1, .8)))})
     sh = .05 * math.exp(-max(0, u - .24) * 14) * (u > .24) * math.sin(t * 70)
-    camera((mix(-8.0, -6.9, u), mix(-9.2, -6.9, sm(0, .8, u)), 1.35 + sh), (-.2, mix(-8.5, -5.6, sm(0, .8, u)), 2.7 + sh), 26)
+    camera((mix(-8.0, -6.9, u), mix(-9.2, -6.9, sm(0, .8, u)), 1.35 + sh), (-.2, mix(-7.9, -5.9, sm(0, .8, u)), 2.9 + sh), 22)
     lamp((-3, -1, 6), (-6, -13, 4), (0, -6, 2))
 def shot5(u, t):   # eye to eye, the spell takes hold and the sword arm sinks
     lo = sm(.35, .95, u)
@@ -493,8 +493,8 @@ def shot6(u, t):   # crane up and back over the gorge; head held high so it neve
     turin(t, (0, -10.4, 0), sword=(V((.34, .14, .86)), V((.4, .5, .02))), head=(.35, 0), wind=.35)
     dragon(t, (.35, -3.8, mix(6.0, 8.2, sm(0, .7, u))), (0, -11, 1.6), jaw=.08, claws={"L": (V((-3.0, -1.6, .3)), 0), "R": (V((2.3, -2.2, .3)), 0)})
     k = .5 * u + .5 * sm(0, 1, u)   # still moving at the cut
-    camera((mix(2.5, 8.5, k), mix(-22, -43, k), mix(4.5, 15, k)), (0, mix(-3, 0, k), mix(4.0, 2.6, k)), 33)
-    lamp((6, -2, 10), (-8, -24, 9), (0, -8, 2))
+    camera((mix(14.0, 17.0, k), mix(-21.5, -30, k), mix(3.6, 8.5, k)), (0, mix(-7.6, -8.6, k), mix(1.0, .2, k)), 27)
+    lamp((6, -2, 12), (16, -28, 4), (0, -9, -1))
 SHOTS = [shot1, shot2, shot3, shot4, shot5, shot6]
 
 # ---------- render ----------
