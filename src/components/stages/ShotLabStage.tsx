@@ -375,7 +375,7 @@ function ShotRow({
             <button
               type="button"
               disabled={!engines?.photo.ready || !working}
-              title="Makes surfaces look filmed. Do this last, before the clip."
+              title="Makes surfaces look filmed. Do this last, and check the result: in wide shots it can add things."
               onClick={() => render({ kind: "photo", shot: shot.n, source: working! })}
               className={BUTTON}
             >
