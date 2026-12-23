@@ -41,6 +41,9 @@ export interface LabJob {
   startedAt: number | null;
   finishedAt: number | null;
   output: string | null;
+  /** Waiting for free memory, which the person can choose to skip. */
+  waitsForMemory: boolean;
+  skipMemoryCheck: boolean;
 }
 
 export interface EngineState {
@@ -211,6 +214,7 @@ function checkRequest(film: LabFilmView, req: LabJobRequest): string {
   if (!shot) throw new LabRequestError("Shot not found");
   if (req.kind === "paint") {
     if (!shot.scene.trim()) throw new LabRequestError(`Describe the picture of shot ${shot.n} first`);
+    if (shot.layout && !shot.layoutOk) throw new LabRequestError(`Check the 3D layout of shot ${shot.n} and approve it first`);
     return `Shot ${shot.n}: paint a frame`;
   }
   if (!shot.takes.some((t) => t.kind === "frame" && t.file === req.source)) throw new LabRequestError("Choose a frame first");
@@ -252,6 +256,8 @@ export async function addJob(projectId: string, slug: string, request: LabJobReq
     startedAt: null,
     finishedAt: null,
     output: null,
+    waitsForMemory: false,
+    skipMemoryCheck: false,
   };
   store.jobs.push(job);
   const finished = store.jobs.filter((j) => !ACTIVE.has(j.status));
@@ -267,6 +273,14 @@ export function cancelJob(projectId: string, id: string): boolean {
   job.status = "cancelled";
   job.finishedAt = Date.now();
   if (wasRunning) stopChild();
+  return true;
+}
+
+/** Starts a render that is waiting for free memory. The memory guard still watches it. */
+export function skipMemoryCheck(projectId: string, id: string): boolean {
+  const job = store.jobs.find((j) => j.id === id && j.projectId === projectId);
+  if (!job?.waitsForMemory) return false;
+  job.skipMemoryCheck = true;
   return true;
 }
 
@@ -290,6 +304,38 @@ async function machineBusy(): Promise<boolean> {
   return ps.stdout.split("\n").some((l) => /(?:^|\/)(?:mflux-generate[\w-]*|ltx-2-mlx)\s+\S/.test(l));
 }
 
+/** What a clip needs free before it starts, measured on a 36 GB Mac. */
+const CLIP_NEEDS_GB = 16;
+
+/** Adds up memory per program from "ps -axo rss=,comm=", biggest first. Helpers count towards their app. */
+export function biggestApps(ps: string, count = 3): string {
+  const totals = new Map<string, number>();
+  for (const line of ps.split("\n")) {
+    const m = line.trim().match(/^(\d+)\s+(.+)$/);
+    if (!m) continue;
+    const name = /Virtualization\.VirtualMachine|qemu-system|com\.docker/i.test(m[2])
+      ? "a virtual machine such as Docker"
+      : (m[2].match(/\/([^/]+)\.app\//)?.[1] ?? path.posix.basename(m[2]));
+    totals.set(name, (totals.get(name) ?? 0) + Number(m[1]) / 1024 / 1024);
+  }
+  return [...totals]
+    .filter(([, gb]) => gb >= 1)
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, count)
+    .map(([name, gb]) => `${name} ${Math.round(gb)} GB`)
+    .join(", ");
+}
+
+async function memoryShortage(job: LabJob): Promise<string | null> {
+  if (job.request.kind !== "clip" || job.skipMemoryCheck) return null;
+  const now = await memoryUse();
+  if (!now) return null;
+  const freeGb = (os.totalmem() / 1024 ** 3) * (now.freePct / 100);
+  if (freeGb >= CLIP_NEEDS_GB) return null;
+  const apps = biggestApps((await runTool("/bin/ps", ["-axo", "rss=,comm="], 5000)).stdout);
+  return `Waiting for memory: a clip needs about ${CLIP_NEEDS_GB} GB and ${Math.floor(freeGb)} GB is free.${apps ? ` Using the most: ${apps}.` : ""}`;
+}
+
 async function pump() {
   if (store.pumping) return;
   store.pumping = true;
@@ -298,11 +344,28 @@ async function pump() {
       const job = store.jobs.find((j) => j.status === "queued");
       if (!job) return;
       if (job.request.kind !== "finish") {
-        while (ACTIVE.has(job.status) && (await machineBusy())) {
+        let later = false;
+        for (;;) {
+          const busy = await machineBusy();
+          const shortage = busy ? null : await memoryShortage(job);
+          const why = busy ? "Another render is using this computer" : shortage;
+          if (!why || !ACTIVE.has(job.status)) break;
+          // Painting needs less memory, so it doesn't have to wait behind a clip.
+          const lighter = shortage ? store.jobs.findIndex((j) => j.status === "queued" && j !== job && j.request.kind !== "clip") : -1;
+          if (lighter >= 0) {
+            store.jobs.splice(store.jobs.indexOf(job), 0, ...store.jobs.splice(lighter, 1));
+            job.status = "queued";
+            later = true;
+            break;
+          }
           job.status = "waiting";
-          job.detail = "Another render is using this computer";
+          job.waitsForMemory = Boolean(shortage);
+          job.detail = why;
           await sleep(5000);
+          if (!ACTIVE.has(job.status)) break;
         }
+        job.waitsForMemory = false;
+        if (later) continue;
         if (!ACTIVE.has(job.status)) continue;
       }
       job.status = "running";
