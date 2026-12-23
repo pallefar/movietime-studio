@@ -21,6 +21,7 @@ import {
   Zap,
 } from "lucide-react";
 import { ProviderSettingsModal } from "@/components/settings/ProviderSettingsModal";
+import { ColabBadge } from "@/components/ui/ColabBadge";
 import { GpuWorkersBadge } from "@/components/ui/GpuWorkersBadge";
 import { MovieTimeCrest, ThemeToggle } from "@/components/ui/StudioBrand";
 import { StudioAppSidebar } from "@/components/ui/StudioAppSidebar";
@@ -341,6 +342,7 @@ export default function DashboardPage() {
               <Zap className="h-3.5 w-3.5" />
               GPU Fleet
             </Link>
+            <ColabBadge />
             <GpuWorkersBadge />
             <button
               type="button"

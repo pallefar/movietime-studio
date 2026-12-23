@@ -11,9 +11,11 @@ import {
   Cpu,
   Film,
   Flame,
+  Gauge,
   GitBranch,
   Globe,
   Home,
+  LayoutGrid,
   Layers,
   Menu,
   PanelLeftClose,
@@ -33,7 +35,7 @@ import { GenerationQueueBanner } from "@/components/ui/GenerationQueueBanner";
 import type { Project, StudioStage } from "@/lib/types";
 
 interface Props {
-  activeNav: "home" | "fleet" | "channel-analyzer" | "generations";
+  activeNav: "home" | "control-room" | "fleet" | "channel-analyzer" | "generations";
   projects?: Project[];
   onOpenSettings?: () => void;
   onNewBlankProject?: () => void;
@@ -53,6 +55,7 @@ const STAGE_GROUPS: Array<{
       { id: "bible", label: "Series Bible", icon: Film },
       { id: "continuity", label: "Cast & Continuity", icon: Users },
       { id: "storyboard", label: "Storyboard", icon: Camera },
+      { id: "board", label: "Production Board", icon: LayoutGrid },
     ],
   },
   {
@@ -202,6 +205,23 @@ export function StudioAppSidebar({
                 <span className="flex items-center gap-2 min-w-0">
                   <Home className="h-3.5 w-3.5 shrink-0 text-[#C84B31]" />
                   {!isCollapsed && <span className="truncate">Studio Home &amp; Books</span>}
+                </span>
+              </Link>
+              <Link
+                href="/control-room"
+                onClick={() => setMobileOpen(false)}
+                title="Control Room"
+                className={`flex items-center ${
+                  isCollapsed ? "justify-center px-1.5" : "justify-between px-2.5"
+                } rounded-lg py-2 text-xs font-medium transition ${
+                  activeNav === "control-room"
+                    ? "bg-white text-[#161614] font-semibold border border-[#E5E2DA] shadow-xs"
+                    : "text-[#5E5C55] hover:bg-white/70 hover:text-[#161614] border border-transparent"
+                }`}
+              >
+                <span className="flex items-center gap-2 min-w-0">
+                  <Gauge className="h-3.5 w-3.5 shrink-0 text-[#C84B31]" />
+                  {!isCollapsed && <span className="truncate">Control Room</span>}
                 </span>
               </Link>
               <Link

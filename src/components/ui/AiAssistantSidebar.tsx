@@ -62,7 +62,7 @@ export function AiAssistantSidebar({
   };
   const [codexAvailable, setCodexAvailable] = useState(false);
   const [provider, setProvider] = useState<
-    "codex" | "gemini" | "openai" | "deepseek" | "openrouter" | "anthropic" | "ollama"
+    "codex" | "claude_cli" | "gemini_cli" | "gemini" | "openai" | "deepseek" | "openrouter" | "anthropic" | "ollama"
   >("codex");
   const [apiKey, setApiKey] = useState("");
   const [model, setModel] = useState("");
@@ -118,12 +118,15 @@ export function AiAssistantSidebar({
           setCodexAvailable(Boolean(d.codexAvailable));
           setMediaOptions(d.media || []);
           if (!d.codexAvailable && provider === "codex") {
-            setProvider("gemini");
+            setProvider(d.claudeAvailable ? "claude_cli" : d.antigravityAvailable ? "gemini_cli" : "gemini");
           }
         }
       })
       .catch(() => {});
   }, [open, bundle.project.id, provider]);
+
+  /** These run through a signed-in command-line tool, so they need no API key. */
+  const usesPlan = provider === "codex" || provider === "claude_cli" || provider === "gemini_cli";
 
   const sendMessage = async (customText?: string, forceMedia?: string) => {
     const text = (customText ?? input).trim();
@@ -252,7 +255,9 @@ export function AiAssistantSidebar({
             onChange={(e) => setProvider(e.target.value as typeof provider)}
             className="rounded-md border border-[#E5E2DA] bg-white px-2 py-1 text-[11px] font-medium text-[#161614]"
           >
-            <option value="codex">Codex Subscription (CLI)</option>
+            <option value="codex">ChatGPT plan (Codex CLI)</option>
+            <option value="claude_cli">Claude plan (CLI)</option>
+            <option value="gemini_cli">Google plan (Antigravity CLI)</option>
             <option value="deepseek">DeepSeek AI (Chat / R1)</option>
             <option value="gemini">Google Gemini (Vision)</option>
             <option value="openai">OpenAI GPT-4o (Vision)</option>
@@ -264,11 +269,11 @@ export function AiAssistantSidebar({
             value={model}
             onChange={(e) => setModel(e.target.value)}
             aria-label="AI Director model override"
-            placeholder={provider === "codex" ? "Default Codex model" : "Model override"}
+            placeholder={usesPlan ? "Default model" : "Model override"}
             className="rounded-md border border-[#E5E2DA] bg-white px-2 py-1 text-[11px] text-[#161614]"
           />
         </div>
-        {provider !== "codex" && provider !== "ollama" && (
+        {!usesPlan && provider !== "ollama" && (
           <input
             type="password"
             value={apiKey}

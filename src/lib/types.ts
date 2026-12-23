@@ -24,6 +24,7 @@ export type StudioStage =
   | "continuity"
   | "generator"
   | "storyboard"
+  | "board"
   | "production"
   | "timeline"
   | "cinema_studio"
@@ -229,6 +230,15 @@ export interface Shot {
   proxyPath?: string;
   status: "pending" | "storyboarded" | "rendering" | "ready" | "failed";
   error?: string;
+}
+
+export interface ShotReview {
+  shotId: string;
+  verdict: "approved" | "retake";
+  note: string;
+  /** Identifies the take that was judged, so a new render asks for a new verdict. */
+  takeSignature: string;
+  updatedAt: string;
 }
 
 export type TrackType = "video" | "audio" | "subtitle";

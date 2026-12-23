@@ -1380,6 +1380,8 @@ export function StoryboardStage({
       <DirectorDailiesModal
         open={dailiesOpen}
         onClose={() => setDailiesOpen(false)}
+        projectId={bundle.project.id}
+        episodeId={selectedEp?.id || ""}
         episodeTitle={
           selectedEp ? `Part ${selectedEp.episodeNumber}: ${selectedEp.title}` : "Episode Dailies"
         }

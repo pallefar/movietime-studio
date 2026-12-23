@@ -13,6 +13,7 @@ import type {
   PropAsset,
   Scene,
   Shot,
+  ShotReview,
   StudioSettings,
   TimelineState,
 } from "./types";
@@ -223,6 +224,22 @@ async function initSchema(pool: Pool): Promise<void> {
       result_json JSONB,
       error TEXT,
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+
+    CREATE TABLE IF NOT EXISTS shot_reviews (
+      shot_id TEXT PRIMARY KEY REFERENCES shots(id) ON DELETE CASCADE,
+      project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+      verdict TEXT NOT NULL,
+      note TEXT NOT NULL DEFAULT '',
+      take_signature TEXT NOT NULL DEFAULT '',
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+
+    CREATE TABLE IF NOT EXISTS scene_layouts (
+      scene_id TEXT PRIMARY KEY REFERENCES scenes(id) ON DELETE CASCADE,
+      project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+      folder TEXT NOT NULL,
       updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
 
@@ -985,6 +1002,70 @@ export async function upsertShot(shot: Shot): Promise<Shot> {
     ]
   );
   return shot;
+}
+
+// Production board: director's verdicts and the 3D layout chosen for each scene
+export async function listShotReviews(projectId: string): Promise<ShotReview[]> {
+  const pool = await ensureSchema();
+  const res = await pool.query<Record<string, unknown>>(
+    "SELECT * FROM shot_reviews WHERE project_id = $1",
+    [projectId]
+  );
+  return res.rows.map((r) => ({
+    shotId: String(r.shot_id),
+    verdict: r.verdict as ShotReview["verdict"],
+    note: String(r.note || ""),
+    takeSignature: String(r.take_signature || ""),
+    updatedAt: asIso(r.updated_at),
+  }));
+}
+
+export async function saveShotReview(
+  projectId: string,
+  review: Omit<ShotReview, "updatedAt">
+): Promise<void> {
+  const pool = await ensureSchema();
+  await pool.query(
+    `INSERT INTO shot_reviews (shot_id, project_id, verdict, note, take_signature)
+     VALUES ($1,$2,$3,$4,$5)
+     ON CONFLICT (shot_id) DO UPDATE SET
+       verdict = EXCLUDED.verdict,
+       note = EXCLUDED.note,
+       take_signature = EXCLUDED.take_signature,
+       updated_at = NOW()`,
+    [review.shotId, projectId, review.verdict, review.note, review.takeSignature]
+  );
+}
+
+export async function deleteShotReview(projectId: string, shotId: string): Promise<void> {
+  const pool = await ensureSchema();
+  await pool.query("DELETE FROM shot_reviews WHERE project_id = $1 AND shot_id = $2", [projectId, shotId]);
+}
+
+export async function listSceneLayouts(projectId: string): Promise<Record<string, string>> {
+  const pool = await ensureSchema();
+  const res = await pool.query<{ scene_id: string; folder: string }>(
+    "SELECT scene_id, folder FROM scene_layouts WHERE project_id = $1",
+    [projectId]
+  );
+  return Object.fromEntries(res.rows.map((r) => [r.scene_id, r.folder]));
+}
+
+export async function setSceneLayout(
+  projectId: string,
+  sceneId: string,
+  folder: string | null
+): Promise<void> {
+  const pool = await ensureSchema();
+  if (!folder) {
+    await pool.query("DELETE FROM scene_layouts WHERE project_id = $1 AND scene_id = $2", [projectId, sceneId]);
+    return;
+  }
+  await pool.query(
+    `INSERT INTO scene_layouts (scene_id, project_id, folder) VALUES ($1,$2,$3)
+     ON CONFLICT (scene_id) DO UPDATE SET folder = EXCLUDED.folder, updated_at = NOW()`,
+    [sceneId, projectId, folder]
+  );
 }
 
 // Timelines
