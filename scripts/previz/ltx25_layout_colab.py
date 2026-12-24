@@ -3,18 +3,20 @@
 
 Start it only through the colab-gpu skill's colab_job.py, which always stops the runtime.
 
-usage: ltx25_layout_colab.py JOB.zip OUT.zip [--minutes 50] [--max-download-minutes 20] [--probe]
+usage: ltx25_layout_colab.py JOB.zip OUT.zip [--minutes 50] [--max-download-minutes 20] [--probe | --setup-only]
 JOB.zip holds manifest.json plus the pictures and clips it names:
   {"width": 1088, "height": 1920,
    "weights": [{"role": "transformer", "url": "https://...", "sha256": "...", "size": 123}, ...],
    "shots": [{"id": "s1", "frame": "s1.png", "layout": "clay_s1.mp4", "frames": 81, "seed": 1101, "prompt": "..."}]}
 Weights are refused unless their SHA-256 matches the manifest. Finished clips are kept if a later shot fails.
 --probe measures the download speed on a small part of the first weight and exits; run it on a cheap runtime.
+--setup-only installs the engine, proves it starts and exits without downloading weights; it needs no GPU.
 """
 import argparse
 import hashlib
 import json
 import os
+import re
 import subprocess
 import sys
 import time
@@ -83,6 +85,36 @@ def fetch(weights, folder, limit_minutes):
     say("all weights downloaded and their checksums match")
 
 
+def drop_natten(toml):
+    """The natten wheel index (whl.natten.org) answers 404, which breaks every uv sync. Without natten the video
+    decoder uses Triton. torch stays on 2.13.0, the version the engine's cuDNN override was chosen for."""
+    s = toml.read_text()
+    for pattern, new in [(r'\nnatten = \[\n.*?\n\]\n', "\n"), (r'\nnatten = \{[^\n]*\}\n', "\n"),
+                         (r'\[\[tool\.uv\.index\]\]\nname = "natten"\n(?:[^\n\[]+\n)+', ""), (r'"torch~=2\.7"', '"torch==2.13.0"')]:
+        s, n = re.subn(pattern, new, s, flags=re.S)
+        if n != 1:
+            sys.exit(f"setup failed: {toml.name} changed upstream, no single match for {pattern}")
+    toml.write_text(s)
+
+
+def install(repo):
+    """Install the engine and prove it starts, so a broken install stops here and not after the 72 GB download."""
+    repo.mkdir(parents=True, exist_ok=True)
+    for name, script in [
+        ("aria2 and uv", "apt-get -qq update && apt-get -qq install -y aria2 && (command -v uv || pip -q install uv)"),
+        ("engine source", f"curl -sSfL https://codeload.github.com/Lightricks/LTX-2/tar.gz/{LTX_COMMIT} | tar xz --strip 1 -C {repo}"),
+        ("engine packages", f"cd {repo} && uv --version && uv sync --python 3.12 --package ltx-pipelines"),
+        ("engine start", f"cd {repo} && uv run --no-sync python -c 'import sys, torch, triton; print(sys.version, torch.__version__, triton.__version__)'"
+                         " && uv run --no-sync python -m ltx_pipelines.ic_lora --help"),
+    ]:
+        if name == "engine packages":
+            drop_natten(repo / "packages/ltx-core/pyproject.toml")
+        code, tail = run(["bash", "-o", "pipefail", "-ec", script])
+        if code:
+            sys.exit(f"setup failed at '{name}' (exit {code}):\n{tail}")
+        say(f"{name}: ok")
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("job")
@@ -90,6 +122,7 @@ def main():
     ap.add_argument("--minutes", type=float, default=50, help="start no new shot after this many minutes")
     ap.add_argument("--max-download-minutes", type=float, default=20)
     ap.add_argument("--probe", action="store_true")
+    ap.add_argument("--setup-only", action="store_true")
     a = ap.parse_args()
     base = Path("/content") if Path("/content").is_dir() else Path.cwd()
     job = base / "job"
@@ -113,19 +146,18 @@ def main():
             z.writestr("probe.json", json.dumps({"mb_per_s": rate, "total_bytes": total}))
         return
 
+    repo = base / "LTX-2"
+    install(repo)
+    if a.setup_only:
+        with zipfile.ZipFile(a.out, "w") as z:
+            z.writestr("setup.json", json.dumps({"ok": True, "minutes": (time.time() - START) / 60}))
+        return
     gpu = subprocess.run(["nvidia-smi", "--query-gpu=name,memory.total", "--format=csv,noheader,nounits"], capture_output=True, text=True).stdout.strip()
     say(f"GPU: {gpu}")
     vram = int(gpu.split(",")[-1]) / 1024
-    repo = base / "LTX-2"
-    code, tail = run(["bash", "-c", f"""set -e
-        (apt-get -qq update && apt-get -qq install -y aria2) >/dev/null
-        command -v uv >/dev/null || pip -q install uv
-        mkdir -p {repo}
-        curl -sSfL https://codeload.github.com/Lightricks/LTX-2/tar.gz/{LTX_COMMIT} | tar xz --strip 1 -C {repo}
-        cd {repo} && uv sync --extra natten 2>&1 | tail -3"""])
+    code, tail = run([str(repo / ".venv/bin/python"), "-c", "import torch; assert torch.cuda.is_available(); print(torch.ones(2, device='cuda').sum())"])
     if code:
-        sys.exit(f"setup failed:\n{tail}")
-    say("engine installed")
+        sys.exit(f"PyTorch cannot use this GPU; stopping before the download:\n{tail}")
     folder = base / "weights"
     fetch(weights, folder, a.max_download_minutes)
 
@@ -146,13 +178,14 @@ def main():
             cmd += ["--width", str(m["width"]), "--height", str(m["height"]), "--num-frames", str(s["frames"]), "--frame-rate", "24",
                     "--seed", str(s["seed"]), "--prompt", s["prompt"], "--output-path", str(clip)]
             # full precision needs roughly 44 GB for the transformer alone
-            tries = [[]] if vram > 60 else [["--quantization", "fp8-cast"], ["--quantization", "fp8-cast", "--offload", "cpu"]]
+            fp8 = ["--quantization", "fp8-cast"]
+            tries = [[]] if vram > 60 else [fp8, [*fp8, "--offload", "cpu"]] if vram > 30 else [[*fp8, "--offload", "cpu"], [*fp8, "--offload", "disk"]]
             for extra in tries:
                 t = time.time()
                 code, tail = run(cmd + extra, cwd=repo)
-                if code == 0 or "out of memory" not in tail.lower():
+                if code == 0 or not ("out of memory" in tail.lower() or code in (-9, 137)):  # 137: killed for system memory
                     break
-                say(f"{s['id']}: out of GPU memory with {extra}, trying the next setting")
+                say(f"{s['id']}: out of memory with {extra}, trying the next setting")
             ok = code == 0 and clip.exists()
             results.append({"id": s["id"], "ok": ok, "seconds": round(time.time() - t), "settings": extra, "why": "" if ok else tail[-3000:]})
             say(f"{s['id']}: {'done' if ok else 'FAILED'} in {time.time() - t:.0f} s")
@@ -162,7 +195,7 @@ def main():
                 print(tail[-3000:], flush=True)
         z.writestr("results.json", json.dumps({"gpu": gpu, "minutes": (time.time() - START) / 60, "shots": results}, indent=1))
     if not any(r["ok"] for r in results):
-        say("no shot was rendered; results.json holds the errors")
+        sys.exit("no shot was rendered; results.json holds the errors")
 
 
 if __name__ == "__main__":
