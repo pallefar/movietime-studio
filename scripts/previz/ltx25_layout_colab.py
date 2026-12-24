@@ -104,7 +104,7 @@ def install(repo):
         ("aria2 and uv", "apt-get -qq update && apt-get -qq install -y aria2 && (command -v uv || pip -q install uv)"),
         ("engine source", f"curl -sSfL https://codeload.github.com/Lightricks/LTX-2/tar.gz/{LTX_COMMIT} | tar xz --strip 1 -C {repo}"),
         ("engine packages", f"cd {repo} && uv --version && uv sync --python 3.12 --package ltx-pipelines"),
-        ("engine start", f"cd {repo} && uv run --no-sync python -c 'import sys, torch, triton; print(sys.version, torch.__version__, triton.__version__)'"
+        ("engine start", f"cd {repo} && uv run --no-sync python -c 'import sys, torch, torchaudio, torchvision, triton; print(sys.version, torch.__version__, torchaudio.__version__, torchvision.__version__, triton.__version__)'"
                          " && uv run --no-sync python -m ltx_pipelines.ic_lora --help"),
     ]:
         if name == "engine packages":
