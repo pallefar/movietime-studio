@@ -16,9 +16,10 @@ export async function stillStrip(video: string, count: number): Promise<Buffer> 
 
   fs.mkdirSync(CACHE, { recursive: true });
   const last = Math.max(0, (await probeMedia(video)).durationSec - 0.1);
-  const inputs = Array.from({ length: count }, (_, i) => ["-ss", ((last * i) / (count - 1)).toFixed(3), "-i", video]).flat();
+  const inputs = Array.from({ length: count }, (_, i) => ["-ss", ((last * i) / Math.max(1, count - 1)).toFixed(3), "-i", video]).flat();
   const scaled = Array.from({ length: count }, (_, i) => `[${i}:v]scale=-2:420,setsar=1[s${i}]`);
-  const graph = `${scaled.join(";")};${Array.from({ length: count }, (_, i) => `[s${i}]`).join("")}hstack=inputs=${count}`;
+  const joined = `;${Array.from({ length: count }, (_, i) => `[s${i}]`).join("")}hstack=inputs=${count}`;
+  const graph = count > 1 ? scaled.join(";") + joined : "scale=-2:1024,setsar=1";
   const tmp = path.join(CACHE, `${key}.${crypto.randomUUID()}.jpg`);
   const res = await runTool(getFfmpegBin(), ["-v", "error", "-y", ...inputs, "-filter_complex", graph, "-frames:v", "1", "-q:v", "3", tmp], 60_000);
   if (res.code !== 0 || !fs.existsSync(tmp)) throw new Error("The stills could not be made from this video");

@@ -43,6 +43,8 @@ export interface LabJob {
   output: string | null;
   /** Waiting for free memory, which the person can choose to skip. */
   waitsForMemory: boolean;
+  /** Something to know while it renders, such as that it will be slow. */
+  note: string;
   skipMemoryCheck: boolean;
 }
 
@@ -257,6 +259,7 @@ export async function addJob(projectId: string, slug: string, request: LabJobReq
     finishedAt: null,
     output: null,
     waitsForMemory: false,
+    note: "",
     skipMemoryCheck: false,
   };
   store.jobs.push(job);
@@ -326,13 +329,18 @@ export function biggestApps(ps: string, count = 3): string {
     .join(", ");
 }
 
+/** With 8 GB on disk a three-second clip took under 4 minutes, and with 12 GB nearly 13. */
+const SLOW_SWAP_GB = 10;
+
+const listApps = async () => biggestApps((await runTool("/bin/ps", ["-axo", "rss=,comm="], 5000)).stdout);
+
 async function memoryShortage(job: LabJob): Promise<string | null> {
   if (job.request.kind !== "clip" || job.skipMemoryCheck) return null;
   const now = await memoryUse();
   if (!now) return null;
   const freeGb = (os.totalmem() / 1024 ** 3) * (now.freePct / 100);
   if (freeGb >= CLIP_NEEDS_GB) return null;
-  const apps = biggestApps((await runTool("/bin/ps", ["-axo", "rss=,comm="], 5000)).stdout);
+  const apps = await listApps();
   return `Waiting for memory: a clip needs about ${CLIP_NEEDS_GB} GB and ${Math.floor(freeGb)} GB is free.${apps ? ` Using the most: ${apps}.` : ""}`;
 }
 
@@ -403,6 +411,31 @@ async function memoryUse(): Promise<{ swapMb: number; freePct: number } | null> 
   return used && free ? { swapMb: Number(used[1]), freePct: Number(free[1]) } : null;
 }
 
+/**
+ * Watches a render from a process of its own, because the web server can hang when memory is short.
+ * It says why before it stops the render, and ends by itself when the render is gone.
+ */
+export const MEMORY_GUARD = `
+const { execFileSync } = require("node:child_process");
+const [pid, swapBefore] = process.argv.slice(1).map(Number);
+const read = (bin, args, find) => Number(execFileSync(bin, args, { encoding: "utf8", timeout: 20000, stdio: ["ignore", "pipe", "ignore"] }).match(find)[1]);
+let low = 0;
+setInterval(() => {
+  try { process.kill(pid, 0); } catch { process.exit(0); }
+  let swap, free;
+  try {
+    swap = read("/usr/sbin/sysctl", ["-n", "vm.swapusage"], /used = ([\\d.]+)M/);
+    free = read("/usr/bin/memory_pressure", [], /free percentage: (\\d+)%/);
+  } catch { return; }
+  low = free < 8 ? low + 1 : 0;
+  const grown = swap - swapBefore;
+  if (grown <= 12000 && low < 4) return;
+  require("node:fs").writeSync(1, low >= 4 ? "only " + free + "% was free" : Math.round(grown / 1000) + " GB more had moved to disk");
+  try { process.kill(-pid, "SIGTERM"); } catch {}
+  process.exit(0);
+}, 3000);
+`;
+
 /** Runs one render, follows its progress, and stops it before it can push the computer out of memory. */
 async function runRender(job: LabJob, bin: string, args: string[]): Promise<void> {
   const env: NodeJS.ProcessEnv = { ...process.env, HF_HUB_OFFLINE: "1", NO_COLOR: "1" };
@@ -411,6 +444,10 @@ async function runRender(job: LabJob, bin: string, args: string[]): Promise<void
     .filter(Boolean)
     .join(path.delimiter);
   const before = await memoryUse();
+  if (job.request.kind === "clip" && before && before.swapMb > SLOW_SWAP_GB * 1024) {
+    const apps = await listApps();
+    job.note = `This clip can take 10 minutes or more, because ${Math.round(before.swapMb / 1024)} GB of memory has already moved to disk.${apps ? ` Using the most: ${apps}.` : ""}`;
+  }
   if (job.status !== "running") throw new Error("Cancelled");
 
   await new Promise<void>((resolve, reject) => {
@@ -418,7 +455,6 @@ async function runRender(job: LabJob, bin: string, args: string[]): Promise<void
     store.child = child;
     let tail = "";
     let stopped = "";
-    let low = 0;
     const stop = (why: string) => {
       stopped = why;
       stopChild();
@@ -436,26 +472,23 @@ async function runRender(job: LabJob, bin: string, args: string[]): Promise<void
     };
     child.stdout.on("data", read);
     child.stderr.on("data", read);
-    const watch = setInterval(async () => {
-      const now = await memoryUse();
-      if (!before || !now || stopped) return;
-      low = now.freePct < 8 ? low + 1 : 0;
-      const swapGrowth = now.swapMb - before.swapMb;
-      if (swapGrowth > 12_000 || low >= 4) {
-        const why = low >= 4 ? `only ${now.freePct}% was free` : `${Math.round(swapGrowth / 1000)} GB more had moved to disk`;
-        stop(`Stopped because the computer was running out of memory (${why}). Close other apps and try again.`);
-      }
-    }, 3000);
+    const guard = before && child.pid ? spawn(process.execPath, ["-e", MEMORY_GUARD, String(child.pid), String(before.swapMb)], { stdio: ["ignore", "pipe", "ignore"] }) : null;
+    guard?.on("error", (err) => console.error("The memory guard could not start", err));
+    guard?.stdout.on("data", (chunk: Buffer) => {
+      stopped ||= `Stopped because the computer was running out of memory (${chunk.toString()}). Close other apps and try again.`;
+    });
     const limit = setTimeout(() => stop("Stopped after 40 minutes without finishing"), JOB_LIMIT_MS);
     const end = (err?: Error) => {
-      clearInterval(watch);
+      guard?.kill();
       clearTimeout(limit);
       store.child = null;
       if (err) reject(err);
       else resolve();
     };
     child.on("error", (err) => end(err));
-    child.on("close", (code) => {
+    child.on("close", async (code) => {
+      // The guard writes its reason just before it stops the render, so let that arrive.
+      if (code !== 0 && guard && !stopped) await sleep(300);
       if (stopped) return end(new Error(stopped));
       if (code === 0) return end();
       const last = tail.split(/[\r\n]+/).map((l) => l.trim()).filter(Boolean).pop() || "";

@@ -99,6 +99,49 @@ export function CompareFrames({
   );
 }
 
+/** What to look for in a layout. Each one became a mistake in a finished clip at least once. */
+export const LAYOUT_CHECKS = [
+  "Nothing important overlaps: limbs, blades and faces are clear of each other.",
+  "Swords and other thin props are side-on to the camera and thick enough to see. Very thin ones vanish in the clip.",
+  "It shows only what the finished shot needs. A spare horn, or a snout where a limb could be, gets painted as one.",
+  "Hands and blades don't cross the chest, or the armour changes.",
+  "Walking feet stay planted, and the camera moves less than half as far as the walker.",
+];
+
+/** The painted frame laid over the first picture of the 3D layout, to see where the two disagree. */
+export function LayoutOverlay({ film, shot, take, layout }: { film: LabFilmView; shot: LabShotView; take: LabTake; layout: string }) {
+  const [paint, setPaint] = useState(50);
+  return (
+    <div className="flex flex-wrap gap-4 rounded-lg border border-[#E5E2DA] bg-white p-3" role="group" aria-label={`Painting over the 3D layout of shot ${shot.n}`}>
+      <div
+        className={`relative overflow-hidden rounded-md bg-[#0B0C0E] ${film.height > film.width ? "w-72" : "w-full max-w-xl"}`}
+        style={{ aspectRatio: `${film.width} / ${film.height}` }}
+      >
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src={layout} alt="3D layout" className="h-full w-full object-cover" />
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src={srcOf(take)} alt="Painted frame" className="absolute inset-0 h-full w-full object-cover" style={{ opacity: paint / 100 }} />
+      </div>
+      <div className="min-w-[220px] flex-1 space-y-2.5 text-xs text-[#5E5C55]">
+        <label className="flex items-center gap-2">
+          Layout
+          <input
+            type="range"
+            min={0}
+            max={100}
+            value={paint}
+            aria-label="How much of the painting to show"
+            onChange={(e) => setPaint(Number(e.target.value))}
+            className="w-40 accent-[#C84B31]"
+          />
+          Painting
+        </label>
+        <p>Heads, limbs and props should sit in the same place in both. Where they differ, the clip can show both.</p>
+      </div>
+    </div>
+  );
+}
+
 const WHOLE = { x: 0, y: 0, w: 1, h: 1 };
 
 /** Cuts a character or an object out of a good frame, so other shots can be matched to it. */
