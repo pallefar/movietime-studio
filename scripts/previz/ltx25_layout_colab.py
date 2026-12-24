@@ -8,6 +8,7 @@ JOB.zip holds manifest.json plus the pictures and clips it names:
   {"width": 1088, "height": 1920,
    "weights": [{"role": "transformer", "url": "https://...", "sha256": "...", "size": 123}, ...],
    "shots": [{"id": "s1", "frame": "s1.png", "layout": "clay_s1.mp4", "frames": 81, "seed": 1101, "prompt": "..."}]}
+The job runs detached on Colab. If the connection drops, run the same command again on the same runtime to follow it.
 Weights are refused unless their SHA-256 matches the manifest. Finished clips are kept if a later shot fails.
 --probe measures the download speed on a small part of the first weight and exits; run it on a cheap runtime.
 --setup-only installs the engine, proves it starts and exits without downloading weights; it needs no GPU.
@@ -17,8 +18,10 @@ import hashlib
 import json
 import os
 import re
+import shlex
 import subprocess
 import sys
+import threading
 import time
 import urllib.request
 import zipfile
@@ -40,16 +43,66 @@ def say(msg):
     print(f"[{(time.time() - START) / 60:5.1f} min] {msg}", flush=True)
 
 
+def ram():
+    """(total, available) system memory in GB."""
+    kb = dict(re.findall(r"^(MemTotal|MemAvailable):\s+(\d+)", Path("/proc/meminfo").read_text(), re.M))
+    return int(kb["MemTotal"]) / 1e6, int(kb["MemAvailable"]) / 1e6
+
+
+def usage():
+    total, free = ram()
+    text = f"RAM {total - free:.0f} of {total:.0f} GB used"
+    try:
+        q = subprocess.run(["nvidia-smi", "--query-gpu=memory.used,utilization.gpu", "--format=csv,noheader"], capture_output=True, text=True, timeout=10)
+        return f"{text}, GPU {q.stdout.strip()}" if q.returncode == 0 else text
+    except (OSError, subprocess.TimeoutExpired):
+        return text
+
+
 def run(cmd, cwd=None):
-    """Stream output so the runner does not take a long step for a hang."""
+    """Stream output, and say something every 20 s even when the command is silent: long silences look like a hang
+    to the runner and can make a proxy drop the connection. The memory figures show why a load was killed."""
     p = subprocess.Popen(cmd, cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace")
-    tail, last = [], 0.0
-    for line in p.stdout:
-        tail = [*tail, line.rstrip()][-60:]
-        if time.time() - last > 20:
-            last = time.time()
-            say(line.strip()[-160:])
-    return p.wait(), "\n".join(tail)
+    done, tail, last = threading.Event(), [], [""]
+
+    def beat():
+        while not done.wait(20):
+            say(f"{usage()} | {last[0]}")
+
+    threading.Thread(target=beat, daemon=True).start()
+    try:
+        for line in p.stdout:
+            tail = [*tail, line.rstrip()][-60:]
+            last[0] = line.strip()[-160:]
+        return p.wait(), "\n".join(tail)
+    finally:
+        done.set()
+
+
+def follow(folder):
+    """Run this script detached with its output in a file, and print that file until it ends. If the connection to
+    Colab drops, start the script again with the same arguments: it finds the running job and follows it."""
+    log, code, started = folder / "job.log", folder / "job.exit", folder / "job.started"
+    if not started.exists():
+        started.touch()
+        cmd = " ".join(map(shlex.quote, [sys.executable, "-u", os.path.abspath(__file__), *sys.argv[1:], "--worker"]))
+        subprocess.Popen(["bash", "-c", f"{cmd} > {shlex.quote(str(log))} 2>&1; echo $? > {shlex.quote(str(code))}"],
+                         start_new_session=True, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    else:
+        say("the job is already running or finished; following its log from the start")
+    at = 0
+    while True:
+        ended = code.exists() and code.read_text().strip()
+        if log.exists():
+            with open(log, errors="replace") as f:
+                f.seek(at)
+                text = f.read()
+                at = f.tell()
+            if text:
+                print(text, end="", flush=True)
+        if ended:
+            sys.exit(int(ended))
+        time.sleep(3)
 
 
 def speed(url, seconds=25):
@@ -123,8 +176,11 @@ def main():
     ap.add_argument("--max-download-minutes", type=float, default=20)
     ap.add_argument("--probe", action="store_true")
     ap.add_argument("--setup-only", action="store_true")
+    ap.add_argument("--worker", action="store_true", help=argparse.SUPPRESS)
     a = ap.parse_args()
     base = Path("/content") if Path("/content").is_dir() else Path.cwd()
+    if not a.worker:
+        follow(base)
     job = base / "job"
     with zipfile.ZipFile(a.job) as z:
         z.extractall(job)
@@ -153,7 +209,7 @@ def main():
             z.writestr("setup.json", json.dumps({"ok": True, "minutes": (time.time() - START) / 60}))
         return
     gpu = subprocess.run(["nvidia-smi", "--query-gpu=name,memory.total", "--format=csv,noheader,nounits"], capture_output=True, text=True).stdout.strip()
-    say(f"GPU: {gpu}")
+    say(f"GPU: {gpu}; {usage()}")
     vram = int(gpu.split(",")[-1]) / 1024
     code, tail = run([str(repo / ".venv/bin/python"), "-c", "import torch; assert torch.cuda.is_available(); print(torch.ones(2, device='cuda').sum())"])
     if code:
@@ -179,7 +235,8 @@ def main():
                     "--seed", str(s["seed"]), "--prompt", s["prompt"], "--output-path", str(clip)]
             # full precision needs roughly 44 GB for the transformer alone
             fp8 = ["--quantization", "fp8-cast"]
-            tries = [[]] if vram > 60 else [fp8, [*fp8, "--offload", "cpu"]] if vram > 30 else [[*fp8, "--offload", "cpu"], [*fp8, "--offload", "disk"]]
+            tries = [[]] if vram > 60 else [fp8, [*fp8, "--offload", "cpu"]] if vram > 30 else [[*fp8, "--offload", "disk"]]
+            # a small GPU comes with about 53 GB of RAM; keeping the transformer there may have ended a job, so stream it from disk
             for extra in tries:
                 t = time.time()
                 code, tail = run(cmd + extra, cwd=repo)
