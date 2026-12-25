@@ -104,6 +104,8 @@ export const LAYOUT_CHECKS = [
   "Nothing important overlaps: limbs, blades and faces are clear of each other.",
   "Swords and other thin props are side-on to the camera and thick enough to see. Very thin ones vanish in the clip.",
   "It shows only what the finished shot needs. A spare horn, or a snout where a limb could be, gets painted as one.",
+  "Colours are close to the finished shot, because the paint and the video models copy them. A dark blade turns into plastic, and a mouth needs a dark inside.",
+  "Shapes are the real ones: short hooked claws and a tapered blade, not straight spikes and flat boards.",
   "Hands and blades don't cross the chest, or the armour changes.",
   "Walking feet stay planted, and the camera moves less than half as far as the walker.",
 ];
@@ -136,7 +138,7 @@ export function LayoutOverlay({ film, shot, take, layout }: { film: LabFilmView;
           />
           Painting
         </label>
-        <p>Heads, limbs and props should sit in the same place in both. Where they differ, the clip can show both.</p>
+        <p>Heads, limbs and props should sit in the same place in both, with similar colours. Where they differ, the clip can show both.</p>
       </div>
     </div>
   );
