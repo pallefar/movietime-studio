@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { isCrossSite } from "@/lib/local-tools";
-import { getFilmView, saveUpload } from "@/lib/shot-lab";
+import { getFilmView, saveUpload, updateFilm } from "@/lib/shot-lab";
 
 export const runtime = "nodejs";
 
@@ -26,6 +26,14 @@ export async function POST(req: Request, context: { params: Promise<{ id: string
   }
   try {
     const saved = saveUpload(id, slug, { slot, shot }, file.name, Buffer.from(await file.arrayBuffer()));
+    if (slot === "layout" || slot === "depth") {
+      // The camera words and the sharp still belong to the layout that was just replaced.
+      updateFilm(id, slug, (f) => {
+        const s = f.shots.find((x) => x.n === shot);
+        delete s?.fromWorld;
+        delete s?.camera;
+      });
+    }
     return NextResponse.json({ file: saved });
   } catch (err) {
     return NextResponse.json({ error: err instanceof Error ? err.message : "The file could not be saved" }, { status: 400 });

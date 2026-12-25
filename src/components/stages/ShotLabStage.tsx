@@ -1,13 +1,17 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Check, Clapperboard, Loader2, Play, Plus, Trash2, Upload, X } from "lucide-react";
+import { Box, Check, Clapperboard, Loader2, Play, Plus, Trash2, Upload, X } from "lucide-react";
 import { MediaPreviewModal } from "@/components/ui/MediaPreviewModal";
 import { mediaUrl } from "@/lib/media-url";
 import { CompareFrames, LAYOUT_CHECKS, LayoutOverlay, ReferenceMaker, StillStrip } from "./ShotLabPanels";
 import type { FilmSummary, LabFilmView, LabLine, LabShotView, LabTake, SpeakerId } from "@/lib/shot-lab";
 import type { LabEngines, LabJob, LabJobRequest } from "@/lib/shot-lab-runner";
 import type { ProjectBundle } from "@/lib/types";
+
+// The 3D view needs the browser and is large, so it loads when someone opens it.
+const WorldStudio = dynamic(() => import("./WorldStudio").then((m) => m.WorldStudio), { ssr: false });
 
 interface Props {
   bundle: ProjectBundle;
@@ -109,7 +113,7 @@ function takeCaption(take: LabTake, sheets: LabFilmView["sheets"]): string {
   const r = take.record;
   if (!r) return take.kind === "clip" ? "clip" : "frame";
   if (r.kind === "sheet") return `matched to ${sheets.find((s) => s.file === r.sheet)?.name ?? "a sheet"}`;
-  if (r.kind === "clip") return r.depth ? "clip, follows layout" : "clip";
+  if (r.kind === "clip") return r.layout ? "clip, rendered from the 3D set" : r.depth ? "clip, follows layout" : "clip";
   return KIND_LABEL[r.kind];
 }
 
@@ -194,6 +198,7 @@ function ShotRow({
   render,
   upload,
   onOpen,
+  onWorld,
 }: {
   api: string;
   film: LabFilmView;
@@ -204,6 +209,7 @@ function ShotRow({
   render: (request: LabJobRequest, tries?: number) => Promise<boolean>;
   upload: UploadFile;
   onOpen: (p: Preview) => void;
+  onWorld: () => void;
 }) {
   const strip = useRef<HTMLUListElement>(null);
   const [frame, setFrame] = useState<string | null>(null);
@@ -225,8 +231,10 @@ function ShotRow({
   const save = (patch: Partial<LabShotView>) => void send({ action: "shot", shot: shot.n, patch });
   const aspect = `${film.width} / ${film.height}`;
   const canPaint = Boolean(engines?.painter.ready);
-  const canAnimate = Boolean(engines?.animator.ready);
-  const follows = Boolean(shot.depth && engines?.guide.ready);
+  const filmed = Boolean(shot.fromWorld && shot.layout);
+  const rendersSet = Boolean(filmed && engines?.render.ready);
+  const canAnimate = Boolean(engines?.animator.ready) || rendersSet;
+  const follows = Boolean(shot.depth && engines?.guide.ready) && !rendersSet;
   const usableSheets = film.sheets.filter((s) => s.apply.trim());
   const running = jobs.filter((j) => isActive(j) && j.request.kind !== "finish" && j.request.shot === shot.n);
 
@@ -304,14 +312,14 @@ function ShotRow({
                   <button
                     type="button"
                     aria-label="Open the 3D layout"
-                    onClick={() => onOpen({ src: mediaUrl(shot.layout!)!, title: `Shot ${shot.n}, 3D layout` })}
+                    onClick={() => onOpen({ src: srcOf(shot.layout!, shot.layoutStamp), title: `Shot ${shot.n}, 3D layout` })}
                     className="block h-full w-full"
                   >
                     {/\.mp4$/i.test(shot.layout) ? (
-                      <video src={mediaUrl(shot.layout)} muted loop playsInline preload="metadata" className="h-full w-full object-cover" data-lab-clip />
+                      <video src={srcOf(shot.layout, shot.layoutStamp)} muted loop playsInline preload="metadata" className="h-full w-full object-cover" data-lab-clip />
                     ) : (
                       // eslint-disable-next-line @next/next/no-img-element
-                      <img src={mediaUrl(shot.layout)} alt="" className="h-full w-full object-cover" />
+                      <img src={srcOf(shot.layout, shot.layoutStamp)} alt="" className="h-full w-full object-cover" />
                     )}
                   </button>
                 ) : (
@@ -323,6 +331,9 @@ function ShotRow({
               <div className="mt-1 text-[11px] font-semibold text-[#161614]">3D layout</div>
               <div className="text-[11px] text-[#5E5C55]">{shot.depth ? "with depth guide" : "no depth guide"}</div>
               <div className="mt-1 grid gap-1">
+                <button type="button" onClick={onWorld} title="Build the set, move the camera and film the layout" className={BUTTON}>
+                  <Box className="h-3 w-3" /> 3D set
+                </button>
                 <FileButton label="Layout" accept=".mp4,.png,.jpg,.jpeg,.webp" onFile={(f) => upload("layout", f, shot.n)} />
                 <FileButton label="Depth" accept=".mp4" onFile={(f) => upload("depth", f, shot.n)} />
               </div>
@@ -458,6 +469,13 @@ function ShotRow({
               accept=".mp4,.png,.jpg,.jpeg,.webp"
               onFile={(f) => upload(/\.mp4$/i.test(f.name) ? "clip" : "frame", f, shot.n)}
             />
+            {filmed && engines && (
+              <p className="w-full text-[11px] text-[#5E5C55]">
+                {rendersSet
+                  ? "The clip is rendered from the filmed 3D set with LTX-2.5 Layout to Render. The working frame decides the look."
+                  : `${engines.render.detail}. Until then the clip follows the depth of the set with LTX-2.3.`}
+              </p>
+            )}
             {follows && (
               <label className="flex w-full items-center gap-2 text-[11px] text-[#5E5C55]">
                 Follow the layout
@@ -742,6 +760,7 @@ export function ShotLabStage({ bundle, selectedEpisodeId }: Props) {
   const [error, setError] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   const [preview, setPreview] = useState<Preview | null>(null);
+  const [worldShot, setWorldShot] = useState<number | null>(null);
 
   const loadFilms = useCallback(
     async (open?: string) => {
@@ -974,6 +993,7 @@ export function ShotLabStage({ bundle, selectedEpisodeId }: Props) {
               render={render}
               upload={upload}
               onOpen={setPreview}
+              onWorld={() => setWorldShot(shot.n)}
             />
           ))}
           <div className="flex gap-2">
@@ -1017,7 +1037,7 @@ export function ShotLabStage({ bundle, selectedEpisodeId }: Props) {
                       onChange={(e) => send({ action: "film", patch: { clipSound: e.target.checked } })}
                       className="accent-[#C84B31]"
                     />
-                    Keep the clips&apos; own sound
+                    Sound from the 3D set or the clips
                   </label>
                 </div>
                 <div className="flex flex-wrap items-center gap-3">
@@ -1054,6 +1074,9 @@ export function ShotLabStage({ bundle, selectedEpisodeId }: Props) {
             </div>
           </section>
         </>
+      )}
+      {film && worldShot !== null && (
+        <WorldStudio key={film.slug} api={api} slug={film.slug} shot={worldShot} onClose={() => setWorldShot(null)} onFilmed={() => void loadFilm()} />
       )}
       <MediaPreviewModal open={Boolean(preview)} src={preview?.src} title={preview?.title} onClose={() => setPreview(null)} />
     </div>

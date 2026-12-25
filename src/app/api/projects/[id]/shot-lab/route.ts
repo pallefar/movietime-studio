@@ -201,6 +201,7 @@ export async function POST(req: Request, context: Context) {
           at: within(l.at, 0, 8, 0.3),
           speaker: l.speaker && l.speaker in SPEAKERS ? l.speaker : "narrator",
           text: text(l.text, 400),
+          ...(/^[\w-]{1,60}$/.test(String(l.who ?? "")) ? { who: String(l.who) } : {}),
         }));
       updateFilm(id, slug, (f) => {
         f.lines = lines;

@@ -20,6 +20,9 @@
     "pg": "^8.23.1",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
+    "three": "0.187.0",
+    "three-gpu-pathtracer": "0.0.31",
+    "three-mesh-bvh": "0.10.1",
     "uuid": "^11.1.0",
     "zod": "^3.25.0"
   },
@@ -30,6 +33,7 @@
     "@types/pg": "^8.23.1",
     "@types/react": "^19.1.0",
     "@types/react-dom": "^19.1.0",
+    "@types/three": "^0.187.0",
     "tailwindcss": "^4.1.8",
     "typescript": "^5.8.3"
   }

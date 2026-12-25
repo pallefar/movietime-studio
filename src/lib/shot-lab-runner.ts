@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { spawn, type ChildProcess } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
@@ -19,6 +20,7 @@ import {
   type SpeakerId,
   type TakeRecord,
 } from "./shot-lab";
+import { FPS, clipFrames } from "./world/types";
 
 export type LabJobRequest =
   | { kind: "paint"; shot: number }
@@ -58,6 +60,8 @@ export interface LabEngines {
   photo: EngineState;
   animator: EngineState;
   guide: EngineState;
+  /** Turns a shot filmed in the 3D set into a finished clip. */
+  render: EngineState;
   voices: EngineState;
 }
 
@@ -70,12 +74,13 @@ interface Store {
 const g = globalThis as unknown as { __movietimeShotLab?: Store };
 const store = (g.__movietimeShotLab ??= { jobs: [], child: null, pumping: false });
 
-const FPS = 24;
 const JOB_LIMIT_MS = 40 * 60_000;
 const ROOT = path.resolve(DATA_ROOT, "..");
 const VENV_BIN = path.join(ROOT, "companion-gpu-worker", ".venv", process.platform === "win32" ? "Scripts" : "bin");
 
 const LTX_REPO = "dgrauet/ltx-2.3-mlx-q4";
+const LTX25_REPOS = ["dgrauet/ltx-2.5-mlx-q8", "dgrauet/ltx-2.5-mlx-q4"];
+const RENDER_REPO = "Lightricks/LTX-2.5-22b-IC-LoRA-Layout-To-Render";
 const TEXT_ENCODER_REPO = "mlx-community/gemma-3-12b-it-4bit";
 const CONTROL_REPO = "Lightricks/LTX-2.3-22b-IC-LoRA-Union-Control";
 
@@ -91,6 +96,9 @@ interface Engines {
   ltxModel: string | null;
   textEncoder: string | null;
   control: string | null;
+  /** LTX-2.5 with the add-on that turns a filmed 3D set into a finished shot. */
+  ltx25: string | null;
+  render: string | null;
   edgeTts: string | null;
 }
 
@@ -98,8 +106,11 @@ async function findEngines(): Promise<Engines> {
   const media = (await getSettings()).localMedia;
   const mfluxDir = media?.mfluxBin?.includes(path.sep) ? path.dirname(media.mfluxBin) : "";
   const beside = (name: string) => (mfluxDir ? [path.join(mfluxDir, name)] : []);
-  const controlDir = modelSnapshot(CONTROL_REPO);
-  const controlFile = controlDir && fs.readdirSync(controlDir).find((f) => f.endsWith(".safetensors"));
+  const addOn = (repo: string) => {
+    const dir = modelSnapshot(repo);
+    const file = dir && fs.readdirSync(dir).find((f) => f.endsWith(".safetensors"));
+    return dir && file ? path.join(dir, file) : null;
+  };
   return {
     edit: findTool("mflux-generate-flux2-edit", beside("mflux-generate-flux2-edit")),
     draw: findTool("mflux-generate-flux2", beside("mflux-generate-flux2")),
@@ -112,7 +123,10 @@ async function findEngines(): Promise<Engines> {
     ]),
     ltxModel: modelSnapshot(media?.ltxModelRepo || LTX_REPO),
     textEncoder: modelSnapshot(TEXT_ENCODER_REPO),
-    control: controlDir && controlFile ? path.join(controlDir, controlFile) : null,
+    control: addOn(CONTROL_REPO),
+    // A download that stopped halfway has no main model in it.
+    ltx25: LTX25_REPOS.map(modelSnapshot).find((dir) => dir && fs.existsSync(path.join(dir, "transformer-distilled.safetensors"))) ?? null,
+    render: addOn(RENDER_REPO),
     edgeTts: findTool("edge-tts", [
       path.join(VENV_BIN, process.platform === "win32" ? "edge-tts.exe" : "edge-tts"),
       path.join(ROOT, "local_engines", "kokoro-venv", "bin", "edge-tts"),
@@ -135,6 +149,10 @@ export async function getEngines(): Promise<LabEngines> {
       "LTX-2.3, on this computer"
     ),
     guide: state([[e.control, "the LTX depth control add-on"]], "Clips can follow a depth guide"),
+    render: state(
+      [[e.ltx, "ltx-2-mlx"], [e.ltx25, "the LTX-2.5 model"], [e.render, "the Layout to Render add-on"]],
+      "LTX-2.5 Layout to Render, on this computer"
+    ),
     voices: e.edgeTts
       ? { ready: true, detail: "Microsoft neural voices. The spoken words are sent to Microsoft." }
       : { ready: false, detail: "edge-tts is missing, so lines appear as captions only" },
@@ -151,10 +169,12 @@ const join = (...parts: string[]) => parts.map(sentence).filter(Boolean).join(" 
 
 const KEEP_FRAME = "Keep the camera, framing, positions, poses and sizes of image 1 exactly.";
 
-export function paintPrompt(film: Pick<LabFilmView, "look">, shot: Pick<LabShotView, "scene">, hasLayout: boolean): string {
+export function paintPrompt(film: Pick<LabFilmView, "look">, shot: Pick<LabShotView, "scene" | "fromWorld">, hasLayout: boolean): string {
   return hasLayout
     ? join(
-        "Restyle this grey 3D layout as a photoreal live-action film frame. Only change materials, textures and lighting. " +
+        (shot.fromWorld
+          ? "Turn this 3D render into a photoreal live-action film frame with real people, real cloth and real materials. Keep the direction and colour of the light. "
+          : "Restyle this grey 3D layout as a photoreal live-action film frame. Only change materials, textures and lighting. ") +
           "Every object and figure stays exactly where it is, at the same size, in the same pose, with the same outline and the same camera.",
         shot.scene,
         film.look,
@@ -184,12 +204,10 @@ export function photoPrompt(film: Pick<LabFilmView, "look">, shot: Pick<LabShotV
   );
 }
 
-export function clipPrompt(film: Pick<LabFilmView, "look">, shot: Pick<LabShotView, "action">): string {
-  return join(shot.action, film.look);
+export function clipPrompt(film: Pick<LabFilmView, "look">, shot: Pick<LabShotView, "action" | "camera">): string {
+  // Words about the camera that the person wrote win over the ones from the 3D set.
+  return join(shot.action, /\bcamera\b/i.test(shot.action) ? "" : (shot.camera ?? ""), film.look);
 }
-
-/** LTX needs 8 x k + 1 frames, so a clip is made a little longer than the shot and trimmed in the cut. */
-export const clipFrames = (seconds: number) => Math.ceil((Math.round(seconds * FPS) - 1) / 8) * 8 + 1;
 
 // --- Queue ---------------------------------------------------------------------------------------
 
@@ -203,6 +221,10 @@ export function listJobs(projectId: string, slug: string): LabJob[] {
 /** Renders for other films share the queue, because this computer fits one model at a time. */
 export const jobsAhead = (projectId: string, slug: string) =>
   store.jobs.filter((j) => ACTIVE.has(j.status) && !(j.projectId === projectId && j.slug === slug)).length;
+
+/** A shot filmed in the 3D set goes to LTX-2.5 Layout to Render when it is here, because it was made for that. */
+const rendersLayout = (engines: LabEngines, shot?: Pick<LabShotView, "fromWorld" | "layout">) =>
+  Boolean(engines.render.ready && shot?.fromWorld && shot.layout);
 
 export class LabRequestError extends Error {}
 
@@ -243,7 +265,7 @@ export async function addJob(projectId: string, slug: string, request: LabJobReq
   if (!film) throw new LabRequestError("Film not found");
   const label = checkRequest(film, request);
   const engines = await getEngines();
-  const needs = request.kind === "clip" ? engines.animator : request.kind === "finish" ? null : request.kind === "photo" ? engines.photo : engines.painter;
+  const needs = request.kind === "clip" ? (rendersLayout(engines, film.shots.find((s) => s.n === request.shot)) ? engines.render : engines.animator) : request.kind === "finish" ? null : request.kind === "photo" ? engines.photo : engines.painter;
   if (needs && !needs.ready) throw new LabRequestError(needs.detail);
   const job: LabJob = {
     id: crypto.randomUUID(),
@@ -576,7 +598,22 @@ async function renderTake(
     const common = ["--model", engines.ltxModel!, "--gemma", engines.textEncoder!, "--low-ram"];
     const size = ["-H", String(height), "-W", String(width), "-f", String(frames), "--frame-rate", String(FPS)];
     const image = ["--image", path.join(dir, req.source), "0", "1.0"];
-    if (shot.depth && engines.control) {
+    if (rendersLayout(await getEngines(), shot)) {
+      job.detail = "Preparing the filmed set";
+      const guide = path.join(work, "layout.mp4");
+      await ffmpeg(job, [
+        "-i", resolveMediaPath(shot.layout!),
+        "-vf", `fps=${FPS},${fit},tpad=stop=-1:stop_mode=clone,format=yuv420p`,
+        "-frames:v", String(frames), "-an", "-c:v", "libx264", "-crf", "12", guide,
+      ]);
+      made.layout = shot.layout;
+      args = [
+        "ic-lora", "--model", engines.ltx25!, "--low-ram", "--lora", engines.render!, "1.0", "--stage-2-ic-lora",
+        "--video-conditioning", guide, "1.0",
+        // The model card puts the painted first frame just before the clip starts.
+        "--image", path.join(dir, req.source), "-1", "1.0", ...size,
+      ];
+    } else if (shot.depth && engines.control) {
       job.detail = "Preparing the depth guide";
       const guide = path.join(work, "depth.mp4");
       await ffmpeg(job, [
@@ -606,7 +643,7 @@ async function renderTake(
     if (req.kind === "paint") {
       if (shot.layout) {
         const first = path.join(work, "layout.png");
-        await ffmpeg(job, ["-i", resolveMediaPath(shot.layout), "-vf", fit, "-frames:v", "1", first]);
+        await ffmpeg(job, ["-i", resolveMediaPath(shot.layoutStill ?? shot.layout), "-vf", fit, "-frames:v", "1", first]);
         images.push(first);
       }
       prompt = paintPrompt(film, shot, images.length > 0);
@@ -694,6 +731,47 @@ export function captionFile(width: number, height: number, lines: Array<{ start:
   ].join("\n");
 }
 
+/** Records a line in a speaker's voice, as a clean 48 kHz file. */
+async function recordLine(edgeTts: string, line: Pick<LabLine, "speaker" | "text">, out: string, convert: (args: string[]) => Promise<unknown>): Promise<void> {
+  const who = SPEAKERS[line.speaker] ?? SPEAKERS.narrator;
+  const raw = `${out}.raw.mp3`;
+  try {
+    const res = await runTool(edgeTts, ["--voice", who.voice, `--rate=${who.rate}`, "--text", line.text, "--write-media", raw], 45_000);
+    if (res.code !== 0 || !fs.existsSync(raw) || fs.statSync(raw).size === 0) {
+      throw new Error(`The voice for "${line.text.slice(0, 40)}" could not be made. Check the internet connection and try again.`);
+    }
+    const trim = "silenceremove=start_periods=1:start_threshold=-45dB";
+    await convert(["-i", raw, "-af", `aresample=48000,${who.sound},${trim},areverse,${trim},areverse,loudnorm=I=-16:TP=-2:LRA=9`, "-ar", "48000", "-ac", "2", out]);
+  } finally {
+    fs.rmSync(raw, { force: true });
+  }
+}
+
+/** One line of the film as sound, for listening in the 3D set. Recorded once, then kept until the words change. */
+export async function lineSound(projectId: string, slug: string, lineId: string): Promise<Buffer> {
+  const dir = filmDir(projectId, slug);
+  const line = getFilmView(projectId, slug)?.lines.find((l) => l.id === lineId);
+  if (!dir || !line?.text.trim()) throw new Error("Line not found");
+  const key = createHash("sha256").update(JSON.stringify([SPEAKERS[line.speaker], line.text])).digest("hex").slice(0, 16);
+  const file = path.join(dir, `_voice_${key}.wav`);
+  if (!fs.existsSync(file)) {
+    const { edgeTts } = await findEngines();
+    if (!edgeTts) throw new Error("edge-tts is missing on this computer, so lines can't be spoken");
+    const work = fs.mkdtempSync(path.join(os.tmpdir(), "shot-lab-voice-"));
+    try {
+      const made = path.join(work, "line.wav");
+      await recordLine(edgeTts, line, made, async (args) => {
+        const res = await runTool(getFfmpegBin(), ["-v", "error", "-y", ...args], 45_000);
+        if (res.code !== 0) throw new Error("The voice could not be prepared");
+      });
+      fs.copyFileSync(made, file);
+    } finally {
+      fs.rmSync(work, { recursive: true, force: true });
+    }
+  }
+  return fs.readFileSync(file);
+}
+
 async function finishFilm(job: LabJob, film: LabFilmView, dir: string, work: string): Promise<string> {
   const tall = film.height > film.width;
   const [w, h] = tall ? [1080, 1920] : [1920, 1080];
@@ -718,16 +796,8 @@ async function finishFilm(job: LabJob, film: LabFilmView, dir: string, work: str
     let file: string | null = null;
     let length = 0;
     if (edgeTts) {
-      const who = SPEAKERS[line.speaker] ?? SPEAKERS.narrator;
-      const raw = path.join(work, `raw${i}.mp3`);
-      const res = await runTool(edgeTts, ["--voice", who.voice, `--rate=${who.rate}`, "--text", line.text, "--write-media", raw], 45_000);
-      if (res.code !== 0 || !fs.existsSync(raw) || fs.statSync(raw).size === 0) {
-        throw new Error(`The voice for "${line.text.slice(0, 40)}" could not be made. Check the internet connection and try again.`);
-      }
       file = path.join(work, `line${i}.wav`);
-      const trim = "silenceremove=start_periods=1:start_threshold=-45dB";
-      const tone = `aresample=48000,${who.sound},${trim},areverse,${trim},areverse,loudnorm=I=-16:TP=-2:LRA=9`;
-      await ffmpeg(job, ["-i", raw, "-af", tone, "-ar", "48000", "-ac", "2", file]);
+      await recordLine(edgeTts, line, file, (args) => ffmpeg(job, args));
       length = (await probeMedia(file)).durationSec;
       if (length > room) {
         if (length / room > 1.25) throw new Error(`"${line.text.slice(0, 40)}" is too long for its place. Shorten it, or start it earlier.`);
@@ -755,9 +825,13 @@ async function finishFilm(job: LabJob, film: LabFilmView, dir: string, work: str
       `[${input}:v]fps=${FPS},scale=${w}:${h}:force_original_aspect_ratio=increase:flags=lanczos,crop=${w}:${h},setsar=1,` +
         `tpad=stop=-1:stop_mode=clone,trim=end_frame=${frames},setpts=PTS-STARTPTS,format=yuv420p[v${i}]`
     );
+    // The sound of the 3D set was made from the same steps and places as the picture, so it goes before the clip's own.
+    const staged = film.clipSound && s.stageSound ? path.join(dir, s.stageSound) : null;
+    const heard = staged ? ++input : input;
+    if (staged) args.push("-i", staged);
     graph.push(
-      film.clipSound && (await probeMedia(clip)).hasAudio
-        ? `[${input}:a]aresample=48000,aformat=channel_layouts=stereo,apad,atrim=end=${sec},afade=t=in:d=0.04,afade=t=out:st=${(sec - 0.08).toFixed(3)}:d=0.08,asetpts=PTS-STARTPTS[a${i}]`
+      staged || (film.clipSound && (await probeMedia(clip)).hasAudio)
+        ? `[${heard}:a]aresample=48000,aformat=channel_layouts=stereo,apad,atrim=end=${sec},afade=t=in:d=0.04,afade=t=out:st=${(sec - 0.08).toFixed(3)}:d=0.08,asetpts=PTS-STARTPTS[a${i}]`
         : `anullsrc=r=48000:cl=stereo,atrim=end=${sec}[a${i}]`
     );
     pairs.push(`[v${i}][a${i}]`);

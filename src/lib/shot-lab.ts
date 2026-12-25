@@ -34,6 +34,10 @@ export interface LabShot {
   checks: Record<string, "ok" | "wrong">;
   /** The layout that was looked at and approved, as "<file>:<time changed>", so a new layout needs a new OK. */
   layoutSeen?: string | null;
+  /** The layout was filmed in the film's own 3D set, with real materials and light. */
+  fromWorld?: boolean;
+  /** The camera move of that layout in words, for the video model. */
+  camera?: string;
 }
 
 export interface LabLine {
@@ -43,6 +47,8 @@ export interface LabLine {
   at: number;
   speaker: SpeakerId;
   text: string;
+  /** The person in the 3D set who says it. */
+  who?: string;
 }
 
 export interface LabSheet {
@@ -95,6 +101,10 @@ export interface LabTake {
 export interface LabShotView extends LabShot {
   layout: string | null;
   depth: string | null;
+  /** A sharper first frame of the layout, with traced light. */
+  layoutStill: string | null;
+  /** Steps, fire, water and air, made by the 3D set. */
+  stageSound: string | null;
   layoutStamp: number;
   layoutOk: boolean;
   takes: LabTake[];
@@ -234,7 +244,7 @@ export function getFilmView(projectId: string, slug: string): LabFilmView | null
   });
   /** A moving layout is worth more than a still one, because it can guide the clip. */
   const guide = (role: "layout" | "depth", n: number) => {
-    const found = shotFiles.filter((f) => f.role === role && f.shot === n);
+    const found = shotFiles.filter((f) => f.role === role && f.shot === n && !/^layoutstill/i.test(f.file));
     const uploaded = found.filter((f) => /^(layout|depth)_s/i.test(f.file));
     const from = uploaded.length > 0 ? uploaded : found;
     return (from.find((f) => isVideo(f.file)) ?? from[0])?.file ?? null;
@@ -258,11 +268,14 @@ export function getFilmView(projectId: string, slug: string): LabFilmView | null
       const layout = guide("layout", shot.n);
       const depth = guide("depth", shot.n);
       const layoutStamp = layout ? stamp(layout) : 0;
+      const sharp = files.find((f) => f.toLowerCase() === `layoutstill_s${shot.n}.png`);
       return {
         ...shot,
         pick: takes.some((t) => t.file === shot.pick) ? shot.pick : null,
         layout: layout && rel(layout),
         depth: depth && rel(depth),
+        layoutStill: shot.fromWorld && sharp ? rel(sharp) : null,
+        stageSound: (shot.fromWorld && files.find((f) => f.toLowerCase() === `sound_s${shot.n}.wav`)) || null,
         layoutStamp,
         layoutOk: Boolean(layout) && shot.layoutSeen === layoutKey(layout!, layoutStamp),
         takes,
