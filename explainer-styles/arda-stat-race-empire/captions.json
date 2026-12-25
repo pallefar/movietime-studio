@@ -1,0 +1,51 @@
+{
+  "duration": 26.78,
+  "voice": "en-GB-RyanNeural",
+  "cues": [
+    {
+      "start": 0.099,
+      "end": 2.366,
+      "text": "Fans always assume Gondor or Mordor was the"
+    },
+    {
+      "start": 2.378,
+      "end": 6.311,
+      "text": "strongest empire in Middle-earth Watch the real timeline"
+    },
+    {
+      "start": 7.157,
+      "end": 9.056,
+      "text": "In the First Age the High Elves of"
+    },
+    {
+      "start": 9.069,
+      "end": 11.948,
+      "text": "Beleriand and Morgoth's Angband dwarfed everything that came"
+    },
+    {
+      "start": 11.961,
+      "end": 15.123,
+      "text": "later In the Second Age N\u00famenor rose so"
+    },
+    {
+      "start": 15.135,
+      "end": 17.598,
+      "text": "high that Sauron himself surrendered without a fight"
+    },
+    {
+      "start": 17.843,
+      "end": 20.944,
+      "text": "until the island sank beneath the waves By"
+    },
+    {
+      "start": 20.956,
+      "end": 23.272,
+      "text": "the Third Age even mighty Gondor and Mordor"
+    },
+    {
+      "start": 23.284,
+      "end": 26.63,
+      "text": "were mere shadows of the ancient titans"
+    }
+  ]
+}

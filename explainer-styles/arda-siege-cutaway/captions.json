@@ -1,0 +1,56 @@
+{
+  "duration": 30.12,
+  "voice": "en-GB-RyanNeural",
+  "cues": [
+    {
+      "start": 0.099,
+      "end": 2.526,
+      "text": "For four hundred years Morgoth hunted the hidden"
+    },
+    {
+      "start": 2.538,
+      "end": 6.042,
+      "text": "city of Gondolin and failed Surrounded by sheer"
+    },
+    {
+      "start": 6.054,
+      "end": 8.468,
+      "text": "volcanic peaks guarded by Great Eagles in the"
+    },
+    {
+      "start": 8.48,
+      "end": 11.176,
+      "text": "clouds and sealed behind seven colossal gates of"
+    },
+    {
+      "start": 11.189,
+      "end": 14.841,
+      "text": "wood stone bronze iron silver gold and steel"
+    },
+    {
+      "start": 15.012,
+      "end": 18.983,
+      "text": "Gondolin was mathematically impregnable No army could breach"
+    },
+    {
+      "start": 18.995,
+      "end": 22.243,
+      "text": "its valley Yet Gondolin had one fatal flaw"
+    },
+    {
+      "start": 22.463,
+      "end": 24.718,
+      "text": "a jealous prince named Maeglin betrayed the secret"
+    },
+    {
+      "start": 24.73,
+      "end": 27.708,
+      "text": "mountain pass and Morgoth's dragons poured straight over"
+    },
+    {
+      "start": 27.721,
+      "end": 29.97,
+      "text": "the northern peaks"
+    }
+  ]
+}
