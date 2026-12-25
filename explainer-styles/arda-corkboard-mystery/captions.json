@@ -1,0 +1,56 @@
+{
+  "duration": 27.74,
+  "voice": "en-GB-RyanNeural",
+  "cues": [
+    {
+      "start": 0.099,
+      "end": 3.652,
+      "text": "Sauron never conquered Middle-earth with armies alone In"
+    },
+    {
+      "start": 3.664,
+      "end": 6.287,
+      "text": "the Second Age he walked into Eregion disguised"
+    },
+    {
+      "start": 6.299,
+      "end": 9.412,
+      "text": "as Annatar the Lord of Gifts For three"
+    },
+    {
+      "start": 9.424,
+      "end": 11.875,
+      "text": "centuries he taught Celebrimbor the secret craft of"
+    },
+    {
+      "start": 11.887,
+      "end": 13.897,
+      "text": "the Rings of Power while hiding a backdoor"
+    },
+    {
+      "start": 13.909,
+      "end": 17.549,
+      "text": "inside every single band Then in secret inside"
+    },
+    {
+      "start": 17.561,
+      "end": 19.865,
+      "text": "Mount Doom Sauron forged the One Ring to"
+    },
+    {
+      "start": 19.877,
+      "end": 22.672,
+      "text": "enslave them all The instant he slipped it"
+    },
+    {
+      "start": 22.684,
+      "end": 24.51,
+      "text": "on the Elves heard his voice and tore"
+    },
+    {
+      "start": 24.522,
+      "end": 27.59,
+      "text": "their Three Rings off just in time"
+    }
+  ]
+}

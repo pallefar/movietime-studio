@@ -1,0 +1,51 @@
+{
+  "duration": 27.82,
+  "voice": "en-GB-RyanNeural",
+  "cues": [
+    {
+      "start": 0.099,
+      "end": 3.114,
+      "text": "Quick Tolkien test how did Saruman actually die"
+    },
+    {
+      "start": 3.971,
+      "end": 6.556,
+      "text": "Almost everyone remembers him falling from the spire"
+    },
+    {
+      "start": 6.569,
+      "end": 9.988,
+      "text": "of Orthanc onto a spiked wheel Three two"
+    },
+    {
+      "start": 10.184,
+      "end": 13.848,
+      "text": "one That only happened in the movie In"
+    },
+    {
+      "start": 13.86,
+      "end": 17.549,
+      "text": "Tolkien's real book Saruman escaped Isengard secretly conquered"
+    },
+    {
+      "start": 17.561,
+      "end": 19.73,
+      "text": "the Shire and was slain right on Frodo's"
+    },
+    {
+      "start": 19.743,
+      "end": 22.451,
+      "text": "own doorstep by Gr\u00edma Wormtongue moments before a"
+    },
+    {
+      "start": 22.463,
+      "end": 24.792,
+      "text": "grey mist rose from his body looked West"
+    },
+    {
+      "start": 24.976,
+      "end": 27.67,
+      "text": "and was blown away forever"
+    }
+  ]
+}

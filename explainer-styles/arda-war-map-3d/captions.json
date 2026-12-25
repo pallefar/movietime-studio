@@ -1,0 +1,51 @@
+{
+  "duration": 26.69,
+  "voice": "en-GB-RyanNeural",
+  "cues": [
+    {
+      "start": 0.099,
+      "end": 2.476,
+      "text": "For four hundred years the High Elves locked"
+    },
+    {
+      "start": 2.489,
+      "end": 6.152,
+      "text": "Morgoth inside Angband Then in a single winter"
+    },
+    {
+      "start": 6.164,
+      "end": 10.208,
+      "text": "night of year four fifty-five Thangorodrim erupted Rivers"
+    },
+    {
+      "start": 10.221,
+      "end": 12.243,
+      "text": "of liquid flame drowned the green plains of"
+    },
+    {
+      "start": 12.255,
+      "end": 15.797,
+      "text": "Ard-galen faster than horses could gallop Balrogs and"
+    },
+    {
+      "start": 15.809,
+      "end": 18.297,
+      "text": "Glaurung the Dragon shattered Dorthonion and broke the"
+    },
+    {
+      "start": 18.309,
+      "end": 22.059,
+      "text": "eastern passes Before dawn the four-century Siege of"
+    },
+    {
+      "start": 22.071,
+      "end": 24.105,
+      "text": "Angband was ash and the long defeat of"
+    },
+    {
+      "start": 24.118,
+      "end": 26.54,
+      "text": "Beleriand had begun"
+    }
+  ]
+}
