@@ -3,7 +3,7 @@
 
 Start it only through the colab-gpu skill's colab_job.py, which always stops the runtime.
 
-usage: ltx25_layout_colab.py JOB.zip OUT.zip [--minutes 50] [--max-download-minutes 20] [--probe | --setup-only]
+usage: ltx25_layout_colab.py JOB.zip OUT.zip [--minutes 50] [--finish-by 115] [--max-download-minutes 20] [--probe | --setup-only]
 JOB.zip holds manifest.json plus the pictures and clips it names:
   {"width": 1088, "height": 1920,
    "weights": [{"role": "transformer", "url": "https://...", "sha256": "...", "size": 123}, ...],
@@ -25,6 +25,7 @@ import threading
 import time
 import urllib.request
 import zipfile
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 LTX_COMMIT = "c3a7efb18256cba2d76cc32f5b47811d7c9ad642"
@@ -117,9 +118,9 @@ def speed(url, seconds=25):
 def fetch(weights, folder, limit_minutes):
     folder.mkdir(parents=True, exist_ok=True)
     deadline = time.time() + limit_minutes * 60
-    todo = "".join(f"{w['url']}\n  out={w['role']}.safetensors\n  checksum=sha-256={w['sha256']}\n" for w in weights)
+    todo = "".join(f"{w['url']}\n  out={w['role']}.safetensors\n" for w in weights)
     (folder / "list.txt").write_text(todo)
-    p = subprocess.Popen(["aria2c", "-i", "list.txt", "-j6", "-x8", "-s8", "-k16M", "--file-allocation=none", "--check-integrity=true",
+    p = subprocess.Popen(["aria2c", "-i", "list.txt", "-j6", "-x8", "-s8", "-k16M", "--file-allocation=none",
                           "--console-log-level=warn", "--summary-interval=0", "--download-result=hide", "-q"], cwd=folder)
     total = sum(w["size"] for w in weights)
     while p.poll() is None:
@@ -131,9 +132,14 @@ def fetch(weights, folder, limit_minutes):
             sys.exit(f"download passed its {limit_minutes} minute limit; stopping so it does not use more units")
     if p.returncode:
         sys.exit(f"download failed (aria2c exit {p.returncode}); nothing was rendered")
-    for w in weights:
+    # hashed once and side by side: one after the other took almost 10 of the first 14 minutes
+    def matches(w):
         with open(folder / f"{w['role']}.safetensors", "rb") as f:
-            if hashlib.file_digest(f, "sha256").hexdigest() != w["sha256"]:
+            return hashlib.file_digest(f, "sha256").hexdigest() == w["sha256"]
+
+    with ThreadPoolExecutor(len(weights)) as pool:
+        for w, good in zip(weights, pool.map(matches, weights)):
+            if not good:
                 sys.exit(f"{w['role']}: SHA-256 does not match the manifest; refusing to load it")
     say("all weights downloaded and their checksums match")
 
@@ -173,6 +179,7 @@ def main():
     ap.add_argument("job")
     ap.add_argument("out")
     ap.add_argument("--minutes", type=float, default=50, help="start no new shot after this many minutes")
+    ap.add_argument("--finish-by", type=float, help="start no shot that would end after this many minutes, going by the slowest one so far")
     ap.add_argument("--max-download-minutes", type=float, default=20)
     ap.add_argument("--probe", action="store_true")
     ap.add_argument("--setup-only", action="store_true")
@@ -217,40 +224,51 @@ def main():
     folder = base / "weights"
     fetch(weights, folder, a.max_download_minutes)
 
-    results = []
-    with zipfile.ZipFile(a.out, "w", zipfile.ZIP_STORED) as z:
-        for s in m["shots"]:
-            if (time.time() - START) / 60 > a.minutes:
-                say(f"{s['id']}: skipped, out of time")
-                results.append({"id": s["id"], "ok": False, "why": "out of time"})
-                continue
-            clip = base / f"{s['id']}.mp4"
-            cmd = ["uv", "run", "--no-sync", "python", "-m", "ltx_pipelines.ic_lora"]
-            for role, flag in ROLES.items():
-                cmd += [flag, str(folder / f"{role}.safetensors")] + (["1.0"] if role == "layout_lora" else [])
-            cmd += ["--video-conditioning", str(job / s["layout"]), str(s.get("layout_strength", 1.0)), "--stage-2-ic-lora"]
-            for path, at in [(s["frame"], -1), *s.get("keyframes", [])]:  # -1: a look still just before the shot, as the LoRA was trained
-                cmd += ["--image", str(job / path), str(at), "1.0"]
-            cmd += ["--width", str(m["width"]), "--height", str(m["height"]), "--num-frames", str(s["frames"]), "--frame-rate", "24",
-                    "--seed", str(s["seed"]), "--prompt", s["prompt"], "--output-path", str(clip)]
-            # full precision needs roughly 44 GB for the transformer alone
-            fp8 = ["--quantization", "fp8-cast"]
-            tries = [[]] if vram > 60 else [fp8, [*fp8, "--offload", "cpu"]] if vram > 30 else [[*fp8, "--offload", "disk"]]
-            # a small GPU comes with about 53 GB of RAM; keeping the transformer there may have ended a job, so stream it from disk
-            for extra in tries:
-                t = time.time()
-                code, tail = run(cmd + extra, cwd=repo)
-                if code == 0 or not ("out of memory" in tail.lower() or code in (-9, 137)):  # 137: killed for system memory
-                    break
-                say(f"{s['id']}: out of memory with {extra}, trying the next setting")
-            ok = code == 0 and clip.exists()
-            results.append({"id": s["id"], "ok": ok, "seconds": round(time.time() - t), "settings": extra, "why": "" if ok else tail[-3000:]})
-            say(f"{s['id']}: {'done' if ok else 'FAILED'} in {time.time() - t:.0f} s")
-            if ok:
-                z.write(clip, clip.name)
-            else:
-                print(tail[-3000:], flush=True)
-        z.writestr("results.json", json.dumps({"gpu": gpu, "minutes": (time.time() - START) / 60, "shots": results}, indent=1))
+    results, clips = [], []
+
+    def save():
+        """Write the whole result again after every shot, so a job that is cut off keeps what it finished."""
+        part = Path(f"{a.out}.part")
+        with zipfile.ZipFile(part, "w", zipfile.ZIP_STORED) as z:
+            for c in clips:
+                z.write(c, c.name)
+            z.writestr("results.json", json.dumps({"gpu": gpu, "minutes": (time.time() - START) / 60, "shots": results}, indent=1))
+        os.replace(part, a.out)
+
+    for s in m["shots"]:
+        now, slowest = (time.time() - START) / 60, max((r.get("seconds", 0) for r in results), default=0) / 60
+        if now > a.minutes or (a.finish_by and now + slowest > a.finish_by):
+            say(f"{s['id']}: skipped, out of time")
+            results.append({"id": s["id"], "ok": False, "why": "out of time"})
+            save()
+            continue
+        clip = base / f"{s['id']}.mp4"
+        cmd = ["uv", "run", "--no-sync", "python", "-m", "ltx_pipelines.ic_lora"]
+        for role, flag in ROLES.items():
+            cmd += [flag, str(folder / f"{role}.safetensors")] + (["1.0"] if role == "layout_lora" else [])
+        cmd += ["--video-conditioning", str(job / s["layout"]), str(s.get("layout_strength", 1.0)), "--stage-2-ic-lora"]
+        for path, at in [(s["frame"], -1), *s.get("keyframes", [])]:  # -1: a look still just before the shot, as the LoRA was trained
+            cmd += ["--image", str(job / path), str(at), "1.0"]
+        cmd += ["--width", str(m["width"]), "--height", str(m["height"]), "--num-frames", str(s["frames"]), "--frame-rate", "24",
+                "--seed", str(s["seed"]), "--prompt", s["prompt"], "--output-path", str(clip)]
+        # full precision needs roughly 44 GB for the transformer alone
+        fp8 = ["--quantization", "fp8-cast"]
+        tries = [[]] if vram > 60 else [fp8, [*fp8, "--offload", "cpu"]] if vram > 30 else [[*fp8, "--offload", "disk"]]
+        # a small GPU comes with about 53 GB of RAM; keeping the transformer there may have ended a job, so stream it from disk
+        for extra in tries:
+            t = time.time()
+            code, tail = run(cmd + extra, cwd=repo)
+            if code == 0 or not ("out of memory" in tail.lower() or code in (-9, 137)):  # 137: killed for system memory
+                break
+            say(f"{s['id']}: out of memory with {extra}, trying the next setting")
+        ok = code == 0 and clip.exists()
+        results.append({"id": s["id"], "ok": ok, "seconds": round(time.time() - t), "settings": extra, "why": "" if ok else tail[-3000:]})
+        say(f"{s['id']}: {'done' if ok else 'FAILED'} in {time.time() - t:.0f} s")
+        if ok:
+            clips.append(clip)
+        else:
+            print(tail[-3000:], flush=True)
+        save()
     if not any(r["ok"] for r in results):
         sys.exit("no shot was rendered; results.json holds the errors")
 
