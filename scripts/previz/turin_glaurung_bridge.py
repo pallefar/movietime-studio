@@ -61,9 +61,11 @@ CLOTH = mat("cloak", (.012, .012, .014), .95)
 GOLD = mat("helm", (.75, .43, .12), .3, .9)
 SKIN = mat("skin", (.55, .34, .24), .6)
 STEEL = mat("sword", (.42, .44, .47), .28, .6)  # LTX-2.5 copies this: a dark guide blade came out as dark plastic
-EYE = mat("eye", (.05, .055, .07), .2, .95)
+MEYE = mat("man_eye", (.05, .04, .035), .25)
 SCALE = mat("scales", (.36, .17, .055), .45, .45, bump=.6, scale=9)
 HORN = mat("horn", (.12, .085, .06), .5)
+MOUTH = mat("mouth", (.05, .014, .012), .45)     # the video model paints whatever colour the open mouth has here
+TONGUE = mat("tongue", (.20, .05, .045), .35)
 EYE = mat("eye", (1, .55, .05), .3, emit=9)
 FIRE = mat("fire", (1, .27, .05), 1, emit=7)
 MASKCOL = {"stone": (.25, .25, .3), "rock": (.1, .1, .15), "water": (0, .1, .4), "turin": (1, 0, 0), "sword": (1, 1, 0), "dragon": (0, 1, 0), "fire": (1, .4, 0)}
@@ -216,7 +218,7 @@ def headgroup():
             bm.faces.new(a); bm.faces.new(b[::-1])
             for i in range(len(pts)): j = (i + 1) % len(pts); bm.faces.new((a[i], b[i], b[j], a[j]))
         parts.append(bmobj("T_wing", wing, GOLD, "turin", False))
-    for s in (-1, 1): parts.append(ball("T_eye", EYE, "turin", (.017, .012, .010), (s * .036, .098, .012)))
+    for s in (-1, 1): parts.append(ball("T_eye", MEYE, "turin", (.017, .012, .010), (s * .036, .098, .012)))
     parts.append(ball("T_nose", SKIN, "turin", (.016, .024, .034), (0, .106, -.03)))
     root = bpy.data.objects.new("T_head", None); col.objects.link(root)
     for p in parts: p.parent = root
@@ -332,16 +334,27 @@ def skull():
     root = bpy.data.objects.new("G_head", None); col.objects.link(root)
     jr = bpy.data.objects.new("G_jawroot", None); col.objects.link(jr); jr.parent = root; jr.location = (0, .25, -.12); jaw.parent = jr
     parts.append(up)
+    parts.append(ball("G_palate", MOUTH, "dragon", (.44, 1.25, .07), (0, 2.25, -.05)))
+    for nm, m, sz, at in (("G_mouthfloor", MOUTH, (.40, 1.45, .06), (0, 1.75, .01)), ("G_tongue", TONGUE, (.20, 1.15, .075), (0, 1.75, .07))):
+        ball(nm, m, "dragon", sz, at).parent = jr
+    for x in (-.21, -.075, .075, .21):               # front teeth close the row across the snout
+        t = limb("G_tooth", .04, .008, HORN, "dragon"); stretch(t, V((x, 3.66 - abs(x) * .6, .0)), V((x, 3.70 - abs(x) * .6, -.2))); parts.append(t)
+        t = limb("G_tooth", .035, .008, HORN, "dragon"); stretch(t, V((x * .85, 3.36 - abs(x) * .5, 0)), V((x * .85, 3.40 - abs(x) * .5, .17))); t.parent = jr
+    HORNROOT.extend(bpy.data.objects.new("G_hornroot", None) for _ in range(2))
+    for hr, s in zip(HORNROOT, (-1, 1)): col.objects.link(hr); hr.location = (s * .5, -.1, .85); parts.append(hr)
     for s in (-1, 1):
         parts.append(ball("G_brow", SCALE, "dragon", (.24, .52, .17), (s * .74, 1.12, .80)))
         parts.append(ball("G_eye", EYE, "dragon", (.10, .19, .15), (s * .87, 1.2, .56)))
         parts.append(ball("G_nostril", SCALE, "dragon", (.14, .2, .12), (s * .25, 3.42, .38)))
-        parts.append(ball("G_cheek", SCALE, "dragon", (.3, .6, .4), (s * .86, .2, .05)))
+        parts.append(ball("G_cheek", SCALE, "dragon", (.17, .8, .36), (s * .80, .15, .08)))
         for (a, b, r) in (((.5, -.1, .85), (.95, -1.9, 1.75), .23), ((.9, 0, .4), (1.55, -1.25, .7), .16), ((.85, .1, -.05), (1.35, -.75, -.25), .11)):
             prev = V((s * a[0], a[1], a[2])); end = V((s * b[0], b[1], b[2]))
             for q in range(4):                          # curved horns
                 u = (q + 1) / 4; p = prev.lerp(end, 1 / (4 - q)) + V((0, 0, -.10 * math.sin(math.pi * u)))
-                h = limb("G_horn", r * (1 - q / 4) , r * (1 - (q + .93) / 4), HORN, "dragon"); stretch(h, prev, p); parts.append(h); prev = p
+                h = limb("G_horn", r * (1 - q / 4) , r * (1 - (q + .93) / 4), HORN, "dragon"); big = r > .2; at = HORNROOT[s > 0].location if big else V((0, 0, 0))
+                stretch(h, prev - at, p - at); prev = p
+                if big: h.parent = HORNROOT[s > 0]
+                else: parts.append(h)
                 if r < .2: MINOR.append(h)
         for q in range(9):                              # teeth
             y = 1.5 + q * .235; L = .17 + .12 * (q % 3 == 1) + (.14 if q == 7 else 0)
@@ -353,12 +366,13 @@ def skull():
     for p in parts: p.parent = root
     return root, jr
 MINOR = []
+HORNROOT = []
 RIDGE = []
 GHEAD, GJAW = skull()
 LEG = {}
 for s in ("L", "R"):
     LEG[s] = dict(up=limb("G_up", .78, .5, SCALE, "dragon"), lo=limb("G_lo", .5, .33, SCALE, "dragon"), palm=ball("G_palm", SCALE, "dragon", (.58, .62, .30)),
-                  fin=[(limb("G_fin", .19, .14, SCALE, "dragon"), limb("G_claw", .125, .012, HORN, "dragon")) for _ in range(4)])
+                  fin=[(limb("G_fin", .19, .14, SCALE, "dragon"), limb("G_claw", .125, .085, HORN, "dragon"), limb("G_clawtip", .085, .012, HORN, "dragon")) for _ in range(4)])
 
 def catmull(pts, n):
     P = [pts[0] * 2 - pts[1], *pts, pts[-1] * 2 - pts[-2]]; out = []
@@ -372,7 +386,8 @@ def catmull(pts, n):
         while k < len(L) - 2 and L[k + 1] < x: k += 1
         res.append(out[k].lerp(out[k + 1], (x - L[k]) / max(1e-6, L[k + 1] - L[k])))
     return res, L[-1]
-def dragon(t, head, look, jaw=.15, roll=0, claws=None, breath=0, sway=0, slim=1, two_horns=False):
+def dragon(t, head, look, jaw=.15, roll=0, claws=None, breath=0, sway=0, slim=1, two_horns=False, horns=1):
+    for o in HORNROOT: o.scale = (horns,) * 3
     for o in [*MINOR, *SP[:4]]: o.hide_render = bool(two_horns)
     for o in RIDGE: o.hide_render = two_horns == 2   # 2: smooth crown, nothing between the horns
     head = V(head); look = V(look); fwd = (look - head).normalized()
@@ -409,10 +424,10 @@ def dragon(t, head, look, jaw=.15, roll=0, claws=None, breath=0, sway=0, slim=1,
         if (foot - a).length > 5.9: f = foot + V((0, .35, .35)); k = a.lerp(f, .5) + V((sx * .5, .2, .8))
         g = LEG[s]; stretch(g["up"], a, k); stretch(g["lo"], k, f)
         g["palm"].matrix_world = Matrix.Translation(foot + V((0, .1, .12)))
-        for j, (fi, cl) in enumerate(g["fin"]):
+        for j, (fi, cl, ct) in enumerate(g["fin"]):
             an = (j - 1.5) * .42; d = V((math.sin(an), -math.cos(an), 0))
-            b0 = foot + d * .4 + V((0, 0, .12)); b1 = foot + d * 1.0 + V((0, 0, .26 + curl * .5)); b2 = foot + d * (1.52 - .3 * curl) + V((0, 0, -.18 - curl * .25))
-            stretch(fi, b0, b1); stretch(cl, b1, b2)
+            b0 = foot + d * .4 + V((0, 0, .12)); b1 = foot + d * 1.0 + V((0, 0, .26 + curl * .5)); b2 = foot + d * (1.27 - .05 * curl) + V((0, 0, .20 + curl * .28)); b3 = foot + d * (1.40 - .22 * curl) + V((0, 0, -.10 + curl * .02))  # short hook
+            stretch(fi, b0, b1); stretch(cl, b1, b2); stretch(ct, b2, b3)
 
 # ---------- light ----------
 def light(kind, name, loc, energy, rgb, size=1, aim=None):
@@ -452,7 +467,7 @@ def shot2(u, t):   # the head descends out of the smoke over a small Turin
     st = sm(.34, .56, u); g = sm(.5, .86, u); brace = .10 * sm(.3, .6, u)
     lift = .16 * math.sin(math.pi * st)
     gr = V((mix(.42, .34, g), mix(.2, .36, g), mix(.95, 1.18, g))); tip = gr + V((mix(.43, -.10, g), mix(.4, .62, g), mix(-.6, .74, g)))
-    turin(t, (-.95, mix(-10.75, -11.1, st), 0), yaw=.0, lean=mix(.03, -.10, st), crouch=.04 + brace, feet=((-.27, mix(.02, -.42, st), .06 + lift, 0), (.24, mix(-.10, .25, st), .06, 0)),
+    turin(t, (-.72, mix(-10.75, -11.1, st), 0), yaw=.0, lean=mix(.03, -.10, st), crouch=.04 + brace, feet=((-.27, mix(.02, -.42, st), .06 + lift, 0), (.24, mix(-.10, .25, st), .06, 0)),
           sword=(gr, tip), handL=V((-.36 + .1 * g, .1 + .25 * g, .9 + .2 * g)), head=(mix(.62, .36, sm(.1, .7, u)), 0), wind=.6, bob=.012 * math.sin(t * 4))
     z = keys(u, (0, 9.0), (.62, 5.0), (1, 4.7)); yy = keys(u, (0, 1.2), (.62, -3.6), (1, -4.2))
     dragon(t, (mix(1.8, .7, sm(0, .7, u)), yy, z), (-.6, -13, mix(3.5, 1.4, sm(0, .7, u))), jaw=keys(u, (0, .08), (.6, .12), (1, .24)), roll=.04 * math.sin(u * 3), two_horns=2)
@@ -477,14 +492,14 @@ def shot4(u, t):   # the claw slams down, he vaults the fallen pillar and strike
     if os.environ.get("S4_HEAD", "1") == "1":      # head high at the upper left, travelling with the camera
         hd = V((3.5, mix(-4.4, -1.9, sm(0, .8, u)), 8.9)); lk = hd + V((-2.0, -9, -2.2)); jw = keys(u, (0, .12), (.55, .15), (.75, .42), (1, .34))
     else: hd, lk, jw = V((1.0, 4.8, 7.0)), V((-.4, -9, 1.5)), .1
-    dragon(t, hd, lk, jaw=jw, two_horns=True, claws={"L": (V((-.35, cy, cz)), keys(u, (0, .5), (.24, 0), (.6, .3), (1, .8)))})
+    dragon(t, hd, lk, jaw=jw, two_horns=True, horns=1.35, claws={"L": (V((-.35, cy, cz)), keys(u, (0, .5), (.24, 0), (.6, .3), (1, .8)))})
     sh = .05 * math.exp(-max(0, u - .24) * 14) * (u > .24) * math.sin(t * 70)
     camera((mix(-8.0, -6.9, u), mix(-9.2, -6.9, sm(0, .8, u)), 1.35 + sh), (-.2, mix(-7.9, -5.9, sm(0, .8, u)), 2.9 + sh), 22)
     lamp((-3, -1, 6), (-6, -13, 4), (0, -6, 2))
 def shot5(u, t):   # eye to eye, the spell takes hold and the sword arm sinks
     lo = sm(.35, .95, u)
     gr = V((mix(.30, .34, lo), mix(.40, .16, lo), mix(1.15, .86, lo))); tip = gr + V((mix(.60, .62, lo), mix(.60, .34, lo), mix(.10, -.48, lo)))  # blade passes under the jaw, never across the mouth
-    turin(t, (-.15, -10.4, 0), lean=mix(.06, -.03, lo), sword=(gr, tip), flat=(.35, -1, .1), blade=(1.6, 1.6, 1.05), head=(mix(.10, .30, lo), .05 * math.sin(t * 1.6)), handL=V((mix(-.30, -.38, lo), mix(.30, .02, lo), mix(1.10, .82, lo))), bob=.015 * math.sin(t * 2.4), crouch=.05 * lo, wind=.22, feet=((-.2, -.26, .06, 0), (.2, .2, .06, 0)))
+    turin(t, (-.15, -10.4, 0), lean=mix(.06, -.03, lo), sword=(gr, tip), flat=(.35, -1, .1), blade=(1.25, 1.6, 1.12), head=(mix(.10, .30, lo), .05 * math.sin(t * 1.6)), handL=V((mix(-.30, -.38, lo), mix(.30, .02, lo), mix(1.10, .82, lo))), bob=.015 * math.sin(t * 2.4), crouch=.05 * lo, wind=.22, feet=((-.2, -.26, .06, 0), (.2, .2, .06, 0)))
     hy = mix(-4.6, -5.1, sm(0, 1, u))
     dragon(t, (.05, hy, mix(2.55, 2.35, u)), (-.12, -10.4, 1.62), jaw=.06 + .05 * math.sin(t * 2), slim=.85, claws={"L": (V((-2.2, -3.4, .3)), 0), "R": (V((2.3, -3.0, .3)), 0)})
     k = sm(0, 1, u)
