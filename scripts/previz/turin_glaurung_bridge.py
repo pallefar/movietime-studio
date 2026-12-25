@@ -60,7 +60,8 @@ ARMOR = mat("armor", (.035, .035, .042), .38, .7)
 CLOTH = mat("cloak", (.012, .012, .014), .95)
 GOLD = mat("helm", (.75, .43, .12), .3, .9)
 SKIN = mat("skin", (.55, .34, .24), .6)
-STEEL = mat("sword", (.05, .055, .07), .2, .95)
+STEEL = mat("sword", (.42, .44, .47), .28, .6)  # LTX-2.5 copies this: a dark guide blade came out as dark plastic
+EYE = mat("eye", (.05, .055, .07), .2, .95)
 SCALE = mat("scales", (.36, .17, .055), .45, .45, bump=.6, scale=9)
 HORN = mat("horn", (.12, .085, .06), .5)
 EYE = mat("eye", (1, .55, .05), .3, emit=9)
@@ -215,7 +216,7 @@ def headgroup():
             bm.faces.new(a); bm.faces.new(b[::-1])
             for i in range(len(pts)): j = (i + 1) % len(pts); bm.faces.new((a[i], b[i], b[j], a[j]))
         parts.append(bmobj("T_wing", wing, GOLD, "turin", False))
-    for s in (-1, 1): parts.append(ball("T_eye", STEEL, "turin", (.017, .012, .010), (s * .036, .098, .012)))
+    for s in (-1, 1): parts.append(ball("T_eye", EYE, "turin", (.017, .012, .010), (s * .036, .098, .012)))
     parts.append(ball("T_nose", SKIN, "turin", (.016, .024, .034), (0, .106, -.03)))
     root = bpy.data.objects.new("T_head", None); col.objects.link(root)
     for p in parts: p.parent = root
@@ -474,7 +475,7 @@ def shot4(u, t):   # the claw slams down, he vaults the fallen pillar and strike
     turin(t, (-.35, y, h), lean=mix(.05, .35, sm(.30, .66, u)), crouch=0 if air else .16, feet=feet, sword=(gr, tip), handL=gr + V((-.10, -.03, -.08)), wind=.95, head=(.15, 0), flat=(-1, 0, 0), blade=(1.8, 1.8, 1.15))
     cz = keys(u, (0, 1.9), (.24, .42), (.70, .42), (.84, .8), (1, 1.1)); cy = keys(u, (0, -3.9), (.24, -3.75), (.72, -3.75), (1, -3.2))
     if os.environ.get("S4_HEAD", "1") == "1":      # head high at the upper left, travelling with the camera
-        hd = V((3.5, mix(-3.0, .2, sm(0, .8, u)), 8.0)); lk = hd + V((-2.0, -9, -2.2)); jw = keys(u, (0, .12), (.55, .15), (.75, .42), (1, .34))
+        hd = V((3.5, mix(-4.4, -1.9, sm(0, .8, u)), 8.9)); lk = hd + V((-2.0, -9, -2.2)); jw = keys(u, (0, .12), (.55, .15), (.75, .42), (1, .34))
     else: hd, lk, jw = V((1.0, 4.8, 7.0)), V((-.4, -9, 1.5)), .1
     dragon(t, hd, lk, jaw=jw, two_horns=True, claws={"L": (V((-.35, cy, cz)), keys(u, (0, .5), (.24, 0), (.6, .3), (1, .8)))})
     sh = .05 * math.exp(-max(0, u - .24) * 14) * (u > .24) * math.sin(t * 70)
