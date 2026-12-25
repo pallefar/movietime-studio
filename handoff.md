@@ -32,7 +32,7 @@
    - Painting starts from the layout alone, then applies one sheet per pass, because several sheets at once moved people out of position. A clip follows the depth guide when there is one.
    - The photo pass (Z-Image, 20 steps, 15 percent change, or 35 for close-ups) makes a painted frame look filmed, and comes last before the clip. New clips are checked for fades to black, and a film has one checklist that every chosen clip is marked against.
    - A shot with a 3D layout has to be approved (first, middle and last picture) before it is painted, and a new layout needs a new OK. Painting makes three tries by default. The painted frame can be laid over the layout to check that poses match. A crop of any frame can become a sheet for other shots. Each clip gets a strip of ten stills.
-   - On a Mac, a clip waits until about 16 GB of memory is free and names the biggest apps; "Start anyway" skips the wait. A clip that starts with over 10 GB swapped says it will be slow. The memory guard runs in its own process, so a hanging web server cannot hold it up.
+   - On a Mac, a clip waits until about 16 GB of memory is free and names the biggest apps; "Start anyway" skips the wait. A clip that starts with over 10 GB swapped and under 70 percent of memory free says it can be slow. The memory guard runs in its own process, so a hanging web server cannot hold it up.
    - Renders run one at a time, wait for other renders on the same computer, and stop when memory runs out. The lab never downloads models: it looks in `MOVIETIME_KLEIN_DIR`, `local_engines/klein-q8` or `data/*/models/klein-q8` (and `zimage-q4` beside it), and in `HF_HUB_CACHE` for LTX-2.3, Gemma 3 and the control add-on.
 
 ---

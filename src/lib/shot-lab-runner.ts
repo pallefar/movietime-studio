@@ -329,8 +329,12 @@ export function biggestApps(ps: string, count = 3): string {
     .join(", ");
 }
 
-/** With 8 GB on disk a three-second clip took under 4 minutes, and with 12 GB nearly 13. */
+/**
+ * A three-second clip took nearly 13 minutes with 12 GB on disk and 60% of memory free, but 2 minutes
+ * with 18 GB on disk and 76% free. Memory on disk only slows a clip when little is free as well.
+ */
 const SLOW_SWAP_GB = 10;
+const SLOW_FREE_PCT = 70;
 
 const listApps = async () => biggestApps((await runTool("/bin/ps", ["-axo", "rss=,comm="], 5000)).stdout);
 
@@ -444,9 +448,9 @@ async function runRender(job: LabJob, bin: string, args: string[]): Promise<void
     .filter(Boolean)
     .join(path.delimiter);
   const before = await memoryUse();
-  if (job.request.kind === "clip" && before && before.swapMb > SLOW_SWAP_GB * 1024) {
+  if (job.request.kind === "clip" && before && before.swapMb > SLOW_SWAP_GB * 1024 && before.freePct < SLOW_FREE_PCT) {
     const apps = await listApps();
-    job.note = `This clip can take 10 minutes or more, because ${Math.round(before.swapMb / 1024)} GB of memory has already moved to disk.${apps ? ` Using the most: ${apps}.` : ""}`;
+    job.note = `This clip can take 10 minutes or more, because ${Math.round(before.swapMb / 1024)} GB of memory has already moved to disk and only ${before.freePct}% is free.${apps ? ` Using the most: ${apps}.` : ""}`;
   }
   if (job.status !== "running") throw new Error("Cancelled");
 
