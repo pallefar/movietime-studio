@@ -61,7 +61,7 @@ CLOTH = mat("cloak", (.012, .012, .014), .95)
 GOLD = mat("helm", (.75, .43, .12), .3, .9)
 HELM = mat("helm_steel", (.045, .047, .055), .3, .8)  # the painted helm is black steel; only wings, brow and nose guard are gold
 SKIN = mat("skin", (.55, .34, .24), .6)
-STEEL = mat("sword", (.42, .44, .47), .28, .6)  # LTX-2.5 copies this: a dark guide blade came out as dark plastic
+STEEL = mat("sword", (.62, .68, .76), .35, .2, emit=.55)  # LTX-2.5 copies this: dark came out as plastic, mid grey vanished against the pale stone, so it glows a little
 MEYE = mat("man_eye", (.05, .04, .035), .25)
 SCALE = mat("scales", (.36, .17, .055), .45, .45, bump=.6, scale=9)
 HORN = mat("horn", (.12, .085, .06), .5)
