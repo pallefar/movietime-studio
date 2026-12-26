@@ -59,6 +59,7 @@ WATER = mat("water", (.02, .035, .05), .15)
 ARMOR = mat("armor", (.035, .035, .042), .38, .7)
 CLOTH = mat("cloak", (.012, .012, .014), .95)
 GOLD = mat("helm", (.75, .43, .12), .3, .9)
+HELM = mat("helm_steel", (.045, .047, .055), .3, .8)  # the painted helm is black steel; only wings, brow and nose guard are gold
 SKIN = mat("skin", (.55, .34, .24), .6)
 STEEL = mat("sword", (.42, .44, .47), .28, .6)  # LTX-2.5 copies this: a dark guide blade came out as dark plastic
 MEYE = mat("man_eye", (.05, .04, .035), .25)
@@ -201,20 +202,20 @@ for n in ("chest", "belly", "skirt"):
     T[n].data.transform(Matrix.Diagonal((1.25, .85, 1, 1)))
 def headgroup():
     parts = [ball("T_face", SKIN, "turin", (.088, .108, .13)),
-             ball("T_helm", GOLD, "turin", (.115, .138, .125), (0, -.01, .045)),
+             ball("T_helm", HELM, "turin", (.122, .146, .145), (0, -.01, .045)),
              box("T_brow", (0, .118, .035), (.2, .05, .035), GOLD, "turin"),
              box("T_nasal", (0, .135, -.015), (.026, .03, .11), GOLD, "turin", bevel=.008)]
-    for s in (-1, 1): parts.append(box("T_cheek", (s * .088, .055, -.045), (.022, .11, .14), GOLD, "turin", rot=(.15, 0, s * .15), bevel=.008))
+    for s in (-1, 1): parts.append(box("T_cheek", (s * .088, .055, -.045), (.022, .11, .14), HELM, "turin", rot=(.15, 0, s * .15), bevel=.008))
     def crest(bm):                                     # small dragon crest along the helm
-        pts = [(.17, .10), (.215, .13), (.21, .165), (.15, .185), (.10, .215), (.02, .20), (-.06, .22), (-.13, .175), (-.2, .15), (-.24, .07), (-.17, .06), (-.08, .13), (.03, .15), (.10, .135)]
+        pts = [(.135, .10), (.10, .16), (.02, .196), (-.07, .19), (-.135, .14), (-.155, .06), (-.13, .06), (-.09, .15), (.02, .16), (.10, .10)]   # low ridge, as painted
         a = [bm.verts.new((-.014, y, z)) for y, z in pts]; b = [bm.verts.new((.014, y, z)) for y, z in pts]
         bm.faces.new(a); bm.faces.new(b[::-1])
         for i in range(len(pts)): j = (i + 1) % len(pts); bm.faces.new((a[i], b[i], b[j], a[j]))
-    parts.append(bmobj("T_crest", crest, GOLD, "turin", False))
+    parts.append(bmobj("T_crest", crest, HELM, "turin", False))
     for s in (-1, 1):                                  # swept helm wings
         def wing(bm, s=s):
-            pts = [(.02, .03), (-.06, .15), (-.2, .27), (-.17, .17), (-.23, .15), (-.17, .09), (-.19, .05), (-.09, .0)]
-            a = [bm.verts.new((s * (.112 + .05 * max(0, -y * 3)), y, z)) for y, z in pts]; b = [bm.verts.new((v.co.x + s * .012, v.co.y, v.co.z)) for v in a]
+            pts = [(.03, -.02), (.02, .10), (-.05, .22), (-.13, .32), (-.135, .26), (-.17, .25), (-.165, .19), (-.19, .17), (-.175, .12), (-.185, .09), (-.155, .05), (-.15, .02), (-.08, -.03)]   # feathered fan, as painted
+            a = [bm.verts.new((s * (.118 + .38 * max(0, z - .02)), y, z)) for y, z in pts]; b = [bm.verts.new((v.co.x + s * .012, v.co.y, v.co.z)) for v in a]
             bm.faces.new(a); bm.faces.new(b[::-1])
             for i in range(len(pts)): j = (i + 1) % len(pts); bm.faces.new((a[i], b[i], b[j], a[j]))
         parts.append(bmobj("T_wing", wing, GOLD, "turin", False))
