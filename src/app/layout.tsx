@@ -2,9 +2,9 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "MovieTime Studio — Book to Movie Series",
+  title: "MovieTime Studio — Story, 3D and editing",
   description:
-    "Adapt any book into a consistent multi-episode movie series with MCP, Gemini/Veo, Continuity Bible, and a multi-track NLE timeline.",
+    "Plan a story, stage each shot in 3D, review generated takes and edit the finished sequence.",
 };
 
 export default function RootLayout({

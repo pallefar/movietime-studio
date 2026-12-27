@@ -4,6 +4,8 @@ import { useRef, useState } from "react";
 import {
   AlertTriangle,
   ArrowRight,
+  Box,
+  SlidersHorizontal,
   CheckCircle2,
   Film,
   Layers,
@@ -15,6 +17,7 @@ import {
   RefreshCw,
   Sparkles,
 } from "lucide-react";
+import { timecode } from "@/components/director/io";
 import { mediaUrl } from "@/lib/media-url";
 import type { ProjectBundle } from "@/lib/types";
 import { GreenlightPanel } from "./GreenlightPanel";
@@ -51,6 +54,7 @@ interface Props {
     action: "produce_shot" | "produce_episode",
     extra?: Record<string, unknown>
   ) => Promise<void>;
+  onOpenDirector?: (shotId: string, finish?: boolean) => void;
   onAutoAssembleTimeline: () => Promise<void>;
 }
 
@@ -61,6 +65,7 @@ export function ProductionQueueStage({
   busy,
   onBundleUpdate,
   onRunPipeline,
+  onOpenDirector,
   onAutoAssembleTimeline,
 }: Props) {
   const [batchRunning, setBatchRunning] = useState(false);
@@ -82,14 +87,11 @@ export function ProductionQueueStage({
     ? shots.filter((s) => s.actionPrompt.includes("[HERO MOTION]"))
     : shots;
   const readyCount = shots.filter((s) => s.status === "ready").length;
-  const partRuntimeMin = Math.round(
-    shots.reduce((acc, s) => acc + (s.durationSec || 0), 0) / 60
-  );
+  const runtime = timecode(shots.reduce((acc, s) => acc + s.durationSec, 0));
+  const pending = visibleShots.filter((s) => s.status !== "ready").length;
   const totalSeriesShots = bundle.shots.length;
   const totalSeriesReady = bundle.shots.filter((s) => s.status === "ready").length;
-  const totalSeriesMin = Math.round(
-    bundle.shots.reduce((acc, s) => acc + (s.durationSec || 0), 0) / 60
-  );
+  const totalRuntime = timecode(bundle.shots.reduce((acc, s) => acc + s.durationSec, 0));
   const seriesPct =
     totalSeriesShots > 0
       ? Math.round((totalSeriesReady / totalSeriesShots) * 100)
@@ -247,23 +249,39 @@ export function ProductionQueueStage({
 
   return (
     <div className="space-y-5">
-      {/* Studio Pre-Production Greenlight Audit */}
-      <GreenlightPanel
-        projectId={bundle.project.id}
-        refreshKey={`${bundle.shots.length}-${totalSeriesReady}-${bundle.characters.length}`}
-      />
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h2 className="font-editorial text-3xl tracking-tight text-[#161614]">Production queue</h2>
+        <span className="text-xs tabular-nums text-[#5E5C55]">
+          {readyCount} of {shots.length} ready ·{" "}
+          <span className="font-mono" title="Minutes, seconds and frames at 24 fps">{runtime}</span>
+        </span>
+      </div>
+      {batchStatus && (
+        <p role="status" className="rounded-lg border border-[#E5E2DA] bg-white px-4 py-3 text-xs text-[#161614]">
+          {batchStatus}
+        </p>
+      )}
 
       {/* Series-Wide Resumable Batch Production Bar */}
-      <div className="rounded-xl border border-[#E5E2DA] bg-white p-5">
+      <details className="open:space-y-4 rounded-xl border border-[#E5E2DA] bg-white px-4 py-3">
+        <summary className="cursor-pointer text-xs font-semibold text-[#161614]">
+          Series settings &amp; preflight
+          <span className="ml-2 font-normal text-[#5E5C55]">
+            {totalSeriesReady} of {totalSeriesShots} ready · {seriesPct}%
+          </span>
+        </summary>
+        <GreenlightPanel
+          projectId={bundle.project.id}
+          refreshKey={`${bundle.shots.length}-${totalSeriesReady}-${bundle.characters.length}`}
+        />
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#5E5C55]">
               <Layers className="h-3.5 w-3.5 text-[#C84B31]" />
-              Full-Series Resumable Production Queue
+              Series production
             </div>
             <p className="mt-0.5 text-xs text-[#5E5C55]">
-              {batchStatus ||
-                `${totalSeriesReady} of ${totalSeriesShots} shots rendered (~${totalSeriesMin} min total across ${bundle.episodes.length} parts).`}
+              {bundle.episodes.length} {bundle.episodes.length === 1 ? "part" : "parts"} · {totalRuntime} (24 fps)
             </p>
           </div>
 
@@ -276,7 +294,7 @@ export function ProductionQueueStage({
                 )
               }
               disabled={expanding || batchRunning}
-              className="rounded-md border border-[#E5E2DA] bg-[#FAF9F6] px-2.5 py-1.5 text-xs font-medium text-[#161614]"
+              className="max-w-[72vw] truncate rounded-md border border-[#E5E2DA] bg-[#FAF9F6] px-2.5 py-1.5 text-xs font-medium text-[#161614]"
               title="Choose movie length & book fidelity"
             >
               <option value="unabridged">
@@ -350,16 +368,17 @@ export function ProductionQueueStage({
             />
           </div>
         </div>
-      </div>
+      </details>
 
       {/* Episode-Specific Controls Bar */}
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#E5E2DA] bg-white px-5 py-3.5">
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
           <Film className="h-4 w-4 text-[#C84B31]" />
           <select
+            aria-label="Production episode"
             value={selectedEpisodeId}
             onChange={(e) => onSelectEpisode(e.target.value)}
-            className="rounded-md border border-[#E5E2DA] bg-[#FAF9F6] px-3 py-1.5 text-xs font-semibold text-[#161614]"
+            className="max-w-[65vw] truncate rounded-md border border-[#E5E2DA] bg-[#FAF9F6] px-3 py-2 text-xs font-semibold text-[#161614] sm:max-w-80"
           >
             {bundle.episodes.map((ep) => {
               const epShots = bundle.shots.filter((s) => s.episodeId === ep.id);
@@ -371,59 +390,60 @@ export function ProductionQueueStage({
               );
             })}
           </select>
-          <span className="rounded border border-[#E5E2DA] bg-[#FAF9F6] px-2.5 py-1 font-mono text-xs text-[#5E5C55]">
-            {readyCount} / {shots.length} Ready · ~{partRuntimeMin} min
-          </span>
 
           <label className="flex cursor-pointer items-center gap-1.5 rounded border border-[#E5E2DA] bg-[#FAF9F6] px-2.5 py-1 text-xs font-medium text-[#161614]">
             <input
               type="checkbox"
+              disabled={batchRunning || (!heroOnly && !heroCount)}
               checked={heroOnly}
               onChange={(e) => setHeroOnly(e.target.checked)}
               className="accent-[#C84B31]"
             />
             <Sparkles className="h-3 w-3 text-[#C84B31]" />
-            Hero Motion Only ({heroCount})
+            Hero motion only ({heroCount})
           </label>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <button
-            onClick={() => handleResumableBatch("episode")}
-            disabled={shots.length === 0 || batchRunning || Boolean(busy)}
+            onClick={() => {
+              if (batchRunning) stopFlagRef.current = true;
+              else void handleResumableBatch("episode");
+            }}
+            disabled={!batchRunning && (!pending || expanding || Boolean(busy))}
+            title="Produce pending shots and assemble the episode timeline"
             className="flex items-center gap-1.5 rounded-md border border-[#E5E2DA] bg-[#FAF9F6] px-3.5 py-1.5 text-xs font-semibold text-[#161614] hover:border-[#161614] disabled:opacity-40"
           >
             {batchRunning ? (
-              <Loader2 className="h-3.5 w-3.5 animate-spin text-[#C84B31]" />
+              <Pause className="h-3.5 w-3.5 text-[#C84B31]" />
             ) : (
               <Play className="h-3.5 w-3.5 text-[#C84B31]" />
             )}
-            Produce This Part
+            {batchRunning ? "Pause queue" : `Produce pending (${pending})`}
           </button>
 
           <button
             onClick={onAutoAssembleTimeline}
-            disabled={readyCount === 0 || Boolean(busy)}
+            disabled={readyCount === 0 || batchRunning || expanding || Boolean(busy)}
+            title="Build a new edit from the episode shots, replacing the current timeline"
             className="flex items-center gap-1.5 rounded-md bg-[#161614] px-4 py-1.5 text-xs font-semibold text-white hover:bg-[#2E2E2B] disabled:opacity-40"
           >
-            Open in NLE Timeline
+            {bundle.timelines[selectedEpisodeId]?.clips.length ? "Rebuild timeline" : "Assemble timeline"}
             <ArrowRight className="h-3.5 w-3.5" />
           </button>
         </div>
       </div>
 
       {/* Universal Episode Packager (Parts 1–9) */}
-      <div className="rounded-xl border border-[#E5E2DA] bg-white p-5">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#5E5C55]">
-              <Package className="h-3.5 w-3.5 text-[#C84B31]" />
-              Universal Episode Packager (Parts 1–9 · -14 LUFS Master + Shorts)
-            </div>
-            <p className="mt-0.5 text-xs text-[#5E5C55]">
-              Auto-splits long features into balanced A/B/C acts at scene boundaries, matches 10 stereo orchestral/foley stems, burns intros &amp; .srt captions, and cuts 9:16 Vertical Shorts.
-            </p>
-          </div>
+      <details className="rounded-xl border border-[#E5E2DA] bg-white px-4 py-3">
+        <summary className="cursor-pointer text-xs font-semibold text-[#161614]">
+          Episode delivery
+          <span className="ml-2 font-normal text-[#5E5C55]">Master, score &amp; vertical shorts</span>
+        </summary>
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
+          <p className="text-xs leading-relaxed text-[#5E5C55]">
+            Split the film at scene boundaries, match a score, add captions and cut 9:16 shorts.
+          </p>
 
           <div className="flex flex-wrap items-center gap-2">
             <select
@@ -533,20 +553,30 @@ export function ProductionQueueStage({
             </div>
           </div>
         )}
-      </div>
+      </details>
 
       {/* Shot Production Grid */}
-      <div className="grid gap-4 md:grid-cols-2">
+      {!visibleShots.length && (
+        <div className="rounded-xl border border-dashed border-[#E5E2DA] bg-white p-10 text-center text-sm text-[#5E5C55]">
+          {heroOnly ? (
+            <button onClick={() => setHeroOnly(false)} className="underline">No hero shots. Show all shots</button>
+          ) : "Create shots in Storyboard to start production."}
+        </div>
+      )}
+      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
         {visibleShots.map((shot) => (
           <div
             key={shot.id}
-            className="overflow-hidden rounded-xl border border-[#E5E2DA] bg-white"
+            className="flex flex-col overflow-hidden rounded-xl border border-[#E5E2DA] bg-white"
           >
-            <div className="relative aspect-video bg-[#0B0B0C]">
+            <div className="relative aspect-video bg-[#10141A]">
               {shot.videoPath ? (
                 <video
                   src={mediaUrl(shot.proxyPath || shot.videoPath)}
                   controls
+                  playsInline
+                  poster={mediaUrl(shot.storyboardImagePath)}
+                  preload={shot.shotNumber <= 6 ? "metadata" : "none"}
                   className="h-full w-full object-contain"
                 />
               ) : shot.storyboardImagePath ? (
@@ -556,11 +586,16 @@ export function ProductionQueueStage({
                   alt={`Shot ${shot.shotNumber}`}
                   className="h-full w-full object-cover opacity-80"
                 />
-              ) : null}
+              ) : (
+                <div className="flex h-full flex-col items-center justify-center gap-2 text-xs text-white/70">
+                  <Film size={24} strokeWidth={1.4} />
+                  Awaiting render
+                </div>
+              )}
 
-              <div className="absolute left-3 top-3 flex items-center gap-2">
+              <div className="pointer-events-none absolute left-3 top-3 flex items-center gap-2">
                 <span className="rounded bg-black/75 px-2 py-0.5 font-mono text-[11px] font-semibold text-white">
-                  SHOT {shot.shotNumber}
+                  SHOT {shot.shotNumber} · {shot.durationSec}s
                 </span>
                 {shot.status === "ready" && (
                   <span className="flex items-center gap-1 rounded bg-white/90 px-2 py-0.5 text-[11px] font-semibold text-emerald-700">
@@ -584,20 +619,42 @@ export function ProductionQueueStage({
             </div>
 
             <div className="space-y-3 p-4">
-              <div className="flex items-start justify-between gap-2">
-                <p className="text-xs leading-relaxed text-[#5E5C55]">
-                  {shot.actionPrompt}
-                </p>
+              <div className="flex flex-wrap items-center gap-2">
+                {onOpenDirector && (
+                  <button
+                    onClick={() => onOpenDirector(shot.id)}
+                    disabled={Boolean(busy) || batchRunning || expanding}
+                    aria-label={`Edit shot ${shot.shotNumber} in 3D Studio`}
+                    className="flex items-center gap-1.5 rounded-md border border-[#C84B31]/50 px-3 py-1.5 text-xs font-semibold text-[#161614] hover:border-[#C84B31] disabled:opacity-40"
+                  >
+                    <Box className="h-3.5 w-3.5 text-[#C84B31]" /> 3D Studio
+                  </button>
+                )}
+                {onOpenDirector && shot.videoPath && (
+                  <button
+                    onClick={() => onOpenDirector(shot.id, true)}
+                    disabled={Boolean(busy) || batchRunning || expanding}
+                    aria-label={`Finish shot ${shot.shotNumber}`}
+                    className="flex items-center gap-1.5 rounded-md bg-[#161614] px-3 py-1.5 text-xs font-semibold text-white hover:opacity-80 disabled:opacity-40"
+                  >
+                    <SlidersHorizontal className="h-3.5 w-3.5" /> Finish
+                  </button>
+                )}
                 <button
                   onClick={() =>
                     onRunPipeline("produce_shot", { shotId: shot.id })
                   }
-                  disabled={Boolean(busy) || batchRunning}
-                  className="flex shrink-0 items-center gap-1 rounded-md border border-[#E5E2DA] bg-[#FAF9F6] px-2.5 py-1.5 text-[11px] font-medium text-[#161614] hover:border-[#161614] disabled:opacity-40"
+                  disabled={Boolean(busy) || batchRunning || expanding}
+                  className="ml-auto flex shrink-0 items-center gap-1 rounded-md border border-[#E5E2DA] bg-[#FAF9F6] px-2.5 py-1.5 text-xs font-medium text-[#161614] hover:border-[#161614] disabled:opacity-40"
                 >
                   <RefreshCw className="h-3 w-3" />
                   {shot.videoPath ? "Re-render" : "Render"}
                 </button>
+              </div>
+
+              <div className="space-y-1">
+                <h3 className="text-xs font-semibold text-[#161614]">{shot.shotType} · {shot.cameraMove}</h3>
+                <p className="break-words text-xs leading-relaxed text-[#5E5C55]">{shot.actionPrompt}</p>
               </div>
 
               {shot.error && (
@@ -610,7 +667,7 @@ export function ProductionQueueStage({
                 <div className="space-y-2 border-t border-[#F0EEE8] pt-2.5">
                   <div className="flex items-center gap-1.5 text-[11px] font-semibold text-[#161614]">
                     <Mic className="h-3.5 w-3.5 text-[#C84B31]" />
-                    Spoken Dialogue / Narration
+                    Dialogue &amp; narration
                   </div>
                   {shot.dialogue.map((d) => (
                     <div

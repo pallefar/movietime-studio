@@ -29,6 +29,9 @@ services:
         condition: service_healthy
     environment:
       DATABASE_URL: postgresql://movietime:movietime@postgres:5432/movietime
+      DIRECTOR_CATALOG_TOKEN: ${DIRECTOR_CATALOG_TOKEN:-}
+      DEEPSEEK_MODEL: ${DEEPSEEK_MODEL:-}
+      DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
     ports:
       - "3100:3100"

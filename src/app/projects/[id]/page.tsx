@@ -1,10 +1,12 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import dynamic from "next/dynamic";
 import { useParams, useRouter } from "next/navigation";
 import {
   ArrowLeft,
   BookOpen,
+  Box,
   Camera,
   Clapperboard,
   Film,
@@ -28,6 +30,8 @@ import { BookIngestStage } from "@/components/stages/BookIngestStage";
 import { ContinuityBibleStage } from "@/components/stages/ContinuityBibleStage";
 import { ExplainerStudioStage } from "@/components/stages/ExplainerStudioStage";
 import { LocalGeneratorStage } from "@/components/stages/LocalGeneratorStage";
+import type { PreviewAsset } from "@/lib/previz";
+import { PrevizStage } from "@/components/stages/PrevizStage";
 import { ProductionQueueStage } from "@/components/stages/ProductionQueueStage";
 import { ReleaseHubStage } from "@/components/stages/ReleaseHubStage";
 import { SeriesBibleStage } from "@/components/stages/SeriesBibleStage";
@@ -45,6 +49,8 @@ import type {
   TimelineState,
 } from "@/lib/types";
 
+const Studio = dynamic(() => import("@/components/director/Studio"), {ssr:false,loading:()=> <div className="min-h-screen bg-zinc-950 p-10 text-white">Opening 3D Studio…</div>});
+
 const STAGES: Array<{
   id: StudioStage;
   num: string;
@@ -56,6 +62,8 @@ const STAGES: Array<{
   { id: "continuity", num: "03", label: "Continuity", icon: Users },
   { id: "generator", num: "04", label: "Generator", icon: Sparkles },
   { id: "storyboard", num: "05", label: "Storyboard", icon: Camera },
+  { id: "director", num: "05B", label: "3D Studio", icon: Box },
+  { id: "previz", num: "05C", label: "Quick Preview", icon: Box },
   { id: "production", num: "06", label: "Production", icon: Clapperboard },
   { id: "timeline", num: "07", label: "Timeline", icon: Scissors },
   { id: "release", num: "08", label: "Release Hub", icon: Globe },
@@ -83,7 +91,7 @@ const WORKSPACES: Array<{
     label: "Director & Storyboard",
     shortcut: "Alt+2",
     icon: Clapperboard,
-    stages: ["storyboard", "generator", "production"],
+    stages: ["storyboard", "generator", "director", "previz", "production"],
   },
   {
     id: "timeline",
@@ -106,6 +114,12 @@ export default function ProjectStudioPage() {
   const router = useRouter();
   const projectId = params.id;
 
+  const [directorEntry, setDirectorEntry] = useState<{
+    shot?: string;
+    finish?: boolean;
+    from: StudioStage;
+  }>({ from: "storyboard" });
+  const [preview, setPreview] = useState<PreviewAsset>();
   const [bundle, setBundle] = useState<ProjectBundle | null>(null);
   const [activeStage, setActiveStage] = useState<StudioStage>("ingest");
   const [selectedEpisodeId, setSelectedEpisodeId] = useState<string>("");
@@ -141,6 +155,7 @@ export default function ProjectStudioPage() {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (document.querySelector(".ds")) return;
       if (!e.altKey || e.ctrlKey || e.metaKey) return;
       if (e.code === "Digit1" || e.key === "1") {
         e.preventDefault();
@@ -188,7 +203,21 @@ export default function ProjectStudioPage() {
       } else {
         manuscriptLoadedRef.current = data.chapters.some((c) => Boolean(c.content));
       }
-      setActiveStage((prev) => (prev ? data.project.stage || prev : "ingest"));
+      const query = new URLSearchParams(window.location.search);
+      const direct = query.get("stage")==="director";
+      setActiveStage((prev) => direct ? "director" : data.project.stage || prev);
+      const requested = query.get("episode");
+      if (direct) {
+        setDirectorEntry({
+          shot: query.get("shot") || undefined,
+          finish: query.get("mode") === "finish",
+          from: "storyboard",
+        });
+      }
+      if (direct && requested && data.episodes.some(ep=>ep.id===requested)) {
+        setSelectedEpisodeId(requested);
+        return;
+      }
       if (data.episodes[0]?.id) {
         setSelectedEpisodeId((prev) => prev || data.episodes[0].id);
       }
@@ -473,7 +502,8 @@ export default function ProjectStudioPage() {
       }),
     });
     const updated = await res.json();
-    if (res.ok) setBundle(updated);
+    if (!res.ok) throw new Error(updated.error || "Could not save this timeline.");
+    setBundle(updated);
   };
 
   if (!bundle) {
@@ -500,6 +530,27 @@ export default function ProjectStudioPage() {
   }
 
   const effectiveEpisodeId = selectedEpisodeId || bundle.episodes[0]?.id || "";
+  const openDirector = (shot?: string, finish = false) => {
+    const query = new URLSearchParams({ stage: "director", episode: effectiveEpisodeId });
+    if (shot) query.set("shot", shot);
+    if (finish) query.set("mode", "finish");
+    window.history.replaceState(null, "", window.location.pathname + "?" + query);
+    setDirectorEntry({ shot, finish, from: activeStage });
+    setActiveStage("director");
+  };
+  if (activeStage === "director") {
+    const leave = (stage: StudioStage) => {
+      window.history.replaceState(null,"",window.location.pathname);
+      setActiveStage(stage);
+    };
+    return <>
+      <Studio key={effectiveEpisodeId} bundle={bundle} episode={effectiveEpisodeId}
+        startShot={directorEntry.shot} startFinish={directorEntry.finish}
+        exit={() => leave(directorEntry.from)} settings={() => setSettingsOpen(true)}
+        timeline={asset=>{setPreview(asset);leave("timeline")}} />
+      <ProviderSettingsModal open={settingsOpen} onClose={()=>setSettingsOpen(false)} />
+    </>;
+  }
   const pendingJobs = (bundle.agentJobs || []).filter(
     (j) => j.status === "pending" || j.status === "in_progress"
   );
@@ -555,14 +606,14 @@ export default function ProjectStudioPage() {
 
       {/* Studio Top Bar */}
       <header
-        className={`sticky top-0 z-30 border-b backdrop-blur ${
+        className={`lg:sticky top-0 z-30 border-b backdrop-blur ${
           theme === "dark"
             ? "border-[#2B2E37] bg-[#14161B]/95"
             : "border-[#E5E2DA] bg-[#F6F5F1]/95"
         }`}
       >
         <div className="mx-auto flex max-w-[1540px] flex-wrap items-center justify-between gap-3 px-5 py-2.5">
-          <div className="flex items-center gap-3">
+          <div className="flex min-w-0 items-center gap-3">
             <button
               onClick={() => router.push("/")}
               className="rounded-md border border-[#E5E2DA] bg-white p-1.5 text-[#5E5C55] transition hover:border-[#161614] hover:text-[#161614]"
@@ -570,8 +621,8 @@ export default function ProjectStudioPage() {
             >
               <ArrowLeft className="h-4 w-4" />
             </button>
-            <div>
-              <h1 className="font-editorial text-base font-normal text-[#161614]">
+            <div className="min-w-0">
+              <h1 title={bundle.project.title} className="max-w-[65vw] truncate font-editorial text-base font-normal text-[#161614] md:max-w-60">
                 {bundle.project.title}
               </h1>
               <p className="font-mono text-[11px] text-[#8A877E]">
@@ -581,10 +632,10 @@ export default function ProjectStudioPage() {
             </div>
           </div>
 
-          {/* 5-Workspace Primary Navigation Bar */}
+          {/* Workspace navigation */}
           <nav
             aria-label="Primary Workspaces"
-            className="flex flex-wrap items-center gap-1 rounded-xl border border-[#E5E2DA] bg-[#EFECE6] p-1"
+            className="flex max-w-full items-center gap-1 overflow-x-auto rounded-xl border border-[#E5E2DA] bg-[#EFECE6] p-1"
           >
             {WORKSPACES.map((ws) => {
               const Icon = ws.icon;
@@ -597,6 +648,8 @@ export default function ProjectStudioPage() {
                       setActiveStage(ws.stages[0]);
                     }
                   }}
+                  aria-label={ws.label}
+                  aria-pressed={isActive}
                   title={`${ws.label} (${ws.shortcut})`}
                   className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
                     isActive
@@ -610,9 +663,6 @@ export default function ProjectStudioPage() {
                     }`}
                   />
                   <span className="hidden md:inline">{ws.label}</span>
-                  <span className="hidden lg:inline font-mono text-[10px] text-[#8A877E]">
-                    {ws.shortcut}
-                  </span>
                 </button>
               );
             })}
@@ -628,7 +678,7 @@ export default function ProjectStudioPage() {
             </a>
           </nav>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             {bundle.episodes.length > 0 && (
               <select
                 value={effectiveEpisodeId}
@@ -661,7 +711,6 @@ export default function ProjectStudioPage() {
               ) : (
                 <Moon className="h-3.5 w-3.5 text-[#5E5C55]" />
               )}
-              <span className="hidden xl:inline">{theme === "dark" ? "Light" : "Cinema Dark"}</span>
             </button>
             <GpuWorkersBadge />
             <StudioUpdateButton />
@@ -682,18 +731,16 @@ export default function ProjectStudioPage() {
               theme === "dark" ? "border-[#23262F] bg-[#111215]/70" : "border-[#ECE9E2] bg-[#FAF9F6]/80"
             }`}
           >
-            <div className="mx-auto flex max-w-[1540px] flex-wrap items-center gap-1.5 px-5 py-1.5">
-              <span className="mr-1 font-mono text-[10px] uppercase tracking-wider text-[#8A877E]">
-                {currentWorkspace.label}:
-              </span>
+            <div className="mx-auto flex max-w-[1540px] items-center gap-1 overflow-x-auto px-5 py-2">
               {currentWorkspaceStages.map((st) => {
                 const Icon = st.icon;
                 const isActive = activeStage === st.id;
                 return (
                   <button
                     key={st.id}
-                    onClick={() => setActiveStage(st.id)}
-                    className={`flex items-center gap-1.5 rounded-full border px-3 py-1 text-[11px] font-medium transition ${
+                    onClick={() => st.id === "director" ? openDirector() : setActiveStage(st.id)}
+                    aria-pressed={isActive}
+                    className={`flex shrink-0 items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition ${
                       isActive
                         ? "border-[#C84B31] bg-white text-[#161614] shadow-xs"
                         : "border-transparent text-[#5E5C55] hover:border-[#E5E2DA] hover:bg-white/60 hover:text-[#161614]"
@@ -704,7 +751,7 @@ export default function ProjectStudioPage() {
                         isActive ? "text-[#C84B31]" : "text-[#8A877E]"
                       }`}
                     />
-                    <span className="font-mono text-[10px] text-[#8A877E]">{st.num}</span>
+                    <span className="hidden font-mono text-[10px] text-[#8A877E] lg:inline">{st.num}</span>
                     <span>{st.label}</span>
                   </button>
                 );
@@ -796,9 +843,18 @@ export default function ProjectStudioPage() {
               handlePatchEntity("shot", shot as unknown as Record<string, unknown>)
             }
             onRunPipeline={handleRunPipeline}
+            onOpenPreviz={() => openDirector()}
+            onOpenDirector={openDirector}
             onOpenProduction={() => setActiveStage("production")}
             onSelectCharacter={handleJumpToCharacter}
           />
+        )}
+
+        {activeStage === "previz" && (
+          <PrevizStage key={effectiveEpisodeId} project={projectId} episode={effectiveEpisodeId}
+            shots={bundle.shots.filter(s => s.episodeId === effectiveEpisodeId)}
+            sendToTimeline={(asset) => { setPreview(asset); setActiveStage("timeline"); }}
+            navigate={setActiveStage} />
         )}
 
         {activeStage === "production" && (
@@ -810,15 +866,18 @@ export default function ProjectStudioPage() {
             onBundleUpdate={setBundle}
             onRunPipeline={handleRunPipeline}
             onAutoAssembleTimeline={handleAutoAssembleTimeline}
+            onOpenDirector={openDirector}
           />
         )}
 
         {activeStage === "timeline" && (
           <TimelineEditorStage
+            preview={preview?.episode === effectiveEpisodeId ? preview : undefined}
             bundle={bundle}
             selectedEpisodeId={effectiveEpisodeId}
             onSelectEpisode={handleSelectEpisode}
             onSaveTimeline={handleSaveTimeline}
+            onOpenDirector={openDirector}
             onAutoAssemble={handleAutoAssembleTimeline}
             onBundleUpdate={setBundle}
           />

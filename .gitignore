@@ -49,3 +49,6 @@ chronicles-of-arda-web/public/downloads/
 studio-cloud/node_modules/
 studio-cloud/.wrangler/
 studio-cloud/.dev.vars
+
+# Local Codex handoffs
+.director-inbox/

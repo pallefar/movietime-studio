@@ -248,7 +248,7 @@ export default function DashboardPage() {
     <div className="min-h-screen bg-[#F6F5F1] text-[#161614]">
       {/* Quiet Editorial Header */}
       <header className="border-b border-[#E5E2DA] bg-[#F6F5F1]/90 backdrop-blur">
-        <div className="mx-auto flex max-w-6xl items-center justify-between px-6 py-4">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-5 py-4">
           <div className="flex items-center gap-3">
             <div className="flex h-8 w-8 items-center justify-center rounded-md bg-[#161614] text-white">
               <Film className="h-4 w-4" />
@@ -261,21 +261,21 @@ export default function DashboardPage() {
             </span>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <a
               href="/channel-analyzer"
               className="flex items-center gap-1.5 rounded-md border border-[#E5E2DA] bg-white px-3 py-1.5 text-xs font-semibold text-[#161614] transition hover:border-[#C8A15A] hover:bg-[#FAF6EE]"
             >
-              🔍 Channel Analyzer
+              Channel Analyzer
             </a>
             <a
               href="/fleet"
               className="flex items-center gap-1.5 rounded-md border border-[#C8A15A] bg-[#161614] px-3 py-1.5 text-xs font-semibold text-[#F3D598] transition hover:bg-[#26231D]"
             >
-              ⚡ GPU Fleet Wizard
+              GPU Fleet
             </a>
             <button
-              onClick={() => setShowManual((v) => !v)}
+              onClick={() => { setShowManual(true); requestAnimationFrame(() => document.getElementById("blank-title")?.focus()); }}
               className="rounded-md border border-[#E5E2DA] bg-white px-3 py-1.5 text-xs font-medium text-[#161614] transition hover:border-[#CBC7BC]"
             >
               Blank Project
@@ -292,16 +292,27 @@ export default function DashboardPage() {
         </div>
       </header>
 
-      <main className="mx-auto max-w-6xl space-y-12 px-6 py-12">
+      <main className="mx-auto max-w-6xl space-y-10 px-5 py-6">
         {/* Editorial Intro + Book Upload & AI Analysis */}
         <section className="space-y-6">
-          <div className="max-w-2xl space-y-2">
-            <h1 className="font-editorial text-4xl font-normal tracking-tight text-[#161614]">
-              Turn a manuscript into a film series.
-            </h1>
-            <p className="text-sm leading-relaxed text-[#5E5C55]">
-              Upload any book to have AI analyze its chapters, cast, tone, and visual language—then create a structured series project ready for storyboarding and editing.
-            </p>
+          <div className="relative isolate overflow-hidden rounded-3xl bg-[#12262d] p-7 text-white sm:p-10">
+            <svg aria-hidden="true" viewBox="0 0 640 300" preserveAspectRatio="xMaxYMid slice" className="absolute inset-y-0 right-0 -z-10 h-full w-full opacity-30 sm:w-2/3 sm:opacity-100">
+              <defs>
+                <linearGradient id="sky" x2="0" y2="1"><stop stopColor="#284353"/><stop offset="1" stopColor="#ffba84"/></linearGradient>
+                <linearGradient id="haze"><stop stopColor="#12262d"/><stop offset=".7" stopColor="#12262d" stopOpacity="0"/></linearGradient>
+              </defs>
+              <path fill="url(#sky)" d="M0 0h640v300H0z"/>
+              <circle cx="460" cy="128" r="63" fill="#ffda9d"/>
+              <path fill="#915c52" d="M0 218L220 84l92 76 41-15 115 56 103-83 70-32v214H0z"/>
+              <path fill="#354550" d="M0 124l160-22 174 108 95 26 96-45 116-76v185H0z"/>
+              <path fill="#152a32" d="M0 145l217 61 184 61 99-21 140-71v125H0z"/>
+              <path fill="#0c1e25" d="M0 240l396 44 173-51 71-31v98H0z"/>
+              <path fill="url(#haze)" d="M0 0h640v300H0z"/>
+            </svg>
+            <p className="mb-4 font-mono text-[11px] uppercase tracking-[.22em] text-orange-200">MovieTime / Studio</p>
+            <h1 className="font-editorial max-w-lg text-4xl tracking-tight sm:text-5xl">From manuscript<br/>to moving picture</h1>
+            <p className="mt-4 max-w-sm text-sm leading-relaxed text-stone-200">Build a storyboard, block the episode in 3D and take your chosen cut into the edit.</p>
+            {!!projects.length && <a className="mt-5 inline-flex items-center gap-2 rounded-full bg-[#ffe1b7] px-4 py-2 text-xs font-semibold text-[#12262d]" href="#library">Open library ({projects.length}) <ArrowRight size={14}/></a>}
           </div>
 
           {error && (
@@ -837,7 +848,7 @@ export default function DashboardPage() {
               <div className="grid gap-3 sm:grid-cols-4">
                 <input
                   type="text"
-                  placeholder="Project Title"
+                  id="blank-title" placeholder="Project Title"
                   value={manualTitle}
                   onChange={(e) => setManualTitle(e.target.value)}
                   className="rounded-md border border-[#E5E2DA] bg-[#FAF9F6] px-3 py-2 text-xs text-[#161614] focus:border-[#161614] focus:bg-white focus:outline-none sm:col-span-2"
@@ -876,7 +887,7 @@ export default function DashboardPage() {
         </section>
 
         {/* Projects Library */}
-        <section className="space-y-4">
+        <section id="library" className="space-y-4">
           <div className="flex items-center justify-between border-b border-[#E5E2DA] pb-3">
             <h2 className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#5E5C55]">
               <BookOpen className="h-3.5 w-3.5" />
@@ -898,9 +909,22 @@ export default function DashboardPage() {
                 <div
                   key={p.id}
                   onClick={() => router.push(`/projects/${p.id}`)}
-                  className="group flex cursor-pointer flex-col justify-between rounded-xl border border-[#E5E2DA] bg-white p-5 transition hover:border-[#161614]"
+                  className="group flex cursor-pointer flex-col justify-between overflow-hidden rounded-xl border border-[#E5E2DA] bg-white p-5 transition hover:border-[#161614]"
                 >
                   <div>
+                    {p.review && (
+                      <div className="-mx-5 -mt-5 mb-4 bg-[#0b1620]" onClick={(event) => event.stopPropagation()}>
+                        <video
+                          aria-label={p.review.label}
+                          className="aspect-video w-full object-contain"
+                          poster={mediaUrl(p.review.poster)}
+                          src={mediaUrl(p.review.video)}
+                          preload={p.review.poster ? "none" : "metadata"}
+                          controls
+                          playsInline
+                        />
+                      </div>
+                    )}
                     <div className="mb-2 flex items-start justify-between gap-2">
                       <h3 className="font-editorial text-lg font-normal text-[#161614] group-hover:text-[#C84B31]">
                         {p.title}
@@ -923,6 +947,20 @@ export default function DashboardPage() {
                     )}
                   </div>
 
+                  <div className="mt-auto flex flex-wrap items-center gap-4 pt-4">
+                    <a href={`/projects/${p.id}?stage=director`} onClick={e=>e.stopPropagation()} className="inline-flex w-fit items-center gap-2 rounded-lg bg-[#19332f] px-3 py-2 text-xs font-semibold text-white hover:bg-[#305045]">Open 3D Studio <ArrowRight size={14}/></a>
+                    {p.promptEpisodeId && (
+                      <a href={`/projects/${p.id}?stage=director&episode=${encodeURIComponent(p.promptEpisodeId)}&mode=prompts`}
+                        onClick={e=>e.stopPropagation()} className="text-xs font-semibold text-[#305045] hover:underline">
+                        Review prompts
+                      </a>
+                    )}
+                    {p.review && (
+                      <a href={`/projects/${p.id}?stage=timeline`} onClick={e=>e.stopPropagation()} className="inline-flex items-center gap-1 text-xs font-semibold text-[#305045] hover:underline">
+                        <Film size={14}/> Timeline
+                      </a>
+                    )}
+                  </div>
                   <div className="mt-5 flex items-center justify-between border-t border-[#F0EEE8] pt-3 font-mono text-[11px] text-[#8A877E]">
                     <span className="uppercase text-[#161614]">
                       {p.stage} · {p.aspectRatio}

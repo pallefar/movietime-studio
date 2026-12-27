@@ -1,0 +1,13 @@
+.git
+**/node_modules
+**/.next
+**/.env*
+**/.dev.vars*
+**/.wrangler
+**/data
+**/exports
+**/*.tsbuildinfo
+**/*.safetensors
+.director-inbox
+companion-gpu-worker
+chronicles-of-arda-web

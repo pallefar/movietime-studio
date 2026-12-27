@@ -6,7 +6,10 @@
     "dev": "next dev --port 3100",
     "build": "next build",
     "start": "next start --port 3100",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "build:previz": "g++ -O2 -std=c++17 scripts/previz/camera.cpp -o node_modules/.bin/studio-camera",
+    "build:cinema": "g++ -std=c++17 -O3 -ffast-math -fopenmp scripts/previz/cinema.cpp -l:libembree4.so.4 -o node_modules/.bin/studio-cinema",
+    "build:world": "g++ -O2 -std=c++17 scripts/previz/world.cpp -o node_modules/.bin/studio-world"
   },
   "dependencies": {
     "@google/genai": "^3.6.1",
@@ -20,6 +23,7 @@
     "pg": "^8.23.1",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
+    "three": "^0.180.0",
     "uuid": "^11.1.0",
     "zod": "^3.25.0"
   },
@@ -30,6 +34,7 @@
     "@types/pg": "^8.23.1",
     "@types/react": "^19.1.0",
     "@types/react-dom": "^19.1.0",
+    "@types/three": "^0.180.0",
     "tailwindcss": "^4.1.8",
     "typescript": "^5.8.3"
   }

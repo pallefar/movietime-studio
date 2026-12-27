@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import {
   ArrowRight,
+  Box,
   Camera,
   CheckSquare,
   ChevronDown,
@@ -16,6 +17,7 @@ import {
   Square,
   X,
 } from "lucide-react";
+import { timecode } from "@/components/director/io";
 import { mediaUrl } from "@/lib/media-url";
 import { DirectorDailiesModal } from "@/components/ui/DirectorDailiesModal";
 import type {
@@ -101,6 +103,8 @@ interface Props {
     action: "generate_storyboard" | "produce_episode",
     extra?: Record<string, unknown>
   ) => Promise<void>;
+  onOpenDirector?: (shotId: string) => void;
+  onOpenPreviz?: () => void;
   onOpenProduction?: () => void;
   onSelectCharacter?: (characterId: string) => void;
 }
@@ -133,6 +137,8 @@ export function StoryboardStage({
   onBundleUpdate,
   onPatchShot,
   onRunPipeline,
+  onOpenDirector,
+  onOpenPreviz,
   onOpenProduction,
   onSelectCharacter,
 }: Props) {
@@ -173,9 +179,7 @@ export function StoryboardStage({
     (sum, s) => sum + (s.keyframes?.length || 0),
     0
   );
-  const partMin = Math.round(
-    shots.reduce((acc, s) => acc + (s.durationSec || 0), 0) / 60
-  );
+  const runtime = timecode(shots.reduce((acc, s) => acc + s.durationSec, 0));
   const readyCount = shots.filter((s) => s.status === "ready").length;
   const pendingCount = shots.filter(
     (s) => s.status === "pending" || s.status === "storyboarded"
@@ -432,15 +436,25 @@ export function StoryboardStage({
 
   return (
     <div className="space-y-4">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h2 className="font-editorial text-3xl tracking-tight text-[#161614]">Storyboard</h2>
+        <span className="text-xs tabular-nums text-[#5E5C55]">
+          {scenes.length} {scenes.length === 1 ? "scene" : "scenes"} · {shots.length}{" "}
+          {shots.length === 1 ? "shot" : "shots"} · {totalKeyframes}{" "}
+          {totalKeyframes === 1 ? "keyframe" : "keyframes"} ·{" "}
+          <span className="font-mono" title="Minutes, seconds and frames at 24 fps">{runtime}</span>
+        </span>
+      </div>
       {/* Toolbar */}
       <div className="space-y-3 rounded-xl border border-[#E5E2DA] bg-white px-5 py-3.5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-3">
             <Camera className="h-4 w-4 text-[#C84B31]" />
             <select
+              aria-label="Storyboard episode"
               value={selectedEpisodeId}
               onChange={(e) => onSelectEpisode(e.target.value)}
-              className="rounded-md border border-[#E5E2DA] bg-[#FAF9F6] px-3 py-1.5 text-xs font-semibold text-[#161614]"
+              className="max-w-[65vw] truncate rounded-md border border-[#E5E2DA] bg-[#FAF9F6] px-3 py-2 text-xs font-semibold text-[#161614] sm:max-w-80"
             >
               {bundle.episodes.map((ep) => {
                 const epShots = bundle.shots.filter((s) => s.episodeId === ep.id);
@@ -452,10 +466,6 @@ export function StoryboardStage({
                 );
               })}
             </select>
-            <span className="font-mono text-xs text-[#8A877E]">
-              {scenes.length} scenes · {shots.length} shots · {readyCount} ready ·{" "}
-              {totalKeyframes} keyframes · ~{partMin}m
-            </span>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
@@ -465,11 +475,11 @@ export function StoryboardStage({
                 setDailiesOpen(true);
               }}
               disabled={shots.length === 0}
-              className="flex items-center gap-1.5 rounded-md border border-[#C84B31] bg-[#FDF2F0] px-3 py-1.5 text-xs font-semibold text-[#C84B31] hover:bg-[#C84B31] hover:text-white disabled:opacity-40"
+              className="flex items-center gap-1.5 rounded-md border border-[#E5E2DA] px-3 py-2 text-xs font-medium text-[#161614] hover:border-[#C84B31] disabled:opacity-40"
               title="Open keyboard-driven Theater Screening & QC Dailies (Space/J/L/A/R)"
             >
               <Play className="h-3.5 w-3.5" />
-              Screen Dailies
+              Screen dailies
             </button>
             <button
               onClick={toggleCollapseAll}
@@ -484,7 +494,7 @@ export function StoryboardStage({
               className="rounded-md border border-[#E5E2DA] bg-[#FAF9F6] px-3 py-1.5 text-xs font-medium text-[#161614] hover:border-[#161614] disabled:opacity-40"
               title="Plan Start -> Mid -> End 8s video keyframes for every scene"
             >
-              {planningKf ? "Planning..." : "Plan End-to-End Keyframes"}
+              {planningKf ? "Planning..." : "Plan keyframes"}
             </button>
             <button
               onClick={() =>
@@ -500,6 +510,16 @@ export function StoryboardStage({
                 : "Rebuild Storyboard"}
             </button>
 
+            {onOpenPreviz && (
+              <button
+                onClick={onOpenPreviz}
+                disabled={!shots.length || Boolean(busy)}
+                className="flex items-center gap-1.5 rounded-md bg-[#B74229] px-4 py-2 text-xs font-semibold text-white hover:bg-[#96341F] disabled:opacity-40"
+              >
+                <Box className="h-3.5 w-3.5" />
+                3D Studio
+              </button>
+            )}
             <button
               onClick={() =>
                 onOpenProduction
@@ -510,7 +530,7 @@ export function StoryboardStage({
               className="flex items-center gap-1.5 rounded-md bg-[#161614] px-4 py-1.5 text-xs font-semibold text-white hover:bg-[#2E2E2B] disabled:opacity-40"
             >
               <Clapperboard className="h-3.5 w-3.5" />
-              Open in Production
+              {onOpenProduction ? "Production queue" : "Produce episode"}
               <ArrowRight className="h-3.5 w-3.5" />
             </button>
           </div>
@@ -530,6 +550,7 @@ export function StoryboardStage({
             ).map(([key, label]) => (
               <button
                 key={key}
+                aria-pressed={statusFilter === key}
                 onClick={() => setStatusFilter(key)}
                 className={`rounded-full border px-3 py-1 text-[11px] font-medium transition ${
                   statusFilter === key
@@ -597,7 +618,7 @@ export function StoryboardStage({
               <div
                 key={scene.id}
                 style={{ contentVisibility: "auto", containIntrinsicSize: "480px" }}
-                className="space-y-4 rounded-xl border border-[#E5E2DA] bg-white p-5"
+                className="space-y-4 rounded-xl border border-[#E5E2DA] bg-white p-3 sm:p-5"
               >
                 <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#F0EEE8] pb-3">
                   <div className="flex items-start gap-2">
@@ -609,6 +630,7 @@ export function StoryboardStage({
                         }))
                       }
                       className="mt-0.5 rounded border border-[#E5E2DA] bg-[#FAF9F6] p-1 text-[#5E5C55] hover:border-[#161614]"
+                      aria-expanded={!isCollapsed}
                       title={isCollapsed ? "Expand scene" : "Collapse scene"}
                     >
                       {isCollapsed ? (
@@ -618,12 +640,11 @@ export function StoryboardStage({
                       )}
                     </button>
                     <div>
-                      <div className="flex items-center gap-2 font-mono text-xs font-semibold text-[#C84B31]">
-                        <span>
-                          SCENE {scene.sceneNumber} · {scene.heading}
-                        </span>
+                      <div className="flex flex-wrap items-center gap-2 text-sm font-semibold text-[#161614]">
+                        <span className="font-mono text-xs text-[#C84B31]">SCENE {scene.sceneNumber}</span>
+                        {scene.heading}
                         <span className="rounded bg-[#FAF9F6] px-1.5 py-0.5 text-[10px] text-[#5E5C55]">
-                          {sceneShots.length} shots
+                          {sceneShots.length} {sceneShots.length === 1 ? "shot" : "shots"}
                         </span>
                       </div>
                       <p className="mt-0.5 text-xs text-[#5E5C55]">{scene.summary}</p>
@@ -647,14 +668,14 @@ export function StoryboardStage({
                       Select Scene
                     </button>
                     <div>
-                      <div>Mood: {scene.mood}</div>
-                      <div>Score: {scene.musicCue}</div>
+                      {scene.mood && <div>Mood · {scene.mood}</div>}
+                      {scene.musicCue && <div>Score · {scene.musicCue}</div>}
                     </div>
                   </div>
                 </div>
 
                 {!isCollapsed && (
-                  <div className="grid gap-4 md:grid-cols-2">
+                  <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
                     {sceneShots.map((shot) => {
                       const isSelected = selectedShotIds.has(shot.id);
                       return (
@@ -662,16 +683,18 @@ export function StoryboardStage({
                           key={shot.id}
                           className={`flex flex-col overflow-hidden rounded-lg border transition ${
                             isSelected
-                              ? "border-[#C84B31] bg-[#FDF8F6] ring-1 ring-[#C84B31]"
+                              ? "border-[#C84B31] bg-[#FAF9F6] ring-1 ring-[#C84B31]"
                               : "border-[#E5E2DA] bg-[#FAF9F6]"
                           }`}
                         >
-                          <div className="relative aspect-video bg-[#161614]">
+                          <div className="relative aspect-video bg-[#10141A]">
                             {shot.videoPath || shot.proxyPath ? (
                               <video
                                 src={mediaUrl(shot.proxyPath || shot.videoPath!)}
                                 controls
-                                preload="metadata"
+                                playsInline
+                                poster={mediaUrl(shot.storyboardImagePath)}
+                                preload={shot.shotNumber <= 6 ? "metadata" : "none"}
                                 className="h-full w-full object-contain"
                               />
                             ) : getFallbackVisual(shot) ? (
@@ -681,8 +704,13 @@ export function StoryboardStage({
                                 alt={`Shot ${shot.shotNumber}`}
                                 className="h-full w-full object-cover"
                               />
-                            ) : null}
-                            <div className="pointer-events-none absolute left-2.5 top-2.5 flex items-center gap-1.5">
+                            ) : (
+                              <div className="flex h-full flex-col items-center justify-center gap-2 text-xs text-white/70">
+                                <Camera size={24} strokeWidth={1.4} />
+                                {shot.shotType} · {shot.cameraMove}
+                              </div>
+                            )}
+                            <div className="pointer-events-none absolute left-2.5 right-20 top-2.5 flex flex-wrap items-center gap-1.5">
                               <span className="rounded bg-black/75 px-2 py-0.5 font-mono text-[11px] font-semibold text-white">
                                 SHOT {shot.shotNumber} · {shot.durationSec}s
                               </span>
@@ -711,10 +739,11 @@ export function StoryboardStage({
                                   setDailiesOpen(true);
                                 }}
                                 className="flex items-center gap-1 rounded bg-black/75 px-2 py-1 text-[10px] font-semibold text-white hover:bg-[#C84B31]"
+                                aria-label={`Screen shot ${shot.shotNumber} in dailies`}
                                 title="Screen in Director Dailies Theater"
                               >
                                 <Play className="h-2.5 w-2.5" />
-                                Dailies
+                                <span className="hidden sm:inline">Dailies</span>
                               </button>
                               <button
                                 onClick={() => toggleShotSelect(shot.id)}
@@ -723,6 +752,7 @@ export function StoryboardStage({
                                     ? "bg-[#C84B31] text-white"
                                     : "bg-black/75 text-white/85 hover:bg-black"
                                 }`}
+                                aria-pressed={isSelected}
                                 title={isSelected ? "Deselect shot" : "Select shot for bulk edit"}
                               >
                                 {isSelected ? (
@@ -734,9 +764,23 @@ export function StoryboardStage({
                             </div>
                           </div>
 
-                      <div className="flex flex-1 flex-col space-y-3 p-4">
-                        <div className="grid grid-cols-3 gap-2">
+                      <div className="flex flex-1 flex-col gap-3 p-3.5">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="text-xs font-semibold text-[#161614]">Camera &amp; timing</span>
+                          {onOpenDirector && (
+                            <button
+                              onClick={() => onOpenDirector(shot.id)}
+                              disabled={Boolean(busy) || bulkBusy}
+                              aria-label={`Edit shot ${shot.shotNumber} in 3D Studio`}
+                              className="flex items-center gap-1.5 rounded-md border border-[#C84B31]/50 bg-white px-3 py-1.5 text-xs font-semibold text-[#161614] hover:border-[#C84B31] disabled:opacity-40"
+                            >
+                              <Box className="h-3.5 w-3.5 text-[#C84B31]" /> 3D Studio
+                            </button>
+                          )}
+                        </div>
+                        <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_4rem] gap-2">
                           <select
+                            aria-label="Framing"
                             value={shot.shotType}
                             onChange={(e) =>
                               onPatchShot({
@@ -744,7 +788,7 @@ export function StoryboardStage({
                                 shotType: e.target.value as ShotType,
                               })
                             }
-                            className="rounded border border-[#DDD9CE] bg-white px-2 py-1 text-[11px] text-[#161614]"
+                            className="min-w-0 rounded-md border border-[#E5E2DA] bg-white px-2 py-1.5 text-xs text-[#161614]"
                           >
                             {SHOT_TYPES.map((t) => (
                               <option key={t} value={t}>
@@ -753,6 +797,7 @@ export function StoryboardStage({
                             ))}
                           </select>
                           <select
+                            aria-label="Camera move"
                             value={shot.cameraMove}
                             onChange={(e) =>
                               onPatchShot({
@@ -760,7 +805,7 @@ export function StoryboardStage({
                                 cameraMove: e.target.value as CameraMove,
                               })
                             }
-                            className="rounded border border-[#DDD9CE] bg-white px-2 py-1 text-[11px] text-[#161614]"
+                            className="min-w-0 rounded-md border border-[#E5E2DA] bg-white px-2 py-1.5 text-xs text-[#161614]"
                           >
                             {CAMERA_MOVES.map((m) => (
                               <option key={m} value={m}>
@@ -773,6 +818,7 @@ export function StoryboardStage({
                             min={2}
                             max={90}
                             step={0.5}
+                            aria-label="Duration in seconds"
                             value={shot.durationSec}
                             onChange={(e) =>
                               onPatchShot({
@@ -780,7 +826,7 @@ export function StoryboardStage({
                                 durationSec: Number(e.target.value) || 4,
                               })
                             }
-                            className="rounded border border-[#DDD9CE] bg-white px-2 py-1 font-mono text-[11px] text-[#161614]"
+                            className="min-w-0 rounded-md border border-[#E5E2DA] bg-white px-2 py-1.5 font-mono text-xs text-[#161614]"
                           />
                         </div>
 
@@ -793,13 +839,13 @@ export function StoryboardStage({
                               motionControl: { ...mc, ...patch },
                             });
                           return (
-                            <div className="space-y-1.5 rounded-md border border-[#E5E2DA] bg-white p-2.5">
-                              <div className="flex items-center justify-between text-[10px] font-semibold uppercase tracking-wider text-[#5E5C55]">
-                                <span>Motion Control (Video API)</span>
-                                <span className="font-mono text-[#C84B31]">
-                                  {mc.lensFocalMm}mm · {mc.fps}fps · Intensity {mc.motionIntensity}/10
+                            <details className="space-y-2 rounded-md border border-[#E5E2DA] bg-white p-2.5">
+                              <summary className="cursor-pointer text-xs font-medium text-[#161614]">
+                                API motion
+                                <span className="ml-2 font-mono text-[11px] text-[#5E5C55]">
+                                  {mc.lensFocalMm} mm · {mc.fps} fps · {mc.motionIntensity}/10
                                 </span>
-                              </div>
+                              </summary>
                               <div className="grid grid-cols-2 gap-1.5">
                                 <select
                                   value={mc.cameraPath}
@@ -809,7 +855,7 @@ export function StoryboardStage({
                                         .value as MotionControlConfig["cameraPath"],
                                     })
                                   }
-                                  className="rounded border border-[#DDD9CE] bg-[#FAF9F6] px-1.5 py-1 text-[10px] text-[#161614]"
+                                  className="min-w-0 rounded border border-[#E5E2DA] bg-[#FAF9F6] px-1.5 py-1.5 text-xs text-[#161614]"
                                   title="Camera Motion Path"
                                 >
                                   {CAMERA_PATHS.map((p) => (
@@ -826,7 +872,7 @@ export function StoryboardStage({
                                         .value as MotionControlConfig["subjectAction"],
                                     })
                                   }
-                                  className="rounded border border-[#DDD9CE] bg-[#FAF9F6] px-1.5 py-1 text-[10px] text-[#161614]"
+                                  className="min-w-0 rounded border border-[#E5E2DA] bg-[#FAF9F6] px-1.5 py-1.5 text-xs text-[#161614]"
                                   title="Subject / Actor Action"
                                 >
                                   {SUBJECT_ACTIONS.map((a) => (
@@ -915,12 +961,13 @@ export function StoryboardStage({
                                   Seed Lock
                                 </label>
                               </div>
-                            </div>
+                            </details>
                           );
                         })()}
 
                         <textarea
-                          rows={2}
+                          aria-label={`Shot ${shot.shotNumber} action prompt`}
+                          rows={3}
                           defaultValue={shot.actionPrompt}
                           onBlur={(e) => {
                             if (e.target.value !== shot.actionPrompt) {
@@ -1013,8 +1060,8 @@ export function StoryboardStage({
                           >
                             <Code2 className="h-3.5 w-3.5" />
                             {expandedPromptId === shot.id
-                              ? "Hide Compiled Prompt DNA"
-                              : "Inspect Compiled Prompt DNA"}
+                              ? "Hide prompt"
+                              : "Compiled prompt"}
                           </button>
 
                           <button

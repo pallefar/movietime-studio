@@ -5,6 +5,7 @@ import { promisify } from "node:util";
 import ffmpegStatic from "ffmpeg-static";
 import ffprobeStatic from "ffprobe-static";
 import { resolveMediaPath } from "./paths";
+import { audioFades, clipSpeed, clipVolume, timelinePlayback } from "./timeline-utils";
 import type { AspectRatio, TimelineClip, TimelineState } from "./types";
 
 const execFileAsync = promisify(execFile);
@@ -37,7 +38,7 @@ export async function runFfmpeg(args: string[]): Promise<void> {
   await execFileAsync(bin, ["-y", ...args], { maxBuffer: 20 * 1024 * 1024 });
 }
 
-export async function probeMedia(absPath: string): Promise<{
+export async function probeMedia(absPath: string, inputFormat?: "mov"): Promise<{
   durationSec: number;
   width?: number;
   height?: number;
@@ -52,6 +53,7 @@ export async function probeMedia(absPath: string): Promise<{
     "json",
     "-show_format",
     "-show_streams",
+    ...(inputFormat ? ["-protocol_whitelist", "file", "-f", inputFormat] : []),
     absPath,
   ]);
   const data = JSON.parse(stdout) as {
@@ -727,22 +729,8 @@ export async function renderTimelineToMp4(opts: {
   opts.onProgress?.(10);
 
   const { width, height } = getDimensions(aspectRatio, resolution);
-  const trackMap = new Map(timeline.tracks.map((t) => [t.id, t]));
-  const hasSoloVideo = timeline.tracks.some((t) => t.type === "video" && t.solo);
-  const hasSoloAudio = timeline.tracks.some((t) => t.type === "audio" && t.solo);
-
-  const isTrackActive = (trackId: string, kind: "video" | "audio") => {
-    const tr = trackMap.get(trackId);
-    if (!tr || tr.muted) return false;
-    if (kind === "video" && hasSoloVideo && !tr.solo) return false;
-    if (kind === "audio" && hasSoloAudio && !tr.solo) return false;
-    return true;
-  };
-
-  // Collect primary video clips sorted by startSec
-  const videoClips = timeline.clips
-    .filter((c) => c.type === "video" && c.mediaPath && isTrackActive(c.trackId, "video"))
-    .sort((a, b) => a.startSec - b.startSec);
+  const { active, video, audio } = timelinePlayback(timeline);
+  const videoClips = video.sort((a, b) => a.startSec - b.startSec);
 
   if (videoClips.length === 0) {
     throw new Error("No active video clips on the timeline to export.");
@@ -753,6 +741,10 @@ export async function renderTimelineToMp4(opts: {
 
   try {
     // 1. Normalize each video clip (trim, speed, fade, scale/pad) into uniform segments
+    // Keep picture separate from native sound. Silent C++ shots and provider
+    // footage can share an edit without changing stream layout at a cut.
+    const nativeAudio: TimelineClip[] = [];
+    let pictureFrames = 0;
     const normalizedSegments: string[] = [];
     for (let i = 0; i < videoClips.length; i++) {
       const clip = videoClips[i];
@@ -760,10 +752,18 @@ export async function renderTimelineToMp4(opts: {
       if (!fs.existsSync(srcPath)) continue;
 
       const segPath = path.join(tempDir, `seg_${String(i).padStart(4, "0")}.mp4`);
+      const speed = clipSpeed(clip);
+      const frames = Math.max(1, Math.round(clip.durationSec * 24));
+      if (clipVolume(clip, active.get(clip.trackId)) > 0 && (await probeMedia(srcPath)).hasAudio) {
+        nativeAudio.push({ ...clip, startSec: pictureFrames / 24, durationSec: frames / 24 });
+      }
+      pictureFrames += frames;
       const vfParts = [
+        `setpts=(PTS-STARTPTS)/${speed}`,
         `scale=${width}:${height}:force_original_aspect_ratio=decrease`,
         `pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2:black`,
         "fps=24",
+        `tpad=stop_mode=clone:stop=${frames}`,
       ];
       // Apply real-time color grading from NLE Inspector
       const grade = clip.colorGrade;
@@ -798,34 +798,16 @@ export async function renderTimelineToMp4(opts: {
       }
       vfParts.push("format=yuv420p");
 
-      const trackVol = trackMap.get(clip.trackId)?.volume ?? 1;
-      const effVol = Math.max(0, Math.min(2, clip.volume * trackVol));
-
       await runFfmpeg([
-        "-ss",
-        String(Math.max(0, clip.trimInSec)),
-        "-t",
-        String(Math.max(0.1, clip.durationSec)),
-        "-i",
-        srcPath,
-        "-vf",
-        vfParts.join(","),
-        "-af",
-        `volume=${effVol}`,
-        "-c:v",
-        "libx264",
-        "-preset",
-        "veryfast",
-        "-crf",
-        "20",
-        "-c:a",
-        "aac",
-        "-ar",
-        "48000",
-        "-ac",
-        "2",
-        "-b:a",
-        "160k",
+        "-ss", String(Math.max(0, clip.trimInSec)),
+        "-t", String((frames / 24) * speed),
+        "-i", srcPath,
+        "-an",
+        "-vf", vfParts.join(","),
+        "-frames:v", String(frames),
+        "-c:v", "libx264",
+        "-preset", "veryfast",
+        "-crf", "20",
         segPath,
       ]);
       normalizedSegments.push(segPath);
@@ -860,49 +842,26 @@ export async function renderTimelineToMp4(opts: {
     // 3. Mix additional audio clips (Dialogue, SFX, Music) onto the stitched video
     // Uses chunked mixing (batches of 32 clips) so feature-length 90-min timelines
     // with 200+ dialogue clips never hit macOS open-file limits.
-    const audioClips: TimelineClip[] = timeline.clips.filter(
-      (c) =>
-        c.type === "audio" &&
-        c.mediaPath &&
-        // Spoken dlg_*.wav lines are already muxed cleanly into each shot MP4;
-        // mix only external/music/SFX audio tracks here to prevent voice doubling.
-        !path.basename(c.mediaPath).startsWith("dlg_") &&
-        isTrackActive(c.trackId, "audio") &&
-        fs.existsSync(resolveMediaPath(c.mediaPath))
-    );
-
+    const audioClips = [
+      ...nativeAudio,
+      ...audio.filter((clip) => fs.existsSync(resolveMediaPath(clip.mediaPath!))),
+    ];
     if (audioClips.length === 0) {
       await runFfmpeg([
-        "-i",
-        stitchedVideoPath,
-        "-map",
-        "0:v",
-        "-map",
-        "0:a?",
-        "-c:v",
-        "copy",
-        "-c:a",
-        "aac",
-        "-b:a",
-        "192k",
-        "-movflags",
-        "+faststart",
+        "-i", stitchedVideoPath,
+        "-c:v", "copy",
+        "-movflags", "+faststart",
         outputAbsPath,
       ]);
       opts.onProgress?.(100);
       return;
     }
 
-    // Extract base audio track from stitched video first
+    // A timed bed keeps leading silence, gaps and tail even with short stems.
     let currentMixWav = path.join(tempDir, "mix_base.wav");
     await runFfmpeg([
-      "-i",
-      stitchedVideoPath,
-      "-vn",
-      "-ar",
-      "48000",
-      "-ac",
-      "2",
+      "-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo",
+      "-t", String(pictureFrames / 24),
       currentMixWav,
     ]);
 
@@ -916,20 +875,25 @@ export async function renderTimelineToMp4(opts: {
 
       batch.forEach((clip, idx) => {
         const inputIdx = idx + 1;
+        const speed = clipSpeed(clip);
         mixArgs.push(
-          "-ss",
-          String(Math.max(0, clip.trimInSec)),
-          "-t",
-          String(Math.max(0.1, clip.durationSec)),
-          "-i",
-          resolveMediaPath(clip.mediaPath!)
+          "-ss", String(Math.max(0, clip.trimInSec)),
+          "-t", String(clip.durationSec * speed),
+          "-i", resolveMediaPath(clip.mediaPath!)
         );
-        const trackVol = trackMap.get(clip.trackId)?.volume ?? 1;
-        const effVol = Math.max(0, Math.min(2, clip.volume * trackVol));
-        const delayMs = Math.max(0, Math.round(clip.startSec * 1000));
-        filterParts.push(
-          `[${inputIdx}:a]aresample=48000,aformat=channel_layouts=stereo,volume=${effVol},adelay=${delayMs}|${delayMs}[a${inputIdx}]`
-        );
+        const gain = clipVolume(clip, active.get(clip.trackId));
+        const delay = Math.max(0, Math.round(clip.startSec * 48000));
+        const { fadeIn, fadeOut } = audioFades(clip);
+        const filters = [
+          "aresample=48000", "aformat=channel_layouts=stereo", "asetpts=PTS-STARTPTS",
+          ...(speed === 1 ? [] : [`atempo=${speed}`]),
+          `atrim=duration=${clip.durationSec}`,
+          `volume=${gain}`,
+          ...(fadeIn > 0 ? [`afade=t=in:st=0:d=${fadeIn}`] : []),
+          ...(fadeOut > 0 ? [`afade=t=out:st=${clip.durationSec - fadeOut}:d=${fadeOut}`] : []),
+          `adelay=${delay}S|${delay}S`,
+        ];
+        filterParts.push(`[${inputIdx}:a]${filters.join(",")}[a${inputIdx}]`);
         audioLabels.push(`[a${inputIdx}]`);
       });
 

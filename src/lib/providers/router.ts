@@ -1,5 +1,5 @@
 import { getSettings } from "../db";
-import type { McpServerConfig, ProviderTarget } from "../types";
+import type { McpServerConfig, ProviderTarget, StudioSettings } from "../types";
 import {
   geminiGenerateImage,
   geminiGenerateSpeech,
@@ -102,9 +102,11 @@ export async function routeImageGeneration(
 }
 
 export async function routeVideoGeneration(
-  req: VideoGenRequest
+  req: VideoGenRequest,
+  approvedSettings?: StudioSettings
 ): Promise<MediaGenResult> {
-  const settings = await getSettings();
+  // An approved take must use the exact provider configuration checked at submission.
+  const settings = approvedSettings ?? (await getSettings());
   const target = settings.capabilityMap.video;
   const hasGeminiKey = Boolean(
     settings.gemini.apiKey?.trim() || process.env.GEMINI_API_KEY?.trim()

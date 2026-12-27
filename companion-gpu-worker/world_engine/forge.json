@@ -1,0 +1,12 @@
+{
+  "world":"forge/0.2",
+  "episode":91,
+  "fps":24,
+  "shots":[
+    {"id":16,"name":"The offer","frames":108,"cast":[5,4],"orbit":[-6,4],"lens":1.06},
+    {"id":17,"name":"The crucible","frames":84,"cast":[],"orbit":[4,-6],"lens":1.03},
+    {"id":18,"name":"Two blows","frames":96,"cast":[6],"orbit":[-8,6],"lens":0.97},
+    {"id":19,"name":"The band","frames":96,"cast":[],"orbit":[-9,9],"lens":1.09},
+    {"id":20,"name":"Recognition","frames":96,"cast":[4],"orbit":[4,-4],"lens":1.04}
+  ]
+}

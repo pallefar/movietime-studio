@@ -1,0 +1,670 @@
+.ds {
+  --bg: #111417;
+  --panel: #1a1e22;
+  --raised: #24292f;
+  --line: #33383e;
+  --muted: #a4afb8;
+  --mint: #acedd4;
+  color-scheme: dark;
+  background: var(--bg);
+  color: #edf1f3;
+  font:
+    13px/1.45 Inter,
+    -apple-system,
+    BlinkMacSystemFont,
+    "Segoe UI",
+    sans-serif;
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+  min-height: 570px;
+  isolation: isolate;
+}
+.ds * {
+  scrollbar-color: #48525a transparent;
+  scrollbar-width: thin;
+  min-width: 0;
+}
+.ds header,
+.ds nav,
+.ds-actions,
+.ds-brand,
+.ds-line,
+.ds-tools,
+.ds-meta,
+.ds-transport,
+.ds-reel,
+.ds-check,
+.ds h3,
+.ds button,
+.ds-button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.ds header {
+  min-height: 68px;
+  padding: 10px 18px;
+  justify-content: space-between;
+  border-bottom: 1px solid var(--line);
+  background: #171b1f;
+}
+.ds-brand,
+.ds-actions {
+  flex: 1;
+}
+.ds-brand > div {
+  max-width: 230px;
+}
+.ds-logo {
+  background: var(--mint);
+  color: #12271e;
+  padding: 7px;
+  border-radius: 10px;
+  margin-right: 2px;
+}
+.ds-brand b {
+  font-size: 15px;
+  letter-spacing: -0.4px;
+}
+.ds small {
+  display: block;
+  color: var(--muted);
+  font-size: 11px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ds-actions {
+  justify-content: end;
+  gap: 5px;
+}
+.ds button,
+.ds-button {
+  border: 1px solid transparent;
+  justify-content: center;
+  line-height: 1.35;
+  font-size: 12px;
+  font-weight: 550;
+  min-height: 32px;
+  padding: 6px 9px;
+  border-radius: 7px;
+  color: #c5cdd1;
+  background: transparent;
+  transition:
+    background 0.15s,
+    color 0.15s;
+}
+.ds button svg {
+  flex-shrink: 0;
+}
+.ds button:disabled {
+  opacity: 0.42;
+  cursor: default;
+}
+.ds button:hover:not(:disabled),
+.ds .ds-button:hover {
+  background: #374049;
+  color: white;
+}
+.ds button[aria-pressed="true"] {
+  color: var(--mint);
+  background: #253e39;
+}
+.ds nav {
+  background: #0e1114;
+  padding: 4px;
+  border: 1px solid #2d333a;
+  border-radius: 11px;
+  gap: 3px;
+}
+.ds nav button {
+  flex: auto;
+  padding-inline: 16px;
+  white-space: nowrap;
+}
+.ds .ds-accent,
+.ds button.ds-accent:hover:not(:disabled) {
+  background: var(--mint);
+  color: #102a22;
+  padding-inline: 14px;
+}
+.ds button.ds-accent:hover:not(:disabled) {
+  background: #ccffe8;
+}
+.ds-layout {
+  display: grid;
+  grid-template-columns: clamp(195px, 16vw, 270px) minmax(0, 1fr) clamp(
+      280px,
+      22vw,
+      360px
+    );
+  flex: 1;
+  min-height: 0;
+}
+.ds aside {
+  background: var(--panel);
+  overflow: auto;
+}
+.ds-left {
+  border-right: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+}
+.ds-right {
+  border-left: 1px solid var(--line);
+}
+.ds-right nav {
+  margin: 14px 14px 0;
+}
+.ds section {
+  padding: 16px;
+  display: grid;
+  gap: 12px;
+  border-bottom: 1px solid var(--line);
+  align-content: start;
+}
+.ds section:last-child {
+  border-bottom: none;
+}
+.ds .ds-left section {
+  padding: 12px;
+}
+.ds h2 {
+  font-size: 20px;
+  letter-spacing: -0.55px;
+  font-weight: 600;
+}
+.ds h3 {
+  font-size: 13px;
+  font-weight: 620;
+  letter-spacing: -0.16px;
+}
+.ds h4 {
+  font-size: 10px;
+  letter-spacing: 1.4px;
+  text-transform: uppercase;
+  margin: 15px 8px 8px;
+  color: var(--muted);
+}
+.ds p {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.6;
+}
+.ds p[role="alert"] {
+  color: #ffb298;
+  overflow-wrap: anywhere;
+}
+.ds label {
+  font-size: 11.5px;
+  display: grid;
+  gap: 5px;
+  color: #bac4ca;
+}
+.ds input:not([type="range"], [type="checkbox"], [type="color"]),
+.ds select,
+.ds textarea {
+  border: 1px solid #393f45;
+  width: 100%;
+  border-radius: 7px;
+  background: #111519;
+  color: #e4eaee;
+  padding: 7px 8px;
+  font-size: 12px;
+  line-height: 1.5;
+}
+.ds textarea {
+  resize: vertical;
+  min-height: 72px;
+}
+.ds select {
+  height: 34px;
+  text-overflow: ellipsis;
+}
+.ds input[type="color"] {
+  height: 24px;
+  width: 44px;
+  border: 0;
+  border-radius: 4px;
+}
+.ds input {
+  accent-color: var(--mint);
+}
+.ds .ds-check {
+  display: flex;
+  align-items: flex-start;
+  line-height: 1.6;
+}
+.ds-check input {
+  flex-shrink: 0;
+  margin-top: 3px;
+}
+.ds .ds-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.ds-fields,
+.ds-vector {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: 1fr 1fr;
+}
+.ds-vector {
+  grid-template-columns: 26px repeat(3, 1fr);
+  gap: 5px;
+  align-items: center;
+  color: var(--muted);
+  margin-bottom: 6px;
+  font: 11px monospace;
+  text-transform: uppercase;
+}
+.ds .ds-vector input[type="number"] {
+  padding-inline: 4px;
+}
+.ds .ds-dim {
+  font: 11px monospace;
+  color: var(--muted);
+}
+.ds .ds-wide {
+  width: 100%;
+  border-color: #3a4249;
+  background: var(--raised);
+  min-height: 36px;
+}
+.ds .ds-wide.ds-accent {
+  background: var(--mint);
+}
+.ds .ds-fields button,
+.ds-dialog button:not(.ds-accent),
+.ds-message button {
+  border-color: #424951;
+  background: var(--raised);
+}
+.ds .ds-subtle {
+  font-size: 11.5px;
+  padding: 2px 0;
+  color: var(--mint);
+  min-height: 22px;
+  justify-content: flex-start;
+}
+.ds-shots {
+  flex: 1;
+  overflow: auto;
+  padding: 0 9px 18px;
+}
+.ds-shots button {
+  width: 100%;
+  text-align: left;
+  justify-content: start;
+  padding: 13px 8px;
+  gap: 9px;
+  margin: 4px 0;
+}
+.ds-shots button[aria-pressed="true"] {
+  border: 1px solid #406a5d;
+}
+.ds-shots button span:nth-child(2) {
+  flex: 1;
+}
+.ds-shots b {
+  display: block;
+  font-weight: 550;
+  text-transform: capitalize;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  margin-bottom: 4px;
+}
+.ds-shots small {
+  font-weight: 400;
+}
+.ds-shots button > small,
+.ds-num {
+  flex-shrink: 0;
+  font:
+    11px ui-monospace,
+    monospace;
+}
+.ds-num {
+  padding: 5px;
+  border: 1px solid #536167;
+  border-radius: 5px;
+}
+.ds-main {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.ds-tools,
+.ds-meta,
+.ds-transport {
+  padding: 9px 14px;
+  gap: 3px;
+}
+.ds-tools {
+  border-bottom: 1px solid var(--line);
+}
+.ds-tools button {
+  text-transform: capitalize;
+}
+.ds-spacer {
+  flex: 1;
+}
+.ds-screen,
+.ds-center {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  background: #090c0f;
+  flex: 1;
+  min-height: 0;
+  position: relative;
+  container-type: size;
+}
+.ds-canvas {
+  position: relative;
+  overflow: hidden;
+  max-height: 100%;
+}
+.ds-screen video {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.ds-screen p {
+  padding: 24px;
+}
+.ds-meta {
+  justify-content: space-between;
+  font:
+    11px ui-monospace,
+    monospace;
+  color: var(--muted);
+  min-height: 32px;
+  border-bottom: 1px solid var(--line);
+}
+.ds-meta i {
+  width: 6px;
+  height: 6px;
+  border-radius: 100%;
+  background: var(--mint);
+  display: inline-block;
+}
+.ds-transport {
+  padding-block: 6px;
+  font:
+    11px ui-monospace,
+    monospace;
+  gap: 5px;
+}
+.ds-transport input {
+  margin: 0 10px;
+  flex: 1;
+  height: 4px;
+}
+.ds-reel {
+  overflow: auto;
+  align-items: stretch;
+  padding: 7px 16px 16px;
+  gap: 4px;
+  flex-shrink: 0;
+}
+.ds-reel button {
+  position: relative;
+  overflow: hidden;
+  background: #272f37;
+  border-top: 3px solid #647c87;
+  min-height: 66px;
+  display: grid;
+  justify-content: start;
+  text-align: left;
+  min-width: 104px;
+  flex-basis: 0;
+  padding: 9px;
+  gap: 3px;
+}
+.ds-reel button[aria-pressed="true"] {
+  border-top-color: var(--mint);
+}
+.ds-reel button span {
+  text-transform: capitalize;
+}
+.ds-reel i {
+  position: absolute;
+  height: 100%;
+  top: 0;
+  width: 1px;
+  background: #fff2b0;
+  box-shadow: 0 0 5px #ffe299;
+}
+.ds-still {
+  width: 100%;
+  max-height: 240px;
+  object-fit: contain;
+  background: #090c0f;
+  border-radius: 6px;
+}
+.ds-message {
+  display: grid;
+  gap: 6px;
+  border-radius: 8px;
+  padding: 10px;
+  background: #111519;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 12px;
+}
+.ds-message b {
+  color: var(--mint);
+}
+.ds-shade {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  background: #080b0ec9;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+}
+.ds-dialog {
+  display: grid;
+  gap: 15px;
+  padding: 24px;
+  border-radius: 16px;
+  background: var(--panel);
+  width: min(100%, 500px);
+  border: 1px solid #434c53;
+  max-height: 92dvh;
+  overflow: auto;
+}
+.ds-dialog section {
+  padding-inline: 0;
+}
+.ds-toast {
+  z-index: 8;
+  position: absolute;
+  top: 76px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: #293338;
+  border: 1px solid #5b686f;
+  border-radius: 10px;
+  padding: 7px 10px 7px 15px;
+  box-shadow: 0 4px 24px #0005;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 95vw;
+  overflow-wrap: anywhere;
+}
+.ds .ds-mobile {
+  display: none;
+}
+@media (max-width: 1150px) {
+  .ds-tools button span {
+    display: none;
+  }
+  .ds nav button {
+    padding-inline: 10px;
+  }
+  .ds header {
+    padding: 8px;
+  }
+}
+@media (max-width: 970px) {
+  .ds-layout {
+    grid-template-columns: minmax(0, 1fr) 280px;
+    position: relative;
+  }
+  .ds .ds-mobile {
+    display: flex;
+  }
+  .ds-left {
+    display: none;
+  }
+  .ds-left.ds-open {
+    display: flex;
+    position: absolute;
+    top: 52px;
+    bottom: 0;
+    left: 0;
+    z-index: 5;
+    width: 248px;
+    box-shadow: 10px 0 40px #0007;
+  }
+  .ds-meta span:nth-child(2) {
+    display: none;
+  }
+  .ds header {
+    flex-wrap: wrap;
+  }
+  .ds header nav {
+    order: 3;
+    flex: 1 0 100%;
+  }
+  .ds .ds-actions {
+    flex: none;
+  }
+}
+@media (max-width: 690px) {
+  .ds {
+    height: auto;
+    min-height: 100dvh;
+  }
+  .ds-layout {
+    display: flex;
+    flex-direction: column;
+  }
+  .ds-screen {
+    height: clamp(230px, 48vh, 420px);
+    flex: none;
+  }
+  .ds-center {
+    min-height: 270px;
+    flex: none;
+  }
+  .ds-left.ds-open {
+    max-height: 68vh;
+  }
+  .ds-right {
+    border-top: 1px solid var(--line);
+    border-left: none;
+  }
+  .ds-logo,
+  .ds-brand small,
+  .ds-actions button[title="Redo"] {
+    display: none;
+  }
+  .ds-brand b {
+    font-size: 12px;
+  }
+  .ds-brand {
+    gap: 2px;
+  }
+  .ds header {
+    gap: 4px;
+  }
+  .ds-tools,
+  .ds-transport {
+    padding-inline: 5px;
+    gap: 0;
+  }
+  .ds header nav button {
+    padding-inline: 4px;
+    font-size: 11px;
+  }
+  .ds .ds-actions button {
+    padding-inline: 6px;
+  }
+  .ds-toast {
+    width: 95vw;
+    position: fixed;
+  }
+}
+.ds .ds-fold {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 10px 12px;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.ds .ds-fold summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--mint);
+}
+.ds .ds-fold > * + * {
+  margin-top: 10px;
+}
+.ds fieldset {
+  margin: 0;
+  padding: 0;
+  min-inline-size: 0;
+}
+.ds fieldset p,
+.ds fieldset strong {
+  overflow-wrap: anywhere;
+}
+.ds .ds-fold .ds-wide {
+  justify-content: center;
+}
+.ds .ds-fold p {
+  white-space: pre-line;
+}
+
+.ds .ds-motion-pack {
+  display: grid;
+  padding: 12px;
+  gap: 10px;
+  border: 1px solid #3c544e;
+  border-radius: 9px;
+  background: #15221f;
+}
+.ds-motion-pack h3 {
+  color: var(--mint);
+}
+.ds-motion-pack .ds-line span {
+  color: #b4c8c0;
+  font-size: 11px;
+}
+.ds-motion-person {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+.ds-motion-person img {
+  width: 76px;
+  height: 54px;
+  object-fit: contain;
+  flex: none;
+  border-radius: 5px;
+  background: #0c1415;
+}
+.ds-motion-person img.ds-motion-layout {
+  width: 96px;
+}
+.ds-motion-person strong {
+  font-size: 12px;
+}

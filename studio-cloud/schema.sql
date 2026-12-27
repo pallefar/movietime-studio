@@ -328,6 +328,17 @@ CREATE INDEX IF NOT EXISTS idx_ab_variants_exp ON ab_variants(experiment_id, cre
 CREATE INDEX IF NOT EXISTS idx_ab_variants_job ON ab_variants(job_id);
 
 -- External Mix-and-Match Cloud API Providers Vault (Kling, Seedance 2.5, ElevenLabs, HeyGen, Veo 3.1, Runway, fal.ai)
+-- Encrypted, unapproved episode selections are isolated from the render queue.
+CREATE TABLE IF NOT EXISTS episode_video_providers (
+  episode_id TEXT PRIMARY KEY,
+  project_id TEXT NOT NULL,
+  episode_number INTEGER NOT NULL,
+  provider_id TEXT NOT NULL,
+  model TEXT NOT NULL,
+  sealed_key TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
 CREATE TABLE IF NOT EXISTS api_providers (
   provider_id TEXT PRIMARY KEY,
   category TEXT NOT NULL, -- 'video' | 'voice' | 'avatar' | 'image' | 'gateway'

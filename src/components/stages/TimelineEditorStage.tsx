@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Bell,
+  Box,
   ChevronLeft,
   ChevronRight,
   Copy,
@@ -40,7 +41,12 @@ import {
 import { v4 as uuidv4 } from "uuid";
 import { mediaUrl } from "@/lib/media-url";
 import {
+  audioFades,
+  clipSourceTime,
+  clipSpeed,
+  clipVolume,
   createEmptyTimeline,
+  timelinePlayback,
   getTimelineDuration,
   rippleDeleteClip,
   snapTime,
@@ -56,10 +62,12 @@ import type {
 import { ExportModal } from "../timeline/ExportModal";
 
 interface Props {
+  preview?: ImportedAsset;
   bundle: ProjectBundle;
   selectedEpisodeId: string;
   onSelectEpisode: (epId: string) => void;
   onSaveTimeline: (state: TimelineState) => Promise<void>;
+  onOpenDirector?: (shotId: string) => void;
   onAutoAssemble: () => Promise<void>;
   onBundleUpdate: (b: ProjectBundle) => void;
 }
@@ -71,6 +79,55 @@ interface ImportedAsset {
   mediaPath: string;
   proxyPath?: string;
   durationSec: number;
+}
+
+function syncTimelineMedia(
+  media: HTMLMediaElement,
+  clip: TimelineClip,
+  playheadSec: number,
+  playbackRate: number,
+  isPlaying: boolean,
+) {
+  const target = clipSourceTime(clip, playheadSec);
+  const exhausted = target >= media.duration;
+  const shouldPlay = isPlaying && !exhausted;
+  const seek = exhausted ? Math.max(0, media.duration - 0.001) : target;
+  media.playbackRate = playbackRate * clipSpeed(clip);
+  if (!shouldPlay && !media.paused) media.pause();
+  // Frame stepping must seek even when the change is below the live-sync threshold.
+  if (Math.abs(media.currentTime - seek) > (shouldPlay && !media.paused ? 0.12 : 0.005)) {
+    media.currentTime = seek;
+  }
+  if (shouldPlay && media.paused) media.play().catch(() => {});
+}
+
+// Keep each overlapping sound on its own media element. A stable clip key
+// preserves playback across video cuts, timeline edits and unrelated mutes.
+function TimelineSound({
+  clip, volume, playheadSec, playbackRate, isPlaying,
+}: {
+  clip: TimelineClip;
+  volume: number;
+  playheadSec: number;
+  playbackRate: number;
+  isPlaying: boolean;
+}) {
+  const ref = useRef<HTMLAudioElement>(null);
+  useEffect(() => {
+    const el = ref.current;
+    return () => el?.pause();
+  }, []);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const elapsed = playheadSec - clip.startSec;
+    const { fadeIn, fadeOut } = audioFades(clip);
+    const inGain = fadeIn > 0 ? Math.min(1, elapsed / fadeIn) : 1;
+    const outGain = fadeOut > 0 ? Math.min(1, (clip.durationSec - elapsed) / fadeOut) : 1;
+    el.volume = Math.min(1, Math.max(0, volume * inGain * outGain));
+    syncTimelineMedia(el, clip, playheadSec, playbackRate, isPlaying);
+  }, [clip, volume, playheadSec, playbackRate, isPlaying]);
+  return <audio ref={ref} src={mediaUrl(clip.mediaPath)} preload="auto" hidden />;
 }
 
 const COLOR_PRESETS: Record<
@@ -121,10 +178,12 @@ function buildCssFilter(grade?: ClipColorGrade): string {
 }
 
 export function TimelineEditorStage({
+  preview,
   bundle,
   selectedEpisodeId,
   onSelectEpisode,
   onSaveTimeline,
+  onOpenDirector,
   onAutoAssemble,
   onBundleUpdate,
 }: Props) {
@@ -135,6 +194,7 @@ export function TimelineEditorStage({
   const [undoStack, setUndoStack] = useState<TimelineState[]>([]);
   const [redoStack, setRedoStack] = useState<TimelineState[]>([]);
   const [dirty, setDirty] = useState(false);
+  const [saveError, setSaveError] = useState("");
   const [saving, setSaving] = useState(false);
 
   const [playheadSec, setPlayheadSec] = useState(0);
@@ -147,8 +207,9 @@ export function TimelineEditorStage({
   const [selectedClipId, setSelectedClipId] = useState<string | null>(null);
   const [inspectorTab, setInspectorTab] = useState<"clip" | "color" | "audio" | "overlays">("clip");
   const [previewCtaNow, setPreviewCtaNow] = useState(false);
-  const [binTab, setBinTab] = useState<"shots" | "imports">("shots");
-  const [importedAssets, setImportedAssets] = useState<ImportedAsset[]>([]);
+  const [binTab, setBinTab] = useState<"shots" | "imports">(preview ? "imports" : "shots");
+  const [uploads, setImportedAssets] = useState<ImportedAsset[]>([]);
+  const importedAssets = preview ? [preview, ...uploads] : uploads;
   const [uploadingMedia, setUploadingMedia] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
   const [scrollLeftPx, setScrollLeftPx] = useState(0);
@@ -181,7 +242,6 @@ export function TimelineEditorStage({
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const nextVideoRef = useRef<HTMLVideoElement | null>(null);
   const monitorRef = useRef<HTMLDivElement | null>(null);
-  const audioRef = useRef<HTMLAudioElement | null>(null);
   const langAudioRef = useRef<HTMLAudioElement | null>(null);
   const rulerRef = useRef<HTMLDivElement | null>(null);
   const timelineScrollRef = useRef<HTMLDivElement | null>(null);
@@ -283,43 +343,17 @@ export function TimelineEditorStage({
     setDirty(true);
   };
 
-  const activeVideoClip = useMemo(() => {
-    const activeTrackIds = new Set(
-      timeline.tracks
-        .filter((t) => t.type === "video" && !t.muted)
-        .map((t) => t.id)
-    );
-    return (
-      timeline.clips.find(
-        (c) =>
-          c.type === "video" &&
-          activeTrackIds.has(c.trackId) &&
-          playheadSec >= c.startSec &&
-          playheadSec < c.startSec + c.durationSec
-      ) || null
-    );
-  }, [timeline, playheadSec]);
-
+  const playback = useMemo(() => timelinePlayback(timeline), [timeline]);
+  const activeVideoClip = playback.video.find(
+    (clip) => playheadSec >= clip.startSec && playheadSec < clip.startSec + clip.durationSec
+  );
   const nextVideoClip = useMemo(() => {
     if (!activeVideoClip) return null;
-    const activeTrackIds = new Set(
-      timeline.tracks
-        .filter((t) => t.type === "video" && !t.muted)
-        .map((t) => t.id)
-    );
     const clipEnd = activeVideoClip.startSec + activeVideoClip.durationSec;
-    return (
-      timeline.clips
-        .filter(
-          (c) =>
-            c.type === "video" &&
-            c.id !== activeVideoClip.id &&
-            activeTrackIds.has(c.trackId) &&
-            c.startSec >= clipEnd - 0.15
-        )
-        .sort((a, b) => a.startSec - b.startSec)[0] || null
-    );
-  }, [timeline, activeVideoClip]);
+    return playback.video
+      .filter((clip) => clip.id !== activeVideoClip.id && clip.startSec >= clipEnd - 0.15)
+      .sort((a, b) => a.startSec - b.startSec)[0] || null;
+  }, [playback, activeVideoClip]);
 
   const liveTransition = useMemo(() => {
     if (!activeVideoClip) {
@@ -379,22 +413,16 @@ export function TimelineEditorStage({
     return { videoOpacity, nextOpacity, whiteOverlay, audioGain };
   }, [activeVideoClip, nextVideoClip, playheadSec]);
 
-  const activeAudioClip = useMemo(() => {
-    const activeTrackIds = new Set(
-      timeline.tracks
-        .filter((t) => t.type === "audio" && !t.muted)
-        .map((t) => t.id)
-    );
-    return (
-      timeline.clips.find(
-        (c) =>
-          c.type === "audio" &&
-          activeTrackIds.has(c.trackId) &&
-          playheadSec >= c.startSec &&
-          playheadSec < c.startSec + c.durationSec
-      ) || null
-    );
-  }, [timeline, playheadSec]);
+  const activeLangTrack = useMemo(
+    () => langTracks.find((t) => t.code === selectedLang) || langTracks[0],
+    [langTracks, selectedLang]
+  );
+
+  const activeAudioClips = playback.audio.filter((clip) =>
+    playheadSec >= clip.startSec &&
+    playheadSec < clip.startSec + clip.durationSec &&
+    !(activeLangTrack?.audioPath && playback.active.get(clip.trackId)?.role === "dialogue")
+  );
 
   const activeSubtitle = useMemo(() => {
     const activeSubTracks = new Set(
@@ -433,11 +461,6 @@ export function TimelineEditorStage({
     rafId = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(rafId);
   }, [isPlaying, playbackRate, totalDuration]);
-
-  const activeLangTrack = useMemo(
-    () => langTracks.find((t) => t.code === selectedLang) || langTracks[0],
-    [langTracks, selectedLang]
-  );
 
   // Load available narrator & translated language tracks
   useEffect(() => {
@@ -502,30 +525,14 @@ export function TimelineEditorStage({
       el.dataset.src = desiredSrc;
       el.src = desiredSrc;
     }
-    const targetTime = Math.max(
-      0,
-      playheadSec - activeVideoClip.startSec + activeVideoClip.trimInSec
-    );
-    if (Math.abs(el.currentTime - targetTime) > 0.35) {
-      try {
-        el.currentTime = targetTime;
-      } catch {
-        // Ignore until metadata loads
-      }
-    }
-    el.playbackRate = Math.max(0.5, Math.min(2, playbackRate * (activeVideoClip.speed || 1)));
     const usingAltAudio = Boolean(activeLangTrack?.audioPath);
+    const volume = clipVolume(activeVideoClip, playback.active.get(activeVideoClip.trackId));
     el.muted = usingAltAudio;
-    el.volume = usingAltAudio
-      ? 0
-      : Math.min(1, Math.max(0, activeVideoClip.volume * liveTransition.audioGain));
-    if (isPlaying && el.paused) {
-      el.play().catch(() => {});
-    } else if (!isPlaying && !el.paused) {
-      el.pause();
-    }
+    el.volume = usingAltAudio ? 0 : Math.min(1, volume * liveTransition.audioGain);
+    syncTimelineMedia(el, activeVideoClip, playheadSec, playbackRate, isPlaying);
   }, [
     activeVideoClip,
+    playback,
     playheadSec,
     isPlaying,
     playbackRate,
@@ -590,37 +597,6 @@ export function TimelineEditorStage({
       }
     }
   }, [nextVideoClip, liveTransition.nextOpacity, isPlaying]);
-
-  useEffect(() => {
-    const el = audioRef.current;
-    if (!el) return;
-    if (!activeAudioClip?.mediaPath) {
-      if (!el.paused) el.pause();
-      return;
-    }
-    const desiredSrc = mediaUrl(activeAudioClip.mediaPath) || "";
-    if (el.dataset.src !== desiredSrc) {
-      el.dataset.src = desiredSrc;
-      el.src = desiredSrc;
-    }
-    const targetTime = Math.max(
-      0,
-      playheadSec - activeAudioClip.startSec + activeAudioClip.trimInSec
-    );
-    if (Math.abs(el.currentTime - targetTime) > 0.35) {
-      try {
-        el.currentTime = targetTime;
-      } catch {
-        // Ignore
-      }
-    }
-    el.volume = Math.min(1, Math.max(0, activeAudioClip.volume));
-    if (isPlaying && el.paused) {
-      el.play().catch(() => {});
-    } else if (!isPlaying && !el.paused) {
-      el.pause();
-    }
-  }, [activeAudioClip, playheadSec, isPlaying]);
 
   // Pro NLE Keyboard Shortcuts (Space, J/K/L, Arrows, V, C, S, M, Cmd+Z)
   useEffect(() => {
@@ -770,10 +746,16 @@ export function TimelineEditorStage({
   };
 
   const handleSave = async () => {
+    if (saving) return false;
     setSaving(true);
+    setSaveError("");
     try {
       await onSaveTimeline(timeline);
       setDirty(false);
+      return true;
+    } catch (error) {
+      setSaveError(error instanceof Error ? error.message : "Could not save this timeline.");
+      return false;
     } finally {
       setSaving(false);
     }
@@ -848,6 +830,7 @@ export function TimelineEditorStage({
     const origStart = clip.startSec;
     const origDur = clip.durationSec;
     const origTrimIn = clip.trimInSec;
+    const speed = clipSpeed(clip);
 
     const onMove = (ev: MouseEvent) => {
       const deltaSec = (ev.clientX - startX) / pxPerSec;
@@ -860,24 +843,24 @@ export function TimelineEditorStage({
       } else if (mode === "trim-right") {
         const nextDur = Math.max(
           0.3,
-          Math.min(clip.sourceDurationSec - origTrimIn, origDur + deltaSec)
+          Math.min((clip.sourceDurationSec - origTrimIn) / speed, origDur + deltaSec)
         );
         updateClip(
           clip.id,
           {
             durationSec: Number(nextDur.toFixed(3)),
-            trimOutSec: Number((origTrimIn + nextDur).toFixed(3)),
+            trimOutSec: Number((origTrimIn + nextDur * speed).toFixed(3)),
           },
           false
         );
       } else if (mode === "trim-left") {
         const maxShift = origDur - 0.3;
-        const shift = Math.max(-origTrimIn, Math.min(maxShift, deltaSec));
+        const shift = Math.max(-origTrimIn / speed, Math.min(maxShift, deltaSec));
         updateClip(
           clip.id,
           {
             startSec: Math.max(0, Number((origStart + shift).toFixed(3))),
-            trimInSec: Math.max(0, Number((origTrimIn + shift).toFixed(3))),
+            trimInSec: Math.max(0, Number((origTrimIn + shift * speed).toFixed(3))),
             durationSec: Math.max(0.3, Number((origDur - shift).toFixed(3))),
           },
           false
@@ -917,7 +900,16 @@ export function TimelineEditorStage({
 
   return (
     <div className="space-y-4">
-      <audio ref={audioRef} className="hidden" />
+      {activeAudioClips.map((clip) => (
+        <TimelineSound
+          key={clip.id}
+          clip={clip}
+          volume={clipVolume(clip, playback.active.get(clip.trackId))}
+          playheadSec={playheadSec}
+          playbackRate={playbackRate}
+          isPlaying={isPlaying}
+        />
+      ))}
 
       {/* Top NLE Bar */}
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#E5E2DA] bg-white px-4 py-2.5">
@@ -976,7 +968,7 @@ export function TimelineEditorStage({
           </button>
           <button
             onClick={async () => {
-              if (dirty) await handleSave();
+              if (dirty && !(await handleSave())) return;
               setExportOpen(true);
             }}
             className="flex items-center gap-1.5 rounded-md bg-[#161614] px-4 py-1.5 text-xs font-semibold text-white hover:bg-[#2E2E2B]"
@@ -986,6 +978,12 @@ export function TimelineEditorStage({
           </button>
         </div>
       </div>
+
+      {saveError && (
+        <p role="alert" className="rounded-lg border border-red-300 bg-red-50 px-3 py-2 text-xs text-red-800">
+          {saveError}
+        </p>
+      )}
 
       {/* 3-PANE PRO STUDIO WORKSPACE: Media Bin | Program Monitor | Tabbed Inspector */}
       <div className="grid gap-4 lg:grid-cols-12">
@@ -1411,6 +1409,21 @@ export function TimelineEditorStage({
                 </div>
               ) : (
                 <div className="space-y-3">
+                  {onOpenDirector && selectedClip.type === "video" && selectedClip.shotId &&
+                    episodeShots.some((shot) => shot.id === selectedClip.shotId) && (
+                      <button
+                        disabled={saving}
+                        onClick={async () => {
+                          const shotId = selectedClip.shotId;
+                          if (!shotId || (dirty && !(await handleSave()))) return;
+                          onOpenDirector(shotId);
+                        }}
+                        className="flex w-full items-center justify-center gap-2 rounded-md border border-[#C84B31]/50 py-2 text-xs font-semibold text-[#161614] hover:border-[#C84B31] disabled:opacity-40"
+                      >
+                        <Box className="h-3.5 w-3.5 text-[#C84B31]" />
+                        {dirty ? "Save timeline and edit shot in 3D Studio" : "Edit shot in 3D Studio"}
+                      </button>
+                    )}
                   <div>
                     <label className="mb-1 block text-[11px] font-medium text-[#5E5C55]">
                       Clip Name
@@ -1755,6 +1768,40 @@ export function TimelineEditorStage({
             {/* AUDIO MIXER TAB */}
             {inspectorTab === "audio" && (
               <div className="space-y-3">
+                {selectedClip?.type === "audio" && (
+                  <fieldset
+                    className="space-y-2 rounded-lg border border-[#ECE9E2] p-2 text-xs"
+                    disabled={timeline.tracks.find((tr) => tr.id === selectedClip.trackId)?.locked}
+                  >
+                    <legend className="max-w-full truncate px-1 font-semibold">{selectedClip.name}</legend>
+                    <label className="block">
+                      Audio track
+                      <select
+                        className="mt-1 w-full rounded border border-[#E5E2DA] px-1 py-1.5"
+                        value={selectedClip.trackId}
+                        onChange={(e) => updateClip(selectedClip.id, { trackId: e.target.value })}
+                      >
+                        {timeline.tracks.filter((track) => track.type === "audio").map((track) => (
+                          <option key={track.id} value={track.id} disabled={track.locked}>
+                            {track.name}{track.muted ? " (muted)" : ""}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <label className="block">
+                      Clip volume · {Math.round(selectedClip.volume * 100)}%
+                      <input
+                        className="w-full accent-[#161614]"
+                        type="range"
+                        min={0}
+                        max={1}
+                        step={0.01}
+                        value={selectedClip.volume}
+                        onChange={(e) => updateClip(selectedClip.id, { volume: Number(e.target.value) })}
+                      />
+                    </label>
+                  </fieldset>
+                )}
                 <label className="flex cursor-pointer items-center justify-between rounded-lg border border-[#ECE9E2] bg-[#FAF9F6] px-3 py-2 text-xs text-[#161614]">
                   <span>Auto-Duck Music under Dialogue</span>
                   <input
@@ -1789,6 +1836,7 @@ export function TimelineEditorStage({
                           min={0}
                           max={1.5}
                           step={0.05}
+                          aria-label={tr.name + " volume"}
                           value={tr.volume}
                           onChange={(e) =>
                             mutateTimeline((prev) => ({
@@ -2073,6 +2121,8 @@ export function TimelineEditorStage({
                 </div>
                 <div className="flex items-center gap-1">
                   <button
+                    aria-label={"Mute " + tr.name}
+                    aria-pressed={tr.muted}
                     onClick={() =>
                       mutateTimeline((prev) => ({
                         ...prev,
@@ -2094,6 +2144,8 @@ export function TimelineEditorStage({
                     )}
                   </button>
                   <button
+                    aria-label={"Solo " + tr.name}
+                    aria-pressed={tr.solo}
                     onClick={() =>
                       mutateTimeline((prev) => ({
                         ...prev,

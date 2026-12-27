@@ -55,7 +55,7 @@ async function ensureIndexes(pool: Pool): Promise<void> {
   `);
 }
 
-async function ensureSchema(): Promise<Pool> {
+export async function ensureSchema(): Promise<Pool> {
   const pool = getPool();
   if (!globalThis.__movietimePgReady) {
     globalThis.__movietimePgReady = initSchema(pool).catch((err) => {
@@ -184,6 +184,33 @@ async function initSchema(pool: Pool): Promise<void> {
     );
     ALTER TABLE shots ADD COLUMN IF NOT EXISTS motion_control_json JSONB NOT NULL DEFAULT '{}'::jsonb;
     ALTER TABLE shots ADD COLUMN IF NOT EXISTS keyframes_json JSONB NOT NULL DEFAULT '[]'::jsonb;
+
+    CREATE TABLE IF NOT EXISTS director_revisions (
+       shot_id text REFERENCES shots(id) ON DELETE CASCADE,
+       revision integer NOT NULL,
+       shot jsonb NOT NULL,
+       PRIMARY KEY(shot_id,revision)
+     );
+     CREATE TABLE IF NOT EXISTS director_takes (
+       id uuid PRIMARY KEY,
+       episode_id text NOT NULL REFERENCES episodes(id) ON DELETE CASCADE,
+       project_id text NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+       take jsonb NOT NULL, created timestamptz NOT NULL DEFAULT now()
+     );
+     CREATE INDEX IF NOT EXISTS director_project_takes ON director_takes (project_id, created DESC);
+    CREATE TABLE IF NOT EXISTS director_jobs (
+       id uuid PRIMARY KEY,
+       episode_id text NOT NULL REFERENCES episodes(id) ON DELETE CASCADE,
+       project_id text NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+       status jsonb NOT NULL, created timestamptz NOT NULL DEFAULT now()
+     );
+    CREATE TABLE IF NOT EXISTS director_conversations (
+        project_id text NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+        episode_id text NOT NULL REFERENCES episodes(id) ON DELETE CASCADE,
+        thread_id uuid NOT NULL,
+        messages jsonb NOT NULL,
+        PRIMARY KEY (project_id, episode_id)
+      );
 
     CREATE TABLE IF NOT EXISTS timelines (
       episode_id TEXT PRIMARY KEY REFERENCES episodes(id) ON DELETE CASCADE,
@@ -388,9 +415,33 @@ function rowToProject(r: Record<string, unknown>): Project {
 export async function listProjects(): Promise<Project[]> {
   const pool = await ensureSchema();
   const res = await pool.query<Record<string, unknown>>(
-    "SELECT * FROM projects ORDER BY updated_at DESC"
+    `SELECT p.*, preview.video, preview.poster, preview.label,
+       (SELECT s.episode_id FROM shots s
+        JOIN LATERAL (
+          SELECT shot FROM director_revisions WHERE shot_id=s.id ORDER BY revision DESC LIMIT 1
+        ) current_shot ON current_shot.shot ? 'review'
+        WHERE s.project_id=p.id ORDER BY s.shot_number, s.episode_id LIMIT 1) AS prompt_episode_id
+     FROM projects p
+     LEFT JOIN LATERAL (
+       SELECT take->>'video' AS video, take->>'poster' AS poster, take->>'label' AS label
+       FROM director_takes
+       WHERE project_id=p.id AND take->>'shotId'='' AND take->>'video' LIKE 'projects/' || p.id || '/%'
+       ORDER BY created DESC LIMIT 1
+     ) preview ON TRUE
+     ORDER BY p.updated_at DESC`
   );
-  return res.rows.map(rowToProject);
+  return res.rows.map((r) => {
+    const project = rowToProject(r);
+    if (r.prompt_episode_id) project.promptEpisodeId = String(r.prompt_episode_id);
+    if (r.video) {
+      project.review = {
+        video: String(r.video),
+        label: String(r.label || project.title),
+        poster: r.poster ? String(r.poster) : undefined,
+      };
+    }
+    return project;
+  });
 }
 
 export async function getProject(id: string): Promise<Project | null> {

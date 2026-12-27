@@ -38,3 +38,17 @@ body {
 ::-webkit-scrollbar-thumb:hover {
   background: #b5b0a4;
 }
+
+:where(button, select, a, input[type="range"]):not(:disabled) {
+  cursor: pointer;
+}
+:where(button, a, input, textarea, select):focus-visible {
+  outline: 3px solid #d78048;
+  outline-offset: 3px;
+}
+.movietime-workspace [aria-label="Primary Workspaces"] button[aria-pressed="true"] {
+  box-shadow: 0 1px 5px #1c23251a, inset 0 -2px #c84b31;
+}
+.movietime-workspace[data-cinema-theme="dark"] {
+  color-scheme: dark;
+}

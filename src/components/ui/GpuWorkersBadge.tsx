@@ -66,7 +66,7 @@ export function GpuWorkersBadge() {
   }, [load]);
 
   const onlineRemote = (data?.workers || []).filter((w) => w.online);
-  const totalOnline = 1 + onlineRemote.length;
+
 
   const handleDiscover = async () => {
     setScanning(true);
@@ -146,7 +146,7 @@ export function GpuWorkersBadge() {
           load();
         }}
         className="flex items-center gap-1.5 rounded-md border border-[#E5E2DA] bg-white px-2.5 py-1.5 text-xs font-medium text-[#161614] hover:border-[#CBC7BC]"
-        title="Connected GPU Render Nodes (Local Mac + LAN Companion Workers)"
+        title="Connect a Companion or manage worker models"
       >
         <span
           className={`h-2 w-2 rounded-full ${
@@ -155,12 +155,12 @@ export function GpuWorkersBadge() {
         />
         <Cpu className="h-3.5 w-3.5 text-[#5E5C55]" />
         <span>
-          {onlineRemote.length > 0 ? `${totalOnline} GPUs Live` : "1 GPU (Local)"}
+          {data ? `Companion · ${onlineRemote.length} online` : "Companion"}
         </span>
       </button>
 
       {open && (
-        <div className="absolute right-0 z-50 mt-2 w-[380px] rounded-xl border border-[#E5E2DA] bg-white p-4 shadow-xl">
+        <div className="absolute right-0 z-50 mt-2 w-[min(380px,94vw)] max-h-[75vh] overflow-auto rounded-xl border border-[#E5E2DA] bg-white p-4 shadow-xl">
           <div className="mb-3 flex items-center justify-between">
             <div>
               <div className="text-xs font-semibold text-[#161614]">GPU Render Nodes</div>
@@ -197,21 +197,6 @@ export function GpuWorkersBadge() {
           )}
 
           <div className="space-y-2">
-            {/* Local Mac Node */}
-            <div className="rounded-lg border border-[#E5E2DA] bg-[#F6F5F1] px-3 py-2.5">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-semibold text-[#161614]">
-                  {data?.localNode.name || "Mac M5 Max (Local)"}
-                </span>
-                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700">
-                  <Wifi className="h-3 w-3" /> Primary
-                </span>
-              </div>
-              <div className="mt-0.5 text-[11px] text-[#6E6B63]">
-                Apple Silicon MLX · Kokoro-82M · FFmpeg
-              </div>
-            </div>
-
             {/* Remote LAN Workers */}
             {(data?.workers || []).map((w) => (
               <div
@@ -232,7 +217,7 @@ export function GpuWorkersBadge() {
                   )}
                 </div>
                 <div className="mt-1 text-[11px] text-[#6E6B63]">
-                  {w.gpuName || "NVIDIA CUDA GPU"}
+                  {w.gpuName || "Companion worker"}
                   {w.vramTotalMb ? ` · ${(w.vramUsedMb! / 1024).toFixed(1)}/${(w.vramTotalMb / 1024).toFixed(0)} GB VRAM` : ""}
                   {w.tempC ? ` · ${w.tempC}°C` : ""}
                 </div>
@@ -262,7 +247,7 @@ export function GpuWorkersBadge() {
                 {w.online && w.models && w.models.length > 0 && (
                   <div className="mt-2.5 border-t border-[#F0EEE8] pt-2">
                     <div className="mb-1.5 text-[10px] font-semibold uppercase tracking-wider text-[#6E6B63]">
-                      RTX 3090 Models (Download &amp; Select)
+                      Available models
                     </div>
                     <div className="max-h-[175px] space-y-1 overflow-y-auto pr-0.5">
                       {w.models.map((m) => (
@@ -312,11 +297,11 @@ export function GpuWorkersBadge() {
 
             {(data?.workers || []).length === 0 && (
               <div className="rounded-lg border border-dashed border-[#D8D4C9] px-3 py-3 text-[11px] text-[#6E6B63]">
-                No Windows Companion GPU connected yet. Run{" "}
+                No Companion connected yet. Run{" "}
                 <code className="rounded bg-[#F6F5F1] px-1 py-0.5 font-mono text-[10px]">
                   companion-gpu-worker/start_companion.bat
                 </code>{" "}
-                on your RTX 3090 PC — it auto-registers here, or paste its LAN IP below.
+                on your Windows GPU host — it auto-registers here, or paste its LAN IP below.
               </div>
             )}
           </div>

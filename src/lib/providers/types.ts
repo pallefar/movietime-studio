@@ -24,6 +24,8 @@ export interface VideoGenRequest {
   referenceImageAbsPaths?: string[];
   referenceAudioAbsPaths?: string[];
   referenceVideoAbsPaths?: string[];
+  /** Director's ordered cast portraits, followed by one layout still and optionally one motion guide. */
+  directorReferences?: { portraitCount: number; motion: boolean };
   speakerFrameAbsPaths?: string[];
   storyboardImageAbsPath?: string;
   keyframeImageAbsPaths?: string[];

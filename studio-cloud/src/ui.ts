@@ -1,3 +1,6 @@
+import { worldScript } from "./world_engine.ts";
+import { trailerReviewCss, trailerReviewScript } from "./generated_review_ui.ts";
+
 export const LOGIN_HTML = `<!doctype html>
 <html lang="en">
 <head>
@@ -442,6 +445,26 @@ export function renderStudioDashboardHtml(adminEmail: string, mustChangePassword
   .media-card img, .media-card video { width:100%; height:168px; object-fit:cover; background:#050608; display:block; }
   .media-card.vertical .media-thumb video, .media-card.vertical .media-thumb img { height:310px; object-fit:contain; background:#050608; }
   .media-body { padding:11px 13px; display:flex; flex-direction:column; flex:1; justify-content:space-between; }
+  #storyboardGrid { grid-template-columns:repeat(auto-fill,minmax(min(100%,290px),1fr)); }
+  #tab-storyboard select { max-width:100%; }
+  ${trailerReviewCss}
+  .motion-card { align-self:start; border-color:var(--border-hi); overflow-wrap:anywhere; }
+  .motion-card video { aspect-ratio:16/9; height:auto; object-fit:contain; }
+  .motion-card .media-body { gap:10px; padding:14px; }
+  .motion-card .row { justify-content:space-between; gap:6px; }
+  .motion-card h3 { margin:0; color:var(--ink); font-size:16px; }
+  .motion-cast { display:flex; gap:10px; }
+  .motion-cast a { flex:1; max-width:94px; color:var(--ink); text-decoration:none; font-size:12px; }
+  .motion-cast a:hover { text-decoration:underline; }
+  .motion-cast img { aspect-ratio:4/5; height:auto; border-radius:8px; object-position:50% 30%; margin-bottom:5px; }
+  .motion-cast span { display:block; font-size:11px; }
+  .motion-card details { border-top:1px solid var(--border); }
+  .motion-card summary { cursor:pointer; padding:11px 0 2px; color:var(--gold); font-weight:600; font-size:13px; }
+  .motion-card p { margin:8px 0 0; color:var(--ink); font-size:13px; line-height:1.55; white-space:pre-wrap; }
+  #sbEpisodeProvider { padding:14px 16px; margin:0 0 14px; background:var(--gold-soft); border:1px solid var(--border-hi); border-radius:12px; line-height:1.6; overflow-wrap:anywhere; }
+  #sbEpisodeProvider .row { justify-content:space-between; }
+  #sbEpisodeName { color:var(--ink); font-size:14px; }
+  #sbEpisodeModel { color:var(--ink); margin:6px 0 2px; font-size:13px; }
   .gal-cat-bar { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:12px; }
   .gal-pill {
     display:inline-flex; align-items:center; gap:7px; padding:8px 13px; border-radius:10px;
@@ -607,6 +630,14 @@ export function renderStudioDashboardHtml(adminEmail: string, mustChangePassword
   html[data-theme="light"] [style*="background:#0A0C12"],
   html[data-theme="light"] [style*="background:#111622"],
   html[data-theme="light"] [style*="background:rgba(255,255,255,0.03)"] { background:#F1F5F9 !important; color:#1E293B !important; }
+  .director-sources { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr)); gap:12px; }
+  .director-sources .sub-box { display:flex; flex-direction:column; gap:9px; min-width:0; overflow-wrap:anywhere; }
+  .director-sources .row { flex-wrap:wrap; justify-content:space-between; }
+  .director-sources .tag { white-space:normal; }
+  .director-sources .adapters { display:flex; flex-wrap:wrap; gap:5px; max-height:105px; overflow:auto; }
+  .director-sources code { display:inline-block; max-width:100%; overflow-wrap:anywhere; white-space:normal; }
+  .director-sources summary { cursor:pointer; }
+  .director-sources ul { margin:6px 0 0; padding-left:16px; }
   .dir-nav-cta { border:1px solid rgba(226,190,120,0.34); background:transparent; color:#E2BE78; font-size:12.2px; font-weight:700; padding:7px 13px; border-radius:8px; cursor:pointer; text-decoration:none; display:inline-flex; align-items:center; gap:5px; transition:all 0.15s ease; }
   .dir-nav-cta:hover, .dir-nav-cta.active { background:linear-gradient(135deg, rgba(226,190,120,0.24), rgba(224,90,63,0.14)); border-color:rgba(226,190,120,0.56); color:#FFF; }
   .gpu-ribbon { background:rgba(14,17,24,0.88); border:1px solid var(--border); border-radius:12px; padding:10px 14px; }
@@ -839,6 +870,15 @@ export function renderStudioDashboardHtml(adminEmail: string, mustChangePassword
 
   <!-- TAB: HIGGSFIELD × CINEMA SHOT DIRECTOR & UNIFIED ENGINE -->
   <section id="tab-director" class="tab">
+    <div class="card">
+      <h2><span>3D Studio · Render sources</span><span id="directorReady" class="tag wait" role="status">Checking workers</span></h2>
+      <p class="meta" style="margin:0 0 14px">In MovieTime Studio, open <strong>Director &amp; Storyboard → 3D Studio</strong>. Frame a shot on Stage, review the keyframe under Generate and confirm one take. Use Finish to trim and grade the result.</p>
+      <div id="directorSources" class="director-sources"></div>
+      <div class="row" style="margin-top:12px;flex-wrap:wrap">
+        <a class="btn ghost sm" href="/api/director/catalog" target="_blank" rel="noopener">View read-only catalog ↗</a>
+        <span class="meta">Select a video model in Companion. Only verified LoRA filenames appear here.</span>
+      </div>
+    </div>
     <div class="card">
       <h2>
         <div class="row" style="gap:10px">
@@ -1257,7 +1297,8 @@ export function renderStudioDashboardHtml(adminEmail: string, mustChangePassword
       <h2>
         <span>Visual Shot Storyboard &amp; Automated Vision QA Gate</span>
         <div class="row">
-          <select id="sbEpisode" onchange="loadStoryboard(true)" style="width:auto;padding:6px 12px;font-size:12px">
+          <select id="sbEpisode" aria-label="Storyboard episode" onchange="document.getElementById('sbQaFilter').value='all'; loadStoryboard(true)" style="width:auto;padding:6px 12px;font-size:12px">
+            <option id="sbTrailer" value="" hidden disabled></option>
             <option value="6" selected>Part 6 · Túrin Turambar (Ready)</option>
             <option value="5">Part 5 · Beren &amp; Lúthien (Co-Render)</option>
             <option value="7">Part 7 · Fall of Gondolin</option>
@@ -1269,8 +1310,9 @@ export function renderStudioDashboardHtml(adminEmail: string, mustChangePassword
             <option value="1">Part 1</option>
             <option value="all">All Recent Synced Shots</option>
           </select>
-          <select id="sbQaFilter" onchange="renderStoryboard(true)" style="width:auto;padding:6px 12px;font-size:12px">
+          <select id="sbQaFilter" aria-label="Filter shots" onchange="renderStoryboard(true)" style="width:auto;padding:6px 12px;font-size:12px">
             <option value="all">All Shots</option>
+            <option value="motion_review">Awaiting prompt approval</option>
             <option value="flagged">QA Flagged Only</option>
             <option value="ready">Video Ready</option>
             <option value="pending">Pending Video</option>
@@ -1278,7 +1320,16 @@ export function renderStudioDashboardHtml(adminEmail: string, mustChangePassword
           <button class="btn ghost sm" onclick="loadStoryboard(true)">Refresh Storyboard</button>
         </div>
       </h2>
-      <div id="sbSummary" class="meta" style="margin-bottom:14px">Every new keyframe automatically runs Border/Artifact + Laplacian QA Gate (and Turbo 8-step clamp) before spending video GPU time.</div>
+      <div id="sbSummary" class="meta" role="status" style="margin-bottom:14px"></div>
+      <aside id="sbEpisodeProvider" class="meta" aria-labelledby="sbEpisodeName" hidden>
+        <div class="row"><strong id="sbEpisodeName"></strong><span class="tag gold">Locked pending approval</span></div>
+        <div id="sbEpisodeModel"></div>
+        Episode only. This panel cannot test the key or start a render. Shared API Hub settings are independent.
+      </aside>
+      <div id="sbMotionStatus" class="meta" hidden style="margin-bottom:14px">
+        <a id="sbReviewPdf" class="btn ghost sm" target="_blank" rel="noopener noreferrer" hidden>Review PDF</a>
+        <span id="sbMotionProvider" style="display:block;white-space:pre-line;line-height:1.75;margin-top:8px;overflow-wrap:anywhere"></span>
+      </div>
       <div id="storyboardGrid" class="media-grid"></div>
     </div>
   </section>
@@ -1976,6 +2027,10 @@ function showTab(name, btn) {
   document.querySelectorAll('#tabs button, #tabBtnDirector').forEach(b => b.classList.remove('active'));
   if (btn) btn.classList.add('active');
   if (name === 'director') loadDirectorPresets(false);
+  if (name !== 'storyboard' && trailerReview) {
+    trailerReview.pause();
+    window.__sbLoaded = false;
+  }
   if (name === 'storyboard' && !window.__sbLoaded) loadStoryboard(true);
   if (name === 'lab' && !window.__labLoaded) loadWorkflowLab();
   if (name === 'admin') loadSiteAdminOverview(false);
@@ -2053,6 +2108,7 @@ async function loadDebugHub(force) {
     }
     window.__debugHubData = d;
     const workers = d.workers || [];
+  renderDirectorSources(workers, d.providers || []);
   let sdBanner = document.getElementById('latestShowdownBanner');
   if (d.latestShowdown) {
     if (!sdBanner) {
@@ -2382,6 +2438,40 @@ function isOnline(ts) {
   const d = new Date(ts.endsWith('Z') ? ts : ts.replace(' ', 'T') + 'Z');
   return (Date.now() - d.getTime()) < 45000;
 }
+function renderDirectorSources(workers, providers) {
+  const sources = workers.map(w => ({
+    name: w.worker_name, online: isOnline(w.last_seen_at), busy: w.busy, paused: w.paused,
+    video: w.directorVideo,
+    installed: (w.models || []).filter(m => m.kind === 'video' && m.downloaded).map(m => m.id)
+  }));
+  const apis = providers.filter(p => p.category === 'video' || p.category === 'gateway')
+    .map(p => ({ id:p.providerId, model:p.defaultModel, enabled:p.enabled }));
+  setIfChanged('directorSources', JSON.stringify([sources, apis]), () => {
+    const ready = sources.filter(w => w.online && !w.paused && !w.busy && w.video?.ready).length;
+    const indicator = document.getElementById('directorReady');
+    indicator.textContent = ready + ' of ' + sources.length + ' workers ready';
+    indicator.className = 'tag ' + (ready ? 'ok' : 'wait');
+    const cards = sources.map(w => {
+      const v = w.video;
+      const status = !w.online ? 'Offline' : w.paused ? 'Paused' : w.busy ? 'Busy' : v?.ready ? 'Ready' : 'Setup needed';
+      const reason = !w.online ? 'Last reported inventory. Waiting for a heartbeat.' : !v ? 'Update Companion to report 3D video support.' : v.reason;
+      const files = v?.loras || [];
+      return '<div class="sub-box">' +
+        '<div class="row"><strong><span class="dot ' + (w.online ? 'on' : '') + '"></span>' + esc(w.name) + '</strong>' +
+        '<span class="tag ' + (status === 'Ready' ? 'ok' : 'wait') + '">' + (w.online ? 'Online · ' : '') + status + '</span></div>' +
+        (v ? '<div><code>' + esc(v.model || 'No model selected') + '</code></div><div class="meta">' + esc(v.engine) + (v.imageToVideo ? ' · Image to video' : ' · No image input') + '</div>' : '') +
+        (reason ? '<div class="meta">' + esc(reason) + '</div>' : '') +
+        (files.length ? '<div class="meta">LoRAs · ' + files.length + '</div><div class="adapters">' + files.map(f => '<code>' + esc(f) + '</code>').join('') + '</div>' : '<div class="meta">No LoRAs reported</div>') +
+        (w.installed.length ? '<details class="meta"><summary>Downloaded video models · ' + w.installed.length + '</summary><ul>' + w.installed.map(m => '<li>' + esc(m) + '</li>').join('') + '</ul></details>' : '') + '</div>';
+    });
+    if (!cards.length) cards.push('<div class="sub-box"><strong>No workers connected</strong><span class="meta">Sign in on a Companion host to share its inventory.</span></div>');
+    cards.push('<div class="sub-box"><div class="row"><strong>Video APIs</strong><span class="tag gold">' + apis.filter(a => a.enabled).length + ' enabled</span></div>' +
+      '<div class="meta">Cloud settings only. Confirm access in 3D Studio before rendering.</div>' +
+      apis.map(a => '<div class="row"><span class="meta">' + esc(a.id) + ' · ' + esc(a.model || 'No model selected') + '</span><span class="tag ' + (a.enabled ? 'ok' : 'wait') + '">' + (a.enabled ? 'Enabled' : 'Off') + '</span></div>').join('') +
+      '</div>');
+    document.getElementById('directorSources').innerHTML = cards.join('');
+  });
+}
 function statusTag(s) {
   if (s === 'completed' || s === 'approved' || s === 'ready') return '<span class="tag ok">' + s + '</span>';
   if (s === 'claimed' || s === 'running') return '<span class="tag run">' + s + '</span>';
@@ -2399,7 +2489,7 @@ function switchBrand(brandId) {
   if (!brandId) return;
   localStorage.setItem('movietime_brand', brandId);
   window.__sig = {};
-  window.__sbLoaded = false;
+  resetStoryboard();
   window.__labLoaded = false;
   loadAll();
   if (document.getElementById('tab-lab')?.classList.contains('active')) loadWorkflowLab();
@@ -2667,10 +2757,13 @@ function exportBrandBlueprint() {
 }
 
 async function loadAll() {
-  const r = await fetch('/api/dashboard?brand=' + encodeURIComponent(getActiveBrandId()), { cache: 'no-store' });
+  const requestedBrand = getActiveBrandId();
+  const r = await fetch('/api/dashboard?brand=' + encodeURIComponent(requestedBrand), { cache: 'no-store' });
   if (r.status === 401) { location.href = '/login'; return; }
   const d = await r.json();
+  if (requestedBrand !== getActiveBrandId()) return;
   syncBrandAndWorkflowSelectors(d.brands, d.activeBrand, d.workflowProfiles);
+  syncReviewEpisode(d.activeBrand, d.episodes);
 
   const workers = d.workers || [];
   let sdBanner = document.getElementById('latestShowdownBanner');
@@ -3616,13 +3709,29 @@ async function uploadToR2(input) {
 // ============================================================================
 // EXTERNAL API HUB & MIX-AND-MATCH HYBRID WORKFLOW COMPOSER (v2.5.0)
 // ============================================================================
+function needsProviderSecret(pid) {
+  return pid === 'kling_direct' || pid === 'bluesky_atproto';
+}
+function providerCredentials(p) {
+  return p?.hasKey === true && (!needsProviderSecret(p.providerId) || p.hasSecret === true);
+}
+function providerKeyState(p) {
+  if (p.hasKey === false) return 'No key saved';
+  if (p.hasKey !== true) return 'Key status unknown';
+  if (!needsProviderSecret(p.providerId)) return 'Key saved';
+  if (p.hasSecret === true) return 'Key and secret saved';
+  return p.hasSecret === false ? 'Key saved, secret missing' : 'Key saved, secret status unknown';
+}
+function providerSwitch(p) {
+  return p.enabled === true ? 'Enabled' : p.enabled === false ? 'Provider disabled' : 'Enabled status unknown';
+}
+function providerTestLabel(p) {
+  if (!providerCredentials(p) || p.enabled !== true) return '';
+  return p.lastTestOk === true ? 'Last test passed' : p.lastTestOk === false ? 'Last test failed' : '';
+}
 function providerHasKey(pid) {
-  const list = window.__providers || [];
-  const lookup = pid.startsWith('fal_') ? 'fal_gateway' : pid;
-  const direct = list.find(p => p.providerId === lookup);
-  if (direct && direct.hasKey) return true;
-  const fb = { fal_kling: 'kling_direct', kling_direct: 'fal_gateway', fal_seedance: 'seedance_direct', seedance_direct: 'fal_gateway', fal_veo: 'veo_gemini', veo_gemini: 'fal_gateway' }[pid];
-  return Boolean(fb && list.find(p => p.providerId === fb && p.hasKey));
+  const lookup = pid.startsWith('fal_') ? 'fal_gateway' : pid === 'vivix_a1' ? 'vivix_direct' : pid;
+  return providerCredentials(window.__providers?.find(p => p.providerId === lookup));
 }
 
 function updateMixMatchCost() {
@@ -3650,8 +3759,8 @@ function updateMixMatchCost() {
     ? '<span class="tag ok">$0.00 / MIN · 100% LOCAL GPU</span>'
     : '<span class="tag gold">~$' + totalMin.toFixed(2) + ' / MIN HYBRID (10 shots)</span>';
   const keyWarn = neededApis.length
-    ? '<div class="meta" style="color:#F59E0B;margin-top:6px">⚠ Add API key below before dispatching: <code>' + neededApis.join(', ') + '</code></div>'
-    : '<div class="meta" style="color:#4ADE80;margin-top:6px">✓ Every selected engine is ready to run across your connected nodes &amp; APIs!</div>';
+    ? '<div class="meta" style="color:#F59E0B;margin-top:6px">Check saved credentials for <code>' + neededApis.join(', ') + '</code></div>'
+    : '<div class="meta" style="color:#4ADE80;margin-top:6px">No missing API credentials detected. Engine availability has not been tested.</div>';
 
   box.innerHTML =
     '<div class="row" style="justify-content:space-between;margin-bottom:4px">' +
@@ -3716,6 +3825,7 @@ async function loadProviders() {
 }
 
 function renderApiHub() {
+  updateMotionProvider();
   updateMixMatchCost();
   const grid = document.getElementById('apiProvidersGrid');
   if (!grid) return;
@@ -3729,7 +3839,7 @@ function renderApiHub() {
     }
     const groups = [
       { key: 'gateway', title: '1. Unified Multi-Model Cinema Gateway (1 Key -> Kling + Seedance + Veo + FLUX Pro)' },
-      { key: 'video', title: '2. Direct Cinema Video APIs (Kling · Seedance 2.5 · Google Veo 3.1 · Runway Gen-4)' },
+      { key: 'video', title: '2. Direct Cinema Video APIs (Vivix W1.2 · Kling · Seedance 2.5 · Google Veo 3.1 · Runway Gen-4)' },
       { key: 'voice', title: '3. Voice Narration & Sound FX APIs (ElevenLabs Pro)' },
       { key: 'avatar', title: '4. AI Presenter & Talking Portrait APIs (HeyGen v2 · Hedra Character-3)' },
       { key: 'image', title: '5. Cloud Image & HD Voice APIs (OpenAI GPT Image 1)' },
@@ -3740,12 +3850,10 @@ function renderApiHub() {
       if (!items.length) return '';
       return '<div><div style="font-family:ui-monospace,Consolas,monospace;font-size:10.5px;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;color:#E2BE78;margin-bottom:10px">' + g.title + '</div>' +
         '<div class="grid2">' + items.map(p => {
-          const stPill = p.lastTestOk === true
-            ? '<span class="tag ok">LIVE VERIFIED</span>'
-            : (p.lastTestOk === false
-                ? '<span class="tag err">TEST FAILED</span>'
-                : (p.hasKey ? '<span class="tag gold">KEY SAVED</span>' : '<span class="tag wait">NOT SET</span>'));
-          const needsSecret = p.providerId === 'kling_direct' || p.providerId === 'bluesky_atproto';
+          const stPill = '<span class="tag ' + (providerCredentials(p) ? 'gold' : 'wait') + '">' + providerKeyState(p) + '</span>' +
+            '<span class="tag wait">' + providerSwitch(p) + '</span>';
+          const testLabel = providerTestLabel(p);
+          const needsSecret = needsProviderSecret(p.providerId);
           const needsVoice = ['voice', 'avatar', 'image', 'social'].includes(p.category);
           return '<div class="sub-box" style="' + (p.hasKey ? 'border-color:rgba(226,190,120,0.4)' : '') + '">' +
             '<div class="row" style="justify-content:space-between;margin-bottom:6px">' +
@@ -3753,7 +3861,7 @@ function renderApiHub() {
               '<span class="row" style="gap:6px">' + stPill + (p.docsUrl ? '<a href="' + p.docsUrl + '" target="_blank" class="btn ghost sm">API Key ↗</a>' : '') + '</span>' +
             '</div>' +
             '<div class="meta" style="margin-bottom:10px">ID: <code>' + p.providerId + '</code> · Est. Cost: <strong style="color:#E2BE78">' + (p.costPerUnit || 'Usage-based') + '</strong></div>' +
-            (p.lastTestMsg ? '<div class="meta" style="margin-bottom:9px;padding:7px 10px;border-radius:8px;background:#080A0F;color:' + (p.lastTestOk ? '#4ADE80' : '#FCA5A5') + ';font-size:11.2px">' + (p.lastTestOk ? '✓ ' : '⚠ ') + p.lastTestMsg + '</div>' : '') +
+            (testLabel ? '<div class="meta" style="margin-bottom:9px">' + testLabel + (p.lastTestMsg ? ' · ' + esc(p.lastTestMsg) : '') + '</div>' : '') +
             '<div style="display:flex;flex-direction:column;gap:8px">' +
               '<div><label class="fld">' + (needsSecret ? 'Access Key' : 'API Key') + (p.hasKey ? ' · <span style="color:#4ADE80">' + p.keyPreview + '</span>' : '') + '</label>' +
               '<input id="pk_' + p.providerId + '" type="password" placeholder="' + (p.hasKey ? 'Saved (' + p.keyPreview + ') — leave blank to keep' : 'Paste API key here...') + '" /></div>' +
@@ -3788,10 +3896,10 @@ async function saveApiProvider(pid) {
 
   const r = await fetch('/api/providers', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
   const d = await r.json();
-  if (!r.ok) { showBanner(d.error || 'Could not save API provider', false); return; }
+  if (!r.ok || d.ok !== true || d.providerId !== pid) { showBanner(d.error || 'Could not save API provider', false); return; }
   if (document.getElementById('pk_' + pid)) document.getElementById('pk_' + pid).value = '';
   if (document.getElementById('ps_' + pid)) document.getElementById('ps_' + pid).value = '';
-  showBanner('Saved credentials & settings for ' + pid + '! Click "Test Live Connection" to verify.');
+  showBanner('Settings saved for ' + pid + '. ' + providerKeyState(d) + '. ' + providerSwitch(d) + '.');
   await loadProviders();
 }
 
@@ -4265,14 +4373,257 @@ async function confirmYoutubePublish() {
   loadAll();
 }
 
-// Interactive Cloud Storyboard & Vision QA Grid (per-shot surgical patching!)
+// A paired Studio trailer is a private review, separate from the QA / render queue.
+const reviewProject = '5c5af5a5-878c-466f-b648-4421502771f7';
+const reviewEpisode = '623c0fcb-cf7d-5a86-96d1-1334f7cb0656';
+let storyboardRequest = 0;
+// The paired Mac chooses a free number. Only the exact draft can own this option.
+function setReviewOption(value) {
+  const option = document.getElementById('sbTrailer');
+  if (value === option.value) return false;
+  const select = document.getElementById('sbEpisode');
+  const selected = !!option.value && select.value === option.value;
+  option.disabled = option.hidden = !value;
+  option.value = value;
+  option.textContent = value ? value + ' · The Silmarillion · Trailer review' : '';
+  if (selected) select.value = value || '6';
+  return selected || select.value === 'all';
+}
+function syncReviewEpisode(brand, episodes) {
+  const review = brand?.id === 'chronicles_of_arda' && brand.id === getActiveBrandId() &&
+    brand.project_id === reviewProject && Array.isArray(episodes) && episodes.find(e =>
+      e.id === reviewEpisode && e.project_id === reviewProject && e.status === 'draft' &&
+      e.title === 'The Silmarillion Illustrated · Trailer · C++ review' &&
+      Number.isSafeInteger(e.episode_number) && e.episode_number > 90);
+  if (!setReviewOption(review ? String(review.episode_number) : '')) return;
+  if (document.getElementById('tab-storyboard')?.classList.contains('active')) loadStoryboard(true);
+  else resetStoryboard();
+}
+// Use the authenticated storyboard projection only. Never infer an episode
+// credential, test result or model capability from shared provider settings.
+const reviewProviders = new Map([
+  ['vivix_direct','Vivix'], ['veo_gemini','Google Veo'], ['minimax_h3','MiniMax H3'],
+  ['fal_gateway','fal.ai gateway'], ['kling_direct','Kling Direct'],
+  ['seedance_direct','Seedance Direct'], ['runway','Runway']
+]);
+function showEpisodeProvider(provider, number) {
+  const panel = document.getElementById('sbEpisodeProvider');
+  if (!panel) return;
+  const title = document.getElementById('sbEpisodeName');
+  const model = document.getElementById('sbEpisodeModel');
+  panel.hidden = true;
+  title.textContent = model.textContent = '';
+  if (!number || getActiveBrandId() !== 'chronicles_of_arda') return;
+  if (provider === null) {
+    model.textContent = 'No episode credential saved.';
+  } else {
+    if (!provider || provider.episodeId !== reviewEpisode || provider.episodeNumber !== number ||
+        provider.scope !== 'episode' || provider.state !== 'pending_approval' || provider.hasKey !== true ||
+        provider.enabled !== false || provider.approved !== false || !reviewProviders.has(provider.providerId) ||
+        typeof provider.model !== 'string' || !/^[a-zA-Z0-9][a-zA-Z0-9_ ./-]{0,159}$/.test(provider.model)) return;
+    model.textContent = reviewProviders.get(provider.providerId) + ' · ' + provider.model + ' · Credential saved';
+  }
+  title.textContent = 'Episode ' + number + ' · The Silmarillion Illustrated · Trailer';
+  panel.hidden = false;
+}
+// Use only the dashboard projection. Never poll a video engine from review.
+function updateMotionProvider() {
+  const target = document.getElementById('sbMotionProvider');
+  if (!target || !window.__sbShots?.some(isMotionReview)) return;
+  const providers = window.__providers;
+  const workflows = (window.__wfProfiles || []).filter(w =>
+    !w.brand_id || w.brand_id === 'global' || w.brand_id === getActiveBrandId());
+  const labels = new Map([
+    ...reviewProviders, ['vivix_a1','Vivix A1'],
+    ['fal_kling','Kling via fal.ai'], ['fal_seedance','Seedance via fal.ai'], ['fal_veo','Veo via fal.ai'],
+    ['local_gpu','Local GPU'], ['local_mlx','Local MLX'], ['local_rtx','Local RTX']
+  ]);
+  const vivix = providers?.find(p => p.providerId === 'vivix_direct');
+  const recipe = workflows.some(w => w.video_provider === 'vivix_direct');
+  const state = !providers ? 'Waiting for saved settings.'
+    : !vivix ? (recipe ? 'Workflow listed. Provider missing from API Hub.' : 'Provider missing from API Hub.')
+    : providerKeyState(vivix) + '. ' + providerSwitch(vivix) + '.' +
+      (/^vivix-w1[.]2(?:-auto|-fast)?$/.test(vivix.defaultModel || '') ? '' : ' Check the selected model in API Hub.');
+  const saved = new Map();
+  for (const p of providers || []) {
+    if (p.providerId === 'vivix_direct' || !['video', 'gateway'].includes(p.category) || p.hasKey !== true) continue;
+    const label = labels.get(p.providerId) || 'Other video API';
+    saved.set(p.providerId, label + ' (' + providerSwitch(p) + (providerCredentials(p) ? '' : ', ' + providerKeyState(p)) + ')');
+  }
+  const defaults = new Set(), other = new Set();
+  for (const w of workflows) {
+    if (!w.video_provider) continue;
+    const active = w.is_default === 1 || w.is_default === true || w.is_active === 1 || w.is_active === true;
+    const category = ['series','explainer','short','movie','sleep'].includes(w.category) ? w.category + ' · ' : '';
+    (active ? defaults : other).add(category + (labels.get(w.video_provider) || 'Other video API'));
+  }
+  target.textContent = [
+    'Shared API Hub and workflow settings',
+    'Vivix W1.2 supports the 3D motion clip and cast portraits together. Review only. No live test runs from this panel.',
+    'Vivix in API Hub · ' + state,
+    'Other saved video keys · ' + (!providers ? 'Loading…' : [...saved.values()].join(' / ') || 'None'),
+    'Active or default workflows · ' + ([...defaults].join(' / ') || 'None'),
+    other.size ? 'Other workflow presets · ' + [...other].join(' / ') : ''
+  ].filter(Boolean).join('\\n');
+}
+function resetStoryboard() {
+  storyboardRequest++;
+  showEpisodeProvider();
+  window.__sbLoaded = false;
+  window.__sbShots = [];
+  resetTrailerReview();
+  document.getElementById('storyboardGrid').replaceChildren();
+  document.getElementById('sbSummary').textContent = '';
+  const status = document.getElementById('sbMotionStatus');
+  if (status) status.hidden = true;
+  if (getActiveBrandId() !== 'chronicles_of_arda') setReviewOption('');
+}
+window.addEventListener('storage', e => {
+  if (e.key === 'movietime_brand' || e.key === null) resetStoryboard();
+});
+function isMotionReview(s) {
+  return s.status === 'motion_review' && s.project_id === reviewProject && s.episode_id === reviewEpisode &&
+    Number.isSafeInteger(s.episode_number) && s.episode_number > 90;
+}
+function motionBase(s) {
+  if (!isMotionReview(s) ||
+      !Number.isInteger(s.shot_number) || s.shot_number < 1 || s.shot_number > 28 ||
+      typeof s.video_r2_key !== 'string') return null;
+  const root = 'projects/' + reviewProject + '/reviews/silmarillion/';
+  const revision = s.video_r2_key.slice(root.length).split('/')[0];
+  if (!/^[a-f0-9]{16}$/.test(revision)) return null;
+  const base = root + revision + '/';
+  const n = String(s.shot_number).padStart(2, '0');
+  return s.video_r2_key === base + 'videos/shot_' + n + '.mp4' &&
+    s.keyframe_r2_key === base + 'frames/' + n + '.jpg' ? base : null;
+}
+function matchingDraft(s, manifest, base) {
+  if (!base || motionBase(s) !== base || manifest?.format !== 'movietime-motion-v1' ||
+      manifest.projectId !== s.project_id || manifest.episodeId !== s.episode_id ||
+      manifest.episodeNumber !== s.episode_number ||
+      manifest.approved !== false || !Array.isArray(manifest.shots)) return null;
+  const matches = manifest.shots.filter(m => m && (m.id === s.id || m.shotNumber === s.shot_number));
+  const m = matches[0];
+  if (matches.length !== 1 || m.id !== s.id || m.shotNumber !== s.shot_number || m.approved === true ||
+      m.videoR2Key !== s.video_r2_key || m.keyframeR2Key !== s.keyframe_r2_key ||
+      !Number.isFinite(m.durationSec) || m.durationSec <= 0 ||
+      ![m.title, m.prompt, m.providerPrompt].every(v => typeof v === 'string' && v.trim()) ||
+      m.prompt.slice(0, 1200) !== s.prompt || !Array.isArray(m.portraits)) return null;
+  for (const p of m.portraits) {
+    if (!p || typeof p.name !== 'string' || typeof p.role !== 'string' ||
+        typeof p.sha256 !== 'string' || !/^[a-f0-9]{64}$/.test(p.sha256)) return null;
+    const stem = base + 'portraits/' + p.sha256.slice(0, 16);
+    if (p.r2Key !== stem + '.jpg' && p.r2Key !== stem + '.png') return null;
+  }
+  return m;
+}
+${worldScript}
+${trailerReviewScript}
 async function loadStoryboard(forceRebuild = false) {
-  window.__sbLoaded = true;
-  const ep = document.getElementById('sbEpisode')?.value || '6';
-  const r = await fetch('/api/storyboard?brand=' + encodeURIComponent(getActiveBrandId()) + '&episode=' + encodeURIComponent(ep), { cache: 'no-store' });
-  const d = await r.json();
-  window.__sbShots = d.shots || [];
-  renderStoryboard(forceRebuild);
+  resetStoryboard();
+  const request = storyboardRequest;
+  const brand = getActiveBrandId();
+  const select = document.getElementById('sbEpisode');
+  const ep = select.value;
+  const current = () => request === storyboardRequest && brand === getActiveBrandId() && ep === select.value;
+  const summary = document.getElementById('sbSummary');
+  summary.textContent = 'Loading storyboard…';
+  const options = { cache:'no-store', credentials:'same-origin', redirect:'error' };
+  try {
+    const r = await fetch('/api/storyboard?brand=' + encodeURIComponent(brand) + '&episode=' + encodeURIComponent(ep), options);
+    const data = await r.json();
+    if (!current()) return;
+    if (!r.ok || data.brandId !== brand || !Array.isArray(data.shots)) throw new Error('Invalid storyboard');
+    const trailer = document.getElementById('sbTrailer').value;
+    const shots = data.shots.filter(s => {
+      if (ep !== 'all' && String(s.episode_number) !== ep) return false;
+      if (s.episode_id !== reviewEpisode) return ep !== trailer;
+      return brand === 'chronicles_of_arda' && isMotionReview(s) && String(s.episode_number) === trailer;
+    });
+    const reviews = shots.filter(isMotionReview);
+    const bases = new Set(reviews.map(motionBase).filter(Boolean));
+    const base = bases.size === 1 ? [...bases][0] : null;
+    let manifest = null;
+    if (base) {
+      try {
+        const file = await fetch('/api/r2/object/' + base + 'motion.json', options);
+        if (file.ok) manifest = await file.json();
+      } catch { /* Missing metadata must never unlock generation controls. */ }
+    }
+    if (!current()) return;
+    for (const s of reviews) s.draft = matchingDraft(s, manifest, base);
+    if (ep === trailer && reviews.length && reviews.every(s => s.draft)) {
+      showEpisodeProvider(data.reviewProvider, reviews[0].episode_number);
+    }
+    window.__sbShots = shots;
+    const status = document.getElementById('sbMotionStatus');
+    if (status && reviews.length) {
+      status.hidden = false;
+      const link = document.getElementById('sbReviewPdf');
+      const available = !!base && manifest?.reviewR2Key === base + 'review.pdf' && reviews.every(s => s.draft);
+      link.hidden = !available;
+      link.style.display = available ? 'inline-flex' : 'none';
+      if (available) link.href = '/api/r2/object/' + manifest.reviewR2Key;
+      else link.removeAttribute('href');
+      updateMotionProvider();
+    }
+    if (brand === 'chronicles_of_arda' && ep === '91' && ep === trailer && data.shots.length === 28) {
+      await loadTrailerReview(reviews, manifest, base, current, options);
+      if (!current()) return;
+    }
+    window.__sbLoaded = true;
+    renderStoryboard(forceRebuild);
+  } catch {
+    if (current()) summary.textContent = 'Could not load this storyboard. Refresh to try again.';
+  }
+}
+
+function buildMotionCard(card, s) {
+  const draft = s.draft;
+  const media = '/api/r2/object/';
+  function add(parent, tag, className, text) {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text) node.textContent = text;
+    parent.appendChild(node);
+    return node;
+  }
+  card.classList.add('motion-card');
+  if (!trailerReview && motionBase(s)) {
+    const video = add(card, 'video');
+    video.controls = true;
+    video.playsInline = true;
+    video.preload = 'none';
+    video.poster = media + s.keyframe_r2_key;
+    video.src = media + s.video_r2_key;
+    video.setAttribute('aria-label', '3D preview of shot ' + s.shot_number);
+  }
+  const body = add(card, 'div', 'media-body');
+  const line = add(body, 'div', 'row');
+  add(line, 'strong', 'meta', 'Shot ' + String(s.shot_number).padStart(2, '0') + (draft ? ' · ' + draft.durationSec + ' s' : ''));
+  if (!trailerReview) add(line, 'span', 'tag gold', 'Approval pending');
+  add(body, 'h3', '', draft?.title || s.scene_title || '3D trailer review');
+  if (trailerReview) trailerReview.addTake(card, s, body, line, add);
+  if (draft?.portraits.length) {
+    const cast = add(body, 'div', 'motion-cast');
+    for (const person of draft.portraits) {
+      const link = add(cast, 'a');
+      link.href = media + person.r2Key;
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
+      const image = add(link, 'img');
+      image.loading = 'lazy';
+      image.alt = '';
+      image.src = link.href;
+      add(link, 'strong', '', person.name);
+      add(link, 'span', 'meta', person.role);
+    }
+  }
+  if (!draft) add(body, 'div', 'meta', 'Full draft unavailable. Refresh to retry.');
+  const details = add(body, 'details');
+  add(details, 'summary', '', draft ? 'Full draft prompt' : 'Saved direction');
+  add(details, 'p', '', draft?.providerPrompt || s.prompt);
+  return card;
 }
 
 function buildShotCardEl(s, flash) {
@@ -4280,6 +4631,7 @@ function buildShotCardEl(s, flash) {
   card.className = 'media-card' + (flash ? ' fresh-flash' : '');
   card.dataset.shotId = s.id;
   card.dataset.sig = [s.status, s.keyframe_r2_key, s.video_r2_key, s.qa_score].join('|');
+  if (isMotionReview(s)) return buildMotionCard(card, s);
   const mediaEl = s.video_r2_key
     ? '<video controls preload="none" ' + (s.keyframe_r2_key ? 'poster="/api/r2/object/' + encodeURI(s.keyframe_r2_key) + '"' : '') + ' src="/api/r2/object/' + encodeURI(s.video_r2_key) + '"></video>'
     : (s.keyframe_r2_key
@@ -4290,9 +4642,9 @@ function buildShotCardEl(s, flash) {
     : '<span class="tag wait">QA Pending</span>';
   card.innerHTML = mediaEl +
     '<div class="media-body">' +
-    '<div class="row" style="justify-content:space-between;margin-bottom:4px"><strong style="font-size:12.5px;color:#FFF">Part ' + s.episode_number + ' · Shot ' + s.shot_number + '</strong><span class="row" style="gap:4px">' + qaPill + statusTag(s.status) + '</span></div>' +
-    '<div class="meta" style="font-size:11px;margin-bottom:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + (s.scene_title || '') + '</div>' +
-    '<div class="meta" style="font-size:11px;line-height:1.4;max-height:44px;overflow:hidden;margin-bottom:8px">' + (s.prompt || '').slice(0, 140) + '</div>' +
+    '<div class="row" style="justify-content:space-between;margin-bottom:4px"><strong style="font-size:12.5px;color:#FFF">Part ' + esc(s.episode_number) + ' · Shot ' + esc(s.shot_number) + '</strong><span class="row" style="gap:4px">' + qaPill + statusTag(esc(s.status)) + '</span></div>' +
+    '<div class="meta" style="font-size:11px;margin-bottom:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + esc(s.scene_title) + '</div>' +
+    '<div class="meta" style="font-size:11px;line-height:1.4;max-height:44px;overflow:hidden;margin-bottom:8px">' + esc((s.prompt || '').slice(0, 140)) + '</div>' +
     '<div class="row" style="gap:5px">' +
     '<button class="btn ghost sm" data-sb-kf="1">Re-Keyframe</button>' +
     '<button class="btn accent sm" data-sb-vid="1">Render Video</button>' +
@@ -4306,18 +4658,24 @@ function buildShotCardEl(s, flash) {
 function renderStoryboard(forceRebuild = false) {
   const grid = document.getElementById('storyboardGrid');
   if (!grid) return;
+  if (trailerReview) return trailerReview.render(grid);
   const flt = document.getElementById('sbQaFilter')?.value || 'all';
   const all = window.__sbShots || [];
   const items = all.filter(s => {
+    if (flt === 'motion_review') return isMotionReview(s);
+    if (isMotionReview(s)) return flt === 'all';
     if (flt === 'flagged') return s.qa_pass === 0;
     if (flt === 'ready') return s.status === 'ready';
     if (flt === 'pending') return s.status !== 'ready';
     return true;
   });
-  const passCnt = all.filter(s => s.qa_pass === 1).length;
-  const flagCnt = all.filter(s => s.qa_pass === 0).length;
+  const reviews = all.filter(isMotionReview).length;
+  const passCnt = all.filter(s => !isMotionReview(s) && s.qa_pass === 1).length;
+  const flagCnt = all.filter(s => !isMotionReview(s) && s.qa_pass === 0).length;
   const sum = document.getElementById('sbSummary');
-  if (sum) sum.innerHTML = 'Showing <strong>' + items.length + '</strong> of <strong>' + all.length + '</strong> synced shots · Vision QA Gate: <span class="tag ok">' + passCnt + ' PASSED</span> ' + (flagCnt ? '<span class="tag err">' + flagCnt + ' FLAGGED</span>' : '<span class="tag gold">0 Flagged</span>');
+  if (sum) sum.textContent = 'Showing ' + items.length + ' of ' + all.length + ' synced shots' +
+    (reviews ? ' · ' + reviews + ' private 3D previews · Read only · Prompt approval pending' : '') +
+    (all.length > reviews ? ' · Vision QA · ' + passCnt + ' passed · ' + flagCnt + ' flagged' : '');
 
   if (forceRebuild || grid.dataset.flt !== flt || !grid.querySelector('.media-card')) {
     grid.dataset.flt = flt;
@@ -4339,6 +4697,7 @@ function renderStoryboard(forceRebuild = false) {
 }
 
 async function dispatchShotJob(s, jobType) {
+  if (isMotionReview(s)) return;
   const r = await fetch('/api/jobs', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },

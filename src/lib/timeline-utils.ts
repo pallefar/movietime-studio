@@ -7,6 +7,46 @@ import type {
   TimelineTrack,
 } from "./types";
 
+/** Same track selection and levels in the editor and FFmpeg export. */
+export function timelinePlayback({ tracks, clips }: TimelineState) {
+  const solo = new Set(tracks.filter((track) => track.solo).map((track) => track.type));
+  const active = new Map(
+    tracks
+      .filter((track) => !track.muted && (!solo.has(track.type) || track.solo))
+      .map((track) => [track.id, track])
+  );
+  const enabled = clips.filter(
+    (clip) => clip.mediaPath && active.get(clip.trackId)?.type === clip.type
+  );
+  const video = enabled.filter((clip) => clip.type === "video");
+  const embedded = new Set(video.map((clip) => clip.shotId).filter(Boolean));
+  const audio = enabled.filter((clip) => {
+    if (clip.type !== "audio") return false;
+    // Auto-assembled dlg_ lines already play in the corresponding shot's MP4.
+    return !(clip.shotId && embedded.has(clip.shotId) && /(^|\/)dlg_/.test(clip.mediaPath!));
+  });
+  return { active, video, audio };
+}
+
+export function clipSpeed(clip: TimelineClip): number {
+  return Math.max(0.5, Math.min(2, clip.speed || 1));
+}
+
+export function clipSourceTime(clip: TimelineClip, playheadSec: number): number {
+  return Math.max(0, clip.trimInSec + (playheadSec - clip.startSec) * clipSpeed(clip));
+}
+
+export function clipVolume(clip: TimelineClip, track?: TimelineTrack): number {
+  return Math.max(0, Math.min(2, (clip.volume ?? 1) * (track?.volume ?? 1)));
+}
+
+export function audioFades(clip: TimelineClip) {
+  return {
+    fadeIn: clip.transitionIn === "cut" ? 0 : Math.min(clip.fadeInSec || 0, clip.durationSec),
+    fadeOut: clip.transitionOut === "cut" ? 0 : Math.min(clip.fadeOutSec || 0, clip.durationSec),
+  };
+}
+
 function splitSubtitleChunks(text: string, maxChars = 76): string[] {
   const clean = text.replace(/\s+/g, " ").trim();
   if (!clean) return [];
@@ -283,7 +323,7 @@ export function splitClipAtTime(
   const left: TimelineClip = {
     ...target,
     durationSec: Number(relCut.toFixed(3)),
-    trimOutSec: Number((target.trimInSec + relCut).toFixed(3)),
+    trimOutSec: Number((target.trimInSec + relCut * clipSpeed(target)).toFixed(3)),
   };
 
   const rightDur = target.durationSec - relCut;
@@ -293,7 +333,7 @@ export function splitClipAtTime(
     name: `${target.name} (2)`,
     startSec: Number(cutTimeSec.toFixed(3)),
     durationSec: Number(rightDur.toFixed(3)),
-    trimInSec: Number((target.trimInSec + relCut).toFixed(3)),
+    trimInSec: Number((target.trimInSec + relCut * clipSpeed(target)).toFixed(3)),
     trimOutSec: target.trimOutSec,
   };
 

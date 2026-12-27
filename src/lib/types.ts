@@ -24,6 +24,8 @@ export type StudioStage =
   | "continuity"
   | "generator"
   | "storyboard"
+  | "director"
+  | "previz"
   | "production"
   | "timeline"
   | "release"
@@ -39,6 +41,9 @@ export interface VisualStyleGuide {
 
 export interface Project {
   id: string;
+  /** Most recent full-sequence take, projected only for the library. */
+  review?: { video: string; label: string; poster?: string };
+  promptEpisodeId?: string;
   title: string;
   author: string;
   logline: string;

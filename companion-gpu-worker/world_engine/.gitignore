@@ -1,0 +1,12 @@
+/maps/
+/Forge*.html
+/Forge*.mp4
+/Forge*.jpg
+/Forge*.blend*
+/portrait-*.png
+/mix.m4a
+/world
+/1[6-9]*
+/20*
+/Forge-cameras*.json
+/__pycache__/

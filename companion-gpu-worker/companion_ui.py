@@ -561,6 +561,59 @@ PRO_DASHBOARD_HTML = r"""<!doctype html>
   html[data-theme="light"] [style*="background:rgba(255,255,255,0.03)"] { background: #F1F5F9 !important; color: #1E293B !important; }
   html[data-theme="light"] pre.logs,
   html[data-theme="light"] .logs { background: #0F172A !important; color: #E2E8F0 !important; border-color: #1E293B !important; }
+
+  /* Keep the queue and Studio handoff above detailed diagnostics. */
+  .nav .nav-label { margin-top: 12px; }
+  .nav .remote-link {
+    display:flex; justify-content:space-between; text-decoration:none; padding:9px 12px;
+    color:var(--ink-soft); font-size:12.8px; border-radius:9px;
+  }
+  .nav .remote-link:hover { background:var(--gold-soft); color:var(--ink); }
+  .topbar-left { flex-wrap:wrap; }
+  .shot-panel {
+    display:grid; grid-template-columns: minmax(0, 1.65fr) minmax(220px, 1fr);
+    gap:26px; align-items:center; background:var(--panel); border:1px solid var(--border);
+    border-radius:var(--radius); padding:22px; overflow-wrap:anywhere;
+  }
+  .shot-panel h2 { margin:0; font-size:20px; letter-spacing:-.03em; }
+  .shot-panel p { margin:9px 0 14px; font-size:13px; color:var(--ink-soft); line-height:1.55; }
+  .shot-panel .route { border-left:1px solid var(--border); padding-left:24px; }
+  .shot-panel .route h3 { margin:0; font-size:13px; color:var(--ink); }
+  .shot-panel .route p { margin-bottom:0; }
+  .shot-panel [hidden] { display:none; }
+  .shot-title { display:flex; gap:9px; align-items:center; }
+  #preflightCard summary { cursor:pointer; font-size:14px; font-weight:600; }
+  #preflightCard summary .meta { font-weight:400; margin-left:8px; }
+  #preflightCard > .row { margin:14px 0; }
+  .table-scroll { overflow-x:auto; }
+  .grid4 { grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr)); }
+  .grid2 { grid-template-columns:repeat(auto-fit,minmax(min(100%,380px),1fr)); }
+  .card, .stat, .active-box { min-width:0; overflow-wrap:anywhere; }
+  :is(a,button,summary):focus-visible { outline:2px solid var(--gold); outline-offset:3px; }
+  @media (max-width: 1030px) {
+    .shot-panel { grid-template-columns:1fr; gap:18px; }
+    .shot-panel .route { padding:14px 0 0; border-top:1px solid var(--border); border-left:0; }
+  }
+  @media (max-width: 920px) {
+    aside { padding:12px 16px; flex-basis:auto; }
+    aside .brand { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:0 0 9px; margin-bottom:6px; }
+    aside .brand-row { gap:10px; }
+    aside .brand-sub { margin-top:0; }
+    aside .nav-label, .side-foot > .nav-label, #dualSub { display:none; }
+    .nav { flex-direction:row; overflow-x:auto; padding:4px; }
+    .nav button, .nav .remote-link { flex:0 0 auto; width:auto; gap:8px; }
+    .side-foot { flex-direction:row; align-items:center; flex-wrap:wrap; padding-top:7px; }
+    .side-foot .sync-chip { gap:8px; padding:6px; }
+    .topbar { position:static; padding:10px 16px; }
+    .content { padding:14px 16px 26px; }
+    .shot-panel, .card { padding:16px; }
+    .grid4 { grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+    .stat { padding:12px; }
+    .stat strong { font-size:16px; }
+    .stat .sub { font-size:11px; }
+    .video-models { min-width:0; overflow-wrap:anywhere; }
+    .video-models span { max-width:100%; }
+  }
 </style>
 <script>
 (function(){
@@ -587,14 +640,16 @@ PRO_DASHBOARD_HTML = r"""<!doctype html>
 
     <div class="nav-label">Workspace</div>
     <nav class="nav" id="sideNav">
-      <button class="active" onclick="switchView('overview', this)"><span>Command Overview</span><span class="cnt" id="cntJobs">0</span></button>
-      <button onclick="switchView('wizard', this)"><span>Quality-Tier Setup</span><span class="cnt">3</span></button>
-      <button onclick="switchView('gallery', this)"><span>Cinema Gallery</span><span class="cnt" id="cntMedia">0</span></button>
-      <button onclick="switchView('models', this)"><span>AI Models &amp; Engines</span><span class="cnt" id="cntModels">0</span></button>
-      <button onclick="switchView('connection', this)"><span>Studio &amp; Cloud Sync</span></button>
-      <button onclick="switchView('debug', this)"><span>Diagnostics &amp; Logs</span></button>
-      <a href="/studio" id="sideEmbeddedStudioLink" style="display:flex;align-items:center;justify-content:space-between;padding:9px 12px;border-radius:9px;margin-top:6px;text-decoration:none;font-size:12.5px;font-weight:700;background:rgba(56,189,248,0.14);color:#7DD3FC;border:1px solid rgba(56,189,248,0.34)"><span>🎬 Embedded Studio &amp; Fleet</span><span>→</span></a>
-      <a href="https://studio.chroniclesofarda.com/showdown" target="_blank" id="sideShowdownLink" style="display:flex;align-items:center;justify-content:space-between;padding:9px 12px;border-radius:9px;margin-top:6px;text-decoration:none;font-size:12.5px;font-weight:700;background:rgba(226,190,120,0.14);color:var(--gold);border:1px solid rgba(226,190,120,0.34)"><span>⚔️ Showdown Lab</span><span>↗</span></a>
+      <button class="active" onclick="switchView('overview', this)"><span>Overview</span><span class="cnt" id="cntJobs">0</span></button>
+      <button onclick="switchView('wizard', this)"><span>Setup</span></button>
+      <button onclick="switchView('gallery', this)"><span>Gallery</span><span class="cnt" id="cntMedia">0</span></button>
+      <button onclick="switchView('models', this)"><span>Models</span><span class="cnt" id="cntModels">0</span></button>
+      <button onclick="switchView('connection', this)"><span>Connections</span></button>
+      <button onclick="switchView('debug', this)"><span>Diagnostics</span></button>
+      <div class="nav-label">Studio tools</div>
+      <a class="remote-link" href="/studio" id="sideEmbeddedStudioLink">Embedded Studio &amp; Fleet <span>→</span></a>
+      <a class="remote-link" href="https://studio.chroniclesofarda.com/#director" target="_blank" rel="noopener noreferrer">Cloud Shot Director <span>→</span></a>
+      <a class="remote-link" href="https://studio.chroniclesofarda.com/showdown" target="_blank" rel="noopener noreferrer" id="sideShowdownLink">Showdown Lab <span>→</span></a>
     </nav>
   </div>
 
@@ -602,47 +657,41 @@ PRO_DASHBOARD_HTML = r"""<!doctype html>
     <div class="row" style="justify-content:space-between;padding:0 4px 4px">
       <div class="nav-label" style="padding:0">Appearance</div>
       <div class="theme-switch" role="group" aria-label="Theme Switcher">
-        <button id="sideLightBtn" onclick="setTheme('light')">☀️ Light</button>
-        <button id="sideDarkBtn" onclick="setTheme('dark')">🌙 Dark</button>
+        <button id="sideLightBtn" onclick="setTheme('light')">Light</button>
+        <button id="sideDarkBtn" onclick="setTheme('dark')">Dark</button>
       </div>
     </div>
-    <div class="nav-label" style="padding:0 4px 2px">Live Telemetry Links</div>
-    <a id="openLocalLink" href="http://127.0.0.1:3100" target="_blank" class="sync-chip">
+    <div class="nav-label" style="padding:0 4px 2px">Connections</div>
+    <a id="openLocalLink" rel="noopener noreferrer" target="_blank" class="sync-chip">
       <span><span class="dot" id="localDot"></span>Local Studio</span>
-      <span class="meta" id="localMs">— ↗</span>
+      <span class="meta" id="localMs">—</span>
     </a>
     <a id="openCloudLink" href="https://studio.chroniclesofarda.com" target="_blank" class="sync-chip">
       <span><span class="dot" id="cloudDot"></span>Cloud Studio</span>
-      <span class="meta" id="cloudMs">— ↗</span>
+      <span class="meta" id="cloudMs">—</span>
     </a>
-    <div class="meta" style="padding:4px 6px;font-size:10.5px;color:var(--ink-muted)" id="dualSub">Connecting dual studio fabric...</div>
+    <div class="meta" style="padding:4px 6px;font-size:10.5px;color:var(--ink-muted)" id="dualSub">Checking connections…</div>
   </div>
 </aside>
 
 <div class="shell">
   <div class="topbar">
     <div class="topbar-left">
-      <h2 id="viewHeading">Command Overview</h2>
-      <span class="tag ok" id="stateBadge">ONLINE · READY</span>
-      <span class="tag gold" id="featurePill" style="font-size:10.5px">v2.10.38 · Warm MLX Dual-Engine · Start→End I2V · Cloud Sync</span>
+      <h2 id="viewHeading">Overview</h2>
+      <span class="tag wait" id="stateBadge">CONNECTING</span>
     </div>
     <div class="row">
-      <a href="https://studio.chroniclesofarda.com/#director" target="_blank" class="btn ghost sm" title="Open Cloud Studio Higgsfield Shot Director">🎥 Shot Director ↗</a>
-      <div class="theme-switch" role="group" aria-label="Light / Dark Mode">
-        <button id="topLightBtn" onclick="setTheme('light')">☀️ Light</button>
-        <button id="topDarkBtn" onclick="setTheme('dark')">🌙 Dark</button>
-      </div>
-      <button class="btn ghost sm" onclick="openCmdPalette()" title="Quick Actions & Search (Cmd/Ctrl+K)">⌘K Quick Actions</button>
+      <button class="btn ghost sm" onclick="openCmdPalette()" title="Quick Actions & Search (Cmd/Ctrl+K)">Quick actions</button>
       <button class="btn ghost sm" id="dlNavBtn" onclick="openDownloadsModal()" style="display:none">
         <span class="dot busy" style="margin-right:2px"></span>
         <span id="dlNavTxt">Downloads</span>
       </button>
       <button class="btn ghost sm" id="updateNavBtn" onclick="checkAndPromptUpdate()">
         <span id="updateNavDot" class="badge-dot" style="display:none"></span>
-        <span id="updateNavTxt">Updates &amp; What's New</span>
+        <span id="updateNavTxt">Updates</span>
       </button>
       <button class="btn ghost sm" id="pauseBtn" onclick="togglePause()">Pause GPU</button>
-      <button class="btn accent sm" onclick="loadGallery(); refresh();">Sync Node</button>
+      <button class="btn accent sm" onclick="loadGallery(); refresh();">Refresh</button>
     </div>
   </div>
 
@@ -688,6 +737,27 @@ PRO_DASHBOARD_HTML = r"""<!doctype html>
 
     <!-- VIEW 1: OVERVIEW -->
     <section id="view-overview" class="view active">
+      <div id="forgeWorld"></div>
+      <section class="shot-panel" aria-labelledby="shotTitle">
+        <div>
+          <div class="shot-title">
+            <svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="var(--gold)" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 2 22 7v10l-10 5-10-5V7z M2 7l10 5 10-5 M12 12v10 M7 4.5l10 5"/>
+            </svg>
+            <h2 id="shotTitle">3D Studio</h2>
+          </div>
+          <p>Open a project in <strong>Director &amp; Storyboard → 3D Studio</strong>. Stage the shot, set the camera and export a preview. Review the take and send it to the timeline bin.</p>
+          <div class="row">
+            <a id="libraryLink" class="btn accent" target="_blank" rel="noopener noreferrer" hidden>Open project library <svg width="13" height="13" viewBox="0 0 16 16" stroke="currentColor" stroke-width="1.7" fill="none" aria-hidden="true"><path d="M3 13 13 3M5 3h8v8"/></svg></a>
+            <button id="linkStudioBtn" class="btn ghost" onclick="switchView('connection', document.querySelectorAll('#sideNav button')[4])">Set up Studio</button>
+            <span class="meta" id="libraryHost"></span>
+          </div>
+        </div>
+        <div class="route">
+          <div class="row"><h3>Local video model</h3><span class="tag wait" id="directorBadge">Checking</span></div>
+          <p id="directorStatus">Checking this worker’s video model.</p>
+        </div>
+      </section>
       <div class="grid4">
         <div class="stat">
           <label id="memLabel">Unified GPU Memory</label>
@@ -712,24 +782,22 @@ PRO_DASHBOARD_HTML = r"""<!doctype html>
         </div>
       </div>
 
-      <div class="card" id="preflightCard">
-        <h2>
-          <span>Automatic Startup Preflight &amp; Model Integrity Check</span>
-          <div class="row">
-            <span class="meta" id="pfCheckedAt">Checking on startup...</span>
-            <button class="btn ghost sm" onclick="verifyAllModels()">Re-Run Check</button>
-            <button class="btn ghost sm" onclick="runQuickGpuTest()">1-Click GPU Smoke Test</button>
-          </div>
-        </h2>
+      <details class="card" id="preflightCard">
+        <summary>System checks <span id="pfCount" class="meta">Checking…</span></summary>
+        <div class="row">
+          <span class="meta" id="pfCheckedAt">Checking on startup...</span>
+          <button class="btn ghost sm" onclick="verifyAllModels()">Check again</button>
+          <button class="btn ghost sm" onclick="runQuickGpuTest()">Run GPU test</button>
+        </div>
         <div class="pf-grid" id="pfGrid">
           <div class="pf-item"><strong style="font-size:12px;color:#FFF">Running Startup Self-Check...</strong><div class="meta">Auditing GPU, Python deps (tiktoken/protobuf), FFmpeg &amp; model shards...</div></div>
         </div>
-      </div>
+      </details>
 
       <div class="card">
         <h2>
-          <span>Live Cinema Render Monitor &amp; Studio Sync</span>
-          <div class="row">
+          <span>Render monitor</span>
+          <div class="row video-models">
             <span class="meta">Video: <code id="vidModel">—</code> <span id="vidStatus" class="tag wait">idle</span></span>
             <span class="meta">Image: <code id="imgModel">—</code> <span id="imgStatus" class="tag wait">idle</span></span>
           </div>
@@ -763,13 +831,13 @@ PRO_DASHBOARD_HTML = r"""<!doctype html>
 
       <div class="card">
         <h2>
-          <span>Recent Render Jobs &amp; Direct Output Links</span>
-          <button class="btn ghost sm" onclick="switchView('gallery', document.querySelectorAll('#sideNav button')[2])">Open Full Cinema Gallery ↗</button>
+          <span>Recent renders</span>
+          <button class="btn ghost sm" onclick="switchView('gallery', document.querySelectorAll('#sideNav button')[2])">Open gallery</button>
         </h2>
-        <table>
+        <div class="table-scroll">        <table>
           <thead><tr><th>Time</th><th>Job</th><th>Type</th><th>Duration</th><th>Status</th><th>Direct Links</th></tr></thead>
-          <tbody id="jobsTable"><tr><td colspan="6" class="meta">No jobs run in this session yet — inspect all rendered videos &amp; keyframes in Cinema Gallery.</td></tr></tbody>
-        </table>
+          <tbody id="jobsTable"><tr><td colspan="6" class="meta">No renders in this session yet.</td></tr></tbody>
+        </table></div>
       </div>
     </section>
 
@@ -1047,7 +1115,7 @@ function setCompIfChanged(k, sig, fn) {
 }
 
 const VIEW_TITLES = {
-  overview: 'Command Overview',
+  overview: 'Overview',
   wizard: 'Hardware Quality-Tier Model Provisioner',
   gallery: 'Cinema Media Gallery',
   models: 'AI Models & Compute Engines',
@@ -1440,10 +1508,55 @@ function closeModelDetailModal() {
   document.getElementById('modelDetailModal').classList.remove('show');
 }
 
+function studioBase(raw) {
+  try {
+    const url = new URL(raw);
+    if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) return null;
+    url.search = '';
+    url.hash = '';
+    url.pathname = url.pathname.replace(/\/+$/, '') + '/';
+    return url;
+  } catch { return null; }
+}
+
+function updateStudioPanel(d) {
+  const local = studioBase(d.studioUrl);
+  const link = document.getElementById('libraryLink');
+  const side = document.getElementById('openLocalLink');
+  link.hidden = !local;
+  document.getElementById('linkStudioBtn').hidden = !!local;
+  if (local) {
+    side.href = local.href;
+    link.href = local.href + '#library';
+  } else {
+    side.removeAttribute('href');
+    link.removeAttribute('href');
+  }
+  document.getElementById('libraryHost').textContent = local
+    ? local.host + (d.studioConnected ? '' : ' · Connection unconfirmed')
+    : 'Add a local Studio address in Connections.';
+
+  const video = d.directorVideo;
+  const badge = document.getElementById('directorBadge');
+  const ready = video?.ready && video?.imageToVideo;
+  badge.className = ready && !d.paused && !d.busy ? 'tag ok' : 'tag wait';
+  badge.textContent = !video ? 'Unknown' : d.paused ? 'Paused' : d.busy ? 'Busy' : ready ? 'Ready' : 'Unavailable';
+  const info = document.getElementById('directorStatus');
+  if (!video) {
+    info.textContent = 'This worker hasn’t reported its video capabilities.';
+    return;
+  }
+  const model = [video.model, video.engine].filter(Boolean).join(' · ');
+  const adapters = video.loras?.length ? ' · ' + video.loras.length + (video.loras.length === 1 ? ' LoRA file' : ' LoRA files') : '';
+  info.textContent = [model + adapters, !ready && (video.reason || 'Choose a compatible image-to-video model in Models.')].filter(Boolean).join(' — ');
+}
+
 async function refresh() {
   try {
     const r = await fetch('/health', { cache: 'no-store' });
+    if (!r.ok) throw new Error('Worker unavailable');
     const d = await r.json();
+    updateStudioPanel(d);
     lastHealth = d;
     paused = d.paused;
 
@@ -1496,13 +1609,14 @@ async function refresh() {
     const cdot = document.getElementById('cloudDot');
     ldot.className = d.studioConnected ? (d.busy ? 'dot busy' : 'dot ok') : 'dot';
     cdot.className = d.cloudConnected ? (d.busy ? 'dot busy' : 'dot ok') : 'dot';
-    document.getElementById('localMs').textContent = d.studioConnected ? `${d.localLatencyMs || '<10'}ms ↗` : 'Off ↗';
-    document.getElementById('cloudMs').textContent = d.cloudConnected ? `${d.cloudLatencyMs || 'ok'}ms ↗` : (d.hasWorkerToken ? 'Wait ↗' : 'Sign In ↗');
-    if (d.studioUrl) document.getElementById('openLocalLink').href = d.studioUrl;
-    if (d.cloudStudioUrl) document.getElementById('openCloudLink').href = d.cloudStudioUrl;
+    document.getElementById('localMs').textContent = d.studioConnected ? `${d.localLatencyMs || '<10'}ms` : 'Off';
+    document.getElementById('cloudMs').textContent = d.cloudConnected ? `${d.cloudLatencyMs || 'ok'}ms` : (d.hasWorkerToken ? 'Wait' : 'Sign In');
+
+    const cloud = studioBase(d.cloudStudioUrl);
+    if (cloud) document.getElementById('openCloudLink').href = cloud.href;
     document.getElementById('dualSub').textContent =
-      (d.studioConnected && d.cloudConnected) ? 'Dual Local + Cloud Fabric Active' :
-      (d.cloudConnected ? 'Cloud Studio Fabric Active' : (d.studioConnected ? 'Local Mac Studio Active' : 'Waiting for Studio link...'));
+      (d.studioConnected && d.cloudConnected) ? 'Local and cloud connected' :
+      (d.cloudConnected ? 'Cloud connected' : (d.studioConnected ? 'Local Studio connected' : 'Waiting for Studio link...'));
     const ab = document.getElementById('cloudAuthBadge');
     if (ab) {
       ab.className = d.cloudConnected ? 'tag ok' : 'tag gold';
@@ -1590,13 +1704,14 @@ async function refresh() {
       const lks = [];
       if (isShowdownDone) lks.push(`<a class="btn accent sm" href="${cloudBase}/showdown" target="_blank">⚔️ Compare &amp; Score Showdown ↗</a>`);
       if (lastDone.localUrl) lks.push(`<a class="btn ${isShowdownDone ? 'ghost' : 'accent'} sm" href="${lastDone.localUrl}" target="_blank">Preview Output ↗</a>`);
-      if (d.studioUrl) lks.push(`<a class="btn ghost sm" href="${d.studioUrl}" target="_blank">Open Local Studio ↗</a>`);
+      const localStudio = studioBase(d.studioUrl);
+      if (localStudio) lks.push(`<a class="btn ghost sm" href="${escHtml(localStudio.href)}" target="_blank" rel="noopener noreferrer">Open Local Studio ↗</a>`);
       if (d.cloudStudioUrl) lks.push(`<a class="btn ghost sm" href="${cloudBase}" target="_blank">Open Cloud Studio ↗</a>`);
       linksRow.style.display = lks.length ? 'flex' : 'none';
       linksRow.innerHTML = lks.join(' ');
       document.getElementById('activePrompt').textContent = lastDone.detail || 'Standing by for next shot...';
     } else {
-      document.getElementById('activity').textContent = 'Idle — synchronized with Local & Cloud Studio and standing by for renders';
+      document.getElementById('activity').textContent = 'Waiting for the next render';
       modelBadge.style.display = 'none';
       phaseEl.textContent = '';
       progWrap.style.display = 'none';
@@ -1684,7 +1799,9 @@ async function refresh() {
       lb.scrollTop = lb.scrollHeight;
     });
   } catch {
-    // Restarting after self-update
+    document.getElementById('stateBadge').className = 'tag wait';
+    document.getElementById('stateBadge').textContent = 'RECONNECTING';
+    updateStudioPanel({studioUrl: lastHealth?.studioUrl});
   }
 }
 
@@ -2130,6 +2247,12 @@ function renderPreflight(pf, hasHfTok, depAudit) {
   if (!pf || !pf.checks) return;
   const sig = JSON.stringify({ pf, depsOk: Boolean(depAudit?.ok) });
   setCompIfChanged('preflight', sig, () => {
+    const alerts = pf.checks.filter(c => c.severity === 'err' || c.severity === 'warn');
+    document.getElementById('pfCount').textContent = alerts.length
+      ? alerts.length + ' to review' : pf.checks.filter(c => c.ok).length + ' passed';
+    const panel = document.getElementById('preflightCard');
+    if (alerts.length && !panel.dataset.warned) panel.open = true;
+    panel.dataset.warned = alerts.length ? 'yes' : '';
     const at = document.getElementById('pfCheckedAt');
     const depsDone = Boolean(depAudit && depAudit.ok && depAudit.ffmpegOk);
     if (at) at.textContent = (depsDone ? '✓ Dependencies & FFmpeg Ready · ' : '') + 'Checked at ' + pf.checkedAt;
@@ -2159,8 +2282,8 @@ function renderPreflight(pf, hasHfTok, depAudit) {
 function updateThemeBtn() {
   const cur = document.documentElement.getAttribute('data-theme') || 'light';
   const isLight = cur === 'light';
-  ['topLightBtn', 'sideLightBtn'].forEach(id => { const el = document.getElementById(id); if (el) el.className = isLight ? 'active' : ''; });
-  ['topDarkBtn', 'sideDarkBtn'].forEach(id => { const el = document.getElementById(id); if (el) el.className = !isLight ? 'active' : ''; });
+  document.getElementById('sideLightBtn').classList.toggle('active', isLight);
+  document.getElementById('sideDarkBtn').classList.toggle('active', !isLight);
 }
 function setTheme(mode) {
   const next = mode === 'dark' ? 'dark' : 'light';
@@ -2577,6 +2700,118 @@ async function applyCompWizard() {
   loadAll();
 }
 
+// BEGIN FORGE DESK
+
+function forgeDesk(host, initial) {
+  const root=host.attachShadow({mode:'open'});
+  root.innerHTML='<style>'+
+    ':host{display:block;color:#edece8;font:14px/1.5 system-ui;margin:16px 0}details{background:#121619;border:1px solid #34393d;border-radius:14px;overflow:hidden}summary{cursor:pointer;padding:17px 20px;font-weight:600}small,output{color:#e6bb85;font:12px monospace;letter-spacing:1px}small{float:right}'+
+    'section{padding:0 20px 20px}.desk{display:grid;grid-template-columns: minmax(0,2fr) minmax(235px,1fr);gap:20px;margin-top:14px}figure{margin:0;aspect-ratio:16/9;overflow:hidden;background:#050708;border-radius:8px}img,video{width:100%;height:100%;display:block}[hidden]{display:none!important}'+
+    'nav,footer{display:flex;gap:6px;flex-wrap:wrap;margin:12px 0}button,.pick{cursor:pointer;color:inherit;background:#242a30;border:1px solid #3b4146;border-radius:7px;padding:9px 12px;font:inherit}button:hover,.pick:hover{border-color:#e6bb85}button[aria-pressed=true],.save{color:#1d1710;background:#e6bb85}nav button{flex:1;min-width:80px;padding:8px;font-size:12px}'+
+    'h2{font:26px Georgia;margin:4px 0}p{color:#abb7bf;margin:7px 0 15px}label{display:block;margin:10px 0}output{float:right}input{width:100%;accent-color:#e6bb85;margin:8px 0}aside{padding:4px} @media(max-width:760px){.desk{grid-template-columns:1fr}small{float:none;display:block}}</style>'+
+    '<details><summary><small>EP 91 · 20 SEC · C++</small>World Engine 0.2 &nbsp; / &nbsp; The Forge</summary><section>'+
+    '<label class="pick">Open Forge review (.html)<input hidden type="file" accept=".html,video/mp4"></label><div role="status">Open the portable review to scout 65 angles, or load a rendered MP4.</div>'+
+    '<div class="desk" hidden><div><figure><video playsinline controls></video><img hidden alt="Camera scout"></figure><nav></nav><p class="note"></p></div>'+
+    '<aside><h2></h2><p class="cast"></p><div class="controls"></div><footer><button class="play">Watch take</button><button class="reset">Reset shot</button><button class="save">Save camera JSON</button></footer>'+
+    '<p>Camera edits apply on the next local render. The current take stays unchanged.</p></aside></div></section></details>';
+  const el=s=>root.querySelector(s), video=el('video'), image=el('img'), status=el('[role=status]');
+  const shots={
+  "world":"forge/0.2",
+  "episode":91,
+  "fps":24,
+  "shots":[
+    {"id":16,"name":"The offer","frames":108,"cast":[5,4],"orbit":[-6,4],"lens":1.06},
+    {"id":17,"name":"The crucible","frames":84,"cast":[],"orbit":[4,-6],"lens":1.03},
+    {"id":18,"name":"Two blows","frames":96,"cast":[6],"orbit":[-8,6],"lens":0.97},
+    {"id":19,"name":"The band","frames":96,"cast":[],"orbit":[-9,9],"lens":1.09},
+    {"id":20,"name":"Recognition","frames":96,"cast":[4],"orbit":[4,-4],"lens":1.04}
+  ]
+};
+  const original=JSON.stringify(shots);
+  const starts=[0,4.5,8,12,16];
+  const names={4:'Celebrimbor',5:'Annatar',6:'Sauron · armored'};
+  let views, index=0, url, edge=0;
+  const buttons=shots.shots.map((s,i)=>{
+    const b=document.createElement('button');
+    b.textContent=s.id+' · '+s.name;
+    b.onclick=()=>{video.pause();select(i);watch();video.currentTime=starts[i]};
+    el('nav').append(b);
+    return b;
+  });
+  const inputs=['Start orbit','End orbit','Lens scale'].map((name,k)=>{
+    const label=document.createElement('label');
+    label.innerHTML='<output></output>'+name+'<input type="range" aria-label="'+name+'">';
+    const r=label.lastChild;
+    Object.assign(r,k===2?{min:.7,max:2,step:.01}:{min:-30,max:30,step:1});
+    r.oninput=()=>{
+      const shot=shots.shots[index];
+      if(k<2){edge=k;shot.orbit[k]=+r.value}else shot.lens=+r.value;
+      select(index);
+      scout();
+    };
+    el('.controls').append(label);
+    return r;
+  });
+  function select(i){
+    index=i;
+    const s=shots.shots[i];
+    buttons.forEach((b,j)=>b.setAttribute('aria-pressed',String(i===j)));
+    el('h2').textContent=s.name;
+    el('.cast').textContent=(s.cast.map(c=>names[c]).join(' + ')||'Detail')+'  /  '+s.frames+' frames';
+    inputs.forEach((r,k)=>{
+      r.value=k<2?s.orbit[k]:s.lens;
+      r.previousSibling.textContent=r.value+(k<2?'°':'×');
+    });
+  }
+  function scout(){
+    video.pause();
+    if(!views)return;
+    const s=shots.shots[index], slot=Math.round(s.orbit[edge]/5)+6;
+    video.hidden=true;image.hidden=false;
+    image.src='data:image/jpeg;base64,'+views[index][slot];
+    image.style.transform='scale('+s.lens/.7+')';
+    el('.note').textContent='Scout still · '+(slot*5-30)+'° · nearest 5° view at a fixed moment. Lens crop approximates framing.';
+  }
+  function watch(){
+    video.hidden=false;image.hidden=true;
+    el('.note').textContent='Rendered take · 24 fps · original Forge mix';
+  }
+  el('.play').onclick=()=>{watch();video.currentTime=starts[index];video.play()};
+  el('.reset').onclick=()=>{shots.shots[index]=JSON.parse(original).shots[index];select(index);scout()};
+  el('.save').onclick=()=>{
+    const a=document.createElement('a');
+    a.href=URL.createObjectURL(new Blob([JSON.stringify(shots,null,2)],{type:'application/json'}));
+    a.download='Forge-cameras.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+  };
+  video.ontimeupdate=()=>{
+    if(!video.paused){const i=starts.filter(t=>t<=video.currentTime).length-1;if(i!==index)select(i)}
+  };
+  video.onerror=()=>status.textContent='Cannot play this file. Choose the Forge review or an H.264 MP4.';
+  function load(data,file){
+    if(data && (!Array.isArray(data.views)||data.views.length!==5||
+      !data.views.every(row=>Array.isArray(row)&&row.length===13&&row.every(j=>typeof j==='string'&&j.startsWith('/9j/')))||
+      typeof data.movie!=='string'||!data.movie.startsWith('AAAA')))throw Error();
+    if(url)URL.revokeObjectURL(url);
+    views=data?.views;
+    video.src=file?(url=URL.createObjectURL(file)):'data:video/mp4;base64,'+data.movie;
+    el('.desk').hidden=false;select(0);watch();
+    status.textContent=views?'65 C++ scout views · Adjust a slider to inspect an angle.':'Playback only · Open the HTML review for camera scouting.';
+  }
+  el('input[type=file]').onchange=async e=>{
+    try{
+      const f=e.target.files[0];if(!f)return;
+      if(f.name.toLowerCase().endsWith('.mp4'))return load(null,f);
+      if(f.size>150000000)throw Error();
+      const raw=(await f.text()).split('<script id="forge-data" type="application/json">')[1];
+      load(JSON.parse(raw.split('<'+'/script>')[0]));
+    }catch{status.textContent='Choose a MovieTime Forge 0.2 review HTML file.'}
+  };
+  el('details').ontoggle=e=>{if(!e.target.open)video.pause()};
+  if(initial){el('details').open=true;load(initial)}
+  return {video,dispose(){video.pause();if(url)URL.revokeObjectURL(url);host.remove()}};
+}
+forgeDesk(document.getElementById('forgeWorld'));
+// END FORGE DESK
 loadAll();
 loadCompWizard();
 loadStoryboard(5);

@@ -10,12 +10,16 @@ import {
 import { LOGIN_HTML, renderStudioDashboardHtml } from "./ui";
 import { SHOWDOWN_STUDIO_HTML } from "./showdown_ui";
 import { analyzeYoutubeChannel } from "./channel_analyzer";
+import { trailerCut } from "./generated_review";
+import { reviewProviderStatus, reviewTarget, syncReviewProvider } from "./review_provider";
+import { directorVideo, readDirectorCatalog } from "./director_catalog";
 
 export interface StudioCloudEnv extends Env {
   ADMIN_EMAIL?: string;
   ADMIN_PASSWORD_HASH?: string;
   SESSION_SECRET?: string;
   WORKER_API_TOKEN?: string;
+  DIRECTOR_CATALOG_TOKEN?: string;
   SITE_ADMIN_KEY?: string;
   RESEND_API_KEY?: string;
 }
@@ -38,6 +42,23 @@ function json(data: unknown, status = 200, extraHeaders?: Record<string, string>
       ...(extraHeaders || {}),
     },
   });
+}
+
+// A workflow profile can exist on an older database before an operator has
+// saved Vivix settings. Present its form consistently without inserting a key,
+// enabling a provider, or updating the vault when the dashboard is opened.
+function dashboardProviders(rows: Record<string, unknown>[]) {
+  const providers = rows.map(row =>
+    row.provider_id === "vivix_direct" ? { ...row, category: "video" } : row
+  );
+  if (!providers.some(row => row.provider_id === "vivix_direct")) {
+    providers.push({
+      provider_id: "vivix_direct", category: "video", display_name: "Vivix W1.2 + A1 Cinema",
+      base_url: "https://api.vivix.ai", default_model: "vivix-w1.2", default_voice_or_avatar: "vivix-a1",
+      docs_url: "https://docs.vivix.ai", cost_per_unit: "", enabled: 0, last_test_ok: null,
+    });
+  }
+  return providers;
 }
 
 function sanitizeR2Key(raw: string): string | null {
@@ -1031,6 +1052,15 @@ ${itemsXml}
     const adminSession = await readAdminSession(request, sessionSecret);
     const isWorkerAuth = await verifyWorkerBearer(request, env.WORKER_API_TOKEN);
 
+    // A dedicated catalog token cannot access jobs, provider keys or admin routes.
+    if (pathname === "/api/director/catalog") {
+      if (!adminSession && !isWorkerAuth && !await verifyWorkerBearer(request, env.DIRECTOR_CATALOG_TOKEN)) {
+        return json({ error: "Catalog authentication required." }, 401);
+      }
+      if (request.method !== "GET") return json({ error: "Read-only catalog." }, 405, { Allow: "GET" });
+      return json(await readDirectorCatalog(env.DB));
+    }
+
     if (pathname === "/api/auth/me") {
       if (!adminSession) return json({ ok: false, authenticated: false }, 401);
       const u = await env.DB.prepare("SELECT must_change_password FROM admin_users WHERE email = ?")
@@ -1067,6 +1097,38 @@ ${itemsXml}
     // All remaining /api/* routes require EITHER Admin Session OR valid Worker Bearer Token
     if (!adminSession && !isWorkerAuth) {
       return json({ ok: false, error: "Unauthorized — sign in or provide Worker Bearer token." }, 401);
+    }
+
+    if (pathname === "/api/director/review-provider") {
+      try {
+        if (request.method === "GET") return json({ ok: true, reviewProvider: await reviewProviderStatus(env.DB) });
+        if (request.method !== "POST") return json({ ok: false }, 405, { Allow: "GET, POST" });
+        if (!isWorkerAuth) return json({ ok: false, error: "Paired Companion required." }, 403);
+        const result = await syncReviewProvider(request, env.DB, sessionSecret);
+        return json(result.body, result.status);
+      } catch {
+        return json({ ok: false, error: "Could not verify the episode credential." }, 500);
+      }
+    }
+
+    if (pathname === "/api/director/trailer-cut") {
+      return trailerCut(request, env, Boolean(adminSession), json);
+    }
+
+    // Authenticated, metadata-only Companion deployment and settings check.
+    // Read the vault directly so a placeholder never looks like a saved provider.
+    if (pathname === "/api/director/review-status") {
+      if (request.method !== "GET") return json({ error: "Read only." }, 405, { Allow: "GET" });
+      const row = await env.DB.prepare(
+        `SELECT enabled, length(trim(api_key)) > 0 AS saved,
+         category = 'video' AS video, default_model LIKE 'vivix-w1%' AS w1
+         FROM api_providers WHERE provider_id = 'vivix_direct'`
+      ).first<{ enabled: number; saved: number; video: number; w1: number }>();
+      return json({
+        ok: true, controls: "motion-review-1", scope: "workspace",
+        vivix: { stored: !!row, enabled: row?.enabled === 1, hasKey: row?.saved === 1,
+          videoCategory: row?.video === 1, w1: row?.w1 === 1 },
+      });
     }
 
     // 4. Admin-only password update (also handles one-time first-login password setup!)
@@ -1294,6 +1356,7 @@ ${itemsXml}
               preflight: w.preflight || null,
               reclaimableCaches: Array.isArray(w.reclaimableCaches) ? w.reclaimableCaches : [],
               resumableDownloads: Array.isArray(w.resumableDownloads) ? w.resumableDownloads : [],
+              directorVideo: directorVideo(w.directorVideo),
               models: Array.isArray(w.models) ? w.models : [],
               dependencyAudit: w.dependencyAudit || null,
               activeDownloads: Array.isArray(w.activeDownloads) ? w.activeDownloads : [],
@@ -2428,7 +2491,12 @@ ${itemsXml}
           )
             .bind(brand.project_id)
             .all();
-      return json({ ok: true, brandId: brand.id, shots: rows.results || [] });
+      const shots = rows.results || [];
+      const reviewProvider = brand.id === "chronicles_of_arda" && brand.project_id === reviewTarget.projectId &&
+        epParam === String(reviewTarget.episodeNumber) && shots.length === 28 &&
+        shots.every(s => s.episode_id === reviewTarget.episodeId && s.status === "motion_review")
+          ? await reviewProviderStatus(env.DB) : null;
+      return json({ ok: true, brandId: brand.id, shots, reviewProvider });
     }
 
     // 10b. YouTube Channel Style Analyzer & New Channel Blueprint Modeler
@@ -2692,12 +2760,8 @@ ${itemsXml}
         `INSERT OR IGNORE INTO api_providers (provider_id, category, display_name, base_url, default_model, default_voice_or_avatar, cost_per_unit, docs_url, enabled)
          VALUES ('youtube_oauth', 'social', 'YouTube Data API v3 (Synced OAuth JSON — Paste youtube_token.json)', 'https://www.googleapis.com/youtube/v3', 'videos.insert', '@ChroniclesOfArdaTV', '$0.00 FREE API', 'https://console.cloud.google.com/apis/credentials', 0)`
       ).run().catch(() => {});
-      await env.DB.prepare(
-        `INSERT OR IGNORE INTO api_providers (provider_id, category, display_name, base_url, default_model, default_voice_or_avatar, cost_per_unit, docs_url, enabled)
-         VALUES ('vivix_direct', 'video', 'Vivix W1.2 + A1 Cinema API (5–15s · 1080p/2K · First+Last Frame · Lip-Sync)', 'https://api.vivix.ai', 'vivix-w1.2', 'vivix-a1', '$0.005–$0.015 / sec', 'https://docs.vivix.ai', 0)`
-      ).run().catch(() => {});
       const rows = await env.DB.prepare("SELECT * FROM api_providers ORDER BY category ASC, display_name ASC").all<Record<string, unknown>>();
-      const providers = (rows.results || []).map((p) => ({
+      const providers = dashboardProviders(rows.results || []).map((p) => ({
         providerId: p.provider_id,
         category: p.category,
         displayName: p.display_name,
@@ -2739,10 +2803,11 @@ ${itemsXml}
       if (!cur) return json({ ok: false, error: "Unknown provider" }, 404);
       const nextKey = b.apiKey && b.apiKey.trim() ? b.apiKey.trim() : String(cur.api_key || "");
       const nextSec = b.apiSecret && b.apiSecret.trim() ? b.apiSecret.trim() : String(cur.api_secret || "");
-      const enabled = typeof b.enabled === "boolean" ? (b.enabled ? 1 : 0) : (nextKey ? 1 : 0);
+      const enabled = typeof b.enabled === "boolean" ? (b.enabled ? 1 : 0)
+        : b.apiKey?.trim() ? 1 : Number(cur.enabled || 0);
       await env.DB.prepare(
         `UPDATE api_providers
-         SET api_key = ?, api_secret = ?, base_url = ?, default_model = ?, default_voice_or_avatar = ?, enabled = ?, updated_at = datetime('now')
+         SET api_key = ?, api_secret = ?, base_url = ?, default_model = ?, default_voice_or_avatar = ?, enabled = ?, last_test_ok = NULL, last_test_msg = '', updated_at = datetime('now')
          WHERE provider_id = ?`
       )
         .bind(
@@ -2755,7 +2820,7 @@ ${itemsXml}
           pid
         )
         .run();
-      return json({ ok: true, providerId: pid, hasKey: Boolean(nextKey), enabled: Boolean(enabled) });
+      return json({ ok: true, providerId: pid, hasKey: Boolean(nextKey.trim()), hasSecret: Boolean(nextSec.trim()), enabled: Boolean(enabled) });
     }
 
     const testProvMatch = pathname.match(/^\/api\/providers\/([^/]+)\/test$/);
@@ -3174,6 +3239,7 @@ ${itemsXml}
         }
         return {
           ...w,
+          directorVideo: directorVideo(meta.directorVideo),
           models: Array.isArray(meta.models) ? meta.models : [],
           dependencyAudit: meta.dependencyAudit || null,
           activeDownloads: Array.isArray(meta.activeDownloads) ? meta.activeDownloads : [],
@@ -3223,7 +3289,7 @@ ${itemsXml}
           updatedAt: latestShowdown.updated_at,
           url: "/showdown",
         } : null,
-        providers: (provRows.results || []).map((p) => ({
+        providers: dashboardProviders(provRows.results || []).map((p) => ({
           providerId: p.provider_id,
           category: p.category,
           displayName: p.display_name,
@@ -3685,6 +3751,7 @@ ${itemsXml}
           activeDownloads: meta.activeDownloads || [],
           resumableDownloads: meta.resumableDownloads || [],
           downloadHistory: meta.downloadHistory || [],
+          directorVideo: directorVideo(meta.directorVideo),
           models: meta.models || [],
           logs: meta.logs || [],
           diagnostics: meta.diagnostics || null,
@@ -3999,6 +4066,18 @@ ${itemsXml}
         ].includes(jobType)
       ) {
         return json({ ok: false, error: "Invalid jobType" }, 400);
+      }
+      // Older dashboard tabs still have render buttons. A review clip in the
+      // storyboard is a motion reference, never a request to render a take.
+      if (body.shotId || body.episodeId || body.inputR2Key) {
+        const review = await env.DB.prepare(
+          `SELECT 1 FROM studio_shots WHERE status = 'motion_review'
+           AND (id = ? OR episode_id = ? OR keyframe_r2_key = ? OR video_r2_key = ?) LIMIT 1`
+        ).bind(body.shotId || null, body.episodeId || null,
+          body.inputR2Key || null, body.inputR2Key || null).first();
+        if (review) {
+          return json({ ok: false, error: "This storyboard is awaiting prompt approval. No job was queued." }, 409);
+        }
       }
       const id = crypto.randomUUID();
       await env.DB.prepare(

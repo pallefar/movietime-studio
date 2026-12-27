@@ -14,6 +14,9 @@ import type {
 } from "../types";
 import type { MediaGenResult, VideoGenRequest } from "./types";
 
+import { composeDirectorPrompt, isHeavyActionShot, planVivixSegments } from "./vivix-plan";
+export { composeDirectorPrompt, isHeavyActionShot, planVivixSegments };
+
 const execFileAsync = promisify(execFile);
 
 const DEFAULT_BASE_URL = "https://api.vivix.ai";
@@ -361,38 +364,6 @@ export async function uploadVivixMedia(
   return data.url;
 }
 
-/**
- * Splits any shot duration into minimal seamless Vivix W1.2 segments (each 5..15s integer).
- * Per Vivix W1.2 technical report & field best practices:
- *   - Standard narrative/establishing/character shots: 10-15s beats (2.7x fewer cuts!)
- *   - Heavy combat / dense crowd / complex physical-contact shots: cap to 6-8s focused
- *     single-action beats so motion stays crisp and physically coherent.
- */
-export function planVivixSegments(
-  totalSec: number,
-  opts: { heavyAction?: boolean } = {}
-): number[] {
-  const maxSeg = opts.heavyAction ? 8 : 15;
-  const clamped = Math.max(5, Math.ceil(totalSec));
-  if (clamped <= maxSeg) return [clamped];
-  const count = Math.ceil(clamped / maxSeg);
-  const base = Math.floor(clamped / count);
-  const rem = clamped - base * count;
-  const out: number[] = [];
-  for (let i = 0; i < count; i++) {
-    out.push(Math.max(5, Math.min(maxSeg, base + (i < rem ? 1 : 0))));
-  }
-  return out;
-}
-
-export function isHeavyActionShot(prompt: string, motionControl?: MotionControlConfig): boolean {
-  if ((motionControl?.motionIntensity ?? 0) >= 8) return true;
-  if (motionControl?.subjectAction === "Sword / Combat Choreography") return true;
-  return /\b(battle|clash|swordfight|charging army|siege|dragon attack|balrog|storm of arrows|duel|horde|armies collide)\b/i.test(
-    prompt || ""
-  );
-}
-
 export function mapAspectRatio(aspectRatio: AspectRatio): "16:9" | "9:16" {
   return aspectRatio === "9:16" ? "9:16" : "16:9";
 }
@@ -602,6 +573,23 @@ async function probeDurationSec(filePath: string): Promise<number> {
   }
 }
 
+async function directorMotionDuration(file: string): Promise<number> {
+  const { stdout } = await execFileAsync(process.env.FFPROBE_PATH || "ffprobe", [
+    "-v", "error", "-protocol_whitelist", "file", "-f", "mov", "-select_streams", "V:0",
+    "-show_entries", "stream=codec_type,width,height:format=duration", "-of", "json", file,
+  ], { timeout: 15000 });
+  const media = JSON.parse(stdout);
+  const stream = media.streams?.[0];
+  const duration = Number(media.format?.duration);
+  if (
+    stream?.codec_type !== "video" || !(stream.width > 0 && stream.height > 0) ||
+    !Number.isFinite(duration) || duration <= 0
+  ) {
+    throw new Error("The selected motion guide must be a readable MP4 video.");
+  }
+  return duration;
+}
+
 /**
  * Enforces Vivix W1.2 reference media caps (max 15s per file, max 20s combined)
  * by trimming any reference audio/video cleanly so uploads never fail with 20004.
@@ -609,14 +597,15 @@ async function probeDurationSec(filePath: string): Promise<number> {
 async function prepareTrimmedMediaRefs(
   paths: string[],
   kind: "audio" | "video",
-  tmpDir: string
+  tmpDir: string,
+  requireMotion = false
 ): Promise<string[]> {
   const out: string[] = [];
   let remaining = 19.5;
   for (let i = 0; i < Math.min(4, paths.length) && remaining >= 2.0; i++) {
     const src = paths[i];
     if (!src || !fs.existsSync(src)) continue;
-    const dur = await probeDurationSec(src);
+    const dur = requireMotion ? await directorMotionDuration(src) : await probeDurationSec(src);
     const maxAllowed = Math.min(14.5, remaining);
     if (dur > 0 && dur <= maxAllowed) {
       out.push(src);
@@ -644,6 +633,9 @@ async function prepareTrimmedMediaRefs(
               trimmed,
             ];
       await execFileAsync("ffmpeg", args);
+      if (requireMotion && Math.abs((await directorMotionDuration(trimmed)) - maxAllowed) > 0.12) {
+        throw new Error("The motion guide could not be trimmed to the requested length.");
+      }
       out.push(trimmed);
       remaining -= maxAllowed;
     }
@@ -1179,6 +1171,27 @@ export async function vivixGenerateVideo(
   );
   const primarySeedFrame = keyframes[0] || storyboardImg || refImages[0];
 
+  const director = req.directorReferences;
+  const directorPrompt = director === undefined ? undefined : composeDirectorPrompt(req.prompt, director);
+  if (director) {
+    // Filtering missing references or using a fallback mode would change the approved take.
+    const images = director.portraitCount + 1;
+    const videos = director.motion ? 1 : 0;
+    if (
+      opts.forceA1 || req.loopMode || cfg.conditioningMode !== "multimodal_refs" ||
+      keyframes.length || refAudiosRaw.length || audioPaths.length ||
+      req.referenceImageAbsPaths?.length !== images || refImages.length !== images ||
+      (req.referenceVideoAbsPaths?.length ?? 0) !== videos || refVideosRaw.length !== videos ||
+      (req.storyboardImageAbsPath !== undefined && req.storyboardImageAbsPath !== refImages.at(-1)) ||
+      [...refImages, ...refVideosRaw].some((file) => {
+        const stat = fs.lstatSync(file);
+        return !stat.isFile() || !stat.size;
+      })
+    ) {
+      throw new Error("The selected Director references are incomplete or inconsistent.");
+    }
+  }
+
   // Flow 1: Vivix-A1 Lip-Synced Character Performance (separate A-credit ledger!)
   const wantsA1 =
     opts.forceA1 ||
@@ -1346,6 +1359,15 @@ export async function vivixGenerateVideo(
       }
     } else {
       // CASE B: Parallel submission + single-call batch-get polling!
+      // Prepare motion first. A failed guide must not leak portraits to an upload or
+      // silently turn an approved video-guided shot into a billable still-only job.
+      const trimmedVideos =
+        mode === "multimodal_refs" && refVideosRaw.length > 0
+          ? await prepareTrimmedMediaRefs(refVideosRaw, "video", tmpDir, director?.motion)
+          : [];
+      if (director?.motion && trimmedVideos.length !== 1) {
+        throw new Error("The selected Director motion guide is unavailable.");
+      }
       const uploadedRefUrls =
         mode === "multimodal_refs"
           ? await Promise.all(
@@ -1370,10 +1392,6 @@ export async function vivixGenerateVideo(
         trimmedAudios.map((p) => uploadVivixMedia(p, apiKey, baseUrl, "audio"))
       );
 
-      const trimmedVideos =
-        mode === "multimodal_refs" && refVideosRaw.length > 0
-          ? await prepareTrimmedMediaRefs(refVideosRaw, "video", tmpDir)
-          : [];
       const uploadedRefVideoUrls = await Promise.all(
         trimmedVideos.map((p) => uploadVivixMedia(p, apiKey, baseUrl, "video"))
       );
@@ -1428,7 +1446,7 @@ export async function vivixGenerateVideo(
             uploadedKfUrls[Math.min(i, uploadedKfUrls.length - 1)];
         }
 
-        jobPayload.prompt = composeVivixPrompt({
+        jobPayload.prompt = directorPrompt ?? composeVivixPrompt({
           basePrompt: beatPrompt,
           motionControl: req.motionControl,
           cameraMove: req.cameraMove,

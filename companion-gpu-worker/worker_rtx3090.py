@@ -20,6 +20,7 @@ import json
 import os
 import platform
 import random
+import re
 import shutil
 import socket
 import stat
@@ -31,6 +32,7 @@ import time
 import urllib.error
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Optional
 
@@ -3910,23 +3912,9 @@ def _make_torch_generator(dev: str, seed: Optional[int]):
     return torch.Generator(device=gen_dev).manual_seed(int(seed))
 
 
-def get_video_pipeline(is_t2v: bool = False, model_override: Optional[str] = None):
-    global _video_pipe, _video_pipe_key
-    model_id = (model_override or "").strip() or CONFIG.get("video_model", "Lightricks/LTX-Video-0.9.7-distilled")
-    want_key = (model_id, bool(is_t2v))
-    if _video_pipe is not None and _video_pipe_key == want_key:
-        return _video_pipe
-    import torch
+def _video_pipeline_class(model_id: str, is_t2v: bool):
     with _DIFFUSERS_IMPORT_LOCK:
         import diffusers
-
-    _release_pipeline("image")
-    _release_pipeline("video")
-    dev = active_torch_device(require_gpu=True)
-    mode_lbl = "T2V" if is_t2v else "I2V"
-    STATE["videoModelStatus"] = f"loading ({model_id} · {mode_lbl})"
-    log(f"Loading {dev.upper()} {mode_lbl} video model: {model_id} ...")
-    dtype = torch.bfloat16 if (dev == "cuda" and torch.cuda.is_bf16_supported()) or dev == "mps" else torch.float16
     low = model_id.lower()
     if "ltx" in low:
         if is_t2v and hasattr(diffusers, "LTXPipeline"):
@@ -3945,8 +3933,29 @@ def get_video_pipeline(is_t2v: bool = False, model_override: Optional[str] = Non
         cls = diffusers.HunyuanVideoPipeline
     else:
         cls = diffusers.DiffusionPipeline
+    return cls
 
+
+def get_video_pipeline(is_t2v: bool = False, model_override: Optional[str] = None, *, local_only: bool = False):
+    global _video_pipe, _video_pipe_key
+    model_id = (model_override or "").strip() or CONFIG.get("video_model", "Lightricks/LTX-Video-0.9.7-distilled")
+    want_key = (model_id, bool(is_t2v))
+    if _video_pipe is not None and _video_pipe_key == want_key:
+        return _video_pipe
+    import torch
+    cls = _video_pipeline_class(model_id, is_t2v)
+
+    _release_pipeline("image")
+    _release_pipeline("video")
+    dev = active_torch_device(require_gpu=True)
+    mode_lbl = "T2V" if is_t2v else "I2V"
+    STATE["videoModelStatus"] = f"loading ({model_id} · {mode_lbl})"
+    log(f"Loading {dev.upper()} {mode_lbl} video model: {model_id} ...")
+    dtype = torch.bfloat16 if (dev == "cuda" and torch.cuda.is_bf16_supported()) or dev == "mps" else torch.float16
+    low = model_id.lower()
     kwargs = {"torch_dtype": dtype, "low_cpu_mem_usage": True}
+    if local_only:
+        kwargs["local_files_only"] = True
     if "minimax" in low:
         kwargs["trust_remote_code"] = True
     pipe = cls.from_pretrained(model_id, **kwargs)
@@ -4239,6 +4248,8 @@ class RenderVideoRequest(BaseModel):
     model: Optional[str] = None
     guidanceScale: Optional[float] = None
     syncTarget: Optional[str] = None
+    director: bool = False
+    lora: Optional[str] = None
 
 
 class BatchRenderImagesRequest(BaseModel):
@@ -4549,6 +4560,7 @@ def build_health_payload() -> dict:
         "logs": STATE["logs"][-60:],
         "uptimeSec": int(time.time() - START_TIME),
         "videoModel": CONFIG.get("video_model"),
+        "directorVideo": _director_video_status(models_now, mlx_engines, cuda_ok or mps_ok),
         "imageModel": CONFIG.get("image_model"),
         "videoModelStatus": "mlx_ready" if (IS_APPLE_SILICON and mlx_engines.get("ltxMlxBin")) else STATE["videoModelStatus"],
         "imageModelStatus": "mlx_ready" if (IS_APPLE_SILICON and mlx_engines.get("mfluxBin")) else STATE["imageModelStatus"],
@@ -5074,13 +5086,16 @@ def cloud_pull_once():
                 kf_b64 = base64.b64encode(cloud_open_with_retry(kreq, timeout=60, retries=3)).decode("ascii")
 
             eff_vid_model = str(params.get("model") or params.get("modelOverride") or CONFIG.get("video_model") or "")
-            if IS_APPLE_SILICON and ("ltx-video" in eff_vid_model.lower() or params.get("coRenderedMlx") or not eff_vid_model):
+            director = params.get("director") is True
+            if not director and IS_APPLE_SILICON and ("ltx-video" in eff_vid_model.lower() or params.get("coRenderedMlx") or not eff_vid_model):
                 eff_vid_model = "dgrauet/ltx-2.3-mlx-q4"
 
             def _run_vid(seed_val):
                 try:
                     return render_video(RenderVideoRequest(
                         prompt=prompt,
+                        director=director,
+                        lora=params.get("lora") if director else None,
                         keyframeBase64=kf_b64,
                         mode="t2v" if (jtype == "t2v" or not kf_b64) else "i2v",
                         durationSec=float(params.get("durationSec", 5.0)),
@@ -5094,7 +5109,7 @@ def cloud_pull_once():
                         guidanceScale=params.get("guidanceScale"),
                     )).body
                 except Exception as vid_err:
-                    if "out of memory" in str(vid_err).lower():
+                    if not director and "out of memory" in str(vid_err).lower():
                         log(f"[VRAM Guard] CUDA OOM on {job_id[:8]} — flushing VRAM & retrying once...")
                         _flush_gpu_vram()
                         return render_video(RenderVideoRequest(
@@ -5116,7 +5131,7 @@ def cloud_pull_once():
             base_seed = params.get("seed")
             out_bytes = _run_vid(base_seed)
             mqa = compute_clip_motion_qa(out_bytes)
-            if not mqa.get("pass", True) and bool(params.get("autoQa", True)):
+            if not mqa.get("pass", True) and bool(params.get("autoQa", not director)):
                 retry_seed = (int(base_seed) if base_seed is not None else 42) + 7919
                 log(f"[Temporal Anti-Morph QA] Clip failed ({mqa['issues']}), auto-retrying with seed={retry_seed}...")
                 _flush_gpu_vram()
@@ -6941,6 +6956,92 @@ def render_images_batch(req: BatchRenderImagesRequest):
 
 
 SD_CPP_DIR = Path(__file__).parent / "bin" / "sd-cpp"
+VIDEO_LORAS = Path(__file__).resolve().parent / "loras" / "video"
+
+
+def _installed_sd_cli() -> Optional[Path]:
+    exe = SD_CPP_DIR / ("sd-cli.exe" if os.name == "nt" else "sd-cli")
+    if exe.is_file():
+        return exe
+    found = shutil.which("sd-cli")
+    return Path(found) if found else None
+
+
+def _video_loras() -> dict[str, Path]:
+    """Only direct, non-linked safetensors files in the worker's own video folder."""
+    try:
+        if not VIDEO_LORAS.is_dir() or VIDEO_LORAS.resolve() != VIDEO_LORAS:
+            return {}
+        return {
+            entry.name: entry for entry in VIDEO_LORAS.iterdir()
+            if re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._ -]{0,119}\.safetensors", entry.name)
+            and entry.is_file() and not entry.is_symlink() and entry.resolve() == entry
+            and verify_safetensors_header(entry)
+        }
+    except OSError:
+        return {}
+
+
+def _director_video_status(models: list[dict], mlx: dict, gpu: bool) -> dict:
+    """The Director may use only an installed, selected image-conditioned model."""
+    model = str(CONFIG.get("video_model") or "").strip()
+    current = next((m for m in models if m["id"] == model and m["kind"] == "video"), {})
+    i2v = current.get("modality") in ("i2v", "i2v_t2v")
+    engine = "mlx" if "mlx" in model.lower() else ("sd-cli" if "gguf" in model.lower() else "diffusers")
+    reason = ""
+    loras = []
+    if not i2v:
+        reason = "Select an image-to-video model in Companion."
+    elif not current.get("verifiedReady"):
+        reason = "Complete model installation and dependency checks in Companion."
+    elif engine == "mlx" and not mlx.get("ltxMlxBin"):
+        reason = "Install the local ltx-2-mlx engine."
+    elif engine == "sd-cli" and not _installed_sd_cli():
+        reason = "Install sd-cli on the Companion host before rendering."
+    elif engine == "diffusers" and not gpu:
+        reason = "A CUDA or Metal device is required."
+    elif engine == "diffusers":
+        try:
+            cls = _video_pipeline_class(model, False)
+            parameters = inspect.signature(cls.__call__).parameters
+            if not ("image" in parameters or "conditions" in parameters):
+                reason = "The selected pipeline does not accept a keyframe."
+                i2v = False
+            elif (_supports_lora(cls) and importlib.util.find_spec("peft")
+                  and importlib.util.find_spec("safetensors")):
+                loras = sorted(_video_loras())
+        except Exception:
+            reason = "Cannot inspect the local image-to-video pipeline."
+    if STATE["paused"] or STATE["busy"]:
+        reason = "Companion is paused." if STATE["paused"] else "Companion is busy."
+    return {"model": model, "engine": engine, "imageToVideo": i2v, "ready": not reason,
+            "reason": reason, "loras": loras}
+
+
+def _supports_lora(pipe) -> bool:
+    return all(callable(getattr(pipe, method, None)) for method in ("load_lora_weights", "unload_lora_weights"))
+
+
+@contextmanager
+def _video_adapter(pipe, name: Optional[str]):
+    """Never pass a client-supplied path or repo id into Diffusers."""
+    if not name:
+        yield
+        return
+    file = _video_loras().get(name)
+    if not file or not _supports_lora(pipe):
+        raise ValueError("This pipeline or local LoRA is unavailable.")
+    from safetensors.torch import load_file
+    try:
+        pipe.load_lora_weights(load_file(str(file), device="cpu"), adapter_name="studio_director")
+        try:
+            yield
+        finally:
+            pipe.unload_lora_weights()
+    except Exception:
+        # A partial load or failed unload must not affect the next job.
+        _release_pipeline("video")
+        raise
 
 
 def _ensure_sd_cpp_binary() -> Path:
@@ -7076,7 +7177,9 @@ def _render_minimax_h3_gguf(req: RenderVideoRequest, active_vid_model: str, img_
     _release_pipeline("video")
 
     files = _find_minimax_h3_gguf_files(active_vid_model)
-    sd_cli = _ensure_sd_cpp_binary()
+    sd_cli = _installed_sd_cli() if req.director else _ensure_sd_cpp_binary()
+    if not sd_cli:
+        raise RuntimeError("The installed sd-cli binary is unavailable.")
 
     w_adj = (max(384, int(req.width)) // 32) * 32
     h_adj = (max(256, int(req.height)) // 32) * 32
@@ -7215,17 +7318,46 @@ def _render_minimax_h3_gguf(req: RenderVideoRequest, active_vid_model: str, img_
 def render_video(req: RenderVideoRequest):
     if STATE["paused"]:
         raise HTTPException(status_code=503, detail="Worker is paused")
-    if not RENDER_LOCK.acquire(blocking=False):
-        raise HTTPException(status_code=429, detail="Worker is currently busy")
-    t0 = time.time()
     label = req.jobLabel or "LTX Video Beat"
     active_vid_model = (req.model or "").strip() or str(CONFIG.get("video_model") or "Lightricks/LTX-Video-0.9.7-distilled")
     sync_target = (req.syncTarget or "").strip() or "Local Studio (:3100) → Cloud Studio (R2)"
     has_kf = bool((req.keyframeBase64 or "").strip()) and (req.mode or "").lower() != "t2v"
-    img_bytes = base64.b64decode(req.keyframeBase64) if has_kf else b""
     has_end_kf = bool((req.endKeyframeBase64 or "").strip()) and has_kf
-    end_img_bytes = base64.b64decode(req.endKeyframeBase64) if has_end_kf else b""
+    if req.lora and not req.director:
+        raise HTTPException(status_code=400, detail="Local LoRAs require an approved Director request.")
+    if req.director:
+        if not has_kf or req.mode != "i2v" or not req.prompt.strip() or not (req.model or "").strip():
+            raise HTTPException(status_code=400, detail="Director requires a model, prompt and image-to-video keyframe.")
+        if (len(req.keyframeBase64) > 12_000_000 or req.endKeyframeBase64
+                or not 1 <= req.durationSec <= 30 or not 1 <= req.fps <= 60
+                or not 1 <= req.steps <= 100 or not 128 <= req.width <= 2048 or not 128 <= req.height <= 2048):
+            raise HTTPException(status_code=400, detail="Invalid Director keyframe or render settings.")
+        engines = detect_mac_mlx_engines() if IS_APPLE_SILICON else {}
+        try:
+            gpu = active_torch_device() in ("cuda", "mps")
+        except (ImportError, OSError):
+            gpu = False
+        status = _director_video_status(get_models_status(), engines, gpu)
+        if status["model"] != active_vid_model or not status["ready"]:
+            raise HTTPException(status_code=409, detail=status["reason"] or "Companion model changed. Refresh and review.")
+        if req.lora and req.lora not in status["loras"]:
+            raise HTTPException(status_code=400, detail="Unknown or unsupported video LoRA.")
+    # Validate the frame before taking the GPU lock, including for non-Director clients.
+    try:
+        img_bytes = base64.b64decode(req.keyframeBase64, validate=req.director) if has_kf else b""
+        end_img_bytes = base64.b64decode(req.endKeyframeBase64) if has_end_kf else b""
+        if req.director:
+            from PIL import Image
+            with Image.open(io.BytesIO(img_bytes), formats=["JPEG", "PNG"]) as frame:
+                if frame.width * frame.height > 16_000_000:
+                    raise ValueError("Frame too large")
+                frame.verify()
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail="Invalid video keyframe.") from exc
     input_preview = _make_preview_data_url(img_bytes) if img_bytes else None
+    if not RENDER_LOCK.acquire(blocking=False):
+        raise HTTPException(status_code=429, detail="Worker is currently busy")
+    t0 = time.time()
     STATE["busy"] = True
     STATE["activeJob"] = label
     STATE["activeJobType"] = "Video I2V" if has_kf else "Video T2V"
@@ -7248,7 +7380,7 @@ def render_video(req: RenderVideoRequest):
         mlx = detect_mac_mlx_engines() if IS_APPLE_SILICON else {}
         output_preview = input_preview
 
-        if IS_APPLE_SILICON and mlx.get("ltxMlxBin"):
+        if IS_APPLE_SILICON and mlx.get("ltxMlxBin") and (not req.director or "mlx" in active_vid_model.lower()):
             ram_gb = _get_system_ram_gb()
             avail_gb = _get_available_ram_gb()
             if ram_gb == 0 or ram_gb < 48:
@@ -7278,7 +7410,7 @@ def render_video(req: RenderVideoRequest):
                 venv_bin_dir = str(Path(mlx["ltxMlxBin"]).parent)
                 warm_python = str(Path(venv_bin_dir) / "python")
                 warm_used = False
-                if os.path.exists(warm_python) and os.path.exists(str(Path(__file__).resolve().parent / "mlx_warm_worker.py")):
+                if not req.director and os.path.exists(warm_python) and os.path.exists(str(Path(__file__).resolve().parent / "mlx_warm_worker.py")):
                     try:
                         _MLX_WARM.generate(
                             python_bin=warm_python,
@@ -7318,7 +7450,10 @@ def render_video(req: RenderVideoRequest):
                     if kf_path:
                         cmd.extend(["--image", kf_path, "0", "1.0", "guide"])
                     cmd.extend(["-o", out_path])
-                    subprocess.check_call(cmd, env=build_safe_subprocess_env(venv_bin_dir, repo))
+                    env = build_safe_subprocess_env(venv_bin_dir, repo)
+                    if req.director:
+                        env["HF_HUB_OFFLINE"] = "1"
+                    subprocess.check_call(cmd, env=env)
                 if not os.path.exists(out_path) or os.path.getsize(out_path) == 0:
                     candidates = sorted(
                         (p for p in Path(tmp_dir).glob("*.mp4") if p.stat().st_size > 0),
@@ -7344,7 +7479,7 @@ def render_video(req: RenderVideoRequest):
 
             dev = active_torch_device(require_gpu=True)
             gpu_lbl = torch.cuda.get_device_name(0) if dev == "cuda" else dev.upper()
-            pipe = get_video_pipeline(is_t2v=is_t2v, model_override=active_vid_model)
+            pipe = get_video_pipeline(is_t2v=is_t2v, model_override=active_vid_model, local_only=req.director)
             vid_low = active_vid_model.lower()
             w_adj = (max(256, int(req.width)) // 32) * 32 if "ltx" in vid_low else int(req.width)
             h_adj = (max(256, int(req.height)) // 32) * 32 if "ltx" in vid_low else int(req.height)
@@ -7426,29 +7561,32 @@ def render_video(req: RenderVideoRequest):
                     return cb_kwargs
                 call_kwargs["callback_on_step_end"] = _vid_step_cb
             filtered = {k: v for k, v in call_kwargs.items() if k in sig_params}
-            try:
-                with torch.inference_mode():
-                    frames = pipe(**filtered).frames[0]
-            except RuntimeError as ge:
-                if "generator" in str(ge).lower() and "expected a 'cpu' device" in str(ge).lower() and req.seed is not None:
-                    filtered["generator"] = torch.Generator(device="cpu").manual_seed(int(req.seed))
+            if has_kf and "image" not in filtered and "conditions" not in filtered:
+                raise ValueError("The selected video pipeline cannot condition on the submitted frame.")
+            with _video_adapter(pipe, req.lora):
+                try:
                     with torch.inference_mode():
                         frames = pipe(**filtered).frames[0]
-                elif using_dual_cond and single_cond is not None:
-                    log(f"[LTX Dual-Condition Fallback] Retrying single frame guide ({ge})")
-                    filtered["conditions"] = single_cond
-                    with torch.inference_mode():
-                        frames = pipe(**filtered).frames[0]
-                else:
-                    raise
-            except ValueError as ve:
-                if using_dual_cond and single_cond is not None:
-                    log(f"[LTX Dual-Condition Fallback] Retrying single frame guide ({ve})")
-                    filtered["conditions"] = single_cond
-                    with torch.inference_mode():
-                        frames = pipe(**filtered).frames[0]
-                else:
-                    raise
+                except RuntimeError as ge:
+                    if "generator" in str(ge).lower() and "expected a 'cpu' device" in str(ge).lower() and req.seed is not None:
+                        filtered["generator"] = torch.Generator(device="cpu").manual_seed(int(req.seed))
+                        with torch.inference_mode():
+                            frames = pipe(**filtered).frames[0]
+                    elif using_dual_cond and single_cond is not None:
+                        log(f"[LTX Dual-Condition Fallback] Retrying single frame guide ({ge})")
+                        filtered["conditions"] = single_cond
+                        with torch.inference_mode():
+                            frames = pipe(**filtered).frames[0]
+                    else:
+                        raise
+                except ValueError as ve:
+                    if using_dual_cond and single_cond is not None:
+                        log(f"[LTX Dual-Condition Fallback] Retrying single frame guide ({ve})")
+                        filtered["conditions"] = single_cond
+                        with torch.inference_mode():
+                            frames = pipe(**filtered).frames[0]
+                    else:
+                        raise
             STATE["activeJobPhase"] = f"Encoding {len(frames)} frames to MP4..."
             STATE["activeJobPct"] = 96.0
             if frames:
