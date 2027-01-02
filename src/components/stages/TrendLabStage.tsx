@@ -7,21 +7,14 @@ import { SCORE_PARTS, totalScore, type Purpose, type Review } from "@/lib/trend-
 import type { OurVersion, Recipe, RecipeShot, Role, Technique } from "@/lib/trend-lab";
 import type { ReaderEngine } from "@/lib/trend-lab-reader";
 import type { StudioStage } from "@/lib/types";
+import { TrendAds } from "./TrendAds";
+import { BUTTON, CARD, EngineSelect, FIELD, LABEL, PRIMARY, firstReady } from "./TrendLabParts";
 
 interface Props {
   projectId: string;
   onNavigateStage: (stage: StudioStage) => void;
   onOpenSettings: () => void;
 }
-
-const FIELD =
-  "w-full rounded-md border border-[#E5E2DA] bg-white px-2 py-1.5 text-xs text-[#161614] focus:border-[#161614] focus:outline-none";
-const BUTTON =
-  "inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-[#E5E2DA] bg-white px-2.5 py-1.5 text-xs font-medium text-[#161614] hover:border-[#161614] disabled:opacity-40 disabled:hover:border-[#E5E2DA]";
-const PRIMARY =
-  "inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-md bg-[#C84B31] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#AE3D26] disabled:opacity-40";
-const LABEL = "block text-[11px] font-semibold text-[#5E5C55]";
-const CARD = "rounded-lg border border-[#E5E2DA] bg-white p-4";
 
 const TECHNIQUE: Record<Technique, string> = {
   image_to_video: "Image to video",
@@ -230,24 +223,6 @@ function ScoreCard({ review, shots }: { review: Review; shots: RecipeShot[] }) {
 
 type Answer = { ok: boolean; recipe?: string };
 type Send = (body: Record<string, unknown>) => Promise<Answer>;
-
-function EngineSelect({ readers, value, onChange, none, linkOnly }: { readers: ReaderEngine[]; value: string; onChange: (v: string) => void; none: string; linkOnly?: boolean }) {
-  return (
-    <select value={value} onChange={(e) => onChange(e.target.value)} className={`${FIELD} mt-1 font-normal`}>
-      {readers.map((r) => (
-        <option key={r.id} value={r.id} disabled={!r.ready || (linkOnly && r.id !== "gemini")}>
-          {r.label}
-          {r.ready ? "" : " (not set up)"}
-        </option>
-      ))}
-      <option value="none" disabled={linkOnly}>
-        {none}
-      </option>
-    </select>
-  );
-}
-
-const firstReady = (readers: ReaderEngine[]) => readers.find((r) => r.ready)?.id ?? "none";
 
 function OurVersions({ recipe, projectId, readers, send, onNavigateStage }: { recipe: Recipe; projectId: string; readers: ReaderEngine[]; send: Send; onNavigateStage: Props["onNavigateStage"] }) {
   const [title, setTitle] = useState("");
@@ -562,6 +537,7 @@ export function TrendLabStage({ projectId, onNavigateStage, onOpenSettings }: Pr
   const api = `/api/projects/${projectId}/trend-lab`;
   const [state, setState] = useState<{ recipes: Recipe[]; readers: ReaderEngine[] } | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
+  const [tab, setTab] = useState<"videos" | "ads">("videos");
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
@@ -604,13 +580,45 @@ export function TrendLabStage({ projectId, onNavigateStage, onOpenSettings }: Pr
       <header>
         <h1 className="font-editorial text-2xl text-[#161614]">Trend Lab</h1>
         <p className="mt-1 max-w-2xl text-sm text-[#5E5C55]">Take a video apart, score it, see what to improve, and make our own with the same rhythm.</p>
+        <div className="mt-3 flex gap-1" role="group" aria-label="Part of the Trend Lab">
+          {(["videos", "ads"] as const).map((t) => (
+            <button
+              key={t}
+              type="button"
+              aria-pressed={tab === t}
+              onClick={() => {
+                setTab(t);
+                void load();
+              }}
+              className={`rounded-md px-3 py-1.5 text-xs font-semibold ${tab === t ? "bg-[#EFECE6] text-[#161614]" : "text-[#5E5C55] hover:text-[#161614]"}`}
+            >
+              {t === "videos" ? "Videos" : "AI ads"}
+            </button>
+          ))}
+        </div>
       </header>
       {error && (
         <p role="alert" className="rounded-md border border-[#C84B31] px-3 py-2 text-xs text-[#9E2A1C]">
           {error}
         </p>
       )}
-      <div className="grid items-start gap-4 lg:grid-cols-[17rem_minmax(0,1fr)]">
+      {tab === "ads" && (
+        <TrendAds
+          projectId={projectId}
+          readers={state.readers}
+          recipes={state.recipes}
+          onOpenFilm={(film) => {
+            localStorage.setItem(`movietime_shot_lab_${projectId}`, film);
+            onNavigateStage("shot_lab");
+          }}
+          onOpenRecipe={(id) => {
+            setOpenId(id);
+            setTab("videos");
+            void load();
+          }}
+        />
+      )}
+      <div className={`grid items-start gap-4 lg:grid-cols-[17rem_minmax(0,1fr)] ${tab === "videos" ? "" : "hidden"}`}>
         <div className="space-y-4">
           <AddVideo
             key={firstReady(state.readers)}

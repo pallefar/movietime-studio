@@ -28,11 +28,13 @@ const g = globalThis as unknown as { __movietimeTrendLab?: Set<string> };
 /** Work going on in this server. A recipe that says "working" but isn't in here was cut off by a restart. */
 const running = (g.__movietimeTrendLab ??= new Set());
 
+export const isRunning = (key: string) => running.has(key);
+
 export class TrendRequestError extends Error {}
 
-const message = (err: unknown) => (err instanceof Error && err.message) || "Something went wrong";
+export const message = (err: unknown) => (err instanceof Error && err.message) || "Something went wrong";
 
-function background(key: string, work: () => Promise<void>, failed: (error: string) => void) {
+export function background(key: string, work: () => Promise<void>, failed: (error: string) => void) {
   if (running.has(key)) throw new TrendRequestError("This is already being worked on");
   running.add(key);
   void work()
@@ -40,7 +42,7 @@ function background(key: string, work: () => Promise<void>, failed: (error: stri
     .finally(() => running.delete(key));
 }
 
-const STOPPED = "The studio was restarted before this finished. Try again.";
+export const STOPPED = "The studio was restarted before this finished. Try again.";
 
 /** The recipe as it is now, with work that a restart cut off shown as failed. */
 export function currentRecipe(projectId: string, recipe: Recipe): Recipe {
@@ -51,7 +53,7 @@ export function currentRecipe(projectId: string, recipe: Recipe): Recipe {
   };
 }
 
-async function pickEngine(wanted: string | null, needsGemini: boolean): Promise<EngineId | null> {
+export async function pickEngine(wanted: string | null, needsGemini: boolean): Promise<EngineId | null> {
   const ready = (await getReaders()).filter((r) => r.ready && (!needsGemini || r.id === "gemini")).map((r) => r.id);
   return ready.find((id) => id === wanted) ?? ready[0] ?? null;
 }
@@ -179,7 +181,7 @@ function start(projectId: string, id: string, task: Task) {
 
 export async function addRecipe(
   projectId: string,
-  source: { label: string; url: string | null; ours?: boolean; video?: { ext: string; data: Buffer } },
+  source: { label: string; url: string | null; ours?: boolean; film?: string; video?: { ext: string; data: Buffer } },
   wanted: string | null,
   purpose: Purpose
 ): Promise<string> {
@@ -192,7 +194,7 @@ export async function addRecipe(
   writeRecipe(projectId, {
     id,
     title: source.label,
-    source: { kind: source.video ? "file" : "youtube", label: source.label, url: source.url, file, ours: source.ours },
+    source: { kind: source.video ? "file" : "youtube", label: source.label, url: source.url, file, ours: source.ours, film: source.film },
     status: "working",
     step: "Starting",
     error: null,

@@ -116,6 +116,11 @@ export async function POST(req: Request, context: Context) {
         if (Array.isArray(patch.mustHave)) {
           f.mustHave = [...new Set(patch.mustHave.map((m) => text(m, 80).trim()).filter(Boolean))].slice(0, 12);
         }
+        if (f.ad && patch.ad && typeof patch.ad === "object") {
+          const given = patch.ad as Record<string, unknown>;
+          if ("label" in given) f.ad.label = text(given.label, 60);
+          if ("endText" in given) f.ad.endText = text(given.endText, 160);
+        }
         if ("clipSound" in patch) f.clipSound = Boolean(patch.clipSound);
         if ("music" in patch) f.music = view.musicFiles.find((m) => m === patch.music) ?? null;
       });

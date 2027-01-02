@@ -52,7 +52,7 @@ export async function getReaders(): Promise<ReaderEngine[]> {
 
 // --- What the model has to answer ----------------------------------------------------------------
 
-const words = (max: number) =>
+export const words = (max: number) =>
   z
     .string()
     .nullish()
@@ -339,7 +339,6 @@ const DRAFT = z.object({
   shots: z.array(z.object({ n: z.coerce.number(), title: words(80), scene: words(1200), action: words(800) })),
   lines: z.array(z.object({ shot: z.coerce.number(), text: words(300) })).catch([]),
 });
-export type Draft = z.infer<typeof DRAFT>;
 
 /**
  * Only the build of the original goes in: lengths, roles, framing and camera. Its subjects, words and story
@@ -382,10 +381,13 @@ export function draftPrompt(recipe: Recipe, plan: PlannedShot[], idea: string): 
   ].join("\n");
 }
 
-export async function writeDraft(engine: EngineId, prompt: string): Promise<Draft> {
+/** Asks for writing only, and checks the answer against what was asked for. */
+export async function askWriter<T extends z.ZodTypeAny>(engine: EngineId, prompt: string, shape: T): Promise<z.output<T>> {
   const key = engine === "gemini" ? await geminiKey() : "";
   const text = engine === "gemini" ? await askGemini(key, [{ text: prompt }]) : await askSubscriptionCli("claude_cli", prompt, { timeoutMs: 5 * 60_000 });
-  const draft = DRAFT.safeParse(readJson(text));
+  const draft = shape.safeParse(readJson(text));
   if (!draft.success) throw new Error("The AI model did not write a usable shot list. Try again.");
   return draft.data;
 }
+
+export const writeDraft = (engine: EngineId, prompt: string) => askWriter(engine, prompt, DRAFT);

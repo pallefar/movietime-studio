@@ -2,7 +2,7 @@ import path from "node:path";
 import { NextResponse } from "next/server";
 import { isCrossSite } from "@/lib/local-tools";
 import { checkLink, deleteRecipe, listRecipes } from "@/lib/trend-lab";
-import type { Purpose } from "@/lib/trend-lab-score";
+import { SCORE_PARTS, totalScore, type Purpose } from "@/lib/trend-lab-score";
 import { getReaders } from "@/lib/trend-lab-reader";
 import { TrendRequestError, addRecipe, currentRecipe, lookAgain, makeOurs, measureOurs, scoreOurs } from "@/lib/trend-lab-runner";
 
@@ -18,7 +18,9 @@ const refuse = (error: string, status = 400) => NextResponse.json({ error }, { s
 
 export async function GET(_req: Request, context: Context) {
   const { id } = await context.params;
-  return NextResponse.json({ recipes: listRecipes(id).map((r) => currentRecipe(id, r)), readers: await getReaders() });
+  // The names of the parts and the total go along, so the Movie Studio Mac app shows the same score as this page.
+  const recipes = listRecipes(id).map((r) => ({ ...currentRecipe(id, r), total: r.review ? totalScore(r.review.parts) : null }));
+  return NextResponse.json({ recipes, readers: await getReaders(), parts: SCORE_PARTS.map(({ id, label }) => ({ id, label })) });
 }
 
 /** A form adds a video as a file or a YouTube link. */
