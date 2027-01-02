@@ -7,7 +7,7 @@ export const metadata: Metadata = {
     "Adapt any book into a consistent multi-episode movie series with MCP, Gemini/Veo, Continuity Bible, and a multi-track NLE timeline.",
 };
 
-const THEME_INIT_SCRIPT = `(function(){try{var t=localStorage.getItem('mt_theme')||'light';if(t!=='dark'&&t!=='light')t='light';document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();`;
+const THEME_INIT_SCRIPT = `(function(){try{var t=localStorage.getItem('mt_theme')||'light';if(t!=='dark'&&t!=='light')t='light';if(/[?&]app=1(&|$)/.test(location.search))sessionStorage.setItem('mt_app','1');if(sessionStorage.getItem('mt_app')){t='dark';document.documentElement.setAttribute('data-app','1');}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();`;
 
 export default function RootLayout({
   children,

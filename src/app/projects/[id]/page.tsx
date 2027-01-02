@@ -32,6 +32,7 @@ import {
   Sparkles,
   Microscope,
   Palette,
+  PersonStanding,
   TrendingUp,
   Trophy,
   Users,
@@ -67,6 +68,7 @@ import { SeriesBibleStage } from "@/components/stages/SeriesBibleStage";
 import { ShowdownStage } from "@/components/stages/ShowdownStage";
 import { StoryboardStage } from "@/components/stages/StoryboardStage";
 import { TimelineEditorStage } from "@/components/stages/TimelineEditorStage";
+import { Characters3dStage } from "@/components/stages/Characters3dStage";
 import { VideoStylesStage } from "@/components/stages/VideoStylesStage";
 import { TrendLabStage } from "@/components/stages/TrendLabStage";
 import { ViralTrendsStage } from "@/components/stages/ViralTrendsStage";
@@ -98,6 +100,7 @@ const VALID_STAGES = new Set<StudioStage>([
   "storyboard",
   "board",
   "shot_lab",
+  "characters_3d",
   "production",
   "timeline",
   "cinema_studio",
@@ -123,6 +126,7 @@ const PRIMARY_NAV_GROUPS: Array<{ title: string; items: NavItemMeta[] }> = [
       { id: "storyboard", label: "Storyboard", icon: Camera },
       { id: "board", label: "Production Board", icon: LayoutGrid },
       { id: "shot_lab", label: "Shot Lab", icon: FlaskConical },
+      { id: "characters_3d", label: "3D Characters", icon: PersonStanding },
     ],
   },
   {
@@ -850,7 +854,7 @@ export default function ProjectStudioPage() {
       {/* Desktop & Tablet Collapsible Left Studio Rail (visible 640px+) */}
       <aside
         aria-label="Studio Sidebar Menu"
-        className={`hidden sm:block shrink-0 border-r border-[#E5E2DA] bg-[#FAF9F5] transition-[width] duration-200 sticky top-0 h-screen ${
+        className={`studio-chrome hidden sm:block shrink-0 border-r border-[#E5E2DA] bg-[#FAF9F5] transition-[width] duration-200 sticky top-0 h-screen ${
           railCollapsed ? "w-[60px]" : "w-[214px] lg:w-[238px]"
         }`}
       >
@@ -875,7 +879,7 @@ export default function ProjectStudioPage() {
       {/* Main Content Column */}
       <div className="flex min-w-0 flex-1 flex-col overflow-x-hidden">
         {/* Top Command Bar (Wraps cleanly on narrow split panes) */}
-        <header className="sticky top-0 z-30 min-h-14 border-b border-[#E5E2DA] bg-[#F6F5F1]/95 backdrop-blur">
+        <header className="studio-chrome sticky top-0 z-30 min-h-14 border-b border-[#E5E2DA] bg-[#F6F5F1]/95 backdrop-blur">
           <div className="mx-auto flex min-h-14 max-w-[1620px] flex-wrap items-center justify-between gap-2 px-4 py-2 2xl:flex-nowrap lg:px-6">
             {/* Left: Rail Toggle + Breadcrumb */}
             <div className="flex min-w-0 items-center gap-2">
@@ -1005,7 +1009,9 @@ export default function ProjectStudioPage() {
           </div>
         </header>
 
-        <GenerationQueueBanner projectId={projectId} />
+        <div className="studio-chrome">
+          <GenerationQueueBanner projectId={projectId} />
+        </div>
 
         {/* Main Stage Workspace */}
         <main className="mx-auto w-full max-w-[1620px] flex-1 px-4 py-6 lg:px-6">
@@ -1099,6 +1105,8 @@ export default function ProjectStudioPage() {
               onNavigateStage={navigateStage}
             />
           )}
+
+          {activeStage === "characters_3d" && <Characters3dStage projectId={projectId} vertical={bundle.project.aspectRatio === "9:16"} onCastChanged={loadBundle} settingsOpen={settingsOpen} onOpenSettings={() => setSettingsOpen(true)} />}
 
           {activeStage === "shot_lab" && <ShotLabStage bundle={bundle} selectedEpisodeId={effectiveEpisodeId} />}
 

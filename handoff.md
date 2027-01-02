@@ -47,6 +47,11 @@
    - `src/lib/style-agent.ts` runs the signed-in Claude Code CLI as an agent that follows the pack, in Claude's own sandbox: it writes only in the video's `work` folder, reaches only the hosts in `HOSTS`, never sees the studio's keys, and doesn't start without a working sandbox. Keep those limits, since packs are other people's work.
    - `src/lib/style-videos.ts`: plan and preview first, the whole video only after a yes on the page. Folders are `data/projects/<id>/style_videos/sv-*/`. Styles of kind `clips` need video models, so their plan becomes a Shot Lab film. Kind `art` uses painted pictures in the original pack and is drawn in code here.
    - Left out: `lemo-opuscar` (its styles are non-commercial), OpenMontage (AGPL), `vox-director` (paid service).
+9. **3D Characters (Local Studio):**
+   - `?stage=characters_3d` makes a character from a picture, a cast member or a description with Tripo3D's prepaid API (`src/lib/tripo.ts`, key in the settings or `TRIPO_API_KEY`). Every paid step has its own button with the price on it; list prices are in `src/lib/characters-3d-options.ts`. Tests can point `MOVIETIME_TRIPO_API_URL` at a stand-in.
+   - `src/lib/characters-3d.ts` keeps the number of the running task on disk, so a restart or a failed download looks for the paid result again and doesn't order it twice. Files are in `data/projects/<id>/characters_3d/c3-*/`.
+   - The page draws reference pictures for the cast and clips in the browser (`ModelStage.tsx`, Google's model-viewer).
+10. **Inside the Movie Studio Mac app:** `?app=1` hides the studio's own menus (`.studio-chrome`) and uses the dark theme, until that window closes.
    - **Templates** (tab "Templates", `src/lib/trend-templates.ts`): eight starters, five with the real cuts of our own Shorts, and any studied video saved as a template. A template keeps lengths, roles, framing and camera moves, and how the original did. It works in "Make ours" and as the rhythm of an ad. Starters are not proven on a channel yet, and the page says so.
    - "Make ours" sends the writer only lengths, roles, framing and camera moves, never the original's subjects or words.
 

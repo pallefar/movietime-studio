@@ -9,6 +9,7 @@ const MAX_OPEN_RANGE_CHUNK = 4 * 1024 * 1024; // 4 MB cap for open-ended Range r
 
 const MIME_MAP: Record<string, string> = {
   ".mp4": "video/mp4",
+  ".glb": "model/gltf-binary",
   ".webm": "video/webm",
   ".mov": "video/quicktime",
   ".wav": "audio/wav",

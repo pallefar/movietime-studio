@@ -27,6 +27,7 @@ import {
   Sparkles,
   Microscope,
   Palette,
+  PersonStanding,
   TrendingUp,
   Trophy,
   Users,
@@ -60,6 +61,7 @@ const STAGE_GROUPS: Array<{
       { id: "storyboard", label: "Storyboard", icon: Camera },
       { id: "board", label: "Production Board", icon: LayoutGrid },
       { id: "shot_lab", label: "Shot Lab", icon: FlaskConical },
+      { id: "characters_3d", label: "3D Characters", icon: PersonStanding },
     ],
   },
   {

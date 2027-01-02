@@ -462,6 +462,20 @@ export function ProviderSettingsModal({ open, onClose }: Props) {
                 </label>
               </section>
 
+              <section className="space-y-3">
+                <h3 className="text-xs font-semibold uppercase tracking-wider text-[#5E5C55]">3D characters</h3>
+                <label className="block rounded-lg border border-[#E5E2DA] bg-[#FAF9F6] p-4 text-[11px] font-medium text-[#5E5C55]">
+                  Tripo API Key
+                  <input
+                    type="password"
+                    value={settings.tripo?.apiKey ?? ""}
+                    onChange={(e) => setSettings({ ...settings, tripo: { apiKey: e.target.value } })}
+                    placeholder="From developers.tripo3d.ai, with prepaid credit"
+                    className="mt-1 w-full rounded-md border border-[#DDD9CE] bg-white px-3 py-1.5 text-xs text-[#161614] focus:border-[#161614] focus:outline-none"
+                  />
+                </label>
+              </section>
+
               {/* Direct Gemini / Veo Settings */}
               <section className="space-y-3">
                 <h3 className="text-xs font-semibold uppercase tracking-wider text-[#5E5C55]">

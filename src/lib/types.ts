@@ -35,6 +35,7 @@ export type StudioStage =
   | "trends"
   | "trend_lab"
   | "video_styles"
+  | "characters_3d"
   | "motion_guide"
   | "comfyui"
   | "lora_manager"
@@ -465,6 +466,8 @@ export interface StudioSettings {
   };
   /** Reads public channel numbers for the Trend Lab. */
   youtube?: { apiKey: string };
+  /** Makes 3D characters. Prepaid by the account holder. */
+  tripo?: { apiKey: string };
   externalApis?: ExternalApiSettings;
   vivix?: VivixSettings;
   localMedia?: {

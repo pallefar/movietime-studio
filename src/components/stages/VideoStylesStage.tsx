@@ -89,7 +89,7 @@ function VideoCard({ video, packs, send, onNavigateStage }: { video: StyleVideo;
               <summary className="cursor-pointer font-semibold">
                 {video.plan.scenes.length} {video.plan.scenes.length === 1 ? "scene" : "scenes"}
               </summary>
-              <ol className="mt-1 divide-y divide-[#EFECE6]">
+              <ol className="mt-1 divide-y divide-[#E5E2DA]">
                 {video.plan.scenes.map((s, i) => (
                   <li key={i} className="grid grid-cols-[3rem_minmax(0,1fr)] gap-2 py-1.5">
                     <span className="tabular-nums text-[#5E5C55]">{s.seconds} s</span>
@@ -115,7 +115,7 @@ function VideoCard({ video, packs, send, onNavigateStage }: { video: StyleVideo;
         )}
       </div>
       {(video.status === "review" || video.status === "done") && (
-        <div className="flex flex-wrap items-end gap-2 border-t border-[#EFECE6] pt-3">
+        <div className="flex flex-wrap items-end gap-2 border-t border-[#E5E2DA] pt-3">
           {video.status === "review" && (
             <button type="button" disabled={busy} onClick={() => void act({ action: "approve" })} className={PRIMARY}>
               <Check className="h-3 w-3" /> {clips ? "Send to the Shot Lab" : "Make the whole video"}
