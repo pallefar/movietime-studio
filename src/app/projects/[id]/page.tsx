@@ -30,6 +30,7 @@ import {
   Scissors,
   Search,
   Sparkles,
+  Microscope,
   TrendingUp,
   Trophy,
   Users,
@@ -65,6 +66,7 @@ import { SeriesBibleStage } from "@/components/stages/SeriesBibleStage";
 import { ShowdownStage } from "@/components/stages/ShowdownStage";
 import { StoryboardStage } from "@/components/stages/StoryboardStage";
 import { TimelineEditorStage } from "@/components/stages/TimelineEditorStage";
+import { TrendLabStage } from "@/components/stages/TrendLabStage";
 import { ViralTrendsStage } from "@/components/stages/ViralTrendsStage";
 import type {
   CharacterAsset,
@@ -98,6 +100,7 @@ const VALID_STAGES = new Set<StudioStage>([
   "timeline",
   "cinema_studio",
   "trends",
+  "trend_lab",
   "showdown",
   "release",
   "explainers",
@@ -126,6 +129,7 @@ const PRIMARY_NAV_GROUPS: Array<{ title: string; items: NavItemMeta[] }> = [
       { id: "production", label: "Production", icon: Clapperboard },
       { id: "timeline", label: "Video Editor", icon: Scissors },
       { id: "cinema_studio", label: "Cinema Studio", icon: Aperture },
+      { id: "trend_lab", label: "Trend Lab", icon: Microscope },
       { id: "trends", label: "Viral Trends", icon: TrendingUp },
       { id: "explainers", label: "Explainers & Shorts", icon: Flame },
     ],
@@ -1125,6 +1129,14 @@ export default function ProjectStudioPage() {
               onOpenSettings={() => setSettingsOpen(true)}
               onNavigateStage={navigateStage}
               onLaunchFilm={(slug) => setPreferredFilmSlug(slug)}
+            />
+          )}
+
+          {activeStage === "trend_lab" && (
+            <TrendLabStage
+              projectId={projectId}
+              onNavigateStage={navigateStage}
+              onOpenSettings={() => setSettingsOpen(true)}
             />
           )}
 

@@ -34,6 +34,12 @@
    - A shot with a 3D layout has to be approved (first, middle and last picture) before it is painted, and a new layout needs a new OK. Painting makes three tries by default. The painted frame can be laid over the layout to check that poses match. A crop of any frame can become a sheet for other shots. Each clip gets a strip of ten stills.
    - On a Mac, a clip waits until about 16 GB of memory is free and names the biggest apps; "Start anyway" skips the wait. A clip that starts with over 10 GB swapped says it will be slow. The memory guard runs in its own process, so a hanging web server cannot hold it up.
    - Renders run one at a time, wait for other renders on the same computer, and stop when memory runs out. The lab never downloads models: it looks in `MOVIETIME_KLEIN_DIR`, `local_engines/klein-q8` or `data/*/models/klein-q8` (and `zimage-q4` beside it), and in `HF_HUB_CACHE` for LTX-2.3, Gemma 3 and the control add-on.
+7. **Trend Lab (Local Studio):**
+   - `?stage=trend_lab` takes a short video apart and turns its rhythm into our own Shot Lab film. Each video is a folder in `data/projects/<id>/trend_lab/<recipe>/` with `recipe.json`, the source file and one strip of stills per shot.
+   - `src/lib/video-measure.ts` measures cuts, tempo and loudness without AI. The cut limits were set on our own Shorts, where the true cuts are known from `scripts/shorts/styles.py`. Slow fades between shots can be missed.
+   - Gemini (API key, `gemini-3.8-flash`, or set `TREND_LAB_GEMINI_MODEL`) watches the video with sound, and is the only reader for YouTube links. The Claude CLI looks at stills. Nothing is downloaded from any site; other platforms need the file.
+   - What could not be read stays null and is listed under `missing`. Never add default values there.
+   - "Make ours" sends the writer only lengths, roles, framing and camera moves, never the original's subjects or words.
 
 ---
 

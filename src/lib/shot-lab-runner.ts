@@ -188,8 +188,11 @@ export function clipPrompt(film: Pick<LabFilmView, "look">, shot: Pick<LabShotVi
   return join(shot.action, film.look);
 }
 
-/** LTX needs 8 x k + 1 frames, so a clip is made a little longer than the shot and trimmed in the cut. */
-export const clipFrames = (seconds: number) => Math.ceil((Math.round(seconds * FPS) - 1) / 8) * 8 + 1;
+/**
+ * LTX needs 8 x k + 1 frames, so a clip is made a little longer than the shot and trimmed in the cut.
+ * Very short shots are made a second long, because a handful of frames gives the model no time to move.
+ */
+export const clipFrames = (seconds: number) => Math.ceil((Math.round(Math.max(1, seconds) * FPS) - 1) / 8) * 8 + 1;
 
 // --- Queue ---------------------------------------------------------------------------------------
 

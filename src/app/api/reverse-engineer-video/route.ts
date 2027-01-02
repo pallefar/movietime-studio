@@ -9,6 +9,7 @@ import { saveCppFilm } from "@/lib/cpp-motion-guide-server";
 import type { CppMotionGuideProject, CppShotSpec } from "@/lib/cpp-motion-guide";
 import { getSettings } from "@/lib/db";
 import { DATA_ROOT } from "@/lib/paths";
+import { findCuts } from "@/lib/video-measure";
 import type { WorkflowPreset } from "@/app/api/workflow-presets/route";
 
 export const runtime = "nodejs";
@@ -243,34 +244,7 @@ async function probeTelemetryAndShots(videoAbs: string, contactSheetAbs: string)
     // keep defaults
   }
 
-  // Detect scene cuts cleanly via FFmpeg scene filter
-  const cutTimes: number[] = [0];
-  try {
-    const { stderr } = await execFileAsync(
-      "ffmpeg",
-      ["-i", videoAbs, "-vf", "select='gt(scene,0.28)',showinfo", "-f", "null", "-"],
-      { env: buildExecEnv(), timeout: 35_000, maxBuffer: 4 * 1024 * 1024 }
-    );
-    const re = /pts_time:([\d.]+)/g;
-    let m: RegExpExecArray | null;
-    while ((m = re.exec(stderr)) !== null) {
-      const ts = Number(m[1]);
-      if (Number.isFinite(ts) && ts - cutTimes[cutTimes.length - 1] >= 1.2 && durationSec - ts >= 1.0) {
-        cutTimes.push(Number(ts.toFixed(2)));
-        if (cutTimes.length >= 24) break;
-      }
-    }
-  } catch {
-    // fallback if short or single take
-  }
-
-  // If fewer than 2 cuts on a >7s video, divide into 3.5s director beats
-  if (cutTimes.length === 1 && durationSec > 7.5) {
-    const step = Number((durationSec / Math.min(8, Math.max(2, Math.round(durationSec / 3.5)))).toFixed(2));
-    for (let t = step; t < durationSec - 1.0; t += step) {
-      cutTimes.push(Number(t.toFixed(2)));
-    }
-  }
+  const cutTimes = [0, ...(await findCuts(videoAbs, durationSec).catch(() => []))].slice(0, 60);
 
   const boundaries: Array<{ startSec: number; endSec: number; durationSec: number }> = [];
   for (let i = 0; i < cutTimes.length; i++) {
@@ -279,7 +253,7 @@ async function probeTelemetryAndShots(videoAbs: string, contactSheetAbs: string)
     boundaries.push({
       startSec: st,
       endSec: en,
-      durationSec: Number(Math.max(0.5, en - st).toFixed(2)),
+      durationSec: Number((en - st).toFixed(2)),
     });
   }
 
@@ -743,13 +717,7 @@ ${shots.map((s) => `    {"Beat_${s.shotNumber}", ${s.frames}, stage},`).join("\n
       paletteHexes,
       telemetry,
       platformFingerprint: {
-        likelyEngine:
-          vision?.likelyEngine ||
-          (telemetry.hasAudio && telemetry.durationSec >= 15
-            ? "Hybrid Multi-Shot Master (Higgsfield / Veo 3.1 / LTX-2.3 Audio-Video)"
-            : isVertical
-              ? "Higgsfield Crash-Zoom / Viral Short Pipeline"
-              : "High-Detail I2V Cinema Model (Kling 2.6 / Seedance 2.5 / LTX)"),
+        likelyEngine: vision?.likelyEngine || "AI engine not identified",
         lightingStyle: vision?.lightingStyle || "Chiaroscuro directional key with sculpted rim highlights",
         colorMood: vision?.colorMood || `Palette anchored by ${paletteHexes[0]} shadow & ${paletteHexes[1]} key accent`,
         cameraLanguage: vision?.cameraLanguage || `${telemetry.shotCount} distinct cuts · ${telemetry.avgShotDurationSec}s Avg Shot Length (${telemetry.pacingStyle})`,

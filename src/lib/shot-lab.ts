@@ -294,7 +294,14 @@ const slugify = (text: string) =>
 /** Starts an empty film, or one filled in from a storyboard scene. */
 export async function createFilm(
   projectId: string,
-  opts: { title: string; shots: number; vertical?: boolean; sceneId?: string }
+  opts: {
+    title: string;
+    shots: number;
+    vertical?: boolean;
+    sceneId?: string;
+    /** A shot list made elsewhere, such as in the Trend Lab. */
+    plan?: { shots: Array<Partial<LabShot>>; lines: LabLine[]; look?: string };
+  }
 ): Promise<string> {
   const project = await getProject(projectId);
   if (!project) throw new Error("Project not found");
@@ -305,7 +312,11 @@ export async function createFilm(
   let lines: LabLine[] = [];
   let look = DEFAULT_LOOK;
   let portraits: Array<{ from: string; sheet: LabSheet }> = [];
-  if (opts.sceneId) {
+  if (opts.plan) {
+    shots = opts.plan.shots.slice(0, MAX_SHOTS).map((s, i) => newShot(i + 1, s));
+    lines = opts.plan.lines;
+    look = opts.plan.look || DEFAULT_LOOK;
+  } else if (opts.sceneId) {
     const [scenes, allShots, cast] = await Promise.all([
       listScenes(projectId),
       listShots(projectId),
