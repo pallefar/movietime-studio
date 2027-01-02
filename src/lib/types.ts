@@ -34,6 +34,7 @@ export type StudioStage =
   | "explainers"
   | "trends"
   | "trend_lab"
+  | "video_styles"
   | "motion_guide"
   | "comfyui"
   | "lora_manager"

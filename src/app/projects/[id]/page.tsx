@@ -31,6 +31,7 @@ import {
   Search,
   Sparkles,
   Microscope,
+  Palette,
   TrendingUp,
   Trophy,
   Users,
@@ -66,6 +67,7 @@ import { SeriesBibleStage } from "@/components/stages/SeriesBibleStage";
 import { ShowdownStage } from "@/components/stages/ShowdownStage";
 import { StoryboardStage } from "@/components/stages/StoryboardStage";
 import { TimelineEditorStage } from "@/components/stages/TimelineEditorStage";
+import { VideoStylesStage } from "@/components/stages/VideoStylesStage";
 import { TrendLabStage } from "@/components/stages/TrendLabStage";
 import { ViralTrendsStage } from "@/components/stages/ViralTrendsStage";
 import type {
@@ -101,6 +103,7 @@ const VALID_STAGES = new Set<StudioStage>([
   "cinema_studio",
   "trends",
   "trend_lab",
+  "video_styles",
   "showdown",
   "release",
   "explainers",
@@ -130,6 +133,7 @@ const PRIMARY_NAV_GROUPS: Array<{ title: string; items: NavItemMeta[] }> = [
       { id: "timeline", label: "Video Editor", icon: Scissors },
       { id: "cinema_studio", label: "Cinema Studio", icon: Aperture },
       { id: "trend_lab", label: "Trend Lab", icon: Microscope },
+      { id: "video_styles", label: "Video Styles", icon: Palette },
       { id: "trends", label: "Viral Trends", icon: TrendingUp },
       { id: "explainers", label: "Explainers & Shorts", icon: Flame },
     ],
@@ -1139,6 +1143,8 @@ export default function ProjectStudioPage() {
               onOpenSettings={() => setSettingsOpen(true)}
             />
           )}
+
+          {activeStage === "video_styles" && <VideoStylesStage projectId={projectId} onNavigateStage={navigateStage} />}
 
           {activeStage === "trends" && (
             <ViralTrendsStage
