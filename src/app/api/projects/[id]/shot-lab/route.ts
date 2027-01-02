@@ -145,7 +145,7 @@ export async function POST(req: Request, context: Context) {
         if ("scene" in patch) s.scene = text(patch.scene, 2000);
         if ("action" in patch) s.action = text(patch.action, 2000);
         if ("note" in patch) s.note = text(patch.note, 1000);
-        if ("seconds" in patch) s.seconds = Math.round(within(patch.seconds, 1, 8, s.seconds) * 2) / 2;
+        if ("seconds" in patch) s.seconds = Math.round(within(patch.seconds, 0.25, 8, s.seconds) * 100) / 100;
         if ("control" in patch) s.control = within(patch.control, 0, 1, s.control);
         if ("layoutOk" in patch) s.layoutSeen = patch.layoutOk && shotView.layout ? layoutKey(shotView.layout, shotView.layoutStamp) : null;
         if ("pick" in patch) {

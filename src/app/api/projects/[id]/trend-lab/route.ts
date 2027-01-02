@@ -1,0 +1,71 @@
+import path from "node:path";
+import { NextResponse } from "next/server";
+import { isCrossSite } from "@/lib/local-tools";
+import { checkLink, deleteRecipe, listRecipes } from "@/lib/trend-lab";
+import { getReaders } from "@/lib/trend-lab-reader";
+import { TrendRequestError, addRecipe, currentRecipe, lookAgain, makeOurs, measureOurs } from "@/lib/trend-lab-runner";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
+type Context = { params: Promise<{ id: string }> };
+
+const MAX_BYTES = 300 * 1024 * 1024;
+const text = (v: unknown, max: number) => (typeof v === "string" ? v.trim().slice(0, max) : "");
+const refuse = (error: string, status = 400) => NextResponse.json({ error }, { status });
+
+export async function GET(_req: Request, context: Context) {
+  const { id } = await context.params;
+  return NextResponse.json({ recipes: listRecipes(id).map((r) => currentRecipe(id, r)), readers: await getReaders() });
+}
+
+/** A form adds a video as a file or a YouTube link. */
+async function add(req: Request, projectId: string) {
+  if (Number(req.headers.get("content-length") || 0) > MAX_BYTES) return refuse("That file is over 300 MB", 413);
+  const form = await req.formData().catch(() => null);
+  const file = form?.get("file");
+  const rawLink = text(form?.get("link"), 500);
+  const engine = text(form?.get("engine"), 20) || null;
+  const link = rawLink ? checkLink(rawLink) : null;
+  if (link?.kind === "invalid") return refuse("That doesn't look like a link to a video");
+
+  if (file instanceof File && file.size > 0) {
+    const ext = path.extname(file.name).toLowerCase();
+    if (![".mp4", ".mov", ".webm"].includes(ext)) return refuse("Add an MP4, MOV or WEBM file");
+    const label = path.basename(file.name, path.extname(file.name)).slice(0, 80) || "Video";
+    const data = Buffer.from(await file.arrayBuffer());
+    return NextResponse.json({ recipe: await addRecipe(projectId, { label, url: rawLink || null, video: { ext, data } }, engine) });
+  }
+  if (!link) return refuse("Add a video file or a YouTube link");
+  if (link.kind === "other") return refuse(`${link.site} videos can't be opened from a link. Save the video, then add the file here and keep the link with it.`);
+  return NextResponse.json({ recipe: await addRecipe(projectId, { label: link.url, url: link.url }, engine) });
+}
+
+interface Body {
+  action?: "look" | "make" | "measure" | "delete";
+  recipe?: string;
+  version?: string;
+  engine?: string;
+  title?: string;
+  idea?: string;
+}
+
+export async function POST(req: Request, context: Context) {
+  if (isCrossSite(req)) return refuse("Not allowed", 403);
+  const { id } = await context.params;
+  if (!/^[\w-]+$/.test(id)) return refuse("Project not found", 404);
+  try {
+    if (req.headers.get("content-type")?.includes("multipart/form-data")) return await add(req, id);
+    const body = (await req.json().catch(() => ({}))) as Body;
+    const recipe = text(body.recipe, 60);
+    const engine = text(body.engine, 20) || null;
+    if (body.action === "look") await lookAgain(id, recipe, engine);
+    else if (body.action === "make") await makeOurs(id, recipe, { title: text(body.title, 120), idea: text(body.idea, 2000), engine });
+    else if (body.action === "measure") await measureOurs(id, recipe, text(body.version, 60));
+    else if (body.action === "delete") deleteRecipe(id, recipe);
+    else return refuse("Unsupported action");
+    return NextResponse.json({ ok: true });
+  } catch (err) {
+    return refuse(err instanceof Error ? err.message : "Something went wrong", err instanceof TrendRequestError ? 409 : 400);
+  }
+}

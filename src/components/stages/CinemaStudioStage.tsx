@@ -2015,6 +2015,15 @@ export function CinemaStudioStage({
               </div>
             ) : (
               <div className="space-y-4">
+                {activeBlueprint.platformFingerprint.analysisMode === "telemetry_deterministic" && (
+                  <p className="rounded-md border border-[#E5E2DA] bg-amber-50 px-3 py-2 text-xs leading-relaxed text-amber-900">
+                    No AI model looked at this video. The size, cuts, loudness and colours are measured. The lenses, camera moves, prompts, music and voice below are standard suggestions, not what this video used. The{" "}
+                    <button type="button" onClick={() => onNavigateStage("trend_lab")} className="font-semibold underline">
+                      Trend Lab
+                    </button>{" "}
+                    takes a video apart without filling gaps.
+                  </p>
+                )}
                 {/* Action Header + Palette + 12-Frame Sheet */}
                 <div className="rounded-xl border border-[#E5E2DA] bg-white p-5 shadow-xs space-y-4">
                   <div className="flex flex-wrap items-start justify-between gap-3">

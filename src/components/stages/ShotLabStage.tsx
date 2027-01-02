@@ -256,9 +256,9 @@ function ShotRow({
           <input
             key={`${shot.n}-${shot.seconds}`}
             type="number"
-            min={1}
+            min={0.25}
             max={8}
-            step={0.5}
+            step="any"
             defaultValue={shot.seconds}
             aria-label={`Length of shot ${shot.n} in seconds`}
             onBlur={(e) => Number(e.target.value) !== shot.seconds && save({ seconds: Number(e.target.value) })}
@@ -1029,7 +1029,7 @@ export function ShotLabStage({ bundle, selectedEpisodeId }: Props) {
                       ? jobText(finishing)
                       : open.length > 0
                         ? `Choose a clip for shot ${open.join(", ")} first.`
-                        : `${film.shots.reduce((n, s) => n + s.seconds, 0)} seconds, ${film.height > film.width ? "1080 x 1920" : "1920 x 1080"}`}
+                        : `${Number(film.shots.reduce((n, s) => n + s.seconds, 0).toFixed(1))} seconds, ${film.height > film.width ? "1080 x 1920" : "1920 x 1080"}`}
                   </span>
                 </div>
               </div>
