@@ -15,7 +15,8 @@ import {
   type OurVersion,
   type Recipe,
 } from "./trend-lab";
-import { draftPrompt, getReaders, watchVideo, writeDraft } from "./trend-lab-reader";
+import type { Purpose } from "./trend-lab-score";
+import { draftPrompt, getReaders, reviewVideo, watchVideo, writeDraft, type Media } from "./trend-lab-reader";
 import { measureVideo, shotStrip, stackStrips } from "./video-measure";
 
 const MAX_SECONDS = 300;
@@ -57,7 +58,35 @@ async function pickEngine(wanted: string | null, needsGemini: boolean): Promise<
 
 // --- Taking a video apart ------------------------------------------------------------------------
 
-async function takeApart(projectId: string, id: string, engine: EngineId | null): Promise<void> {
+/** Gets the video or, for a model that only sees pictures, its stills ready, and clears them up afterwards. */
+async function withMedia<T>(recipe: Recipe, dir: string, engine: EngineId, use: (media: Media) => Promise<T>): Promise<T> {
+  const video = recipe.source.file && path.join(dir, recipe.source.file);
+  const work = fs.mkdtempSync(path.join(os.tmpdir(), "trend-lab-"));
+  try {
+    const sheets: string[] = [];
+    if (engine === "claude") {
+      const strips = recipe.shots.slice(0, MAX_STILL_SHOTS).flatMap((s) => (s.strip ? [resolveMediaPath(s.strip)] : []));
+      if (strips.length === 0) throw new Error("There are no stills for Claude to look at");
+      for (let i = 0; i < strips.length; i += ROWS) {
+        const out = path.join(work, `sheet-${i}.jpg`);
+        await stackStrips(strips.slice(i, i + ROWS), out);
+        sheets.push(out);
+      }
+    }
+    return await use({ video: video || null, sheets });
+  } finally {
+    fs.rmSync(work, { recursive: true, force: true });
+  }
+}
+
+interface Task {
+  engine: EngineId | null;
+  purpose: Purpose;
+  /** Keep the description there is, and only score again. */
+  scoreOnly?: boolean;
+}
+
+async function takeApart(projectId: string, id: string, { engine, purpose, scoreOnly }: Task): Promise<void> {
   const dir = recipeDir(projectId, id)!;
   const step = (text: string) => updateRecipe(projectId, id, (r) => void (r.step = text));
   const recipe = readRecipe(projectId, id)!;
@@ -86,34 +115,33 @@ async function takeApart(projectId: string, id: string, engine: EngineId | null)
     });
   }
 
-  if (engine) {
+  if (engine && !scoreOnly) {
     step(engine === "gemini" ? "Gemini is watching the video" : "Claude is looking at the stills");
     const now = readRecipe(projectId, id);
     if (!now) return;
-    const work = fs.mkdtempSync(path.join(os.tmpdir(), "trend-lab-"));
     try {
-      const sheets: string[] = [];
-      if (engine === "claude") {
-        const strips = now.shots.slice(0, MAX_STILL_SHOTS).flatMap((s) => (s.strip ? [resolveMediaPath(s.strip)] : []));
-        for (let i = 0; i < strips.length; i += ROWS) {
-          const out = path.join(work, `sheet-${i}.jpg`);
-          await stackStrips(strips.slice(i, i + ROWS), out);
-          sheets.push(out);
-        }
-      }
-      const seen = await watchVideo(now, engine, { video: video || null, sheets });
+      const seen = await withMedia(now, dir, engine, (media) => watchVideo(now, engine, media));
       updateRecipe(projectId, id, (r) => {
         r.reading = seen.reading;
         r.shots = seen.shots;
         r.shape = r.shape ?? seen.shape;
-        if (r.title === r.source.label && seen.title) r.title = seen.title;
+        if (r.title === r.source.label && !r.source.ours && seen.title) r.title = seen.title;
       });
     } catch (err) {
       // What was measured is still worth keeping.
       if (!now.measured) throw err;
       updateRecipe(projectId, id, (r) => void (r.error = message(err)));
-    } finally {
-      fs.rmSync(work, { recursive: true, force: true });
+    }
+  }
+
+  const described = readRecipe(projectId, id);
+  if (engine && described?.reading && !described.error) {
+    step(engine === "gemini" ? "Gemini is scoring the video" : "Claude is scoring the video");
+    try {
+      const review = await withMedia(described, dir, engine, (media) => reviewVideo(described, engine, media, purpose));
+      updateRecipe(projectId, id, (r) => void (r.review = review));
+    } catch (err) {
+      updateRecipe(projectId, id, (r) => void (r.error = `The video could not be scored. ${message(err)}`));
     }
   }
   updateRecipe(projectId, id, (r) => {
@@ -136,10 +164,10 @@ export function whatIsMissing(r: Pick<Recipe, "reading" | "measured" | "shots">)
   return out;
 }
 
-function start(projectId: string, id: string, engine: EngineId | null) {
+function start(projectId: string, id: string, task: Task) {
   background(
     id,
-    () => takeApart(projectId, id, engine),
+    () => takeApart(projectId, id, task),
     (error) =>
       updateRecipe(projectId, id, (r) => {
         r.status = "failed";
@@ -151,8 +179,9 @@ function start(projectId: string, id: string, engine: EngineId | null) {
 
 export async function addRecipe(
   projectId: string,
-  source: { label: string; url: string | null; video?: { ext: string; data: Buffer } },
-  wanted: string | null
+  source: { label: string; url: string | null; ours?: boolean; video?: { ext: string; data: Buffer } },
+  wanted: string | null,
+  purpose: Purpose
 ): Promise<string> {
   const engine = wanted === "none" ? null : await pickEngine(wanted, !source.video);
   if (!source.video && !engine) {
@@ -163,7 +192,7 @@ export async function addRecipe(
   writeRecipe(projectId, {
     id,
     title: source.label,
-    source: { kind: source.video ? "file" : "youtube", label: source.label, url: source.url, file },
+    source: { kind: source.video ? "file" : "youtube", label: source.label, url: source.url, file, ours: source.ours },
     status: "working",
     step: "Starting",
     error: null,
@@ -176,23 +205,24 @@ export async function addRecipe(
     createdAt: new Date().toISOString(),
   });
   if (source.video) fs.writeFileSync(path.join(recipeDir(projectId, id)!, file!), source.video.data);
-  start(projectId, id, engine);
+  start(projectId, id, { engine, purpose });
   return id;
 }
 
-/** Lets an AI model look again. Measurements are kept. */
-export async function lookAgain(projectId: string, id: string, wanted: string | null): Promise<void> {
+/** Lets an AI model look or score again. Measurements are kept. */
+export async function lookAgain(projectId: string, id: string, wanted: string | null, purpose: Purpose, scoreOnly: boolean): Promise<void> {
   const recipe = readRecipe(projectId, id);
   if (!recipe) throw new TrendRequestError("Recipe not found");
   const engine = await pickEngine(wanted, !recipe.source.file);
   if (!engine && (recipe.measured || !recipe.source.file)) throw new TrendRequestError("No AI model is set up on this computer yet");
+  if (scoreOnly && !recipe.reading) throw new TrendRequestError("Let an AI model look at this video first");
   if (running.has(id)) throw new TrendRequestError("This is already being worked on");
   updateRecipe(projectId, id, (r) => {
     r.status = "working";
     r.step = "Starting";
     r.error = null;
   });
-  start(projectId, id, engine);
+  start(projectId, id, { engine, purpose, scoreOnly });
 }
 
 // --- Making our own ------------------------------------------------------------------------------
@@ -260,13 +290,24 @@ export async function makeOurs(projectId: string, id: string, input: { title: st
   return version.id;
 }
 
-/** Measures our newest finished film the same way, so the two rhythms can be laid side by side. */
-export async function measureOurs(projectId: string, id: string, versionId: string): Promise<void> {
+function newestFilm(projectId: string, id: string, versionId: string) {
   const version = readRecipe(projectId, id)?.ours.find((o) => o.id === versionId);
   const view = version?.film ? getFilmView(projectId, version.film) : null;
-  if (!view) throw new TrendRequestError("This film is no longer in the Shot Lab");
-  const newest = view.finished[0];
-  if (!newest) throw new TrendRequestError("Finish the film in the Shot Lab first");
+  if (!version || !view) throw new TrendRequestError("This film is no longer in the Shot Lab");
+  if (!view.finished[0]) throw new TrendRequestError("Finish the film in the Shot Lab first");
+  return { title: version.title, file: view.finished[0] };
+}
+
+/** Takes our own finished film apart too, so it gets a score and improvements. */
+export async function scoreOurs(projectId: string, id: string, versionId: string, wanted: string | null, purpose: Purpose): Promise<string> {
+  const { title, file } = newestFilm(projectId, id, versionId);
+  const data = fs.readFileSync(resolveMediaPath(file.path));
+  return addRecipe(projectId, { label: `${title} (ours)`, url: null, ours: true, video: { ext: ".mp4", data } }, wanted, purpose);
+}
+
+/** Measures our newest finished film the same way, so the two rhythms can be laid side by side. */
+export async function measureOurs(projectId: string, id: string, versionId: string): Promise<void> {
+  const newest = newestFilm(projectId, id, versionId).file;
   const m = await measureVideo(resolveMediaPath(newest.path));
   updateRecipe(projectId, id, (r) => {
     const mine = r.ours.find((o) => o.id === versionId);

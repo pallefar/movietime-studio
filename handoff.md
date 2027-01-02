@@ -39,6 +39,7 @@
    - `src/lib/video-measure.ts` measures cuts, tempo and loudness without AI. The cut limits were set on our own Shorts, where the true cuts are known from `scripts/shorts/styles.py`. Slow fades between shots can be missed.
    - Gemini (API key, `gemini-3.8-flash`, or set `TREND_LAB_GEMINI_MODEL`) watches the video with sound, and is the only reader for YouTube links. The Claude CLI looks at stills. Nothing is downloaded from any site; other platforms need the file.
    - What could not be read stays null and is listed under `missing`. Never add default values there.
+   - After a video is described, the same model scores seven parts from 0 to 10 and suggests fixes (`reviewVideo`). Parts, weights and the total live in `src/lib/trend-lab-score.ts`. A part that could not be judged stays null and is left out of the total, and there is no total when under half the weight was judged. Sound is never scored from stills. "Score our film" studies the newest finished Shot Lab film the same way.
    - "Make ours" sends the writer only lengths, roles, framing and camera moves, never the original's subjects or words.
 
 ---
