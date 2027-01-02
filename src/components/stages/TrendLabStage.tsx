@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowRight, ExternalLink, Loader2, RefreshCw, Trash2, Upload } from "lucide-react";
 import { mediaUrl } from "@/lib/media-url";
+import { SCORE_PARTS, totalScore, type Purpose, type Review } from "@/lib/trend-lab-score";
 import type { OurVersion, Recipe, RecipeShot, Role, Technique } from "@/lib/trend-lab";
 import type { ReaderEngine } from "@/lib/trend-lab-reader";
 import type { StudioStage } from "@/lib/types";
@@ -147,7 +148,88 @@ function Shots({ recipe }: { recipe: Recipe }) {
   );
 }
 
-type Send = (body: Record<string, unknown>) => Promise<boolean>;
+const PURPOSE: Record<Purpose, string> = { views: "Keep people watching", ad: "Sell something" };
+const EFFORT = { small: "Small fix: edit, text or sound", medium: "Redo a shot", large: "Redo several shots" } as const;
+const partName = (id: string) => SCORE_PARTS.find((p) => p.id === id)?.label ?? "";
+
+function PurposeSelect({ value, onChange }: { value: Purpose; onChange: (v: Purpose) => void }) {
+  return (
+    <select value={value} onChange={(e) => onChange(e.target.value as Purpose)} className={`${FIELD} mt-1 font-normal`}>
+      {Object.entries(PURPOSE).map(([id, label]) => (
+        <option key={id} value={id}>
+          {label}
+        </option>
+      ))}
+    </select>
+  );
+}
+
+function ScoreCard({ review, shots }: { review: Review; shots: RecipeShot[] }) {
+  const total = totalScore(review.parts);
+  const judged = review.parts.filter((p) => p.score !== null).length;
+  const shotAt = (at: number) => shots.find((s) => at >= s.start && at < s.end)?.n ?? shots[shots.length - 1]?.n;
+  return (
+    <section className={`${CARD} space-y-4`}>
+      <div className="flex flex-wrap items-center gap-4">
+        <p className="font-editorial text-4xl leading-none text-[#161614]">
+          {total ?? "–"}
+          <span className="text-base text-[#5E5C55]"> / 100</span>
+        </p>
+        <div className="min-w-0 flex-1 text-xs leading-relaxed text-[#5E5C55]">
+          <h3 className="font-editorial text-lg text-[#161614]">Score</h3>
+          <p>
+            Judged by {review.engine === "gemini" ? "Gemini" : "Claude"} on how well it does this: {PURPOSE[review.purpose].toLowerCase()}.
+            {judged < review.parts.length && ` Based on ${judged} of ${review.parts.length} parts.`} It is an opinion to compare versions with, not a forecast of views.
+          </p>
+        </div>
+      </div>
+      <ul className="space-y-2">
+        {review.parts.map((p) => (
+          <li key={p.id} className="grid grid-cols-[7rem_minmax(0,1fr)_2.5rem] items-center gap-x-3 text-xs">
+            <span className="font-semibold text-[#161614]">{partName(p.id)}</span>
+            <span className="h-2 overflow-hidden rounded bg-[#EFECE6]">
+              <span className="block h-full rounded bg-[#C84B31]" style={{ width: `${(p.score ?? 0) * 10}%` }} />
+            </span>
+            <span className={`text-right ${p.score === null ? "text-[#5E5C55]" : "font-semibold text-[#161614]"}`}>{p.score ?? "–"}</span>
+            <span className="col-span-2 col-start-2 leading-relaxed text-[#5E5C55]">{p.reason ?? "Not judged"}</span>
+          </li>
+        ))}
+      </ul>
+      {review.improvements.length > 0 && (
+        <div>
+          <h4 className="text-sm font-semibold text-[#161614]">What to improve, most helpful first</h4>
+          <ol className="mt-2 space-y-3">
+            {review.improvements.map((x, i) => (
+              <li key={i} className="flex gap-3 text-xs leading-relaxed">
+                <span className="w-4 shrink-0 text-right font-semibold text-[#C84B31]">{i + 1}</span>
+                <div className="min-w-0">
+                  <p className="text-[#161614]">{x.problem}</p>
+                  <p className="font-semibold text-[#161614]">{x.fix}</p>
+                  <p className="text-[#5E5C55]">
+                    {[x.at !== null ? `At ${secs(x.at)}, shot ${shotAt(x.at)}` : "Whole video", x.part && partName(x.part), x.effort && EFFORT[x.effort]].filter(Boolean).join(". ")}
+                  </p>
+                </div>
+              </li>
+            ))}
+          </ol>
+        </div>
+      )}
+      {review.strengths.length > 0 && (
+        <div className="text-xs leading-relaxed text-[#161614]">
+          <h4 className="text-sm font-semibold">Keep</h4>
+          <ul className="mt-1 list-disc space-y-0.5 pl-4">
+            {review.strengths.map((s) => (
+              <li key={s}>{s}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </section>
+  );
+}
+
+type Answer = { ok: boolean; recipe?: string };
+type Send = (body: Record<string, unknown>) => Promise<Answer>;
 
 function EngineSelect({ readers, value, onChange, none, linkOnly }: { readers: ReaderEngine[]; value: string; onChange: (v: string) => void; none: string; linkOnly?: boolean }) {
   return (
@@ -175,9 +257,9 @@ function OurVersions({ recipe, projectId, readers, send, onNavigateStage }: { re
   const waiting = recipe.ours.some((o) => o.status === "working");
   const act = async (key: string, body: Record<string, unknown>) => {
     setBusy(key);
-    const ok = await send({ recipe: recipe.id, ...body });
+    const answer = await send({ recipe: recipe.id, ...body });
     setBusy(null);
-    return ok;
+    return answer.ok;
   };
   const open = (film: string) => {
     localStorage.setItem(`movietime_shot_lab_${projectId}`, film);
@@ -196,9 +278,12 @@ function OurVersions({ recipe, projectId, readers, send, onNavigateStage }: { re
           </span>
         )}
         {o.status === "ready" && o.film && (
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <button type="button" disabled={busy === o.id} onClick={() => act(o.id, { action: "measure", version: o.id })} className={BUTTON}>
               {busy === o.id && <Loader2 className="h-3 w-3 animate-spin" />} Compare the rhythm
+            </button>
+            <button type="button" disabled={busy === o.id} onClick={() => act(o.id, { action: "score_ours", version: o.id, engine })} className={BUTTON}>
+              Score our film
             </button>
             <button type="button" onClick={() => open(o.film!)} className={PRIMARY}>
               Open in Shot Lab <ArrowRight className="h-3 w-3" />
@@ -268,6 +353,7 @@ function RecipeView({ recipe, projectId, readers, send, onNavigateStage }: { rec
   const r = recipe.reading;
   const m = recipe.measured;
   const [engine, setEngine] = useState(firstReady(readers));
+  const [purpose, setPurpose] = useState<Purpose>(recipe.review?.purpose ?? "views");
   const [sure, setSure] = useState(false);
   const roles = [...new Set(recipe.shots.flatMap((s) => (s.seen?.role ? [s.seen.role] : [])))];
   const total = lengthOf(recipe.shots);
@@ -337,12 +423,23 @@ function RecipeView({ recipe, projectId, readers, send, onNavigateStage }: { rec
               AI model
               <EngineSelect readers={readers} value={engine} onChange={setEngine} none="None" linkOnly={!recipe.source.file} />
             </label>
-            <button type="button" disabled={engine === "none"} onClick={() => void send({ action: "look", recipe: recipe.id, engine })} className={BUTTON}>
+            <label className={`${LABEL} w-44`}>
+              Score it for
+              <PurposeSelect value={purpose} onChange={setPurpose} />
+            </label>
+            {r && (
+              <button type="button" disabled={engine === "none"} onClick={() => void send({ action: "score", recipe: recipe.id, engine, purpose })} className={BUTTON}>
+                {recipe.review ? "Score again" : "Score it"}
+              </button>
+            )}
+            <button type="button" disabled={engine === "none"} onClick={() => void send({ action: "look", recipe: recipe.id, engine, purpose })} className={BUTTON}>
               <RefreshCw className="h-3 w-3" /> {r ? "Look again" : "Look at this video"}
             </button>
           </div>
         )}
       </section>
+
+      {recipe.review && <ScoreCard review={recipe.review} shots={recipe.shots} />}
 
       {r && (
         <section className={`${CARD} space-y-4`}>
@@ -393,6 +490,7 @@ function AddVideo({ api, readers, onAdded, onOpenSettings }: { api: string; read
   const [link, setLink] = useState("");
   const [file, setFile] = useState<File | null>(null);
   const [engine, setEngine] = useState(firstReady(readers));
+  const [purpose, setPurpose] = useState<Purpose>("views");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const picker = useRef<HTMLInputElement>(null);
@@ -405,6 +503,7 @@ function AddVideo({ api, readers, onAdded, onOpenSettings }: { api: string; read
     if (link.trim()) form.set("link", link.trim());
     if (file) form.set("file", file);
     form.set("engine", engine);
+    form.set("purpose", purpose);
     const res = await fetch(api, { method: "POST", body: form }).catch(() => null);
     const data = (await res?.json().catch(() => null)) as { recipe?: string; error?: string } | null;
     setBusy(false);
@@ -442,6 +541,10 @@ function AddVideo({ api, readers, onAdded, onOpenSettings }: { api: string; read
         <EngineSelect readers={readers} value={engine} onChange={setEngine} none="Nobody, measure only" />
       </label>
       <p className="text-[11px] leading-relaxed text-[#5E5C55]">{chosen?.detail ?? "Cuts, tempo and loudness are measured on this computer."}</p>
+      <label className={LABEL}>
+        Score it for
+        <PurposeSelect value={purpose} onChange={setPurpose} />
+      </label>
       {gemini && !gemini.ready && (
         <button type="button" onClick={onOpenSettings} className="block text-left text-[11px] font-semibold text-[#C84B31] underline">
           Add a Gemini key to watch links and hear sound
@@ -485,10 +588,11 @@ export function TrendLabStage({ projectId, onNavigateStage, onOpenSettings }: Pr
   const send: Send = async (body) => {
     setError(null);
     const res = await fetch(api, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }).catch(() => null);
-    const data = (await res?.json().catch(() => null)) as { error?: string } | null;
+    const data = (await res?.json().catch(() => null)) as { error?: string; recipe?: string } | null;
     if (!res?.ok) setError(data?.error || "That did not work. Try again.");
+    if (data?.recipe) setOpenId(data.recipe);
     await load();
-    return Boolean(res?.ok);
+    return { ok: Boolean(res?.ok), recipe: data?.recipe };
   };
 
   if (!state) {
@@ -499,7 +603,7 @@ export function TrendLabStage({ projectId, onNavigateStage, onOpenSettings }: Pr
     <div className="space-y-4">
       <header>
         <h1 className="font-editorial text-2xl text-[#161614]">Trend Lab</h1>
-        <p className="mt-1 max-w-2xl text-sm text-[#5E5C55]">Take a video apart, see how it was built, and make our own with the same rhythm.</p>
+        <p className="mt-1 max-w-2xl text-sm text-[#5E5C55]">Take a video apart, score it, see what to improve, and make our own with the same rhythm.</p>
       </header>
       {error && (
         <p role="alert" className="rounded-md border border-[#C84B31] px-3 py-2 text-xs text-[#9E2A1C]">
@@ -530,7 +634,7 @@ export function TrendLabStage({ projectId, onNavigateStage, onOpenSettings }: Pr
                   className={`block w-full rounded-md px-2 py-1.5 text-left text-xs ${r.id === recipe?.id ? "bg-[#EFECE6] text-[#161614]" : "text-[#5E5C55] hover:bg-[#F6F5F1]"}`}
                 >
                   <span className="block truncate font-semibold">{r.title}</span>
-                  <span>{r.status === "working" ? r.step : r.status === "failed" ? "Did not finish" : `${r.shots.length} ${r.shots.length === 1 ? "shot" : "shots"}, ${secs(lengthOf(r.shots))}`}</span>
+                  <span>{r.status === "working" ? r.step : r.status === "failed" ? "Did not finish" : `${r.shots.length} ${r.shots.length === 1 ? "shot" : "shots"}, ${secs(lengthOf(r.shots))}${r.review ? `, score ${totalScore(r.review.parts) ?? "–"}` : ""}`}</span>
                 </button>
               ))}
             </nav>

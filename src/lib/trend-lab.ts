@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { DATA_ROOT } from "./paths";
+import type { Review } from "./trend-lab-score";
 import type { VideoMeasure } from "./video-measure";
 
 /**
@@ -79,7 +80,8 @@ export interface OurVersion {
 export interface Recipe {
   id: string;
   title: string;
-  source: { kind: "file" | "youtube"; label: string; url: string | null; file: string | null };
+  /** `ours` marks a film we made, which keeps its own name. */
+  source: { kind: "file" | "youtube"; label: string; url: string | null; file: string | null; ours?: boolean };
   status: "working" | "ready" | "failed";
   step: string;
   error: string | null;
@@ -88,6 +90,8 @@ export interface Recipe {
   shape: "vertical" | "wide" | "square" | null;
   shots: RecipeShot[];
   reading: Reading | null;
+  /** Missing in recipes made before scoring existed. */
+  review?: Review | null;
   missing: string[];
   ours: OurVersion[];
   createdAt: string;
