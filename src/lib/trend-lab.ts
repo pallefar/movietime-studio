@@ -80,8 +80,8 @@ export interface OurVersion {
 export interface Recipe {
   id: string;
   title: string;
-  /** `ours` marks a film we made, which keeps its own name. */
-  source: { kind: "file" | "youtube"; label: string; url: string | null; file: string | null; ours?: boolean };
+  /** `ours` marks a film we made, which keeps its own name. `film` says which finished file, as "<film>/<file>". */
+  source: { kind: "file" | "youtube"; label: string; url: string | null; file: string | null; ours?: boolean; film?: string };
   status: "working" | "ready" | "failed";
   step: string;
   error: string | null;

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Check, Clapperboard, Loader2, Play, Plus, Trash2, Upload, X } from "lucide-react";
 import { MediaPreviewModal } from "@/components/ui/MediaPreviewModal";
 import { mediaUrl } from "@/lib/media-url";
+import { SHAPES, type Opening, type Shape } from "@/lib/trend-ad-formats";
 import { CompareFrames, LAYOUT_CHECKS, LayoutOverlay, ReferenceMaker, StillStrip } from "./ShotLabPanels";
 import type { FilmSummary, LabFilmView, LabLine, LabShotView, LabTake, SpeakerId } from "@/lib/shot-lab";
 import type { LabEngines, LabJob, LabJobRequest } from "@/lib/shot-lab-runner";
@@ -731,6 +732,16 @@ function NewFilm({ bundle, episodeId, send }: { bundle: ProjectBundle; episodeId
   );
 }
 
+/** What an ad shows on top of the picture. */
+function AdFinish({ ad, onSave }: { ad: { label: string; endText: string }; onSave: (ad: { label?: string; endText?: string }) => void }) {
+  return (
+    <div className="grid gap-3 sm:grid-cols-2">
+      <SavedText label="Label in the corner, all the way through" value={ad.label} rows={2} placeholder="Made with AI" onSave={(label) => onSave({ label })} />
+      <SavedText label="Text over the last shot" value={ad.endText} rows={2} onSave={(endText) => onSave({ endText })} />
+    </div>
+  );
+}
+
 export function ShotLabStage({ bundle, selectedEpisodeId }: Props) {
   const projectId = bundle.project.id;
   const api = `/api/projects/${projectId}/shot-lab`;
@@ -742,6 +753,8 @@ export function ShotLabStage({ bundle, selectedEpisodeId }: Props) {
   const [error, setError] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   const [preview, setPreview] = useState<Preview | null>(null);
+  const [opening, setOpening] = useState<Opening | null>(null);
+  const [shape, setShape] = useState<Shape | null>(null);
 
   const loadFilms = useCallback(
     async (open?: string) => {
@@ -818,7 +831,11 @@ export function ShotLabStage({ bundle, selectedEpisodeId }: Props) {
 
   const film = state && state.film.slug === slug ? state.film : null;
   const missing = engines ? [engines.painter, engines.animator].filter((e) => !e.ready) : [];
-  const open = film?.shots.filter((s) => !s.pick).map((s) => s.n) ?? [];
+  const openings = film?.shots.flatMap((s) => s.opening ?? []) ?? [];
+  const chosen = openings.find((o) => o === opening) ?? openings[0] ?? null;
+  const used = film?.shots.filter((s) => !s.opening || s.opening === chosen) ?? [];
+  const open = used.filter((s) => !s.pick).map((s) => s.n);
+  const [outW, outH] = SHAPES[shape ?? (film && film.height > film.width ? "vertical" : "wide")];
   const finishing = state?.jobs.find((j) => j.request.kind === "finish" && isActive(j));
 
   return (
@@ -1020,8 +1037,28 @@ export function ShotLabStage({ bundle, selectedEpisodeId }: Props) {
                     Keep the clips&apos; own sound
                   </label>
                 </div>
+                {film.ad && <AdFinish key={film.slug} ad={film.ad} onSave={(ad) => send({ action: "film", patch: { ad } })} />}
                 <div className="flex flex-wrap items-center gap-3">
-                  <button type="button" disabled={open.length > 0 || Boolean(finishing)} onClick={() => render({ kind: "finish" })} className={PRIMARY}>
+                  {openings.length > 0 && (
+                    <label className="flex items-center gap-1.5 text-xs text-[#161614]">
+                      Opening
+                      <select value={chosen ?? ""} onChange={(e) => setOpening(e.target.value as Opening)} className="rounded-md border border-[#E5E2DA] bg-white px-1.5 py-1.5 text-xs">
+                        {openings.map((o) => (
+                          <option key={o}>{o}</option>
+                        ))}
+                      </select>
+                    </label>
+                  )}
+                  <label className="flex items-center gap-1.5 text-xs text-[#161614]">
+                    Shape
+                    <select value={shape ?? ""} onChange={(e) => setShape((e.target.value || null) as Shape | null)} className="rounded-md border border-[#E5E2DA] bg-white px-1.5 py-1.5 text-xs">
+                      <option value="">As filmed</option>
+                      <option value="vertical">Vertical</option>
+                      <option value="square">Square</option>
+                      <option value="wide">Wide</option>
+                    </select>
+                  </label>
+                  <button type="button" disabled={open.length > 0 || Boolean(finishing)} onClick={() => render({ kind: "finish", opening: chosen, shape })} className={PRIMARY}>
                     <Clapperboard className="h-3.5 w-3.5" /> Finish the film
                   </button>
                   <span className="text-xs text-[#5E5C55]">
@@ -1029,7 +1066,7 @@ export function ShotLabStage({ bundle, selectedEpisodeId }: Props) {
                       ? jobText(finishing)
                       : open.length > 0
                         ? `Choose a clip for shot ${open.join(", ")} first.`
-                        : `${Number(film.shots.reduce((n, s) => n + s.seconds, 0).toFixed(1))} seconds, ${film.height > film.width ? "1080 x 1920" : "1920 x 1080"}`}
+                        : `${Number(used.reduce((n, s) => n + s.seconds, 0).toFixed(1))} seconds, ${outW} x ${outH}`}
                   </span>
                 </div>
               </div>
@@ -1041,9 +1078,11 @@ export function ShotLabStage({ bundle, selectedEpisodeId }: Props) {
                   <ul className="mt-2 flex gap-3 overflow-x-auto pb-2">
                     {film.finished.map((f) => (
                       <li key={f.file} className={film.height > film.width ? "w-40 shrink-0" : "w-64 shrink-0"}>
-                        <video controls preload="metadata" src={srcOf(f.path, f.updatedAt)} className="w-full rounded-md bg-[#0B0C0E]" style={{ aspectRatio: `${film.width} / ${film.height}` }} />
+                        <video controls preload="metadata" src={srcOf(f.path, f.updatedAt)} className="w-full rounded-md bg-[#0B0C0E]" style={{ aspectRatio: f.shape ? SHAPES[f.shape].join(" / ") : `${film.width} / ${film.height}` }} />
                         <div className="mt-1 text-[11px] text-[#5E5C55]">
-                          {f.file.replace(/^Film_v(\d+)\.mp4$/i, "Version $1")},{" "}
+                          {f.file.replace(/^Film_v(\d+).*$/i, "Version $1")}
+                          {f.opening && `, opening ${f.opening}`}
+                          {f.shape && `, ${f.shape}`},{" "}
                           {new Date(f.updatedAt).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}
                         </div>
                       </li>

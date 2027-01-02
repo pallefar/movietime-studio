@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { getSettings } from "./db";
 import { getFfmpegBin, getFfprobeBin, probeMedia } from "./ffmpeg";
+import { SHAPES, type Opening, type Shape } from "./trend-ad-formats";
 import { findTool, runTool } from "./local-tools";
 import { modelSnapshot, savedModel, savedZImage } from "./model-cache";
 import { DATA_ROOT, resolveMediaPath } from "./paths";
@@ -17,6 +18,7 @@ import {
   type LabLine,
   type LabShotView,
   type SpeakerId,
+  shotsFor,
   type TakeRecord,
 } from "./shot-lab";
 
@@ -26,7 +28,7 @@ export type LabJobRequest =
   | { kind: "retouch"; shot: number; source: string; instruction: string }
   | { kind: "photo"; shot: number; source: string; strong?: boolean }
   | { kind: "clip"; shot: number; source: string }
-  | { kind: "finish" };
+  | { kind: "finish"; opening?: Opening | null; shape?: Shape | null };
 
 export interface LabJob {
   id: string;
@@ -211,9 +213,12 @@ export class LabRequestError extends Error {}
 
 function checkRequest(film: LabFilmView, req: LabJobRequest): string {
   if (req.kind === "finish") {
-    const open = film.shots.filter((s) => !s.pick).map((s) => s.n);
+    const openings = film.shots.flatMap((s) => s.opening ?? []);
+    if (openings.length > 0 && !openings.some((o) => o === req.opening)) throw new LabRequestError("Choose an opening first");
+    if (req.shape && !(req.shape in SHAPES)) throw new LabRequestError("Choose vertical, square or wide");
+    const open = shotsFor(film.shots, req.opening).filter((s) => !s.pick).map((s) => s.n);
     if (open.length > 0) throw new LabRequestError(`Choose a clip for shot ${open.join(", ")} first`);
-    return "Finish the film";
+    return ["Finish the film", req.opening && `opening ${req.opening}`, req.shape].filter(Boolean).join(", ");
   }
   const shot = film.shots.find((s) => s.n === req.shot);
   if (!shot) throw new LabRequestError("Shot not found");
@@ -518,7 +523,7 @@ async function runJob(job: LabJob): Promise<string> {
   const work = fs.mkdtempSync(path.join(os.tmpdir(), "shot-lab-"));
   try {
     return job.request.kind === "finish"
-      ? await finishFilm(job, film, dir, work)
+      ? await finishFilm(job, { ...film, shots: shotsFor(film.shots, job.request.opening) }, dir, work, job.request)
       : await renderTake(job, job.request, film, dir, work);
   } finally {
     fs.rmSync(work, { recursive: true, force: true });
@@ -672,7 +677,17 @@ const assTime = (sec: number) => {
 };
 
 /** Captions sit above the title and left of the buttons that Shorts and Reels draw over a vertical film. */
-export function captionFile(width: number, height: number, lines: Array<{ start: number; end: number; text: string }>): string {
+export function captionFile(
+  width: number,
+  height: number,
+  lines: Array<{ start: number; end: number; text: string }>,
+  ad?: { label: string; endText: string; from: number; total: number }
+): string {
+  // Braces and backslashes are formatting codes in this file format.
+  const plain = (text: string) => text.replace(/[{}\\]/g, "").replace(/\s+/g, " ").trim();
+  const line = (start: number, end: number, style: string, text: string) => `Dialogue: 0,${assTime(start)},${assTime(end)},${style},${text}`;
+  const small = Math.round(Math.min(width, height) * 0.036);
+  const big = Math.round(Math.min(width, height) * 0.075);
   const tall = height > width;
   const size = Math.round(width * (tall ? 0.072 : 0.036));
   const margins = tall
@@ -688,18 +703,30 @@ export function captionFile(width: number, height: number, lines: Array<{ start:
     "[V4+ Styles]",
     "Format: Name, Fontname, Fontsize, PrimaryColour, OutlineColour, BackColour, Bold, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV",
     `Style: Line,Georgia,${size},&H00E8F8FF,&H14000000,&H00000000,-1,1,${Math.max(2, Math.round(width / 260))},0,2,${margins.join(",")}`,
+    `Style: Label,Arial,${small},&H00FFFFFF,&H00000000,&H80000000,0,3,${Math.round(small / 3)},0,7,${small * 2},${small * 2},${Math.round(height * (tall ? 0.09 : 0.04))}`,
+    `Style: End,Arial,${big},&H00FFFFFF,&H00000000,&H80000000,-1,3,${Math.round(big / 3)},0,5,${small * 3},${small * 3},0`,
     "",
     "[Events]",
     "Format: Layer, Start, End, Style, Text",
-    // Braces and backslashes are formatting codes in this file format.
-    ...lines.map((l) => `Dialogue: 0,${assTime(l.start)},${assTime(l.end)},Line,${l.text.replace(/[{}\\]/g, "").replace(/\s+/g, " ")}`),
+    ...lines.map((l) => line(l.start, l.end, "Line", plain(l.text))),
+    ...(ad?.label ? [line(0, ad.total, "Label", plain(ad.label))] : []),
+    ...(ad?.endText ? [line(ad.from, ad.total, "End", ad.endText.split("\n").map(plain).filter(Boolean).join("\\N"))] : []),
     "",
   ].join("\n");
 }
 
-async function finishFilm(job: LabJob, film: LabFilmView, dir: string, work: string): Promise<string> {
-  const tall = film.height > film.width;
-  const [w, h] = tall ? [1080, 1920] : [1920, 1080];
+async function finishFilm(job: LabJob, film: LabFilmView, dir: string, work: string, as: { opening?: Opening | null; shape?: Shape | null }): Promise<string> {
+  const filmed: Shape = film.height > film.width ? "vertical" : "wide";
+  const shape = as.shape ?? filmed;
+  const [w, h] = SHAPES[shape];
+  /** In another shape than it was filmed, the whole picture stays in view over a blurred copy of itself. */
+  const fit = (from: string, to: string, n: number) =>
+    shape === filmed
+      ? `${from}fps=${FPS},scale=${w}:${h}:force_original_aspect_ratio=increase:flags=lanczos,crop=${w}:${h},setsar=1${to}`
+      : `${from}fps=${FPS},split[wide${n}][whole${n}];` +
+        `[wide${n}]scale=${w}:${h}:force_original_aspect_ratio=increase,crop=${w}:${h},gblur=sigma=40,eq=brightness=-0.08[back${n}];` +
+        `[whole${n}]scale=${w}:${h}:force_original_aspect_ratio=decrease:flags=lanczos[front${n}];` +
+        `[back${n}][front${n}]overlay=(W-w)/2:(H-h)/2,setsar=1${to}`;
   const starts = new Map<number, number>();
   let total = 0;
   for (const s of film.shots) {
@@ -755,7 +782,7 @@ async function finishFilm(job: LabJob, film: LabFilmView, dir: string, work: str
     const sec = frames / FPS;
     args.push("-i", clip);
     graph.push(
-      `[${input}:v]fps=${FPS},scale=${w}:${h}:force_original_aspect_ratio=increase:flags=lanczos,crop=${w}:${h},setsar=1,` +
+      `${fit(`[${input}:v]`, `[fit${i}]`, i)};[fit${i}]` +
         `tpad=stop=-1:stop_mode=clone,trim=end_frame=${frames},setpts=PTS-STARTPTS,format=yuv420p[v${i}]`
     );
     graph.push(
@@ -767,8 +794,9 @@ async function finishFilm(job: LabJob, film: LabFilmView, dir: string, work: str
     input++;
   }
   graph.push(`${pairs.join("")}concat=n=${film.shots.length}:v=1:a=1[cut][own]`);
-  fs.writeFileSync(path.join(work, "captions.ass"), captionFile(w, h, speech));
-  graph.push(`[cut]fps=${FPS},${speech.length > 0 ? "ass=captions.ass," : ""}fade=t=out:st=${Math.max(0, total - 0.4).toFixed(3)}:d=0.4[video]`);
+  fs.writeFileSync(path.join(work, "captions.ass"), captionFile(w, h, speech, film.ad && { ...film.ad, from: Math.max(0, total - Math.min(3, film.shots[film.shots.length - 1].seconds)), total }));
+  const written = speech.length > 0 || Boolean(film.ad?.label || film.ad?.endText);
+  graph.push(`[cut]fps=${FPS},${written ? "ass=captions.ass," : ""}fade=t=out:st=${Math.max(0, total - 0.4).toFixed(3)}:d=0.4[video]`);
 
   const beds = ["[bed0]"];
   graph.push("[own]volume=0.5[bed0]");
@@ -806,7 +834,7 @@ async function finishFilm(job: LabJob, film: LabFilmView, dir: string, work: str
     ],
     work
   );
-  const file = nextFilmFile(dir);
+  const file = nextFilmFile(dir, [as.opening, as.shape]);
   fs.copyFileSync(path.join(work, "film.mp4"), path.join(dir, file));
   return file;
 }

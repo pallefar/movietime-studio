@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import type { Opening, Shape } from "./trend-ad-formats";
 import path from "node:path";
 import { getProject, listCharacters, listScenes, listShots } from "./db";
 import { DATA_ROOT, resolveMediaPath } from "./paths";
@@ -12,8 +13,13 @@ const FILM_FILE = "shot-lab.json";
 const SHOT_FILE = /^(.+?)_s0*(\d{1,3})(?:_(.+))?\.(png|jpe?g|webp|mp4)$/i;
 const SHEET_FILE = /^sheet_(.+)\.(png|jpe?g|webp)$/i;
 const MUSIC_FILE = /^music_.+\.(mp3|wav|m4a|aac|flac)$/i;
-const FINISHED_FILE = /^film_v0*(\d+)\.mp4$/i;
+/** "Film_v3.mp4", or for an ad "Film_v3_A_square.mp4". */
+const FINISHED_FILE = /^film_v0*(\d+)(?:_([abc]))?(?:_(vertical|square|wide))?\.mp4$/i;
 export const MAX_SHOTS = 40;
+
+/** The shots of one finished version. */
+export const shotsFor = <T extends Pick<LabShot, "opening">>(shots: T[], opening: Opening | null | undefined): T[] =>
+  shots.filter((s) => !s.opening || s.opening === opening);
 
 export type SpeakerId = "narrator" | "hero" | "creature" | "woman";
 
@@ -34,6 +40,8 @@ export interface LabShot {
   checks: Record<string, "ok" | "wrong">;
   /** The layout that was looked at and approved, as "<file>:<time changed>", so a new layout needs a new OK. */
   layoutSeen?: string | null;
+  /** An ad has several openings. A finished version uses one of them, and all shots without a letter. */
+  opening?: Opening;
 }
 
 export interface LabLine {
@@ -81,6 +89,8 @@ export interface LabFilm {
   music: string | null;
   clipSound: boolean;
   takes: Record<string, TakeRecord>;
+  /** Only in ads: a label shown all the way through, and text over the last shot. Either can be empty. */
+  ad?: { label: string; endText: string };
 }
 
 export interface LabTake {
@@ -105,7 +115,7 @@ export interface LabFilmView extends Omit<LabFilm, "shots" | "takes" | "sheets">
   shots: LabShotView[];
   sheets: Array<LabSheet & { path: string }>;
   musicFiles: string[];
-  finished: Array<{ file: string; path: string; updatedAt: number }>;
+  finished: Array<{ file: string; path: string; updatedAt: number; opening: Opening | null; shape: Shape | null }>;
 }
 
 /** The studio's own voice names for women (see KOKORO_VOICE_MAP in ffmpeg.ts). */
@@ -277,7 +287,10 @@ export function getFilmView(projectId: string, slug: string): LabFilmView | null
     musicFiles: files.filter((f) => MUSIC_FILE.test(f)),
     finished: files
       .filter((f) => FINISHED_FILE.test(f))
-      .map((file) => ({ file, path: rel(file), updatedAt: stamp(file) }))
+      .map((file) => {
+        const [, , opening, shape] = file.match(FINISHED_FILE)!;
+        return { file, path: rel(file), updatedAt: stamp(file), opening: (opening?.toUpperCase() as Opening) ?? null, shape: (shape?.toLowerCase() as Shape) ?? null };
+      })
       .sort((a, b) => b.updatedAt - a.updatedAt),
   };
 }
@@ -438,7 +451,7 @@ export function nextTakeFile(dir: string, version: string, shot: number, ext: st
   }
 }
 
-export function nextFilmFile(dir: string): string {
+export function nextFilmFile(dir: string, parts: Array<string | null | undefined> = []): string {
   const used = listFiles(dir).map((f) => Number(f.match(FINISHED_FILE)?.[1] ?? 0));
-  return `Film_v${Math.max(0, ...used) + 1}.mp4`;
+  return `${[`Film_v${Math.max(0, ...used) + 1}`, ...parts.filter(Boolean)].join("_")}.mp4`;
 }
