@@ -43,6 +43,8 @@ export interface RecipeShot {
   /** Picture with the start, middle and end of the shot. Null for a link, because nothing is downloaded. */
   strip: string | null;
   seen: ShotReading | null;
+  /** In a template: what the shot is for. */
+  job?: string;
 }
 
 export interface Reading {
@@ -77,11 +79,18 @@ export interface OurVersion {
   createdAt: string;
 }
 
+/** How a video did in its channel. `times` compares its views with the channel's other short videos of that time. */
+export interface ChannelResult {
+  channel: string;
+  views: number;
+  times: number;
+}
+
 export interface Recipe {
   id: string;
   title: string;
   /** `ours` marks a film we made, which keeps its own name. `film` says which finished file, as "<film>/<file>". */
-  source: { kind: "file" | "youtube"; label: string; url: string | null; file: string | null; ours?: boolean; film?: string };
+  source: { kind: "file" | "youtube" | "template"; label: string; url: string | null; file: string | null; ours?: boolean; film?: string; result?: ChannelResult };
   status: "working" | "ready" | "failed";
   step: string;
   error: string | null;
@@ -133,7 +142,7 @@ export function updateRecipe(projectId: string, id: string, change: (recipe: Rec
   writeRecipe(projectId, recipe);
 }
 
-export function listRecipes(projectId: string): Recipe[] {
+export function listRecipes(projectId: string, kind: "video" | "template" = "video"): Recipe[] {
   if (!/^[\w-]+$/.test(projectId)) return [];
   let ids: string[] = [];
   try {
@@ -143,6 +152,7 @@ export function listRecipes(projectId: string): Recipe[] {
   }
   return ids
     .flatMap((id) => readRecipe(projectId, id) ?? [])
+    .filter((r) => (r.source.kind === "template") === (kind === "template"))
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 }
 

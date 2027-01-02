@@ -12,13 +12,14 @@ interface Props {
   projectId: string;
   readers: ReaderEngine[];
   recipes: Recipe[];
+  templates: Recipe[];
   onOpenFilm: (film: string) => void;
   onOpenRecipe: (recipe: string) => void;
 }
 
 const formatOf = (id: string) => AD_FORMATS.find((f) => f.id === id);
 
-function Brief({ api, readers, recipes, onMade }: { api: string; readers: ReaderEngine[]; recipes: Recipe[]; onMade: () => void }) {
+function Brief({ api, readers, recipes, templates, onMade }: { api: string; readers: ReaderEngine[]; recipes: Recipe[]; templates: Recipe[]; onMade: () => void }) {
   const [engine, setEngine] = useState(firstReady(readers));
   const [format, setFormat] = useState(AD_FORMATS[0].id);
   const [photos, setPhotos] = useState<File[]>([]);
@@ -92,6 +93,11 @@ function Brief({ api, readers, recipes, onMade }: { api: string; readers: Reader
               From: {r.title}
             </option>
           ))}
+          {templates.map((t) => (
+            <option key={t.id} value={t.id}>
+              Template: {t.title}
+            </option>
+          ))}
         </select>
       </label>
       <label className={LABEL}>
@@ -117,7 +123,7 @@ function Brief({ api, readers, recipes, onMade }: { api: string; readers: Reader
   );
 }
 
-export function TrendAds({ projectId, readers, recipes, onOpenFilm, onOpenRecipe }: Props) {
+export function TrendAds({ projectId, readers, recipes, templates, onOpenFilm, onOpenRecipe }: Props) {
   const api = `/api/projects/${projectId}/trend-ads`;
   const [ads, setAds] = useState<AdView[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -205,7 +211,7 @@ export function TrendAds({ projectId, readers, recipes, onOpenFilm, onOpenRecipe
 
   return (
     <div className="grid items-start gap-4 lg:grid-cols-[17rem_minmax(0,1fr)]">
-      <Brief key={firstReady(readers)} api={api} readers={readers} recipes={recipes} onMade={() => void load()} />
+      <Brief key={firstReady(readers)} api={api} readers={readers} recipes={recipes} templates={templates} onMade={() => void load()} />
       <div className="min-w-0 space-y-4">
         {error && (
           <p role="alert" className="rounded-md border border-[#C84B31] px-3 py-2 text-xs text-[#9E2A1C]">

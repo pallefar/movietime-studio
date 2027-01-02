@@ -355,6 +355,7 @@ export async function getSettings(): Promise<StudioSettings> {
   return {
     gemini: { ...DEFAULT_SETTINGS.gemini, ...(saved.gemini || {}) },
     minimax: { ...DEFAULT_SETTINGS.minimax!, ...(saved.minimax || {}) },
+    youtube: { apiKey: saved.youtube?.apiKey || "" },
     externalApis: {
       ...DEFAULT_SETTINGS.externalApis!,
       ...(saved.externalApis || {}),

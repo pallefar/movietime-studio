@@ -4,10 +4,12 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowRight, ExternalLink, Loader2, RefreshCw, Trash2, Upload } from "lucide-react";
 import { mediaUrl } from "@/lib/media-url";
 import { SCORE_PARTS, totalScore, type Purpose, type Review } from "@/lib/trend-lab-score";
-import type { OurVersion, Recipe, RecipeShot, Role, Technique } from "@/lib/trend-lab";
+import type { ChannelResult, OurVersion, Recipe, RecipeShot, Role, Technique } from "@/lib/trend-lab";
+import type { TemplateView } from "@/lib/trend-templates";
 import type { ReaderEngine } from "@/lib/trend-lab-reader";
 import type { StudioStage } from "@/lib/types";
 import { TrendAds } from "./TrendAds";
+import { TrendChannels } from "./TrendChannels";
 import { BUTTON, CARD, EngineSelect, FIELD, LABEL, PRIMARY, firstReady } from "./TrendLabParts";
 
 interface Props {
@@ -324,6 +326,107 @@ function OurVersions({ recipe, projectId, readers, send, onNavigateStage }: { re
   );
 }
 
+function Templates({ templates, projectId, readers, send, onNavigateStage }: { templates: TemplateView[]; projectId: string; readers: ReaderEngine[]; send: Send; onNavigateStage: Props["onNavigateStage"] }) {
+  const [openId, setOpenId] = useState<string | null>(null);
+  const [sure, setSure] = useState(false);
+  const t = templates.find((x) => x.id === openId) ?? templates[0];
+  const roles = [...new Set(t.shots.flatMap((s) => (s.seen?.role ? [s.seen.role] : [])))];
+  const group = (label: string, list: TemplateView[]) =>
+    list.length > 0 && (
+      <div className="space-y-1">
+        <h3 className="px-2 text-[11px] font-semibold text-[#5E5C55]">{label}</h3>
+        {list.map((x) => (
+          <button
+            key={x.id}
+            type="button"
+            aria-current={x.id === t.id}
+            onClick={() => setOpenId(x.id)}
+            className={`block w-full rounded-md px-2 py-1.5 text-left text-xs ${x.id === t.id ? "bg-[#EFECE6] text-[#161614]" : "text-[#5E5C55] hover:text-[#161614]"}`}
+          >
+            <span className="block font-semibold">{x.title}</span>
+            <span>
+              {x.shots.length} shots, {secs(lengthOf(x.shots))}
+            </span>
+          </button>
+        ))}
+      </div>
+    );
+  return (
+    <div className="grid items-start gap-4 lg:grid-cols-[17rem_minmax(0,1fr)]">
+      <nav aria-label="Templates" className={`${CARD} space-y-4`}>
+        {group("Saved from videos", templates.filter((x) => !x.starter))}
+        {group("Starters", templates.filter((x) => x.starter))}
+      </nav>
+      <div className="min-w-0 space-y-4">
+        <section className={`${CARD} space-y-4`}>
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="min-w-0">
+              <h2 className="font-editorial text-xl text-[#161614]">{t.title}</h2>
+              <p className="max-w-xl text-xs leading-relaxed text-[#5E5C55]">{t.about}</p>
+            </div>
+            {!t.starter && (
+              <button type="button" onBlur={() => setSure(false)} onClick={() => (sure ? void send({ action: "delete", recipe: t.id }) : setSure(true))} className={BUTTON}>
+                <Trash2 className="h-3 w-3" /> {sure ? "Delete for good?" : "Delete"}
+              </button>
+            )}
+          </div>
+          <p className="text-xs leading-relaxed text-[#161614]">
+            {t.source.result
+              ? `The video it came from got ${didWell(t.source.result)}.`
+              : t.starter
+                ? "A starting point. It has not been proven on a channel yet, so compare it with what your channels show."
+                : "How the original did is not known."}
+          </p>
+          <Rhythm label="Rhythm" starts={startsOf(t.shots)} total={lengthOf(t.shots)} roles={t.shots.map((s) => s.seen?.role ?? null)} />
+          <p className="flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-[#5E5C55]">
+            {roles.map((role) => (
+              <span key={role} className="flex items-center gap-1">
+                <span className="h-2 w-2 rounded-sm" style={{ backgroundColor: ROLE_COLOR[role] }} /> {roleName(role)}
+              </span>
+            ))}
+          </p>
+          <ol className="divide-y divide-[#EFEDE6] border-t border-[#EFEDE6]">
+            {t.shots.map((s) => (
+              <li key={s.n} className="grid grid-cols-[3.5rem_minmax(0,1fr)] gap-3 py-1.5 text-xs">
+                <span className="tabular-nums text-[#5E5C55]">{secs(s.end - s.start)}</span>
+                <span className="text-[#161614]">
+                  {s.job ?? (s.seen?.role ? roleName(s.seen.role) : "Shot")}
+                  <span className="text-[#5E5C55]">{[s.seen?.framing, s.seen?.camera].filter(Boolean).map((x) => `, ${x}`)}</span>
+                </span>
+              </li>
+            ))}
+          </ol>
+        </section>
+        <OurVersions key={t.id} recipe={t} projectId={projectId} readers={readers} send={send} onNavigateStage={onNavigateStage} />
+      </div>
+    </div>
+  );
+}
+
+const didWell = (r: ChannelResult) => `${r.times.toFixed(1)} times the usual views of ${r.channel} (${r.views.toLocaleString("en")} views)`;
+
+function SaveTemplate({ recipe, send }: { recipe: Recipe; send: Send }) {
+  const [name, setName] = useState(recipe.title);
+  const [saved, setSaved] = useState(false);
+  return (
+    <form
+      className="flex flex-wrap items-end gap-2"
+      onSubmit={async (e) => {
+        e.preventDefault();
+        setSaved((await send({ action: "save_template", recipe: recipe.id, title: name })).ok);
+      }}
+    >
+      <label className={`${LABEL} w-56`}>
+        Save the build as a template
+        <input value={name} onChange={(e) => (setName(e.target.value), setSaved(false))} maxLength={120} className={`${FIELD} mt-1 font-normal`} />
+      </label>
+      <button type="submit" disabled={!name.trim() || saved} className={BUTTON}>
+        {saved ? "Saved under Templates" : "Save"}
+      </button>
+    </form>
+  );
+}
+
 function RecipeView({ recipe, projectId, readers, send, onNavigateStage }: { recipe: Recipe; projectId: string; readers: ReaderEngine[]; send: Send; onNavigateStage: Props["onNavigateStage"] }) {
   const r = recipe.reading;
   const m = recipe.measured;
@@ -344,6 +447,7 @@ function RecipeView({ recipe, projectId, readers, send, onNavigateStage }: { rec
                 ? [`${m.width} x ${m.height}`, `${m.fps} frames a second`, m.loudnessLufs !== null && `${m.loudnessLufs} LUFS`, beat].filter(Boolean).join(", ")
                 : "Watched from the link"}
             </p>
+            {recipe.source.result && <p className="text-xs text-[#161614]">Got {didWell(recipe.source.result)}.</p>}
           </div>
           <div className="flex gap-2">
             {recipe.source.url && /^https?:/.test(recipe.source.url) && (
@@ -453,7 +557,10 @@ function RecipeView({ recipe, projectId, readers, send, onNavigateStage }: { rec
 
       {recipe.shots.length > 0 && (
         <section className={CARD}>
-          <h3 className="font-editorial text-lg text-[#161614]">Shots</h3>
+          <div className="mb-2 flex flex-wrap items-end justify-between gap-3">
+            <h3 className="font-editorial text-lg text-[#161614]">Shots</h3>
+            {recipe.status === "ready" && <SaveTemplate recipe={recipe} send={send} />}
+          </div>
           <Shots recipe={recipe} />
         </section>
       )}
@@ -533,11 +640,13 @@ function AddVideo({ api, readers, onAdded, onOpenSettings }: { api: string; read
   );
 }
 
+const TABS = { videos: "Videos", channels: "Channels", templates: "Templates", ads: "AI ads" };
+
 export function TrendLabStage({ projectId, onNavigateStage, onOpenSettings }: Props) {
   const api = `/api/projects/${projectId}/trend-lab`;
-  const [state, setState] = useState<{ recipes: Recipe[]; readers: ReaderEngine[] } | null>(null);
+  const [state, setState] = useState<{ recipes: Recipe[]; templates: TemplateView[]; readers: ReaderEngine[] } | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
-  const [tab, setTab] = useState<"videos" | "ads">("videos");
+  const [tab, setTab] = useState<keyof typeof TABS>("videos");
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
@@ -554,7 +663,7 @@ export function TrendLabStage({ projectId, onNavigateStage, onOpenSettings }: Pr
     void load();
   }, [load]);
 
-  const working = Boolean(state?.recipes.some((r) => r.status === "working" || r.ours.some((o) => o.status === "working")));
+  const working = Boolean(state && [...state.recipes, ...state.templates].some((r) => r.status === "working" || r.ours.some((o) => o.status === "working")));
   useEffect(() => {
     if (!working) return;
     const timer = setInterval(() => document.visibilityState === "visible" && void load(), 2000);
@@ -580,8 +689,8 @@ export function TrendLabStage({ projectId, onNavigateStage, onOpenSettings }: Pr
       <header>
         <h1 className="font-editorial text-2xl text-[#161614]">Trend Lab</h1>
         <p className="mt-1 max-w-2xl text-sm text-[#5E5C55]">Take a video apart, score it, see what to improve, and make our own with the same rhythm.</p>
-        <div className="mt-3 flex gap-1" role="group" aria-label="Part of the Trend Lab">
-          {(["videos", "ads"] as const).map((t) => (
+        <div className="mt-3 flex flex-wrap gap-1" role="group" aria-label="Part of the Trend Lab">
+          {(Object.keys(TABS) as Array<keyof typeof TABS>).map((t) => (
             <button
               key={t}
               type="button"
@@ -592,7 +701,7 @@ export function TrendLabStage({ projectId, onNavigateStage, onOpenSettings }: Pr
               }}
               className={`rounded-md px-3 py-1.5 text-xs font-semibold ${tab === t ? "bg-[#EFECE6] text-[#161614]" : "text-[#5E5C55] hover:text-[#161614]"}`}
             >
-              {t === "videos" ? "Videos" : "AI ads"}
+              {TABS[t]}
             </button>
           ))}
         </div>
@@ -607,6 +716,7 @@ export function TrendLabStage({ projectId, onNavigateStage, onOpenSettings }: Pr
           projectId={projectId}
           readers={state.readers}
           recipes={state.recipes}
+          templates={state.templates}
           onOpenFilm={(film) => {
             localStorage.setItem(`movietime_shot_lab_${projectId}`, film);
             onNavigateStage("shot_lab");
@@ -618,6 +728,18 @@ export function TrendLabStage({ projectId, onNavigateStage, onOpenSettings }: Pr
           }}
         />
       )}
+      {tab === "channels" && (
+        <TrendChannels
+          projectId={projectId}
+          readers={state.readers}
+          onStudied={(id) => {
+            setOpenId(id);
+            setTab("videos");
+            void load();
+          }}
+        />
+      )}
+      {tab === "templates" && <Templates templates={state.templates} projectId={projectId} readers={state.readers} send={send} onNavigateStage={onNavigateStage} />}
       <div className={`grid items-start gap-4 lg:grid-cols-[17rem_minmax(0,1fr)] ${tab === "videos" ? "" : "hidden"}`}>
         <div className="space-y-4">
           <AddVideo

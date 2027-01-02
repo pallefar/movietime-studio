@@ -462,6 +462,8 @@ export interface StudioSettings {
     videoModel: string;
     resolution: "768P" | "1080P" | "2K";
   };
+  /** Reads public channel numbers for the Trend Lab. */
+  youtube?: { apiKey: string };
   externalApis?: ExternalApiSettings;
   vivix?: VivixSettings;
   localMedia?: {

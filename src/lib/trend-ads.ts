@@ -7,6 +7,7 @@ import { MAX_SHOTS, createFilm, getFilmView, saveUpload, updateFilm, type LabLin
 import { AD_FORMATS, AI_LABEL, OPENINGS, type AdBeat, type AdBrief, type AdFormat, type Opening } from "./trend-ad-formats";
 import { listRecipes, planShots, readRecipe, recipeDir, type Recipe } from "./trend-lab";
 import { totalScore } from "./trend-lab-score";
+import { openTemplate } from "./trend-templates";
 import { askWriter, words } from "./trend-lab-reader";
 import { TrendRequestError, addRecipe, background, isRunning, pickEngine, STOPPED } from "./trend-lab-runner";
 
@@ -152,6 +153,7 @@ export async function makeAd(projectId: string, input: NewAd): Promise<string> {
   if (!format) throw new TrendRequestError("Choose a format");
   if (!input.title) throw new TrendRequestError("Give the ad a name");
   if (!brief.product || !brief.claim) throw new TrendRequestError("Say what the product is, and the one claim the ad makes");
+  if (input.recipe) openTemplate(projectId, input.recipe);
   const recipe = input.recipe ? readRecipe(projectId, input.recipe) : null;
   if (input.recipe && !recipe?.shots.length) throw new TrendRequestError("That studied video has no shots to borrow the rhythm from");
   const engine = input.engine === "none" ? null : await pickEngine(input.engine, false);

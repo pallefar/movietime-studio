@@ -11,6 +11,7 @@ import {
   shotsFromCuts,
   updateRecipe,
   writeRecipe,
+  type ChannelResult,
   type EngineId,
   type OurVersion,
   type Recipe,
@@ -181,7 +182,7 @@ function start(projectId: string, id: string, task: Task) {
 
 export async function addRecipe(
   projectId: string,
-  source: { label: string; url: string | null; ours?: boolean; film?: string; video?: { ext: string; data: Buffer } },
+  source: { label: string; url: string | null; ours?: boolean; film?: string; result?: ChannelResult; video?: { ext: string; data: Buffer } },
   wanted: string | null,
   purpose: Purpose
 ): Promise<string> {
@@ -194,7 +195,7 @@ export async function addRecipe(
   writeRecipe(projectId, {
     id,
     title: source.label,
-    source: { kind: source.video ? "file" : "youtube", label: source.label, url: source.url, file, ours: source.ours, film: source.film },
+    source: { kind: source.video ? "file" : "youtube", label: source.label, url: source.url, file, ours: source.ours, film: source.film, result: source.result },
     status: "working",
     step: "Starting",
     error: null,
