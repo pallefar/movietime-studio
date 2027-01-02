@@ -1,0 +1,1747 @@
+[
+ {
+  "id": "stickman",
+  "name": "Stickman Video Director",
+  "repo": "doorlessai/stickman-video-director",
+  "commit": "a2c66da7f8865c0f1463d2f465c48581a0039683",
+  "licence": "MIT",
+  "skill": "skills/directing-stickman-videos",
+  "megabytes": 850,
+  "skip": [
+   "assets/readme",
+   "docs"
+  ],
+  "lock": "skills/directing-stickman-videos",
+  "npm": [],
+  "styles": [
+   {
+    "id": "A1",
+    "name": "Classic black and white",
+    "about": "Black ink on white, or white on black, with a few bright accents. For ideas that need a clear picture.",
+    "group": "Stickman",
+    "kind": "clips",
+    "preview": "assets/readme/previews/dark-theme-demo.gif"
+   },
+   {
+    "id": "A2",
+    "name": "Modern pop",
+    "about": "One character in a red beanie, in clean tech scenes or colourful stories.",
+    "group": "Stickman",
+    "kind": "clips",
+    "preview": "assets/readme/previews/style-2a-demo.gif"
+   },
+   {
+    "id": "A3",
+    "name": "Prehistoric cave",
+    "about": "Rough lines and big reactions. Dark comedy about people who never change.",
+    "group": "Stickman",
+    "kind": "clips",
+    "preview": "assets/readme/previews/style-3-demo.gif"
+   },
+   {
+    "id": "A4",
+    "name": "Cozy storytelling",
+    "about": "Everyday places, gentle light and small gestures. For warm stories.",
+    "group": "Stickman",
+    "kind": "clips",
+    "preview": "assets/readme/previews/style-4-cozy-cafe.gif"
+   },
+   {
+    "id": "A5",
+    "name": "Historical cartoon",
+    "about": "Bold outlines and period costumes. For humorous history.",
+    "group": "Stickman",
+    "kind": "clips",
+    "preview": "assets/readme/previews/style-5-japan-hero.gif"
+   },
+   {
+    "id": "A6",
+    "name": "Amber noir",
+    "about": "Warm lamplight and deep shadows in a layered city. For what-if stories with a twist.",
+    "group": "Stickman",
+    "kind": "clips",
+    "preview": "assets/readme/previews/style-6-amber-noir-flow.gif"
+   },
+   {
+    "id": "A7",
+    "name": "Rubber hose",
+    "about": "1930s cartoon movement with ink outlines and painted sets. For absurd comedy and music.",
+    "group": "Stickman",
+    "kind": "clips",
+    "preview": "assets/readme/previews/style-7-rubber-hose.gif"
+   },
+   {
+    "id": "A8",
+    "name": "Painted countryside",
+    "about": "Gouache landscapes with simple figures. For travel and everyday adventures.",
+    "group": "Stickman",
+    "kind": "clips",
+    "preview": "assets/readme/previews/style-8-graphic-novel.gif"
+   },
+   {
+    "id": "A9",
+    "name": "Voxel sandbox",
+    "about": "A block world with a cube-headed hero. For short quests and puzzles.",
+    "group": "Stickman",
+    "kind": "clips",
+    "preview": "assets/readme/previews/style-9-voxel-sandbox.gif"
+   },
+   {
+    "id": "A10",
+    "name": "Paper stop motion",
+    "about": "Cut paper with visible fibres and shadows. For fables without dialogue.",
+    "group": "Stickman",
+    "kind": "clips",
+    "preview": "assets/readme/previews/a10-paper-stop-motion-letter.gif"
+   },
+   {
+    "id": "B1",
+    "name": "Minimal line art",
+    "about": "Thin lines on near-white paper with key words. For explainers.",
+    "group": "Stickman",
+    "kind": "art",
+    "preview": "assets/readme/previews/b1-minimal-handdrawn.gif"
+   },
+   {
+    "id": "B2",
+    "name": "Colourful hand-drawn",
+    "about": "Fine ink and soft colour. For everyday psychology.",
+    "group": "Stickman",
+    "kind": "art",
+    "preview": "assets/readme/previews/b2-colorful-sleep.gif"
+   },
+   {
+    "id": "B3",
+    "name": "Retro TV",
+    "about": "Glowing figures on a dark old screen. For curious facts and small mysteries.",
+    "group": "Stickman",
+    "kind": "code",
+    "preview": "assets/readme/previews/b3-tv-night-signal.gif"
+   },
+   {
+    "id": "B4",
+    "name": "Survival thriller",
+    "about": "Half-lit threats and close-ups. For survival rules and urban legends.",
+    "group": "Stickman",
+    "kind": "art",
+    "preview": "assets/readme/previews/b4-dispatch.gif"
+   },
+   {
+    "id": "B5",
+    "name": "Presenter explainer",
+    "about": "A drawn presenter with bold black and red type.",
+    "group": "Stickman",
+    "kind": "art",
+    "preview": "assets/readme/previews/b5-character-explainer.gif"
+   },
+   {
+    "id": "B6",
+    "name": "Meme story",
+    "about": "Big heads, slim limbs and painted scenery. For strange true stories.",
+    "group": "Stickman",
+    "kind": "art",
+    "preview": "assets/readme/previews/b6-dynamic-meme-dandelion-16x9.gif"
+   },
+   {
+    "id": "B7",
+    "name": "Pixel theater",
+    "about": "Crisp pixel art. For stories about choices, with a twist.",
+    "group": "Stickman",
+    "kind": "code",
+    "preview": "assets/readme/previews/b7-pixel-theater.gif"
+   },
+   {
+    "id": "B8",
+    "name": "Greek mythology",
+    "about": "Painted gods and heroes in layered scenes.",
+    "group": "Stickman",
+    "kind": "art",
+    "preview": "assets/readme/previews/b8-midas-approved-r3-v1.gif"
+   },
+   {
+    "id": "B9",
+    "name": "Whiteboard",
+    "about": "One pen draws the whole explanation on white.",
+    "group": "Stickman",
+    "kind": "code",
+    "preview": "assets/readme/previews/b9-bridge.gif"
+   },
+   {
+    "id": "B10",
+    "name": "Slice of life",
+    "about": "Softly lit white figures and no narrator. For quiet, thoughtful moments.",
+    "group": "Stickman",
+    "kind": "code",
+    "preview": "assets/readme/previews/b10-warm-dinner-16x9.gif"
+   },
+   {
+    "id": "B11",
+    "name": "Mind games",
+    "about": "Tense decisions in low light. For psychology and bias.",
+    "group": "Stickman",
+    "kind": "code",
+    "preview": "assets/readme/previews/b11-1.gif"
+   },
+   {
+    "id": "B12",
+    "name": "Parallax animation",
+    "about": "Layered ink scenes told by sound alone, without words.",
+    "group": "Stickman",
+    "kind": "code",
+    "preview": "assets/readme/previews/b12-1.gif"
+   },
+   {
+    "id": "B13",
+    "name": "Deadpan history",
+    "about": "Solemn rulers with terrible ideas.",
+    "group": "Stickman",
+    "kind": "code",
+    "preview": "assets/readme/previews/b13-1.gif"
+   },
+   {
+    "id": "B14",
+    "name": "Day-by-day survival",
+    "about": "A day counter, one problem and one useful item.",
+    "group": "Stickman",
+    "kind": "code",
+    "preview": "assets/readme/previews/b14-1.gif"
+   },
+   {
+    "id": "B15",
+    "name": "Storybook economics",
+    "about": "Prices that smile and bills that grow legs. For money explained.",
+    "group": "Stickman",
+    "kind": "code",
+    "preview": "assets/readme/previews/b15-1.gif"
+   }
+  ]
+ },
+ {
+  "id": "explainer",
+  "name": "Explainer Video",
+  "repo": "doorlessai/explainer-video",
+  "commit": "ec2b64028ac3716a5dda559dec6551c40c164ba5",
+  "licence": "MIT",
+  "skill": "skills/explainer-video",
+  "megabytes": 110,
+  "skip": [
+   "docs/thumbnails",
+   "docs/trailer",
+   "docs/demos"
+  ],
+  "lock": ".",
+  "npm": [],
+  "styles": [
+   {
+    "id": "macbook-3d-showcase",
+    "name": "Titanium Laptop Reveal",
+    "about": "A hinged notebook opens on a porcelain turntable. Its live blue display carries the camera into a personalized repository launch.",
+    "group": "Product & App Showcases",
+    "kind": "code",
+    "preview": "docs/cards/macbook-3d-showcase.webp"
+   },
+   {
+    "id": "saas-spatial-tour",
+    "name": "Spatial Glass Walkthrough",
+    "about": "Perspective-tilted frosted workspace with animated cursor choreography, Command-K modal, and live metrics.",
+    "group": "Product & App Showcases",
+    "kind": "code",
+    "preview": "docs/cards/saas-spatial-tour.webp"
+   },
+   {
+    "id": "iphone-spatial-reel",
+    "name": "Mobile Studio Reel",
+    "about": "Warm cyclorama 3D smartphone showcase with live Dynamic Island waveforms and swipeable cards.",
+    "group": "Product & App Showcases",
+    "kind": "code",
+    "preview": "docs/cards/iphone-spatial-reel.webp"
+   },
+   {
+    "id": "spatial-command-k",
+    "name": "Command-K Spotlight",
+    "about": "Aurora mesh-gradient shader behind a frosted spotlight bar, keystroke search, and edge deployment pulse.",
+    "group": "Product & App Showcases",
+    "kind": "code",
+    "preview": "docs/cards/spatial-command-k.webp"
+   },
+   {
+    "id": "github-3d-skyline",
+    "name": "Commit Skyline",
+    "about": "Isometric 3D city of emerald contribution towers with low-altitude camera fly-through and release milestones.",
+    "group": "Product & App Showcases",
+    "kind": "code",
+    "preview": "docs/cards/github-3d-skyline.webp"
+   },
+   {
+    "id": "bento-keynote",
+    "name": "Keynote Bento Grid",
+    "about": "Daylight architectural Bento layout with macro camera dives into custom silicon and performance tiles.",
+    "group": "Product & App Showcases",
+    "kind": "code",
+    "preview": "docs/cards/bento-keynote.webp"
+   },
+   {
+    "id": "product-hunt-teaser",
+    "name": "Launch Day Reel",
+    "about": "Before-and-after workflow contrast, 3D product card flip, maker quotes, and launch-day milestone lockup.",
+    "group": "Product & App Showcases",
+    "kind": "code",
+    "preview": "docs/cards/product-hunt-teaser.webp"
+   },
+   {
+    "id": "before-after-ux-slider",
+    "name": "Before & After Split Wipe",
+    "about": "One checkout stays in register as a laser handle strips away competing controls.",
+    "group": "Product & App Showcases",
+    "kind": "code",
+    "preview": "docs/cards/before-after-ux-slider.webp"
+   },
+   {
+    "id": "pricing-tier-magnet",
+    "name": "SaaS Pricing & Pro-Tier Spotlight",
+    "about": "Three glass plans orbit a billing switch before the Pro cohort resolves into monthly revenue.",
+    "group": "Product & App Showcases",
+    "kind": "code",
+    "preview": "docs/cards/pricing-tier-magnet.webp"
+   },
+   {
+    "id": "founder-mrr-milestone",
+    "name": "Founder Revenue Milestone",
+    "about": "Follow the first subscription through a sapphire ledger to a five-figure monthly run rate.",
+    "group": "Product & App Showcases",
+    "kind": "code",
+    "preview": "docs/cards/founder-mrr-milestone.webp"
+   },
+   {
+    "id": "kinetic-stomp-drums",
+    "name": "Percussion Type Stomp",
+    "about": "Full-bleed color inversions and beat-synced typographic slams built for fast-paced teasers.",
+    "group": "Viral Shorts & Countdowns",
+    "kind": "code",
+    "preview": "docs/cards/kinetic-stomp-drums.webp"
+   },
+   {
+    "id": "social-thread-viral",
+    "name": "Thread & Chat Breakdown",
+    "about": "3D-angled social post thread paired with team chat excerpts and optical highlight zoom.",
+    "group": "Viral Shorts & Countdowns",
+    "kind": "code",
+    "preview": "docs/cards/social-thread-viral.webp"
+   },
+   {
+    "id": "year-wrapped-recap",
+    "name": "Annual Wrapped Reel",
+    "about": "Kinetic geometric ribbons, rolling milestone odometers, ranked highlights, and summary persona card.",
+    "group": "Viral Shorts & Countdowns",
+    "kind": "code",
+    "preview": "docs/cards/year-wrapped-recap.webp"
+   },
+   {
+    "id": "satire-punch-explainer",
+    "name": "Satire Punch Explainer",
+    "about": "A smug stick figure makes one tiny change. Hand-lettered punchlines and a row of toppling dominoes do the rest.",
+    "group": "Viral Shorts & Countdowns",
+    "kind": "code",
+    "preview": "docs/cards/satire-punch-explainer.webp"
+   },
+   {
+    "id": "quiz-countdown-hook",
+    "name": "5-Second Brain-Teaser Quiz Reel",
+    "about": "Three folds, one hole, and five seconds to call the result.",
+    "group": "Viral Shorts & Countdowns",
+    "kind": "code",
+    "preview": "docs/cards/quiz-countdown-hook.webp"
+   },
+   {
+    "id": "receipt-expose-scroll",
+    "name": "Itemized Cost Receipt Unroll",
+    "about": "An adding machine follows a cabin quote all the way to checkout.",
+    "group": "Viral Shorts & Countdowns",
+    "kind": "code",
+    "preview": "docs/cards/receipt-expose-scroll.webp"
+   },
+   {
+    "id": "day30-challenge-tracker",
+    "name": "30-Day Experiment Scoreboard",
+    "about": "A printmaker's order log stamps every sale and every quiet day.",
+    "group": "Viral Shorts & Countdowns",
+    "kind": "code",
+    "preview": "docs/cards/day30-challenge-tracker.webp"
+   },
+   {
+    "id": "quote-highlighter-reel",
+    "name": "Editorial Book Quote Highlighter",
+    "about": "An open clothbound book becomes a two-color pull quote you can pass on.",
+    "group": "Viral Shorts & Countdowns",
+    "kind": "code",
+    "preview": "docs/cards/quote-highlighter-reel.webp"
+   },
+   {
+    "id": "viral-retention-hook",
+    "name": "3-Second Pattern-Interrupt Hook",
+    "about": "A drop jumps back into the pipette, posing a question that holds the cut together.",
+    "group": "Viral Shorts & Countdowns",
+    "kind": "code",
+    "preview": "docs/cards/viral-retention-hook.webp"
+   },
+   {
+    "id": "casually-minimal-doodle",
+    "name": "Deadpan Minimalist Stick Doodle",
+    "about": "A crooked marker line, an uncomfortably long stare and a chart that gives away the joke.",
+    "group": "Viral Shorts & Countdowns",
+    "kind": "code",
+    "preview": "docs/cards/casually-minimal-doodle.webp"
+   },
+   {
+    "id": "infographics-flat-motion",
+    "name": "Bold Flat Motion Infographic",
+    "about": "A broker takes a four-dollar coupon from the bank steps to a crowded market and a classroom.",
+    "group": "Viral Shorts & Countdowns",
+    "kind": "code",
+    "preview": "docs/cards/infographics-flat-motion.webp"
+   },
+   {
+    "id": "agent-swarm-orch",
+    "name": "Multi-Agent Topology",
+    "about": "Central orchestrator fanning tasks across six live sandbox panes with self-healing QA feedback.",
+    "group": "AI Workflows & Tech Reviews",
+    "kind": "code",
+    "preview": "docs/cards/agent-swarm-orch.webp"
+   },
+   {
+    "id": "cinema-code-diff",
+    "name": "Code Diff & Flamegraph",
+    "about": "Clean dark-mode editor showing a live algorithmic refactor alongside a collapsing latency flamegraph.",
+    "group": "AI Workflows & Tech Reviews",
+    "kind": "code",
+    "preview": "docs/cards/cinema-code-diff.webp"
+   },
+   {
+    "id": "cli-terminal-launch",
+    "name": "Frosted CLI Walkthrough",
+    "about": "Translucent terminal over an aurora desktop running a one-line build alongside a live preview window.",
+    "group": "AI Workflows & Tech Reviews",
+    "kind": "code",
+    "preview": "docs/cards/cli-terminal-launch.webp"
+   },
+   {
+    "id": "llm-transformer-3d",
+    "name": "3D Neural & Math Matrix",
+    "about": "Follow four tokens through a stack of matrices to see how context shapes the next word.",
+    "group": "AI Workflows & Tech Reviews",
+    "kind": "code",
+    "preview": "docs/cards/llm-transformer-3d.webp"
+   },
+   {
+    "id": "system-arch-iso",
+    "name": "Isometric Cloud Diagram",
+    "about": "Follow a profile request through an isometric server pool, Redis and PostgreSQL on a white diagram board.",
+    "group": "AI Workflows & Tech Reviews",
+    "kind": "code",
+    "preview": "docs/cards/system-arch-iso.webp"
+   },
+   {
+    "id": "algorithm-manim-canvas",
+    "name": "Animated Algorithm Visualizer",
+    "about": "Watch two search fronts cross a river of violet ink and trace the same shortest path.",
+    "group": "AI Workflows & Tech Reviews",
+    "kind": "code",
+    "preview": "docs/cards/algorithm-manim-canvas.webp"
+   },
+   {
+    "id": "intuitive-3d-physics",
+    "name": "Intuitive 3D Physics",
+    "about": "Follow the red arrows around a gold circuit, then look inside the transistor to see what sets the electrons in motion.",
+    "group": "AI Workflows & Tech Reviews",
+    "kind": "code",
+    "preview": "docs/cards/intuitive-3d-physics.webp"
+   },
+   {
+    "id": "kinetic-data-poster",
+    "name": "Kinetic Data Poster",
+    "about": "A red electric sedan races from a factory floor to a global delivery tally, one illustrated chart at a time.",
+    "group": "AI Workflows & Tech Reviews",
+    "kind": "code",
+    "preview": "docs/cards/kinetic-data-poster.webp"
+   },
+   {
+    "id": "stat-chart-race",
+    "name": "Animated Bar Chart Race",
+    "about": "Follow ten colorful bars through a thousand years of changing ranks.",
+    "group": "AI Workflows & Tech Reviews",
+    "kind": "code",
+    "preview": "docs/cards/stat-chart-race.webp"
+   },
+   {
+    "id": "ai-risk-creature-fable",
+    "name": "Illustrated Thought-Experiment Fable",
+    "about": "A one-eyed guard earns a medal for locking up the rabbits it was meant to protect.",
+    "group": "AI Workflows & Tech Reviews",
+    "kind": "code",
+    "preview": "docs/cards/ai-risk-creature-fable.webp"
+   },
+   {
+    "id": "ai-automation-pipeline",
+    "name": "Autonomous Content & Lead Pipeline",
+    "about": "Slate marbles pass through three brass gates and a glass prism. A stream of gold takes over the flywheel.",
+    "group": "AI Workflows & Tech Reviews",
+    "kind": "code",
+    "preview": "docs/cards/ai-automation-pipeline.webp"
+   },
+   {
+    "id": "old-vs-new-workflow",
+    "name": "Manual vs. AI Split Comparison",
+    "about": "Run one edit through a tangled timeline and a single command.",
+    "group": "AI Workflows & Tech Reviews",
+    "kind": "code",
+    "preview": "docs/cards/old-vs-new-workflow.webp"
+   },
+   {
+    "id": "prompt-to-profit-loop",
+    "name": "Multi-Channel Content Flywheel",
+    "about": "Watch one research idea take five shapes and feed the next edition.",
+    "group": "AI Workflows & Tech Reviews",
+    "kind": "code",
+    "preview": "docs/cards/prompt-to-profit-loop.webp"
+   },
+   {
+    "id": "side-hustle-scoreboard",
+    "name": "ROI Tier & Ranking Scoreboard",
+    "about": "Put five creator businesses on the same ninety-day score sheet.",
+    "group": "AI Workflows & Tech Reviews",
+    "kind": "code",
+    "preview": "docs/cards/side-hustle-scoreboard.webp"
+   },
+   {
+    "id": "api-cost-showdown",
+    "name": "SaaS vs. Open-Source Cost Breakdown",
+    "about": "Break a monthly software bill into four replaceable line items.",
+    "group": "AI Workflows & Tech Reviews",
+    "kind": "code",
+    "preview": "docs/cards/api-cost-showdown.webp"
+   },
+   {
+    "id": "local-vs-cloud-stack",
+    "name": "Cloud vs. Local AI Architecture",
+    "about": "Follow a single prompt from a throttled cloud gate into a shielded GPU.",
+    "group": "AI Workflows & Tech Reviews",
+    "kind": "code",
+    "preview": "docs/cards/local-vs-cloud-stack.webp"
+   },
+   {
+    "id": "tool-stack-blueprint",
+    "name": "Solo Creator Tech Stack Layers",
+    "about": "Explode a one-person production line into four glass plates and follow one idea through it.",
+    "group": "AI Workflows & Tech Reviews",
+    "kind": "code",
+    "preview": "docs/cards/tool-stack-blueprint.webp"
+   },
+   {
+    "id": "branch-hardware-3d",
+    "name": "3D Microchip & Silicon Cutaway",
+    "about": "Follow a processor from its voltage regulators down to a single conducting channel.",
+    "group": "AI Workflows & Tech Reviews",
+    "kind": "code",
+    "preview": "docs/cards/branch-hardware-3d.webp"
+   },
+   {
+    "id": "coldfusion-empire",
+    "name": "Dark Tech Empire Documentary",
+    "about": "Follow a graphics chip from a flight simulator to the racks of an AI data center.",
+    "group": "Investigations, Scams & True Crime",
+    "kind": "code",
+    "preview": "docs/cards/coldfusion-empire.webp"
+   },
+   {
+    "id": "vox-halftone",
+    "name": "Editorial Halftone & Relief Map",
+    "about": "Trace Vancouver’s shoreline from orbit, then see how a slender tower meets the street.",
+    "group": "Investigations, Scams & True Crime",
+    "kind": "code",
+    "preview": "docs/cards/vox-halftone.webp"
+   },
+   {
+    "id": "magnates-corkboard",
+    "name": "Investigative Evidence Board",
+    "about": "Follow a crimson thread from a shared mailbox to a midnight wire under a moving tungsten lamp.",
+    "group": "Investigations, Scams & True Crime",
+    "kind": "code",
+    "preview": "docs/cards/magnates-corkboard.webp"
+   },
+   {
+    "id": "split-timeline-heist",
+    "name": "Split Timeline Heist",
+    "about": "One clock follows a figure at a window and a car on the street until their paths meet.",
+    "group": "Investigations, Scams & True Crime",
+    "kind": "code",
+    "preview": "docs/cards/split-timeline-heist.webp"
+   },
+   {
+    "id": "sunnyv2-rise-fall",
+    "name": "Creator Rise & Fall Documentary",
+    "about": "A skater spends four years building an audience. In three minutes, 4.2 million subscribers leave.",
+    "group": "Investigations, Scams & True Crime",
+    "kind": "code",
+    "preview": "docs/cards/sunnyv2-rise-fall.webp"
+   },
+   {
+    "id": "aviation-blackbox-radar",
+    "name": "Flight Radar & Black-Box Timeline",
+    "about": "Radar loses Flight 721. The recorders capture another 36 seconds.",
+    "group": "Investigations, Scams & True Crime",
+    "kind": "code",
+    "preview": "docs/cards/aviation-blackbox-radar.webp"
+   },
+   {
+    "id": "fern-3d-crime-room",
+    "name": "3D Isometric Crime Scene",
+    "about": "A steel door swings open. Follow a seven-second walk through the vault, then read the route on the floor plan.",
+    "group": "Investigations, Scams & True Crime",
+    "kind": "code",
+    "preview": "docs/cards/fern-3d-crime-room.webp"
+   },
+   {
+    "id": "ponzi-pyramid-collapse",
+    "name": "3D Ponzi Liquidity Collapse",
+    "about": "Trace a $100 deposit up a glass pyramid and watch the base split when the money stops.",
+    "group": "Investigations, Scams & True Crime",
+    "kind": "code",
+    "preview": "docs/cards/ponzi-pyramid-collapse.webp"
+   },
+   {
+    "id": "dayone-docu-essay",
+    "name": "Monochrome Ink & Crimson Essay",
+    "about": "A shadow offers one more minute. A bedside clock keeps the receipt.",
+    "group": "Investigations, Scams & True Crime",
+    "kind": "code",
+    "preview": "docs/cards/dayone-docu-essay.webp"
+   },
+   {
+    "id": "aviation-design-chronicle",
+    "name": "Cinematic 3D Aviation Cutaway",
+    "about": "Orbit a polar airliner, peel back its silver skin and trace the route that shaped its wings.",
+    "group": "Investigations, Scams & True Crime",
+    "kind": "code",
+    "preview": "docs/cards/aviation-design-chronicle.webp"
+   },
+   {
+    "id": "kento-bento-blueprint",
+    "name": "Paper-Cut Heist Blueprint",
+    "about": "A broken cord, three suspects and two photographs trace a missing theatre mask.",
+    "group": "Investigations, Scams & True Crime",
+    "kind": "code",
+    "preview": "docs/cards/kento-bento-blueprint.webp"
+   },
+   {
+    "id": "lemmino-noir-dossier",
+    "name": "Dark Minimalist Mystery Dossier",
+    "about": "An ink portrait leads to a single red landing and two witnesses, seventy-five minutes apart.",
+    "group": "Investigations, Scams & True Crime",
+    "kind": "code",
+    "preview": "docs/cards/lemmino-noir-dossier.webp"
+   },
+   {
+    "id": "epichistory-3d-campaign",
+    "name": "Atmospheric 3D Historical Campaign",
+    "about": "A commander signals through a break in the storm. A painted chart follows his fleet through the narrows.",
+    "group": "Investigations, Scams & True Crime",
+    "kind": "code",
+    "preview": "docs/cards/epichistory-3d-campaign.webp"
+   },
+   {
+    "id": "macmave-3d-mystery",
+    "name": "Noir 3D Night Mystery Scene",
+    "about": "A search helicopter banks over a mountain lake. A second light holds still above the water.",
+    "group": "Investigations, Scams & True Crime",
+    "kind": "code",
+    "preview": "docs/cards/macmave-3d-mystery.webp"
+   },
+   {
+    "id": "3d-globe-network",
+    "name": "3D Subsea & Orbital Network",
+    "about": "Trace a signal across the Atlantic, inside an armored fiber cable and through low Earth orbit.",
+    "group": "Business, Money & Global Maps",
+    "kind": "code",
+    "preview": "docs/cards/3d-globe-network.webp"
+   },
+   {
+    "id": "geopolitics-chokepoint",
+    "name": "3D Geopolitical Map & Globe",
+    "about": "Dive from a paper globe to tanker level, measure a strait and follow the oil east.",
+    "group": "Business, Money & Global Maps",
+    "kind": "code",
+    "preview": "docs/cards/geopolitics-chokepoint.webp"
+   },
+   {
+    "id": "wealth-compounding",
+    "name": "Editorial Finance & Compounding",
+    "about": "A torn banknote opens onto a working brass vault. Follow one deposit from a split paycheck to four decades of growth.",
+    "group": "Business, Money & Global Maps",
+    "kind": "code",
+    "preview": "docs/cards/wealth-compounding.webp"
+   },
+   {
+    "id": "macro-cycle-clock",
+    "name": "Macroeconomic Gear Train",
+    "about": "A brass gear train shows how a rate change travels through credit, spending, inflation and asset prices.",
+    "group": "Business, Money & Global Maps",
+    "kind": "code",
+    "preview": "docs/cards/macro-cycle-clock.webp"
+   },
+   {
+    "id": "rich-vs-broke-cashflow",
+    "name": "Dual-Path Cashflow Diagram",
+    "about": "One paycheck splits between car payments and shares that can pay dividends.",
+    "group": "Business, Money & Global Maps",
+    "kind": "code",
+    "preview": "docs/cards/rich-vs-broke-cashflow.webp"
+   },
+   {
+    "id": "inflation-basket-shrink",
+    "name": "Purchasing Power & Shrinkflation",
+    "about": "Follow $100 through a grocery aisle, weigh a lighter pack and compare cash with a hypothetical CPI hedge.",
+    "group": "Business, Money & Global Maps",
+    "kind": "code",
+    "preview": "docs/cards/inflation-basket-shrink.webp"
+   },
+   {
+    "id": "spotlight-map-flyover",
+    "name": "Dark Topographic Spotlight Map",
+    "about": "A spotlight follows one gold container from a ship in Honolulu to a barge bound for Hilo.",
+    "group": "Business, Money & Global Maps",
+    "kind": "code",
+    "preview": "docs/cards/spotlight-map-flyover.webp"
+   },
+   {
+    "id": "empire-territory-timelapse",
+    "name": "Market Conquest Map Timelapse",
+    "about": "Follow a fictional parcel carrier from one Portland depot to six rail hubs and 74% of U.S. parcel volume.",
+    "group": "Business, Money & Global Maps",
+    "kind": "code",
+    "preview": "docs/cards/empire-territory-timelapse.webp"
+   },
+   {
+    "id": "battle-map-tactics",
+    "name": "Tactical Battle Maps",
+    "about": "Rank by rank, an army disappears inside a closing crescent on a sculpted parchment map.",
+    "group": "Business, Money & Global Maps",
+    "kind": "code",
+    "preview": "docs/cards/battle-map-tactics.webp"
+   },
+   {
+    "id": "billion-dark-cinema",
+    "name": "Dark Minimalist Wealth Essay",
+    "about": "A gold pawn advances, sand falls and a staircase climbs out of black marble.",
+    "group": "Business, Money & Global Maps",
+    "kind": "code",
+    "preview": "docs/cards/billion-dark-cinema.webp"
+   },
+   {
+    "id": "metro-line-growth",
+    "name": "Metro Line Growth",
+    "about": "Follow a waterfront railway across the river and out to the suburbs, one station at a time.",
+    "group": "Business, Money & Global Maps",
+    "kind": "code",
+    "preview": "docs/cards/metro-line-growth.webp"
+   },
+   {
+    "id": "ops-room-track",
+    "name": "Tactical Radar & Naval Unit Tracks",
+    "about": "Follow a fleet and an air wing past a moonlit coastline, one GMT fix at a time.",
+    "group": "Business, Money & Global Maps",
+    "kind": "code",
+    "preview": "docs/cards/ops-room-track.webp"
+   },
+   {
+    "id": "military-toe-cards",
+    "name": "Military TO&E Cards",
+    "about": "Follow one field ambulance from an empty slot on a team card to the platoon inventory.",
+    "group": "Business, Money & Global Maps",
+    "kind": "code",
+    "preview": "docs/cards/military-toe-cards.webp"
+   },
+   {
+    "id": "siege-fortress-diagram",
+    "name": "Siege Fortress Diagram",
+    "about": "An engraved map of Candia tilts into relief as twenty-one years pass along the coast of Crete.",
+    "group": "Business, Money & Global Maps",
+    "kind": "code",
+    "preview": "docs/cards/siege-fortress-diagram.webp"
+   },
+   {
+    "id": "naval-convoy-chart",
+    "name": "Naval Convoy Chart",
+    "about": "Follow a convoy from a banked aerial view to the pencil line on a wartime chart.",
+    "group": "Business, Money & Global Maps",
+    "kind": "code",
+    "preview": "docs/cards/naval-convoy-chart.webp"
+   },
+   {
+    "id": "polity-year-morph",
+    "name": "Year-by-Year Political Atlas",
+    "about": "Follow a moving frontier one year at a time, from the whole continent down to a single strait.",
+    "group": "Business, Money & Global Maps",
+    "kind": "code",
+    "preview": "docs/cards/polity-year-morph.webp"
+   },
+   {
+    "id": "empire-rank-timeline",
+    "name": "Empire Rank Timeline",
+    "about": "Follow five empires across the map and watch each take its place by peak land area.",
+    "group": "Business, Money & Global Maps",
+    "kind": "code",
+    "preview": "docs/cards/empire-rank-timeline.webp"
+   },
+   {
+    "id": "border-microcartography",
+    "name": "Border Microcartography",
+    "about": "Follow a pin from a shaded world map into the twists of a single border.",
+    "group": "Business, Money & Global Maps",
+    "kind": "code",
+    "preview": "docs/cards/border-microcartography.webp"
+   },
+   {
+    "id": "geo-puzzle-diagram",
+    "name": "Geography Puzzles",
+    "about": "Spot the difference between two maps, then follow a boat and a grain of silt to the answer.",
+    "group": "Business, Money & Global Maps",
+    "kind": "code",
+    "preview": "docs/cards/geo-puzzle-diagram.webp"
+   },
+   {
+    "id": "nation-animated-chronicle",
+    "name": "Nation Animated Chronicle",
+    "about": "The courtiers reach across the table. On the map beneath their hands, a country disappears.",
+    "group": "Business, Money & Global Maps",
+    "kind": "code",
+    "preview": "docs/cards/nation-animated-chronicle.webp"
+   },
+   {
+    "id": "rise-fall-map-essay",
+    "name": "Bold Flat History Character & Map",
+    "about": "Two envoys agree on a price. A flag comes down and Alaska changes color.",
+    "group": "Business, Money & Global Maps",
+    "kind": "code",
+    "preview": "docs/cards/rise-fall-map-essay.webp"
+   },
+   {
+    "id": "ancient-civ-mapboard",
+    "name": "Ancient Civilization Mapboard",
+    "about": "Ink portraits give way to a parchment atlas of sea crossings, coastal cities and painted pottery.",
+    "group": "Business, Money & Global Maps",
+    "kind": "code",
+    "preview": "docs/cards/ancient-civ-mapboard.webp"
+   },
+   {
+    "id": "token-senate-diagram",
+    "name": "Senate Token Diagram",
+    "about": "Follow a single square across the senate floor and watch a tied vote release three ships.",
+    "group": "Business, Money & Global Maps",
+    "kind": "code",
+    "preview": "docs/cards/token-senate-diagram.webp"
+   },
+   {
+    "id": "flotilla-track-diagram",
+    "name": "Flotilla Track Diagram",
+    "about": "Follow two white tracks across a midnight sea and watch the order of events reverse.",
+    "group": "Business, Money & Global Maps",
+    "kind": "code",
+    "preview": "docs/cards/flotilla-track-diagram.webp"
+   },
+   {
+    "id": "finance-diorama-3d",
+    "name": "Stylized Finance History Diorama",
+    "about": "Follow a bank receipt from a moonlit deal to a boardroom reckoning in Bombay.",
+    "group": "Business, Money & Global Maps",
+    "kind": "code",
+    "preview": "docs/cards/finance-diorama-3d.webp"
+   },
+   {
+    "id": "polymatter-vector-econ",
+    "name": "Pastel Vector Economics",
+    "about": "Follow one bag of tortilla chips from a store roof to a doorstep and isolate the online markup.",
+    "group": "Business, Money & Global Maps",
+    "kind": "code",
+    "preview": "docs/cards/polymatter-vector-econ.webp"
+   },
+   {
+    "id": "realdata-3d-columns",
+    "name": "3D Monument Scale Comparison",
+    "about": "Travel along a waterfront line of statues, then read their heights on flag-topped towers above the clouds.",
+    "group": "Business, Money & Global Maps",
+    "kind": "code",
+    "preview": "docs/cards/realdata-3d-columns.webp"
+   },
+   {
+    "id": "bazbattles-war-parchment",
+    "name": "Parchment Heraldry Battle Map",
+    "about": "Ivory portraits and gilded standards track two armies across a crimson relief map.",
+    "group": "Business, Money & Global Maps",
+    "kind": "code",
+    "preview": "docs/cards/bazbattles-war-parchment.webp"
+   },
+   {
+    "id": "eastory-frontline-map",
+    "name": "Animated Frontline War Map",
+    "about": "Follow a changing front day by day, from a continental atlas to individual counters on a relief map.",
+    "group": "Business, Money & Global Maps",
+    "kind": "code",
+    "preview": "docs/cards/eastory-frontline-map.webp"
+   },
+   {
+    "id": "geohistory-map-chronicle",
+    "name": "Flat Atlas & Border Timelapse",
+    "about": "Follow the line between two German states until it disappears from the map.",
+    "group": "Business, Money & Global Maps",
+    "kind": "code",
+    "preview": "docs/cards/geohistory-map-chronicle.webp"
+   },
+   {
+    "id": "oversimplified-history-stage",
+    "name": "Comic Character & Map History",
+    "about": "Two armies cross Europe for one carrot. A horse settles the dispute.",
+    "group": "Business, Money & Global Maps",
+    "kind": "code",
+    "preview": "docs/cards/oversimplified-history-stage.webp"
+   },
+   {
+    "id": "blackhole-glsl",
+    "name": "Relativistic Black Hole",
+    "about": "Fall feet first toward a black hole and follow the light from the far side of its disk.",
+    "group": "How Things Work & 3D Cutaways",
+    "kind": "code",
+    "preview": "docs/cards/blackhole-glsl.webp"
+   },
+   {
+    "id": "exploded-3d",
+    "name": "3D Compute Node Cutaway",
+    "about": "Follow coolant through copper fins, then lift the cooler to trace data from stacked memory to silicon.",
+    "group": "How Things Work & 3D Cutaways",
+    "kind": "code",
+    "preview": "docs/cards/exploded-3d.webp"
+   },
+   {
+    "id": "kurzgesagt-cosmos",
+    "name": "Flat Vector Science Cosmos",
+    "about": "A seaside expedition follows a beam of white light through a crystal and into a sky full of color.",
+    "group": "How Things Work & 3D Cutaways",
+    "kind": "code",
+    "preview": "docs/cards/kurzgesagt-cosmos.webp"
+   },
+   {
+    "id": "bio-cellular-micro",
+    "name": "Clinical Anatomy & Cellular Cutaways",
+    "about": "Travel from a glistening organ surface to the cells and ducts beneath it.",
+    "group": "How Things Work & 3D Cutaways",
+    "kind": "code",
+    "preview": "docs/cards/bio-cellular-micro.webp"
+   },
+   {
+    "id": "wealth-scale-skyscraper",
+    "name": "3D City-Scale Size Comparison",
+    "about": "Stand beside a million-dollar cube, then watch a thousand of them rise above the city.",
+    "group": "How Things Work & 3D Cutaways",
+    "kind": "code",
+    "preview": "docs/cards/wealth-scale-skyscraper.webp"
+   },
+   {
+    "id": "dopamine-brain-spike",
+    "name": "Neural Pathway Medical Diagram",
+    "about": "Follow dopamine across a synapse, then compare a sharp spike with a gradual rise.",
+    "group": "How Things Work & 3D Cutaways",
+    "kind": "code",
+    "preview": "docs/cards/dopamine-brain-spike.webp"
+   },
+   {
+    "id": "clean-vector-explainer",
+    "name": "Clean Vector Explainer",
+    "about": "A tiny runner pushes a giant switch. Each morning, a colored signal traces the habit taking shape.",
+    "group": "How Things Work & 3D Cutaways",
+    "kind": "code",
+    "preview": "docs/cards/clean-vector-explainer.webp"
+   },
+   {
+    "id": "motorsport-crash-replay",
+    "name": "Motorsport Crash Replay",
+    "about": "Follow the draft into a banked chicane and freeze the instant two wheels touch.",
+    "group": "How Things Work & 3D Cutaways",
+    "kind": "code",
+    "preview": "docs/cards/motorsport-crash-replay.webp"
+   },
+   {
+    "id": "heritage-architecture-walk",
+    "name": "Heritage Architecture Walk",
+    "about": "Descend from tiled rooftops to a Roman forum, walk beneath its marble arches and watch the roof rise one truss at a time.",
+    "group": "How Things Work & 3D Cutaways",
+    "kind": "code",
+    "preview": "docs/cards/heritage-architecture-walk.webp"
+   },
+   {
+    "id": "amerra-medical-3d",
+    "name": "Clinical 3D Tissue Cutaway",
+    "about": "Follow a fine mist through a translucent nasal passage to the surface of the lining.",
+    "group": "How Things Work & 3D Cutaways",
+    "kind": "code",
+    "preview": "docs/cards/amerra-medical-3d.webp"
+   },
+   {
+    "id": "ancient-athens-3d",
+    "name": "3D Classical Temple Reconstruction",
+    "about": "Fly over a marble roof, look up into a painted pediment and cross the shaded hall toward daylight.",
+    "group": "How Things Work & 3D Cutaways",
+    "kind": "code",
+    "preview": "docs/cards/ancient-athens-3d.webp"
+   },
+   {
+    "id": "astrum-space-odyssey",
+    "name": "Deep Space Planetary Flyby",
+    "about": "Follow Voyager 1 past the cloud belts of Jupiter and the rings of Saturn into interstellar space.",
+    "group": "How Things Work & 3D Cutaways",
+    "kind": "code",
+    "preview": "docs/cards/astrum-space-odyssey.webp"
+   },
+   {
+    "id": "cellular-bio-3d",
+    "name": "Bioluminescent Microscopic 3D Biology",
+    "about": "Travel from a capillary bed through a translucent cell to the rotating machinery of a mitochondrial membrane.",
+    "group": "How Things Work & 3D Cutaways",
+    "kind": "code",
+    "preview": "docs/cards/cellular-bio-3d.webp"
+   },
+   {
+    "id": "crash-physics-3d",
+    "name": "3D Vehicle Trajectory & Impact Physics",
+    "about": "Follow a yellow coupe into a tunnel and replay the instant a glancing blow turns its nose.",
+    "group": "How Things Work & 3D Cutaways",
+    "kind": "code",
+    "preview": "docs/cards/crash-physics-3d.webp"
+   },
+   {
+    "id": "evolution-agent-blobs",
+    "name": "Evolutionary Blob Agents",
+    "about": "Watch two blobs fight over lunch, then follow the cost of that fight across fifty generations.",
+    "group": "How Things Work & 3D Cutaways",
+    "kind": "code",
+    "preview": "docs/cards/evolution-agent-blobs.webp"
+   },
+   {
+    "id": "hoog-3d-monolith",
+    "name": "Stylized 3D Civil Engineering",
+    "about": "A cargo ship approaches a low bridge. Four counterweights sink as the road rises above the mast.",
+    "group": "How Things Work & 3D Cutaways",
+    "kind": "code",
+    "preview": "docs/cards/hoog-3d-monolith.webp"
+   },
+   {
+    "id": "lesics-engineering-3d",
+    "name": "3D Electromechanical Cutaway",
+    "about": "Slide a motor apart and follow the current from copper windings to a spinning fan.",
+    "group": "How Things Work & 3D Cutaways",
+    "kind": "code",
+    "preview": "docs/cards/lesics-engineering-3d.webp"
+   },
+   {
+    "id": "science-scale-journeys",
+    "name": "3D Aerospace & Cosmic Scale",
+    "about": "Follow a silver research aircraft above the clouds, then pull back from a solar loop to the observable universe.",
+    "group": "How Things Work & 3D Cutaways",
+    "kind": "code",
+    "preview": "docs/cards/science-scale-journeys.webp"
+   },
+   {
+    "id": "pharma-moa-whiteboard",
+    "name": "Pharmacology MOA Whiteboard",
+    "about": "Follow the marker from a stomach cutaway to the receptor where famotidine acts.",
+    "group": "How Things Work & 3D Cutaways",
+    "kind": "code",
+    "preview": "docs/cards/pharma-moa-whiteboard.webp"
+   },
+   {
+    "id": "machine-cutaway-3d",
+    "name": "3D Engineering Cutaway",
+    "about": "Follow a moving part from the whole machine into a working cross section and back.",
+    "group": "How Things Work & 3D Cutaways",
+    "kind": "code",
+    "preview": "docs/cards/machine-cutaway-3d.webp"
+   },
+   {
+    "id": "engineering-force-diagram",
+    "name": "Engineering Force Diagram",
+    "about": "Follow a streamline through a narrowing pipe as section cuts, pressure forces and equations explain the flow.",
+    "group": "How Things Work & 3D Cutaways",
+    "kind": "code",
+    "preview": "docs/cards/engineering-force-diagram.webp"
+   },
+   {
+    "id": "civic-infra-exploded",
+    "name": "Civic Infrastructure Exploded",
+    "about": "Lift a city street, peel back a submarine cable and follow a flash of light across the Atlantic.",
+    "group": "How Things Work & 3D Cutaways",
+    "kind": "code",
+    "preview": "docs/cards/civic-infra-exploded.webp"
+   },
+   {
+    "id": "structural-load-sketch",
+    "name": "Structural Load Sketches",
+    "about": "Trace a load through a concrete section with force arrows, bending diagrams and a rotating cutaway.",
+    "group": "How Things Work & 3D Cutaways",
+    "kind": "code",
+    "preview": "docs/cards/structural-load-sketch.webp"
+   },
+   {
+    "id": "industrial-flow-cutaway",
+    "name": "Industrial Flow Cutaway",
+    "about": "Follow a stream through a cutaway plant, from the feed pipe to a glass of separated product.",
+    "group": "How Things Work & 3D Cutaways",
+    "kind": "code",
+    "preview": "docs/cards/industrial-flow-cutaway.webp"
+   },
+   {
+    "id": "nautical-diagram-cutaway",
+    "name": "Nautical Engineering Cutaways",
+    "about": "Follow a trimaran from overhead to the waterline and see how a small float can right a leaning ship.",
+    "group": "How Things Work & 3D Cutaways",
+    "kind": "code",
+    "preview": "docs/cards/nautical-diagram-cutaway.webp"
+   },
+   {
+    "id": "anatomy-orbit-tutorial",
+    "name": "3D Anatomy Orbit Tutorial",
+    "about": "Orbit a dissected shoulder and follow each golden muscle from the shoulder blade to the upper arm.",
+    "group": "How Things Work & 3D Cutaways",
+    "kind": "code",
+    "preview": "docs/cards/anatomy-orbit-tutorial.webp"
+   },
+   {
+    "id": "organ-physiology-anim",
+    "name": "Clean Clinical Anatomy & Bloodflow",
+    "about": "Follow a red cell through a vessel, examine separated blood and watch a valve close in a leg vein.",
+    "group": "How Things Work & 3D Cutaways",
+    "kind": "code",
+    "preview": "docs/cards/organ-physiology-anim.webp"
+   },
+   {
+    "id": "clinical-procedure-3d",
+    "name": "Clinical Procedures & Childbirth in 3D",
+    "about": "Follow a birth from the first incision to the last stitch with close surgical views and a four-stage timeline.",
+    "group": "How Things Work & 3D Cutaways",
+    "kind": "code",
+    "preview": "docs/cards/clinical-procedure-3d.webp"
+   },
+   {
+    "id": "cosmos-ambient-odyssey",
+    "name": "Ambient Cosmos Odyssey",
+    "about": "Drift through a spiral galaxy, follow filaments around a void and pull back to the horizon of visible space.",
+    "group": "How Things Work & 3D Cutaways",
+    "kind": "code",
+    "preview": "docs/cards/cosmos-ambient-odyssey.webp"
+   },
+   {
+    "id": "speculative-ship-systems",
+    "name": "Speculative Ship Systems",
+    "about": "Orbit a starship, peel back its armor and follow a pulse from the core to the exhaust.",
+    "group": "How Things Work & 3D Cutaways",
+    "kind": "code",
+    "preview": "docs/cards/speculative-ship-systems.webp"
+   },
+   {
+    "id": "canon-ship-turntable",
+    "name": "Cinematic Ship Turntable",
+    "about": "Orbit a weathered cargo tug, duck beneath its hull and measure the gap that makes the whole design work.",
+    "group": "How Things Work & 3D Cutaways",
+    "kind": "code",
+    "preview": "docs/cards/canon-ship-turntable.webp"
+   },
+   {
+    "id": "globaldata-3d-scale",
+    "name": "Dark Studio 3D Scale Arena",
+    "about": "Track a row of sculpted worlds from Hyperion to Ganymede, with their diameters suspended above the floor.",
+    "group": "How Things Work & 3D Cutaways",
+    "kind": "code",
+    "preview": "docs/cards/globaldata-3d-scale.webp"
+   },
+   {
+    "id": "nasa-cosmos-sim",
+    "name": "Scientific Orbital & Space Simulation",
+    "about": "Follow light from an orbiting observatory to the warped image of a black hole’s disk.",
+    "group": "How Things Work & 3D Cutaways",
+    "kind": "code",
+    "preview": "docs/cards/nasa-cosmos-sim.webp"
+   },
+   {
+    "id": "domino-chain-3d",
+    "name": "Exponential Domino Chain",
+    "about": "A steel ball tips a five-centimetre domino. The thirtieth towers over the park at 101 metres.",
+    "group": "Mindset, Psychology & Books",
+    "kind": "code",
+    "preview": "docs/cards/domino-chain-3d.webp"
+   },
+   {
+    "id": "pareto-80-20-lever",
+    "name": "Minimalist Productivity & Lever Diagram",
+    "about": "Four iron weights, one gold ball. See how a small share of the work can drive most of the results.",
+    "group": "Mindset, Psychology & Books",
+    "kind": "code",
+    "preview": "docs/cards/pareto-80-20-lever.webp"
+   },
+   {
+    "id": "desktop-stickman-studio",
+    "name": "Desktop Stickman Animation",
+    "about": "A stick figure steals the marquee tool and turns the tables on a very pushy cursor.",
+    "group": "Mindset, Psychology & Books",
+    "kind": "code",
+    "preview": "docs/cards/desktop-stickman-studio.webp"
+   },
+   {
+    "id": "mindset-minimal-ink",
+    "name": "Minimal Ink Mindset Essays",
+    "about": "A reader loses their place. A little red bell shows how to get it back.",
+    "group": "Mindset, Psychology & Books",
+    "kind": "code",
+    "preview": "docs/cards/mindset-minimal-ink.webp"
+   },
+   {
+    "id": "stick-qa-history",
+    "name": "Stick-Figure History Q&A",
+    "about": "The Americans came for a port. France offered an entire territory.",
+    "group": "Mindset, Psychology & Books",
+    "kind": "code",
+    "preview": "docs/cards/stick-qa-history.webp"
+   },
+   {
+    "id": "illustrated-civilization-story",
+    "name": "Hand-Drawn Chalkboard History",
+    "about": "A raised eyebrow, a clay impression and a question the Indus Valley left us.",
+    "group": "Mindset, Psychology & Books",
+    "kind": "code",
+    "preview": "docs/cards/illustrated-civilization-story.webp"
+   },
+   {
+    "id": "domain-knowledge-poster",
+    "name": "Subject Map & Knowledge Poster",
+    "about": "Follow a falling apple, a curved grid and a photon across one hand-lettered map of physics.",
+    "group": "Mindset, Psychology & Books",
+    "kind": "code",
+    "preview": "docs/cards/domain-knowledge-poster.webp"
+   },
+   {
+    "id": "cgpgrey-stick-logic",
+    "name": "Monochrome Stick-Figure Logic",
+    "about": "Nine pirates, three candidates and a single very important hat.",
+    "group": "Mindset, Psychology & Books",
+    "kind": "code",
+    "preview": "docs/cards/cgpgrey-stick-logic.webp"
+   },
+   {
+    "id": "schooloflife-vintage-collage",
+    "name": "Vintage Paper-Collage Essay",
+    "about": "Six paper portraits, two quiet people and a record that keeps skipping.",
+    "group": "Mindset, Psychology & Books",
+    "kind": "code",
+    "preview": "docs/cards/schooloflife-vintage-collage.webp"
+   },
+   {
+    "id": "quantum-fluid-shader",
+    "name": "Iridescent Wavefield",
+    "about": "Domain-warped liquid shader resolving from organic turbulence into coherent wave interference.",
+    "group": "Cinematic Essays & Visual Craft",
+    "kind": "code",
+    "preview": "docs/cards/quantum-fluid-shader.webp"
+   },
+   {
+    "id": "swiss-kinetic",
+    "name": "Swiss Grid Typography",
+    "about": "Exposed modular grid rules, International Orange slabs, and counter-sliding grotesk bands.",
+    "group": "Cinematic Essays & Visual Craft",
+    "kind": "code",
+    "preview": "docs/cards/swiss-kinetic.webp"
+   },
+   {
+    "id": "cyberpunk-glitch",
+    "name": "Industrial Glitch HUD",
+    "about": "High-contrast yellow and carbon frames with chamfered type, telemetry matrices, and RGB cuts.",
+    "group": "Cinematic Essays & Visual Craft",
+    "kind": "code",
+    "preview": "docs/cards/cyberpunk-glitch.webp"
+   },
+   {
+    "id": "liquid-glass-manifesto",
+    "name": "Liquid Glass & Serif Manifesto",
+    "about": "Three turning optics bring a suspended pair of crimson and cobalt spheres into and out of focus.",
+    "group": "Cinematic Essays & Visual Craft",
+    "kind": "code",
+    "preview": "docs/cards/liquid-glass-manifesto.webp"
+   },
+   {
+    "id": "teded-editorial-cutout",
+    "name": "Storybook Paper-Cut Animation",
+    "about": "A breeze turns a dandelion's white filaments into a tiny traveler's parachute.",
+    "group": "Cinematic Essays & Visual Craft",
+    "kind": "code",
+    "preview": "docs/cards/teded-editorial-cutout.webp"
+   },
+   {
+    "id": "sports-telestrator",
+    "name": "3D Sports Tactical Telestrator",
+    "about": "A winger pulls a defender wide. Freeze the play, draw the passing lane and watch the move unfold.",
+    "group": "Cinematic Essays & Visual Craft",
+    "kind": "code",
+    "preview": "docs/cards/sports-telestrator.webp"
+   },
+   {
+    "id": "glb-3d-showcase",
+    "name": "Showcase Your Own 3D Model",
+    "about": "Drop a .glb file exported from Blender into the template. Show your model in studio lighting, keep its animation and render both landscape and portrait video.",
+    "group": "Product & App Showcases",
+    "kind": "code",
+    "preview": "docs/cards/glb-3d-showcase.webp"
+   }
+  ]
+ },
+ {
+  "id": "bb",
+  "name": "BB Video",
+  "repo": "BubbleBrainBB/BB-Video",
+  "commit": "7abb54c76e912c7db532d1a46b744442f15af9c0",
+  "licence": "MIT",
+  "skill": "skills/bb-video",
+  "megabytes": 60,
+  "skip": [],
+  "lock": null,
+  "npm": [],
+  "styles": [
+   {
+    "id": "whiteboard",
+    "name": "Whiteboard",
+    "about": "Handwriting, arrows, formulas",
+    "group": "Hand-drawn & painted",
+    "kind": "code",
+    "preview": "examples/whiteboard/preview.gif"
+   },
+   {
+    "id": "marker",
+    "name": "Marker",
+    "about": "Dry-erase markers, drawn live",
+    "group": "Hand-drawn & painted",
+    "kind": "code",
+    "preview": "examples/marker/preview.gif"
+   },
+   {
+    "id": "pencil",
+    "name": "Pencil",
+    "about": "Pencil test on animation paper",
+    "group": "Hand-drawn & painted",
+    "kind": "code",
+    "preview": "examples/pencil/preview.gif"
+   },
+   {
+    "id": "hudson",
+    "name": "Romantic landscape",
+    "about": "Ridge behind ridge, fading blue",
+    "group": "Hand-drawn & painted",
+    "kind": "code",
+    "preview": "examples/hudson/preview.gif"
+   },
+   {
+    "id": "drawnworld",
+    "name": "Drawn world",
+    "about": "One pen draws a whole world",
+    "group": "Hand-drawn & painted",
+    "kind": "code",
+    "preview": "examples/drawnworld/poster.jpg"
+   },
+   {
+    "id": "storybook",
+    "name": "Storybook",
+    "about": "Crayon mascots act it out",
+    "group": "Hand-drawn & painted",
+    "kind": "code",
+    "preview": "examples/storybook/poster.jpg"
+   },
+   {
+    "id": "ink",
+    "name": "Ink wash",
+    "about": "Ink-wash handscroll and seals",
+    "group": "Hand-drawn & painted",
+    "kind": "code",
+    "preview": "examples/ink/poster.jpg"
+   },
+   {
+    "id": "watercolour",
+    "name": "Watercolour",
+    "about": "Washes, glazes, bare paper",
+    "group": "Hand-drawn & painted",
+    "kind": "code",
+    "preview": "examples/watercolour/poster.jpg"
+   },
+   {
+    "id": "impressionist",
+    "name": "Impressionist",
+    "about": "Impasto oil, no black shadows",
+    "group": "Hand-drawn & painted",
+    "kind": "code",
+    "preview": "examples/impressionist/poster.jpg"
+   },
+   {
+    "id": "origami",
+    "name": "Origami",
+    "about": "Paper unfolds into each scene",
+    "group": "Paper & craft",
+    "kind": "code",
+    "preview": "examples/origami/preview.gif"
+   },
+   {
+    "id": "cutout",
+    "name": "Cutout",
+    "about": "Matisse-style paper cut-outs",
+    "group": "Paper & craft",
+    "kind": "code",
+    "preview": "examples/cutout/preview.gif"
+   },
+   {
+    "id": "collage",
+    "name": "Collage",
+    "about": "Torn-paper desk, one long take",
+    "group": "Paper & craft",
+    "kind": "code",
+    "preview": "examples/collage/preview.gif"
+   },
+   {
+    "id": "shadow",
+    "name": "Shadow",
+    "about": "Shadow puppets by lamplight",
+    "group": "Paper & craft",
+    "kind": "code",
+    "preview": "examples/shadow/preview.gif"
+   },
+   {
+    "id": "popup",
+    "name": "Pop-up book",
+    "about": "A pop-up paper world unfolds",
+    "group": "Paper & craft",
+    "kind": "code",
+    "preview": "examples/popup/poster.jpg"
+   },
+   {
+    "id": "tapestry",
+    "name": "Tapestry",
+    "about": "A medieval scroll, stitched",
+    "group": "Paper & craft",
+    "kind": "code",
+    "preview": "examples/tapestry/poster.jpg"
+   },
+   {
+    "id": "tarot",
+    "name": "Tarot",
+    "about": "One push, and the deck falls on the beat",
+    "group": "Paper & craft",
+    "kind": "code",
+    "preview": "examples/tarot/poster.jpg"
+   },
+   {
+    "id": "pop",
+    "name": "Pop art",
+    "about": "Ben-Day dots, comic panels",
+    "group": "Print & graphic",
+    "kind": "code",
+    "preview": "examples/pop/preview.gif"
+   },
+   {
+    "id": "bauhaus",
+    "name": "Bauhaus",
+    "about": "Geometry and primary colours",
+    "group": "Print & graphic",
+    "kind": "code",
+    "preview": "examples/bauhaus/preview.gif"
+   },
+   {
+    "id": "ascii",
+    "name": "Text characters",
+    "about": "Pictures built from characters",
+    "group": "Print & graphic",
+    "kind": "code",
+    "preview": "examples/ascii/preview.gif"
+   },
+   {
+    "id": "riso",
+    "name": "Risograph print",
+    "about": "Spot colours and halftone",
+    "group": "Print & graphic",
+    "kind": "code",
+    "preview": "examples/riso/preview.gif"
+   },
+   {
+    "id": "swiss",
+    "name": "Swiss poster type",
+    "about": "Giant grotesk type on a grid",
+    "group": "Print & graphic",
+    "kind": "code",
+    "preview": "examples/swiss/poster.jpg"
+   },
+   {
+    "id": "op",
+    "name": "Op art",
+    "about": "Moving black-and-white illusions",
+    "group": "Print & graphic",
+    "kind": "code",
+    "preview": "examples/op/poster.jpg"
+   },
+   {
+    "id": "grain",
+    "name": "Grain",
+    "about": "Two spot colours, grain, no lines",
+    "group": "Print & graphic",
+    "kind": "code",
+    "preview": "examples/grain/poster.jpg"
+   },
+   {
+    "id": "manga",
+    "name": "Manga",
+    "about": "Manga pages that move",
+    "group": "Print & graphic",
+    "kind": "code",
+    "preview": "examples/manga/poster.jpg"
+   },
+   {
+    "id": "kinetic-print",
+    "name": "Kinetic print",
+    "about": "Plates spring into type",
+    "group": "Print & graphic",
+    "kind": "code",
+    "preview": "examples/kinetic-print/poster.jpg"
+   },
+   {
+    "id": "newsreel",
+    "name": "Newsreel",
+    "about": "A 1930s cinema newsreel",
+    "group": "Retro film & cartoons",
+    "kind": "code",
+    "preview": "examples/newsreel/preview.gif"
+   },
+   {
+    "id": "rubberhose",
+    "name": "Rubber hose cartoon",
+    "about": "1930s rubber-hose cartoon",
+    "group": "Retro film & cartoons",
+    "kind": "code",
+    "preview": "examples/rubberhose/preview.gif"
+   },
+   {
+    "id": "trailer",
+    "name": "Trailer",
+    "about": "Letterbox, title cards, BRAAM",
+    "group": "Retro film & cartoons",
+    "kind": "code",
+    "preview": "examples/trailer/preview.gif"
+   },
+   {
+    "id": "tableau",
+    "name": "Tableau",
+    "about": "A street at night, one window lit",
+    "group": "Retro film & cartoons",
+    "kind": "code",
+    "preview": "examples/tableau/preview.gif"
+   },
+   {
+    "id": "pixel",
+    "name": "Pixel",
+    "about": "8-bit game with chiptune",
+    "group": "Retro film & cartoons",
+    "kind": "code",
+    "preview": "examples/pixel/poster.jpg"
+   },
+   {
+    "id": "goldenage",
+    "name": "Golden-age cartoon",
+    "about": "Gouache city, cel characters",
+    "group": "Retro film & cartoons",
+    "kind": "code",
+    "preview": "examples/goldenage/poster.jpg"
+   },
+   {
+    "id": "mystery",
+    "name": "Mystery",
+    "about": "Deadpan retro-TV “science”",
+    "group": "Retro film & cartoons",
+    "kind": "code",
+    "preview": "examples/mystery/poster.jpg"
+   },
+   {
+    "id": "lumen",
+    "name": "Lumen",
+    "about": "A dark room, one light source",
+    "group": "Retro film & cartoons",
+    "kind": "code",
+    "preview": "examples/lumen/poster.jpg"
+   },
+   {
+    "id": "toy3d",
+    "name": "Toy 3D",
+    "about": "Product UI as a toy 3D set",
+    "group": "3D & diagrams",
+    "kind": "code",
+    "preview": "examples/toy3d/preview.gif"
+   },
+   {
+    "id": "isometric",
+    "name": "Isometric",
+    "about": "An isometric miniature world",
+    "group": "3D & diagrams",
+    "kind": "code",
+    "preview": "examples/isometric/preview.gif"
+   },
+   {
+    "id": "parable",
+    "name": "Parable",
+    "about": "Wordless stick-figure parable",
+    "group": "3D & diagrams",
+    "kind": "code",
+    "preview": "examples/parable/preview.gif"
+   },
+   {
+    "id": "monolith",
+    "name": "Monolith",
+    "about": "Something colossal in the fog",
+    "group": "3D & diagrams",
+    "kind": "code",
+    "preview": "examples/monolith/preview.gif"
+   },
+   {
+    "id": "cutaway",
+    "name": "Cutaway",
+    "about": "Slice it open, tour inside",
+    "group": "3D & diagrams",
+    "kind": "code",
+    "preview": "examples/cutaway/poster.jpg"
+   },
+   {
+    "id": "blueprint",
+    "name": "Blueprint",
+    "about": "Blueprints with moving gears",
+    "group": "3D & diagrams",
+    "kind": "code",
+    "preview": "examples/blueprint/poster.jpg"
+   },
+   {
+    "id": "map",
+    "name": "Map",
+    "about": "Print-style maps from real data",
+    "group": "3D & diagrams",
+    "kind": "code",
+    "preview": "examples/map/poster.jpg"
+   },
+   {
+    "id": "launch",
+    "name": "Launch",
+    "about": "Big type and real product UI",
+    "group": "Explainer & promo formats",
+    "kind": "code",
+    "preview": "examples/launch/preview.gif"
+   },
+   {
+    "id": "supercut",
+    "name": "Supercut",
+    "about": "Real footage cut on the beat",
+    "group": "Explainer & promo formats",
+    "kind": "code",
+    "preview": "examples/supercut/preview.gif"
+   },
+   {
+    "id": "chat",
+    "name": "Chat",
+    "about": "A story told in a chat app",
+    "group": "Explainer & promo formats",
+    "kind": "code",
+    "preview": "examples/chat/preview.gif"
+   },
+   {
+    "id": "dossier",
+    "name": "Dossier",
+    "about": "Clippings and source documents",
+    "group": "Explainer & promo formats",
+    "kind": "code",
+    "preview": "examples/dossier/preview.gif"
+   },
+   {
+    "id": "filmroom",
+    "name": "Film room",
+    "about": "Freeze, circle, draw the play",
+    "group": "Explainer & promo formats",
+    "kind": "code",
+    "preview": "examples/filmroom/poster.jpg"
+   }
+  ]
+ },
+ {
+  "id": "animate",
+  "name": "Animate",
+  "repo": "cth9191/animate",
+  "commit": "7e5eb56feb2dd573f890e1b7b34748af43d58263",
+  "licence": "MIT",
+  "skill": "plugins/animate/skills/animate",
+  "megabytes": 200,
+  "skip": [],
+  "lock": null,
+  "npm": [
+   "playwright@1.66.1"
+  ],
+  "styles": [
+   {
+    "id": "cut-paper",
+    "name": "Cut paper",
+    "about": "Torn paper, drop shadows, crayon, patterns, characters with faces",
+    "group": "Hand-made looks",
+    "kind": "code",
+    "preview": "plugins/animate/skills/animate/styles/cut-paper/sample.png"
+   },
+   {
+    "id": "crosshatch",
+    "name": "Crosshatch",
+    "about": "Sketchy ink that boils, hatch / pencil shading, warm paper and navy \"inside the machine\"",
+    "group": "Hand-made looks",
+    "kind": "code",
+    "preview": "plugins/animate/skills/animate/styles/crosshatch/sample.png"
+   },
+   {
+    "id": "riso",
+    "name": "Riso",
+    "about": "A three-ink risograph print: halftone screens, overprints, misregistration",
+    "group": "Hand-made looks",
+    "kind": "code",
+    "preview": "plugins/animate/skills/animate/styles/riso/sample.png"
+   },
+   {
+    "id": "sketchbook",
+    "name": "Sketchbook",
+    "about": "Graphite and one accent colour on a sketchbook page, hand lettering",
+    "group": "Hand-made looks",
+    "kind": "code",
+    "preview": "plugins/animate/skills/animate/styles/sketchbook/sample.png"
+   },
+   {
+    "id": "math",
+    "name": "Math",
+    "about": "A math explainer: black stage, axes and graphs, colour-coded variables, smooth easing",
+    "group": "Hand-made looks",
+    "kind": "code",
+    "preview": "plugins/animate/skills/animate/styles/math/sample.png"
+   },
+   {
+    "id": "isometric",
+    "name": "Isometric",
+    "about": "Isometric product line art: constant hairlines, white faces, rounded slabs, one dark accent; light or dark ground",
+    "group": "Hand-made looks",
+    "kind": "code",
+    "preview": "plugins/animate/skills/animate/styles/isometric/sample.png"
+   },
+   {
+    "id": "pixel",
+    "name": "Pixel",
+    "about": "Low-resolution eras: draw at the true resolution, upscale nearest-neighbour",
+    "group": "Hand-made looks",
+    "kind": "code",
+    "preview": "plugins/animate/skills/animate/styles/pixel/sample.png"
+   }
+  ]
+ }
+]

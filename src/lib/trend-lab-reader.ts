@@ -349,6 +349,7 @@ export function draftPrompt(recipe: Recipe, plan: PlannedShot[], idea: string): 
     const s = p.from.seen;
     const facts = [
       `${p.seconds} s`,
+      p.from.job,
       s?.role && `role: ${s.role.replace(/_/g, " ")}`,
       s?.framing && `framing: ${s.framing}`,
       s?.camera && `camera: ${s.camera}`,
@@ -382,11 +383,11 @@ export function draftPrompt(recipe: Recipe, plan: PlannedShot[], idea: string): 
 }
 
 /** Asks for writing only, and checks the answer against what was asked for. */
-export async function askWriter<T extends z.ZodTypeAny>(engine: EngineId, prompt: string, shape: T): Promise<z.output<T>> {
+export async function askWriter<T extends z.ZodTypeAny>(engine: EngineId, prompt: string, shape: T, unusable = "The AI model did not write a usable shot list. Try again."): Promise<z.output<T>> {
   const key = engine === "gemini" ? await geminiKey() : "";
   const text = engine === "gemini" ? await askGemini(key, [{ text: prompt }]) : await askSubscriptionCli("claude_cli", prompt, { timeoutMs: 5 * 60_000 });
   const draft = shape.safeParse(readJson(text));
-  if (!draft.success) throw new Error("The AI model did not write a usable shot list. Try again.");
+  if (!draft.success) throw new Error(unusable);
   return draft.data;
 }
 

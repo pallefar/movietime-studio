@@ -413,3 +413,8 @@ html[data-theme="dark"] .mt-theme-pill button[aria-pressed="true"] {
     animation: none !important;
   }
 }
+
+/* Inside the Movie Studio Mac app (opened with ?app=1), which has its own menus. */
+html[data-app] .studio-chrome {
+  display: none;
+}
